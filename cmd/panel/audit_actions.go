@@ -246,6 +246,7 @@ var auditActionNames = []string{
 	"mail.policy.written-reload-unknown",
 	"mail.night.settings",
 	"mail.night.start",
+	"mail.night.thin",
 	"mail.profile.install",
 	"mail.profile.install.failed",
 	"mail.profile.install.recovered",

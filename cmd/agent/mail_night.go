@@ -22,8 +22,10 @@ import (
 //
 // <copy> is <number>-<UTC time>-<night|now>. The number, not the clock, says
 // which copy is newer: a clock set back moves nothing out of its place. The
-// ids are the Panel's and are never given twice, so a mailbox made again
-// under the same address has copies of its own.
+// ids are the Panel's, so a mailbox made again under the same address has
+// copies of its own. A Panel database that went back to an earlier state can
+// give a number a second time: before a copy is made, and whenever one is
+// read, the address in its account.json is compared with the mailbox's.
 //
 // A copy under a name of this form is whole. It is made as .work-<copy>,
 // written to the disk and only then renamed; what an interrupted run left

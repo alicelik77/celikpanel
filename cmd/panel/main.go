@@ -2056,6 +2056,7 @@ func main() {
 	// Search inside messages (21 Dec 2026): the server-wide index and its pass.
 	http.HandleFunc(mailSearchPath, panel.handleMailSearch)
 	http.HandleFunc(mailNightsPath, panel.handleMailNights)
+	http.HandleFunc(mailNightsThinPath, panel.handleMailNightsThin)
 	http.HandleFunc(mailOutgoingReportPath, panel.handleMailOutgoing)
 	http.HandleFunc(mailOutgoingNoticesPath, panel.handleOutgoingNotices)
 	http.HandleFunc(mailOutgoingNoticesPath+"/", panel.handleOutgoingNotices)

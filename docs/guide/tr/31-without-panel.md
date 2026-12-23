@@ -89,3 +89,9 @@ sudo rm -r back
 ```
 
 `all` bütün iletileri getirir; yerine `mailbox Sent` yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez.
+
+Panelin verileri eski bir duruma döndürüldüyse yeni bir kutu, daha önce başka bir kutunun olan numarayı alabilir. Panel o zaman bu kutu için hiçbir şey kopyalamaz ve öteki kutunun kopyalarının klasörünü yazar. O klasörü başka bir yere koyun; yeni kutunun kopyaları kendiliğinden başlar:
+
+```
+sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34
+```

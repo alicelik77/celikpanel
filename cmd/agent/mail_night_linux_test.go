@@ -32,10 +32,13 @@ func configureNightTest(t *testing.T) (root, box string) {
 	savedHas, savedFree, savedClock, savedSwept, savedExport := mailStoreHasDovecot, mailNightFreeBytes, mailNightClock, mailNightSwept, webmailMailboxExport
 	mailStoreHasDovecot = func() bool { return true }
 	mailNightFreeBytes = func(*os.File) (int64, error) { return 100 << 30, nil }
+	savedFiles := mailNightFileNumbers
+	mailNightFileNumbers = func(*os.File) (uint64, uint64, error) { return 0, 0, nil }
 	mailNightSwept = time.Time{}
 	webmailMailboxExport = func(context.Context, string) ([]byte, []byte, error) { return nil, nil, nil }
 	t.Cleanup(func() {
 		mailStoreHasDovecot, mailNightFreeBytes, mailNightClock, mailNightSwept, webmailMailboxExport = savedHas, savedFree, savedClock, savedSwept, savedExport
+		mailNightFileNumbers = savedFiles
 		mailNightAfterFolder = func(int, string, string) {}
 	})
 	for _, dir := range []string{"cur", "new", "tmp", ".Sent/cur", ".Sent/new", ".Sent/tmp"} {
@@ -560,5 +563,239 @@ func TestMailNightRefusesAWrongRequest(t *testing.T) {
 		if resp := finishNight(t, 7, 31, token, true, 14); resp.Code != transport.MailNightCodeInvalid {
 			t.Fatalf("%q: %+v", token, resp)
 		}
+	}
+}
+
+func thinNights(t *testing.T, domainID, accountID int) transport.MailNightThinResponse {
+	t.Helper()
+	var resp transport.MailNightThinResponse
+	if err := (&Agent{}).MailNightThinV1(&transport.MailNightThinRequest{ExpectedBuildCommit: buildCommit, DomainID: domainID, AccountID: accountID}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+// A Panel database that went back to an earlier state gives a number a second
+// time: the second person's mailbox gets no copy among the first person's,
+// and theirs stay as they are.
+func TestMailNightRefusesANumberThatWasAnotherMailboxs(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/1.a:2,S", "first person's")
+	first, _ := keptNight(t, root, 7, 31, 14)
+	before := nightFiles(t, first)
+	nightMessage(t, filepath.Join(root, "example.test", "other"), "cur/9.b:2,S", "second person's")
+	req := nightRequest(7, 31, transport.MailNightKindNight)
+	req.Account.Address = "other@example.test"
+	var made transport.MailNightMakeResponse
+	if err := (&Agent{}).MailNightMakeV1(req, &made); err != nil {
+		t.Fatal(err)
+	}
+	if made.Code != transport.MailNightCodeOtherMailbox || made.Class != transport.MailNightClassPrerequisite || made.Token != "" ||
+		!strings.Contains(made.Detail, mailNightsFolder+"/d7/m31") || strings.Contains(made.Detail, "@") {
+		t.Fatalf("made = %+v", made)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(first))
+	if len(entries) != 1 || !slices.Equal(nightFiles(t, first), before) {
+		t.Fatalf("the first person's copies changed: %v", entries)
+	}
+	// A copy whose record cannot be read proves nothing either.
+	if err := os.WriteFile(filepath.Join(first, mailNightAccountFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if made := makeNight(t, 7, 31); made.Code != transport.MailNightCodeOtherMailbox {
+		t.Fatalf("made = %+v", made)
+	}
+}
+
+// The disk fills up between two nights: old copies go without a new one, and
+// file numbers count like bytes.
+func TestMailNightFloorIsKeptWithoutACopyAndCountsFileNumbers(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/1.a:2,S", "one")
+	for range 6 {
+		keptNight(t, root, 7, 31, 14)
+	}
+	floor := func() transport.MailNightFloorResponse {
+		var resp transport.MailNightFloorResponse
+		if err := (&Agent{}).MailNightFloorV1(&transport.MailNightFloorRequest{ExpectedBuildCommit: buildCommit}, &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	left := func() int {
+		entries, _ := os.ReadDir(filepath.Join(root, mailNightsFolder, "d7/m31"))
+		return len(entries)
+	}
+	// btrfs names no number: that is no shortage.
+	if resp := floor(); resp.Code != "" || len(resp.Evicted) != 0 || left() != 6 {
+		t.Fatalf("with room: %+v, %d copies", resp, left())
+	}
+	numbers := uint64(4)
+	mailNightFileNumbers = func(*os.File) (uint64, uint64, error) { numbers++; return 100, numbers - 1, nil }
+	if resp := floor(); resp.Code != "" || len(resp.Evicted) != 1 || left() != 5 {
+		t.Fatalf("one copy too many: %+v, %d copies", resp, left())
+	}
+	mailNightFileNumbers = func(*os.File) (uint64, uint64, error) { return 2_600_000, 100_000, nil }
+	resp := floor()
+	if resp.Code != transport.MailNightCodeFilesLow || !transport.MailNightServerWide(resp.Code) || left() != transport.MailNightNewestKept {
+		t.Fatalf("few file numbers: %+v, %d copies", resp, left())
+	}
+	if made := makeNight(t, 7, 31); made.Code != transport.MailNightCodeFilesLow {
+		t.Fatalf("made = %+v", made)
+	}
+	// A very large disk is not asked for a twentieth of a very large number.
+	mailNightFileNumbers = func(*os.File) (uint64, uint64, error) { return 1 << 32, transport.MailNightFilesFloorMost, nil }
+	if resp := floor(); resp.Code != "" {
+		t.Fatalf("a large disk: %+v", resp)
+	}
+}
+
+// Mail deleted to save a full disk stays held by the newest three copies;
+// the administrator's button leaves only the newest.
+func TestMailNightThinLeavesOnlyTheNewestCopy(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/1.big:2,S", strings.Repeat("x", 8<<20))
+	for range 5 {
+		keptNight(t, root, 7, 31, 14)
+	}
+	if err := os.Remove(filepath.Join(box, "cur/1.big:2,S")); err != nil {
+		t.Fatal(err)
+	}
+	keptNight(t, root, 7, 32, 14)
+	newest, held := keptNight(t, root, 7, 31, 14)
+	if held.Bytes < 8<<20 {
+		t.Fatalf("the deleted message is held: %d", held.Bytes)
+	}
+	resp := thinNights(t, 7, 31)
+	if resp.Code != "" || resp.Removed != 5 || resp.Copies != 1 || resp.Bytes < 0 || resp.Bytes >= 8<<20 {
+		t.Fatalf("thin = %+v", resp)
+	}
+	if _, err := os.Stat(filepath.Join(newest, mailNightManifestFile)); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // one copy: nothing to delete, also when pressed again
+		if resp := thinNights(t, 7, 32); resp.Code != "" || resp.Removed != 0 || resp.Copies != 1 {
+			t.Fatalf("thin = %+v", resp)
+		}
+	}
+	if resp := thinNights(t, 0, 31); resp.Code != transport.MailNightCodeInvalid {
+		t.Fatalf("thin = %+v", resp)
+	}
+}
+
+func TestMailNightCapsTheFoldersOfAMailbox(t *testing.T) {
+	root, box := configureNightTest(t)
+	saved := mailNightMaxFolders
+	mailNightMaxFolders = 20
+	defer func() { mailNightMaxFolders = saved }()
+	add := func(from, to int) {
+		for i := from; i < to; i++ {
+			if err := os.MkdirAll(filepath.Join(box, fmt.Sprintf(".F%d", i), "cur"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add(0, 18) // with the inbox and Sent: exactly the most
+	keptNight(t, root, 7, 31, 14)
+	add(18, 19)
+	made := makeNight(t, 7, 31)
+	if made.Code != transport.MailNightCodeTooManyDirs || made.Class != transport.MailNightClassFailed || made.Token != "" {
+		t.Fatalf("made = %+v", made)
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, mailNightsFolder, "d7/m31"))
+	if len(entries) != 1 {
+		t.Fatalf("left: %v", entries)
+	}
+}
+
+// A message copied thousands of times inside one mailbox uses up the names a
+// file may have: it is really copied once, and the mailbox still gets its
+// copy. What goes beyond the limit is left out and counted.
+func TestMailNightReallyCopiesAMessageWithoutAFreeName(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/0.a:2,S", "many names")
+	// ext4 allows 65,000 names for one file, this test 120.
+	const names, most = 50, 120
+	savedLink := mailNightLinkMessage
+	defer func() { mailNightLinkMessage = savedLink }()
+	mailNightLinkMessage = func(from int, name string, into int) error {
+		var stat unix.Stat_t
+		if err := unix.Fstatat(from, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err == nil && stat.Nlink >= most {
+			return unix.EMLINK
+		}
+		return savedLink(from, name, into)
+	}
+	for i := 1; i < names; i++ {
+		if err := os.Link(filepath.Join(box, "cur/0.a:2,S"), filepath.Join(box, fmt.Sprintf("cur/%d.a:2,S", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keptNight(t, root, 7, 31, 14)
+	made := makeNight(t, 7, 31)
+	if made.Code != "" || made.Messages != names || made.LeftOut != 0 {
+		t.Fatalf("made = %+v", made)
+	}
+	finishNight(t, 7, 31, made.Token, true, 14)
+	files := map[uint64]int{}
+	cur := filepath.Join(root, mailNightsFolder, "d7/m31", made.Token, "mail/cur")
+	for _, name := range nightFiles(t, cur) {
+		var stat unix.Stat_t
+		if err := unix.Lstat(filepath.Join(cur, name), &stat); err != nil || stat.Size != int64(len("many names")) {
+			t.Fatalf("%s: %v %d", name, err, stat.Size)
+		}
+		files[stat.Ino]++
+	}
+	if len(files) != 2 {
+		t.Fatalf("%d files for one message, want the mailbox's and one copy", len(files))
+	}
+	saved := mailNightCopiedLimit
+	mailNightCopiedLimit = 5
+	defer func() { mailNightCopiedLimit = saved }()
+	made = makeNight(t, 7, 31)
+	if made.Code != "" || made.LeftOut == 0 || made.Messages+made.LeftOut != names {
+		t.Fatalf("beyond the limit: %+v", made)
+	}
+	finishNight(t, 7, 31, made.Token, false, 14)
+}
+
+// Measuring never holds an answer up: a size that is not ready is not known,
+// and the list has it at a later look.
+func TestMailNightSizesHoldNothingUp(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/1.a:2,S", "one")
+	saved := mailNightMeasureTime
+	mailNightMeasureTime = 0
+	_, held := keptNight(t, root, 7, 31, 14)
+	mailNightMeasureTime = saved
+	if held.Copies != 1 || held.Bytes != -1 {
+		t.Fatalf("held = %+v", held)
+	}
+	savedWait := heldMailNightListWait
+	defer func() { heldMailNightListWait = savedWait }()
+	heldMailNightSizes.turn.Lock() // the measuring is held up
+	heldMailNightListWait = 20 * time.Millisecond
+	items, err := heldMailNights([]int{7}, nil)
+	heldMailNightSizes.turn.Unlock()
+	if err != nil || len(items) != 1 || !items[0].Unknown {
+		t.Fatalf("items = %+v %v", items, err)
+	}
+	heldMailNightListWait = 10 * time.Second
+	if items, err = heldMailNights([]int{7}, nil); err != nil || len(items) != 1 || items[0].Unknown || items[0].Bytes == 0 {
+		t.Fatalf("items = %+v %v", items, err)
+	}
+}
+
+func TestHeldMailNightsAskedForDuringACopyAreBusyNotFailed(t *testing.T) {
+	root, box := configureNightTest(t)
+	nightMessage(t, box, "cur/1.a:2,S", "one")
+	keptNight(t, root, 7, 31, 14)
+	mailNightMu.Lock()
+	resp := removeHeld(t, transport.RemoveHeldItemRequest{Kind: transport.HeldItemMailNights, DomainID: 7, AccountID: 31})
+	mailNightMu.Unlock()
+	if !resp.Busy || resp.Removed {
+		t.Fatalf("during a copy: %+v", resp)
+	}
+	if resp := removeHeld(t, transport.RemoveHeldItemRequest{Kind: transport.HeldItemMailNights, DomainID: 7, AccountID: 31}); resp.Busy || !resp.Removed {
+		t.Fatalf("after it: %+v", resp)
 	}
 }

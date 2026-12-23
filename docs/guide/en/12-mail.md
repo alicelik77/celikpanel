@@ -96,9 +96,9 @@ The copies are on the same server and the same disk as the mail. They are for a 
 
 A copy holds every message in every folder, the filters, the mailbox's settings here (password as a hash, size, forwarding, out-of-office reply) and, when webmail is installed, its contacts and settings. The copies do not count against the plan. A message still in the mailbox takes no room twice; the room of a deleted message is freed only when the last copy that has it goes.
 
-On the domain's **Mail** section, **Mail backups** shows for each mailbox how many copies there are, the newest and the oldest, and how much room they take. **Back up now** makes one more copy of every mailbox of the domain at once. The newest three made this way are kept beside the nights.
+On the domain's **Mail** section, **Mail backups** shows for each mailbox how many copies there are, the newest and the oldest, and how much room they take. **Back up now** makes one more copy of every mailbox of the domain at once. The newest three made this way are kept beside the nights. A mailbox copied this way can be copied by the button again after an hour.
 
-When a mailbox could not be copied, its row says why, who acts and when it is tried again; the earlier copies stay. Below 2 GB of free disk no copy is made, because a full disk stops mail: the oldest copies are deleted first, and the newest three of each mailbox always stay.
+When a mailbox could not be copied, its row says why, who acts and when it is tried again; the earlier copies stay. Below 2 GB of free disk, or when the disk has almost no file numbers left, no copy is made, because mail would stop: the oldest copies are deleted first, and the newest three of each mailbox stay. The disk is looked at every hour. If that is not enough, the administrator finds the button **Delete all copies but the newest…** on **Mail backups** while the disk is nearly full. Deleting mail alone frees no room while a copy still holds it.
 
 When a mailbox or a domain is deleted, its nightly copies are kept 30 days like its mail, on **Maintenance**, **What deletions left**.
 

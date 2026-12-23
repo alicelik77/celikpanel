@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -31,6 +32,39 @@ var mailNightFreeBytes = func(dir *os.File) (int64, error) {
 		return 0, err
 	}
 	return int64(stat.Bavail) * int64(stat.Bsize), nil
+}
+
+// mailNightFileNumbers is how many file numbers (inodes) the file system has
+// and how many are free; a file system that keeps no such count answers 0 (a
+// seam).
+var mailNightFileNumbers = func(dir *os.File) (total, free uint64, err error) {
+	var stat unix.Statfs_t
+	if err := unix.Fstatfs(int(dir.Fd()), &stat); err != nil {
+		return 0, 0, err
+	}
+	return stat.Files, stat.Ffree, nil
+}
+
+// short: nil while the disk has room; otherwise what is short, in bytes or in
+// file numbers. Every copy makes folders and small files, and a disk without
+// a free file number stops mail as a full one does.
+func (n *mailNights) short() *mailNightFailure {
+	free, err := mailNightFreeBytes(n.dir)
+	if err != nil {
+		return mailNightFail(transport.MailNightCodeDiskLow, "the free space of the disk could not be read: "+boundedNativeDetail(err.Error()))
+	}
+	if free < transport.MailNightDiskFloorBytes {
+		return mailNightFail(transport.MailNightCodeDiskLow, "less than 2 GB is free on the disk that keeps the mail")
+	}
+	total, left, err := mailNightFileNumbers(n.dir)
+	if err != nil {
+		return mailNightFail(transport.MailNightCodeFilesLow, "the free file numbers of the disk could not be read: "+boundedNativeDetail(err.Error()))
+	}
+	if total > 0 && left < min(total/transport.MailNightFilesFloorShare, transport.MailNightFilesFloorMost) {
+		return mailNightFail(transport.MailNightCodeFilesLow,
+			fmt.Sprintf("the disk that keeps the mail has %d of %d file numbers (inodes) left", left, total))
+	}
+	return nil
 }
 
 // lowestThreadPriority puts the calling thread last for the processor and the
@@ -199,11 +233,8 @@ func (n *mailNights) sweep() {
 // mailboxes, never the newest three of one; when that is not enough no copy
 // is made. The mail itself is never touched.
 func (n *mailNights) makeRoom() ([]transport.MailNightEvicted, error) {
-	free, err := mailNightFreeBytes(n.dir)
-	if err != nil {
-		return nil, mailNightFail(transport.MailNightCodeDiskLow, "the free space of the disk could not be read: "+boundedNativeDetail(err.Error()))
-	}
-	if free >= transport.MailNightDiskFloorBytes {
+	short := n.short()
+	if short == nil {
 		return nil, nil
 	}
 	type choice struct {
@@ -228,7 +259,7 @@ func (n *mailNights) makeRoom() ([]transport.MailNightEvicted, error) {
 	})
 	touched := map[int]int{}
 	for _, one := range choices {
-		if free >= transport.MailNightDiskFloorBytes {
+		if short == nil {
 			break
 		}
 		if err := n.root.RemoveAll(path.Join(mailNightAccountDir(one.domainID, one.accountID), one.copy.name)); err != nil {
@@ -236,9 +267,7 @@ func (n *mailNights) makeRoom() ([]transport.MailNightEvicted, error) {
 		}
 		touched[one.accountID] = one.domainID
 		_ = unix.Syncfs(int(n.dir.Fd())) // some file systems give the space back only then
-		if free, err = mailNightFreeBytes(n.dir); err != nil {
-			break
-		}
+		short = n.short()
 	}
 	var evicted []transport.MailNightEvicted
 	for accountID, domainID := range touched {
@@ -248,10 +277,75 @@ func (n *mailNights) makeRoom() ([]transport.MailNightEvicted, error) {
 		}
 		evicted = append(evicted, transport.MailNightEvicted{AccountID: accountID, MailNightHeld: mailNightHeldOf(copies, -1)})
 	}
-	if err != nil || free < transport.MailNightDiskFloorBytes {
-		return evicted, mailNightFail(transport.MailNightCodeDiskLow, "less than 2 GB is free on the disk that keeps the mail")
+	if short != nil {
+		return evicted, short
 	}
 	return evicted, nil
+}
+
+// mailNightAccountLimit bounds what is read of a copy's account.json.
+const mailNightAccountLimit = 1 << 20
+
+// copyOf answers whether a copy is of this mailbox: the address in its
+// account.json. The folder's numbers alone do not prove it, because a Panel
+// database that went back to an earlier state gives numbers a second time.
+func (n *mailNights) copyOf(dir string, one mailNightCopy, address string) (bool, error) {
+	file, err := n.root.Open(path.Join(dir, one.name, mailNightAccountFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, mailNightAccountLimit))
+	if err != nil {
+		return false, err
+	}
+	var account struct {
+		Address string `json:"address"`
+	}
+	if json.Unmarshal(raw, &account) != nil {
+		return false, nil
+	}
+	return account.Address != "" && account.Address == address, nil
+}
+
+// thinMailNights deletes every copy of one mailbox but the newest.
+func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, resp *transport.MailNightThinResponse) error {
+	nights, err := openMailNights(false)
+	if err != nil || nights == nil {
+		return err
+	}
+	defer nights.close()
+	dir := mailNightAccountDir(req.DomainID, req.AccountID)
+	copies, _, err := nights.copies(dir)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for i := 0; i < len(copies)-1; i++ {
+		if err := nights.root.RemoveAll(path.Join(dir, copies[i].name)); err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		resp.Removed++
+	}
+	if copies, _, err = nights.copies(dir); err != nil {
+		return errors.Join(failed, err)
+	}
+	resp.MailNightHeld = mailNightHeldOf(copies, nights.measureInTime(ctx, []string{dir}, true))
+	return failed
+}
+
+// keepMailNightFloor is makeRoom without a copy to be made.
+func keepMailNightFloor() ([]transport.MailNightEvicted, error) {
+	nights, err := openMailNights(false)
+	if err != nil || nights == nil {
+		return nil, err
+	}
+	defer nights.close()
+	return nights.makeRoom()
 }
 
 func makeMailNight(ctx context.Context, req *transport.MailNightMakeRequest, resp *transport.MailNightMakeResponse) error {
@@ -288,6 +382,14 @@ func makeMailNight(ctx context.Context, req *transport.MailNightMakeRequest, res
 	}
 	number := 1
 	if len(copies) > 0 {
+		same, err := nights.copyOf(dir, copies[len(copies)-1], req.Account.Address)
+		if err != nil {
+			return err
+		}
+		if !same {
+			return mailNightFail(transport.MailNightCodeOtherMailbox,
+				"the copies in "+path.Join(mailNightsFolder, dir)+" of the mail folder belong to another mailbox that had this number before; nothing was changed in them")
+		}
 		number = copies[len(copies)-1].sequence + 1
 	}
 	if number > mailNightMaxSequence {
@@ -431,13 +533,24 @@ func finishMailNight(req *transport.MailNightFinishRequest, resp *transport.Mail
 	if copies, _, err = nights.copies(dir); err != nil {
 		return err
 	}
-	bytes, err := nights.measure([]string{dir}, true)
-	if err != nil {
-		log.Printf("mail copy: the size of the copies of mailbox #%d is not known: %v", req.AccountID, err)
-		bytes = -1
-	}
-	resp.MailNightHeld = mailNightHeldOf(copies, bytes)
+	resp.MailNightHeld = mailNightHeldOf(copies, nights.measureInTime(context.Background(), []string{dir}, true))
 	return nil
+}
+
+// mailNightMeasureTime is how long an answer waits for a size; after it the
+// size is not known (tests shorten it).
+var mailNightMeasureTime = 30 * time.Second
+
+// measureInTime is measure with a time limit; -1 when the size is not known.
+func (n *mailNights) measureInTime(ctx context.Context, dirs []string, live bool) int64 {
+	ctx, cancel := context.WithTimeout(ctx, mailNightMeasureTime)
+	defer cancel()
+	bytes, err := n.measure(ctx, dirs, live)
+	if err != nil {
+		log.Printf("mail copy: the size of the copies in %s is not known: %v", strings.Join(dirs, ", "), err)
+		return -1
+	}
+	return bytes
 }
 
 // measure is the disk only the copies hold: folder lists, the small files,
@@ -445,13 +558,14 @@ func finishMailNight(req *transport.MailNightFinishRequest, resp *transport.Mail
 // mailbox has a name there too and costs nothing). With live the newest copy
 // of the one mailbox in dirs is taken as the mailbox as it is now, so only
 // what it no longer has is looked up one by one.
-func (n *mailNights) measure(dirs []string, live bool) (int64, error) {
+func (n *mailNights) measure(ctx context.Context, dirs []string, live bool) (int64, error) {
 	type file struct {
 		names, links uint64
 		bytes        int64
 	}
 	var (
 		total  int64
+		looked int
 		inBox  []uint64
 		others = map[uint64]*file{}
 	)
@@ -463,7 +577,15 @@ func (n *mailNights) measure(dirs []string, live bool) (int64, error) {
 		defer top.Close()
 		var down func(dir int, inMessages bool) error
 		down = func(dir int, inMessages bool) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			return readMailNightDir(dir, func(name string, inode uint64, kind byte) error {
+				if looked++; looked%512 == 0 {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+				}
 				if newest && inMessages && kind == unix.DT_REG {
 					inBox = append(inBox, inode)
 					return nil
@@ -526,12 +648,74 @@ func (n *mailNights) measure(dirs []string, live bool) (int64, error) {
 // the list is read every ten minutes, and nothing is added to them.
 var heldMailNightSizes = struct {
 	sync.Mutex
-	known map[string]heldMailNightSize
-}{known: map[string]heldMailNightSize{}}
+	turn    sync.Mutex
+	known   map[string]heldMailNightSize
+	running map[string]chan struct{}
+}{known: map[string]heldMailNightSize{}, running: map[string]chan struct{}{}}
 
 type heldMailNightSize struct {
 	bytes int64
 	at    time.Time
+}
+
+// Seams: how long the list waits for sizes, and how long one may take.
+var (
+	heldMailNightListWait    = 10 * time.Second
+	heldMailNightMeasureTime = 10 * time.Minute
+)
+
+// heldMailNightSizeOf is the known size of a deleted mailbox's copies. An
+// unknown or old one is measured in the background at the lowest priority;
+// the caller waits until deadline at the most and is told -1 when it is not
+// ready: the list is read again every ten minutes.
+func heldMailNightSizeOf(key string, dirs []string, deadline time.Time) int64 {
+	heldMailNightSizes.Lock()
+	size, known := heldMailNightSizes.known[key]
+	ready := heldMailNightSizes.running[key]
+	if known && time.Since(size.at) < time.Hour {
+		heldMailNightSizes.Unlock()
+		return size.bytes
+	}
+	if ready == nil {
+		ready = make(chan struct{})
+		heldMailNightSizes.running[key] = ready
+		go func() {
+			bytes := int64(-1)
+			quietly(func() {
+				heldMailNightSizes.turn.Lock() // one at a time
+				defer heldMailNightSizes.turn.Unlock()
+				nights, err := openMailNights(false)
+				if err != nil || nights == nil {
+					return
+				}
+				defer nights.close()
+				ctx, cancel := context.WithTimeout(context.Background(), heldMailNightMeasureTime)
+				defer cancel()
+				if measured, err := nights.measure(ctx, dirs, false); err == nil {
+					bytes = measured
+				}
+			}, func(any) {})
+			heldMailNightSizes.Lock()
+			heldMailNightSizes.known[key] = heldMailNightSize{bytes: bytes, at: time.Now()}
+			delete(heldMailNightSizes.running, key)
+			heldMailNightSizes.Unlock()
+			close(ready)
+		}()
+	}
+	heldMailNightSizes.Unlock()
+	wait := time.NewTimer(max(time.Until(deadline), 0))
+	defer wait.Stop()
+	select {
+	case <-ready:
+		heldMailNightSizes.Lock()
+		defer heldMailNightSizes.Unlock()
+		return heldMailNightSizes.known[key].bytes
+	case <-wait.C:
+	}
+	if known {
+		return size.bytes // the last known one, until the new one is ready
+	}
+	return -1
 }
 
 // heldMailNights lists the copies whose domain or mailbox the Panel no longer
@@ -576,20 +760,11 @@ func heldMailNights(liveDomains, liveAccounts []int) ([]transport.HeldItemInfo, 
 		return nil, err
 	}
 	out := make([]transport.HeldItemInfo, 0, len(order))
-	heldMailNightSizes.Lock()
-	defer heldMailNightSizes.Unlock()
+	deadline := time.Now().Add(heldMailNightListWait)
 	for _, key := range order {
 		item := *items[key]
-		cacheKey := fmt.Sprintf("%s %d", item.Path, item.Files)
-		size, known := heldMailNightSizes.known[cacheKey]
-		if !known || time.Since(size.at) > time.Hour {
-			size = heldMailNightSize{at: time.Now()}
-			if size.bytes, err = nights.measure(folders[key], false); err != nil {
-				size.bytes = -1
-			}
-			heldMailNightSizes.known[cacheKey] = size
-		}
-		item.Bytes, item.Unknown = max(size.bytes, 0), size.bytes < 0
+		bytes := heldMailNightSizeOf(fmt.Sprintf("%s %d", item.Path, item.Files), folders[key], deadline)
+		item.Bytes, item.Unknown = max(bytes, 0), bytes < 0
 		out = append(out, item)
 	}
 	return out, nil
@@ -600,7 +775,7 @@ func heldMailNights(liveDomains, liveAccounts []int) ([]transport.HeldItemInfo, 
 // decision, as for every held item.
 func removeHeldMailNights(domainID, accountID int) (absent bool, err error) {
 	if !mailNightMu.TryLock() {
-		return false, errors.New("a mailbox is being copied right now; nothing was removed")
+		return false, errMailNightBusy
 	}
 	defer mailNightMu.Unlock()
 	nights, err := openMailNights(false)

@@ -27,6 +27,10 @@ type mailNightFixture struct {
 	copies map[int]int
 	answer func(transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error)
 	finish func(transport.MailNightFinishRequest) (transport.MailNightFinishResponse, error)
+	floor  transport.MailNightFloorResponse
+	floors int
+	thin   func(transport.MailNightThinRequest) (transport.MailNightThinResponse, error)
+	thins  []int
 }
 
 const (
@@ -62,10 +66,26 @@ func newMailNightFixture(t *testing.T) *mailNightFixture {
 		return f.finish(req)
 	}
 	mailNightNow = func() time.Time { return f.now }
-	t.Cleanup(func() { mailNightAgent, mailNightAgentFinish, mailNightNow = savedMake, savedFinish, savedNow })
+	savedFloor, savedThin := mailNightAgentFloor, mailNightAgentThin
+	mailNightAgentFloor = func(*Panel, context.Context, transport.MailNightFloorRequest) (transport.MailNightFloorResponse, error) {
+		f.floors++
+		return f.floor, nil
+	}
+	f.thin = func(transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
+		return transport.MailNightThinResponse{Removed: 2, MailNightHeld: transport.MailNightHeld{Copies: 1, NewestAt: mailNightStamp(f.now), OldestAt: mailNightStamp(f.now), Bytes: 10}}, nil
+	}
+	mailNightAgentThin = func(_ *Panel, _ context.Context, req transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
+		f.thins = append(f.thins, req.AccountID)
+		return f.thin(req)
+	}
+	t.Cleanup(func() {
+		mailNightAgent, mailNightAgentFinish, mailNightNow = savedMake, savedFinish, savedNow
+		mailNightAgentFloor, mailNightAgentThin = savedFloor, savedThin
+	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
 	mux.HandleFunc(mailNightsPath, f.panel.handleMailNights)
+	mux.HandleFunc(mailNightsThinPath, f.panel.handleMailNightsThin)
 	f.handler = provingAuth(f.panel, mux)
 	return f
 }
@@ -268,7 +288,9 @@ func TestMailNightPausesForTheWholeServer(t *testing.T) {
 	for _, one := range f.made[2:] {
 		kinds = append(kinds, one.Kind)
 	}
-	if !slices.Equal(kinds, []string{"now", "now", "night", "night", "night"}) {
+	// The refused turn was a press's, so the night comes first; its copy is
+	// the answer to the first mailbox's press too.
+	if !slices.Equal(kinds, []string{"night", "now", "night", "night"}) {
 		t.Fatalf("after the pause: %v", kinds)
 	}
 }
@@ -402,5 +424,268 @@ func TestMailNightWaitsNeverLongerThanItsHour(t *testing.T) {
 	}
 	if got := mailNightNext(at); !got.Equal(time.Date(2026, 12, 23, 2, 30, 0, 0, zone)) {
 		t.Fatalf("next = %v", got)
+	}
+}
+
+const nightPressPath = "/api/v1/domains/9902/mail/backups"
+
+// Somebody who presses again after every copy holds nobody up: presses and
+// the night take turns, and a mailbox a press copied waits an hour.
+func TestMailNightPressesTakeTurnsWithTheNight(t *testing.T) {
+	f := newMailNightFixture(t)
+	good := f.answer
+	refused := 0
+	f.answer = func(req transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error) {
+		if len(f.made) > 50 {
+			t.Fatal("the presses never end")
+		}
+		if recorder := f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`); recorder.Code == http.StatusConflict {
+			wantStatus(t, recorder, http.StatusConflict, errCodeMailNightJust)
+			refused++
+		}
+		return good(req)
+	}
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
+	f.run()
+	other, pressed := -1, map[int]int{}
+	for i, one := range f.made {
+		if one.AccountID == nightBoxOther && other < 0 {
+			other = i
+		}
+		if one.Kind == transport.MailNightKindPressed {
+			pressed[one.AccountID]++
+			if i > 0 && f.made[i-1].Kind == transport.MailNightKindPressed && other < 0 {
+				t.Fatal("two presses in a row while the night waited")
+			}
+		}
+	}
+	if other < 0 || other > 6 || refused == 0 {
+		t.Fatalf("the other customer's mailbox came as number %d of %d, %d presses refused", other, len(f.made), refused)
+	}
+	if pressed[nightBoxOne] > 2 || pressed[nightBoxTwo] > 2 {
+		t.Fatalf("copied by presses within one hour: %v", pressed)
+	}
+}
+
+func TestMailNightPressSaysWhenItIsPossibleAgain(t *testing.T) {
+	f := newMailNightFixture(t)
+	f.run()
+	view := func() map[string]any {
+		var out map[string]any
+		if err := json.Unmarshal(f.as(t, authzMatrixCustomerID, http.MethodGet, nightPressPath, "").Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if view()["press_again_at"] != nil {
+		t.Fatal("the night's copy closed the button")
+	}
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
+	f.run()
+	again := mailNightStamp(f.now.Add(time.Hour))
+	if got := view()["press_again_at"]; got != again {
+		t.Fatalf("possible again at %v, want %s", got, again)
+	}
+	f.now = f.now.Add(59 * time.Minute)
+	recorder := f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`)
+	wantStatus(t, recorder, http.StatusConflict, errCodeMailNightJust)
+	if !strings.Contains(recorder.Body.String(), again) {
+		t.Fatalf("the answer does not say when: %s", recorder.Body.String())
+	}
+	// A mailbox made since is copied; the others wait for their hour.
+	f.exec(t, `INSERT INTO email_accounts (id, domain_id, address, password_hash) VALUES (9940, 9902, 'new@customer.matrix.test', 'x')`)
+	recorder = f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`)
+	if body := recorder.Body.String(); recorder.Code != http.StatusOK || !strings.Contains(body, `"queued":1`) || !strings.Contains(body, `"just_copied":2`) {
+		t.Fatalf("%d %s", recorder.Code, body)
+	}
+	f.now = f.now.Add(2 * time.Minute)
+	if view()["press_again_at"] != nil {
+		t.Fatal("the hour is over")
+	}
+}
+
+// A refused press comes back as a press, never as one more night, and does
+// not take the place of a night that waits for its own next try.
+func TestMailNightRefusedPressIsTriedAgainAsAPress(t *testing.T) {
+	f := newMailNightFixture(t)
+	f.run() // the night of this day
+	good := f.answer
+	busy := func(transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error) {
+		return transport.MailNightMakeResponse{Code: transport.MailNightCodeMailboxBusy}, nil
+	}
+	f.now = f.now.Add(time.Minute)
+	for range 11 {
+		f.answer, f.made = busy, nil
+		wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
+		f.run()
+		f.answer = good
+		f.now = f.now.Add(61 * time.Minute)
+		f.run()
+		for _, one := range f.made {
+			if one.Kind != transport.MailNightKindPressed {
+				t.Fatalf("at %v: a %q copy of mailbox %d", f.now, one.Kind, one.AccountID)
+			}
+		}
+		if len(f.made) != 4 || f.row(t, nightBoxOne, "reason_code") != "" {
+			t.Fatalf("tried %d times", len(f.made))
+		}
+		f.now = f.now.Add(61 * time.Minute) // past the press's own hour
+		if f.now.Hour() >= 1 && f.now.Hour() < 3 {
+			break // the next night
+		}
+	}
+}
+
+func TestMailNightThatWasRefusedStaysANightAfterAPress(t *testing.T) {
+	f := newMailNightFixture(t)
+	good := f.answer
+	f.answer = func(req transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error) {
+		if req.AccountID == nightBoxOne {
+			return transport.MailNightMakeResponse{Code: transport.MailNightCodeMailboxBusy}, nil
+		}
+		return good(req)
+	}
+	f.run() // the night of mailbox one is refused
+	f.now = f.now.Add(10 * time.Minute)
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
+	f.run() // and so is a press
+	f.answer, f.made = good, nil
+	f.now = f.now.Add(55 * time.Minute)
+	f.run()
+	if len(f.made) != 1 || f.made[0].AccountID != nightBoxOne || f.made[0].Kind != transport.MailNightKindNight || f.row(t, nightBoxOne, "next_try_at") != "" {
+		t.Fatalf("made = %+v", f.made)
+	}
+}
+
+func TestMailNightReadErrorEndsNoNight(t *testing.T) {
+	f := newMailNightFixture(t)
+	good := f.answer
+	f.answer = func(req transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error) {
+		return transport.MailNightMakeResponse{Code: transport.MailNightCodeBusy}, nil
+	}
+	f.run() // the night has begun
+	f.answer, f.made = good, nil
+	f.exec(t, `ALTER TABLE mail_night_copies RENAME TO away`)
+	f.run()
+	if s, err := f.panel.readMailNightSettings(context.Background()); err != nil || s.State != "running" || len(f.made) != 0 {
+		t.Fatalf("settings = %+v %v", s, err)
+	}
+	f.exec(t, `ALTER TABLE away RENAME TO mail_night_copies`)
+	f.run()
+	if got := f.accounts(); !slices.Equal(got, []int{nightBoxOne, nightBoxTwo, nightBoxOther}) {
+		t.Fatalf("went on with %v", got)
+	}
+}
+
+// The disk is looked at every hour, also when no copy is due.
+func TestMailNightFloorIsKeptBetweenTheNights(t *testing.T) {
+	f := newMailNightFixture(t)
+	f.run()
+	f.floors, f.made = 0, nil
+	f.now = f.now.Add(30 * time.Minute)
+	f.run()
+	if f.floors != 0 {
+		t.Fatal("looked again within the hour")
+	}
+	f.exec(t, `UPDATE mail_night_copies SET copies = 14`)
+	f.floor = transport.MailNightFloorResponse{Code: transport.MailNightCodeDiskLow, Detail: "less than 2 GB",
+		Evicted: []transport.MailNightEvicted{{AccountID: nightBoxOther, MailNightHeld: transport.MailNightHeld{Copies: 3, Bytes: -1}}}}
+	f.now = f.now.Add(31 * time.Minute)
+	f.run()
+	s, err := f.panel.readMailNightSettings(context.Background())
+	if err != nil || f.floors != 1 || len(f.made) != 0 || s.PauseCode != transport.MailNightCodeDiskLow || f.row(t, nightBoxOther, "copies") != "3" {
+		t.Fatalf("looked %d times, settings %+v %v", f.floors, s, err)
+	}
+	f.floor = transport.MailNightFloorResponse{}
+	f.now = f.now.Add(61 * time.Minute)
+	f.run()
+	if s, _ = f.panel.readMailNightSettings(context.Background()); s.PauseCode != "" || f.floors != 2 {
+		t.Fatalf("with room again: %+v", s)
+	}
+}
+
+// "Delete all copies but the newest": the administrator's, only while the
+// disk is nearly full, written down, one mailbox after the other.
+func TestMailNightThinIsTheAdministratorsAndOnlyWhileTheDiskIsLow(t *testing.T) {
+	f := newMailNightFixture(t)
+	f.run()
+	f.exec(t, `UPDATE mail_night_copies SET copies = 3, bytes = 100`)
+	press := func(user int) *httptest.ResponseRecorder {
+		return f.as(t, user, http.MethodPost, mailNightsThinPath, `{}`)
+	}
+	wantStatus(t, press(authzMatrixAdminID), http.StatusConflict, errCodeMailNightRoom)
+	f.floor = transport.MailNightFloorResponse{Code: transport.MailNightCodeFilesLow}
+	f.now = f.now.Add(61 * time.Minute)
+	f.run()
+	for _, user := range []int{authzMatrixCustomerID, authzMatrixResellerID} {
+		if got := press(user); got.Code != http.StatusForbidden {
+			t.Fatalf("user %d: %d %s", user, got.Code, got.Body.String())
+		}
+	}
+	type thinView struct {
+		Older int  `json:"older_copies"`
+		May   bool `json:"may_thin"`
+		Thin  struct {
+			Running    bool   `json:"running"`
+			Removed    int    `json:"removed"`
+			Failed     int    `json:"failed"`
+			FinishedAt string `json:"finished_at"`
+		} `json:"thin"`
+	}
+	view := func(recorder *httptest.ResponseRecorder) (out thinView) {
+		t.Helper()
+		wantStatus(t, recorder, http.StatusOK, "")
+		if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := view(f.as(t, authzMatrixAdminID, http.MethodGet, mailNightsPath, "")); !got.May || got.Older != 6 || got.Thin.Running || len(f.thins) != 0 {
+		t.Fatalf("before: %+v", got)
+	}
+	for range 2 { // pressed twice: once
+		if got := view(press(authzMatrixAdminID)); !got.Thin.Running || got.May {
+			t.Fatalf("pressed: %+v", got)
+		}
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM audit_logs WHERE action = 'mail.night.thin'`); n != 1 {
+		t.Fatalf("%d lines in the activity log", n)
+	}
+	good := f.thin
+	f.thin = func(req transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
+		if req.AccountID == nightBoxTwo {
+			return transport.MailNightThinResponse{Code: transport.MailNightCodeFailed, Detail: "input/output error"}, nil
+		}
+		return good(req)
+	}
+	f.floor, f.floors = transport.MailNightFloorResponse{}, 0
+	f.run()
+	got := view(f.as(t, authzMatrixAdminID, http.MethodGet, mailNightsPath, ""))
+	if !slices.Equal(f.thins, []int{nightBoxOne, nightBoxTwo, nightBoxOther}) || got.Thin.Running || got.Thin.Removed != 4 || got.Thin.Failed != 1 ||
+		got.Thin.FinishedAt == "" || got.May || f.floors != 1 || f.row(t, nightBoxOne, "copies") != "1" || f.row(t, nightBoxTwo, "copies") != "3" {
+		t.Fatalf("after: %+v thinned %v, looked %d times", got, f.thins, f.floors)
+	}
+}
+
+func TestHeldMailNightsBusyIsNoFailure(t *testing.T) {
+	now := time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)
+	f := newMailNightFixture(t)
+	fake := fakeHolding(t, now)
+	fake.inventory.Items = []transport.HeldItemInfo{{Kind: transport.HeldItemMailNights, DomainID: 7000, AccountID: 5, Files: 1}}
+	saved := holdingAgentRemove
+	defer func() { holdingAgentRemove = saved }()
+	holdingAgentRemove = func(*Panel, context.Context, transport.RemoveHeldItemRequest) (transport.RemoveHeldItemResponse, error) {
+		return transport.RemoveHeldItemResponse{Busy: true, Error: "a mailbox is being copied right now"}, nil
+	}
+	rec := holdingRecord{Kind: transport.HeldItemMailNights, DomainID: 7000, AccountID: 5, ID: holdingNightsID(7000, 5)}
+	seedHoldingRecord(t, f.panel, rec, now.Add(-time.Hour))
+	f.panel.runHoldingStep(context.Background())
+	recorder := httptest.NewRecorder()
+	f.panel.handleDeletionHoldingItem(recorder, holdingRequestAs(t, http.MethodDelete, holdingPath+"/"+rec.ID, roleAdmin))
+	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "HOLDING_REMOVE_BUSY") {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+	if kept, ok := f.panel.readHoldingRecord(context.Background(), rec.ID); !ok || kept.Failure != nil || kept.Attempts != 0 || kept.NextTryAt != "" {
+		t.Fatalf("record = %+v %v", kept, ok)
 	}
 }

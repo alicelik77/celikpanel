@@ -130,6 +130,20 @@ func protectedBuildGateOperations() []buildGateOperation {
 			}
 			return ""
 		}},
+		{name: "MailNightFloorV1", run: func(expected string) string {
+			var response transport.MailNightFloorResponse
+			if err := agent.MailNightFloorV1(&transport.MailNightFloorRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailNightThinV1", run: func(expected string) string {
+			var response transport.MailNightThinResponse
+			if err := agent.MailNightThinV1(&transport.MailNightThinRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

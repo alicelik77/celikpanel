@@ -89,3 +89,9 @@ sudo rm -r back
 ```
 
 `all` brings back every message; `mailbox Sent` in its place brings back one folder. Without the panel no new copies are made, and none is deleted.
+
+When the panel's data was put back to an earlier state, a new mailbox can get a number that another mailbox had. The panel then copies nothing for it and names the folder of the other mailbox's copies. Move that folder to another place, and the copies of the new mailbox begin by themselves:
+
+```
+sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34
+```

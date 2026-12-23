@@ -70,7 +70,8 @@ export function DomainMailBackups({ domainId, readOnly = false }: { domainId: nu
                 showToast('error', `${t('mnight.nowFailed')} ${apiErrorText(await readApiError(res), t)}`);
                 return 'refused';
             }
-            showToast('success', t('mnight.queued'));
+            const answer = await res.json().then((body: unknown) => body as { queued?: number; just_copied?: number } | null, () => null);
+            showToast('success', answer?.just_copied ? t('mnight.queuedSome', { n: answer.queued ?? 0, just: answer.just_copied }) : t('mnight.queued'));
             return 'saved';
         } catch {
             // No answer: whether they were queued is not known; the list is read again.
@@ -98,12 +99,13 @@ export function DomainMailBackups({ domainId, readOnly = false }: { domainId: nu
                             <>
                                 {!readOnly && value.mayStart && (
                                     <div className="flex flex-wrap items-center gap-3">
-                                        <Button type="button" variant="primary" icon={Archive} loading={starter.saving} disabled={stale || nightsUnderWay(value) > 0}
+                                        <Button type="button" variant="primary" icon={Archive} loading={starter.saving} disabled={stale || nightsUnderWay(value) > 0 || value.pressAgainAt !== ''}
                                             onClick={() => void start()} className="max-sm:min-h-11" data-mail-night-start="">
                                             {t('mnight.now')}
                                         </Button>
                                         <p className="min-w-0 max-w-[60ch] flex-1 basis-60 text-xs text-fg-muted" role="status">
-                                            {nightsUnderWay(value) > 0 && !value.paused ? t('mnight.working', { n: nightsUnderWay(value) }) : t('mnight.nowHint')}
+                                            {nightsUnderWay(value) > 0 && !value.paused ? t('mnight.working', { n: nightsUnderWay(value) })
+                                                : value.pressAgainAt ? t('mnight.again', { date: formatDateTime(value.pressAgainAt, locale) }) : t('mnight.nowHint')}
                                         </p>
                                     </div>
                                 )}

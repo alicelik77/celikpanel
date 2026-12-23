@@ -370,6 +370,8 @@ func (p *Panel) adoptHeldItems(ctx context.Context) error {
 // holdingRemoval is how one removal ended.
 type holdingRemoval struct {
 	Removed bool
+	// Busy: its copies are being used at this moment; asked again in a moment.
+	Busy bool
 	// Failure: why it did not; the record keeps it.
 	Failure *holdingFailure
 }
@@ -399,6 +401,11 @@ func (p *Panel) removeHeldItem(ctx context.Context, r *http.Request, rec holding
 	details := map[string]any{"kind": rec.Kind, "domain": rec.Domain, "mailbox": rec.Mailbox, "bytes": rec.Bytes, "by": "schedule"}
 	if r != nil {
 		details["by"] = "administrator"
+	}
+	if callErr == nil && resp.Busy {
+		// Nothing failed: its copies are being used at this moment. The row
+		// stays as it is and the next look, or the next press, asks again.
+		return holdingRemoval{Busy: true}, nil
 	}
 	var failure *holdingFailure
 	var serverErr rpc.ServerError
@@ -618,6 +625,11 @@ func (p *Panel) handleDeletionHoldingItem(w http.ResponseWriter, r *http.Request
 		outcome, err := p.removeHeldItem(r.Context(), r, rec)
 		if err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if outcome.Busy {
+			writeCodedError(w, http.StatusConflict, "HOLDING_REMOVE_BUSY",
+				"a mailbox is being copied at this moment; nothing was removed, press Delete now again in a moment", "")
 			return
 		}
 		if outcome.Failure != nil {

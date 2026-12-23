@@ -6,6 +6,7 @@ import type { MailNightsKey } from '../i18n/mailNights';
 // Gecelik posta kopyaları: iki adres, çözücüleri ve durum ile neden sözleri.
 
 export const MAIL_NIGHTS_URL = '/api/v1/mail/backups';
+export const MAIL_NIGHTS_THIN_URL = `${MAIL_NIGHTS_URL}/keep-newest`;
 export const domainMailNightsURL = (domainId: number) => `/api/v1/domains/${domainId}/mail/backups`;
 
 export type NightState = 'copying' | 'queued' | 'failed' | 'done' | 'none';
@@ -42,6 +43,8 @@ export interface DomainNights {
     nightRunning: boolean;
     nextNightAt: string;
     mayStart: boolean;
+    /** Every mailbox was copied by the button within the hour: from when it can be pressed again; "" when it can. */
+    pressAgainAt: string;
 }
 
 export interface NightProblem {
@@ -72,6 +75,11 @@ export interface ServerNights {
     current: string;
     problems: NightProblem[];
     moreProblems: boolean;
+    /** Copies that are not the newest of their mailbox. */
+    olderCopies: number;
+    /** "Delete all copies but the newest" is offered: the disk is nearly full and there are older ones. */
+    mayThin: boolean;
+    thin: { running: boolean; removed: number; failed: number };
 }
 
 type Raw = Record<string, unknown>;
@@ -112,11 +120,13 @@ export function decodeDomainNights(raw: unknown): DomainNights {
             };
         }),
         paused: pauseOf(body.paused), nightRunning: body.night_running === true, nextNightAt: text(body.next_night_at), mayStart: body.may_start === true,
+        pressAgainAt: text(body.press_again_at),
     };
 }
 
 export function decodeServerNights(raw: unknown): ServerNights {
     const body = object(raw);
+    const thin = object(body.thin ?? {});
     return {
         nights: need(body.nights), min: need(body.min_nights), max: need(body.max_nights), running: body.running === true,
         finishedAt: text(body.finished_at), nextNightAt: text(body.next_night_at), paused: pauseOf(body.paused),
@@ -126,11 +136,12 @@ export function decodeServerNights(raw: unknown): ServerNights {
             address: text(one.address), domain: text(one.domain), reasonCode: text(one.reason_code), class: classOf(one.class),
             detail: text(one.detail), newestAt: text(one.newest_at), nextTryAt: text(one.next_try_at),
         })),
-        moreProblems: body.more_problems === true,
+        moreProblems: body.more_problems === true, olderCopies: count(body.older_copies), mayThin: body.may_thin === true,
+        thin: { running: thin.running === true, removed: count(thin.removed), failed: count(thin.failed) },
     };
 }
 
-const REASONS = new Set(['disk_low', 'no_hard_links', 'store_unsupported', 'other_file_system', 'folder_missing', 'unsafe_folder', 'mailbox_busy',
+const REASONS = new Set(['disk_low', 'files_low', 'other_mailbox', 'too_many_folders', 'no_hard_links', 'store_unsupported', 'other_file_system', 'folder_missing', 'unsafe_folder', 'mailbox_busy',
     'too_many_messages', 'time_limit', 'busy', 'unanswered', 'copy_failed', 'invalid']);
 
 /** The two sentences of a reason: why, and the next action. A code this page does not know reads as "could not be made". */

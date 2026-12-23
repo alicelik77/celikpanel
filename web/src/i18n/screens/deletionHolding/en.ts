@@ -9,9 +9,9 @@
 
 export const enDeletionHoldingScreens = {
     'holding.title': 'What deletions left',
-    'holding.intro': 'The stored mail of deleted domains and mailboxes, its nightly copies, and the backups of deleted domains on this server are kept here 30 days, then deleted by themselves. Deleting a mail item also deletes its nightly copies. Copies at a remote backup destination are not touched.',
+    'holding.intro': 'The mail of deleted domains and mailboxes, its nightly copies, and the backups of deleted domains on this server are kept here 30 days, then deleted. Deleting a mail item also deletes its nightly copies. Remote backups are not touched.',
     'holding.checking': 'Reading what deletions left…',
-    'holding.unread': 'The list could not be read, so nothing is shown; this does not mean it is empty. Nothing was changed.',
+    'holding.unread': 'The list could not be read; this does not mean it is empty. Nothing was changed.',
     'holding.empty': 'Nothing is kept from deletions.',
     'holding.summary': 'Items: {n}, {size} in all; the first is deleted on {date}',
     'holding.row': '{size}; kept until {date}, then deleted',
@@ -66,6 +66,7 @@ export const enDeletionHoldingScreens = {
     'err.HOLDING_LEFT_UNKNOWN': 'No answer came; whether it moved is not known. If it is still listed, try again.',
     'err.HOLDING_LEFT_IN_USE': 'This address has a mailbox again; nothing was moved.',
     'err.HOLDING_REMOVE_FAILED': 'It was not deleted; the reason is under the row’s Details. It stays in the list and is tried again by itself; once the cause is fixed, press Delete now… again.',
+    'err.HOLDING_REMOVE_BUSY': 'A mailbox is being copied right now, so nothing was deleted. Try again in a moment.',
     'err.HOLDING_REMOVE_UNKNOWN': 'No answer came, so it is not known whether it was deleted. The list is read again; if it is still there, press Delete now… again.',
 } as const;
 

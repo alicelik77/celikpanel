@@ -265,6 +265,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.HoldLeftMailFolderV1 Agent.StartMailCopyV1 Agent.StopMailCopyV1
 		Agent.MailSearchPackageV1 Agent.MailSearchApplyV1 Agent.MailSearchMailboxV1 Agent.MailSearchStopV1
 		Agent.MailNightMakeV1 Agent.MailNightFinishV1
+		Agent.MailNightFloorV1 Agent.MailNightThinV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityFilesystem, `
 		Agent.ChmodFile Agent.ClearLogs Agent.CreateFileOrDir Agent.DeleteFileOrDir
@@ -515,6 +516,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// it its name writes the disk out and removes old copies.
 	"Agent.MailNightMakeV1":              agentRPCMailNightTimeout,
 	"Agent.MailNightFinishV1":            agentRPCMailNightTimeout,
+	"Agent.MailNightFloorV1":             agentRPCMailNightTimeout,
+	"Agent.MailNightThinV1":              agentRPCMailNightTimeout,
 	"Agent.TogglePHPExtension":           agentRPCMutationTimeout,
 	"Agent.UpdateConfig":                 agentRPCMutationTimeout,
 	"Agent.UpdateCronJob":                agentRPCMutationTimeout,

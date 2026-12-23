@@ -57,6 +57,8 @@ sudo chown -R vmail:vmail back
 sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
 sudo rm -r back</code></pre>
 <p><code>all</code> bütün iletileri getirir; yerine <code>mailbox Sent</code> yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez.</p>
+<p>Panelin verileri eski bir duruma döndürüldüyse yeni bir kutu, daha önce başka bir kutunun olan numarayı alabilir. Panel o zaman bu kutu için hiçbir şey kopyalamaz ve öteki kutunun kopyalarının klasörünü yazar. O klasörü başka bir yere koyun; yeni kutunun kopyaları kendiliğinden başlar:</p>
+<pre class="guide-code"><code>sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34</code></pre>
 <nav class="guide-pager" aria-label="Bölümler"><a rel="prev" href="vpn.html"><span>Önceki</span>VPN: sunucuya güvenli erişim</a><a rel="next" href="recovery.html"><span>Sonraki</span>Yönetici için kurtarmanın temelleri</a></nav>
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">

@@ -28,6 +28,15 @@ const (
 	// MailNightDiskFloorBytes is the free space below which old copies go and
 	// no new one is made (the copy tool's floor).
 	MailNightDiskFloorBytes = MailSearchDiskFloorBytes
+	// The file system's free file numbers have a floor too: one in
+	// MailNightFilesFloorShare must be free, but never more than
+	// MailNightFilesFloorMost are asked for. A file system that names no
+	// number (btrfs) is not asked.
+	MailNightFilesFloorShare = 20
+	MailNightFilesFloorMost  = 1_000_000
+	// MailNightPressAgainSeconds: a mailbox copied by a press is not copied
+	// by another press for so long.
+	MailNightPressAgainSeconds = 3600
 )
 
 // How a copy was started.
@@ -46,8 +55,11 @@ const (
 	MailNightCodeFolderMissing = "folder_missing"
 	MailNightCodeUnsafeFolder  = "unsafe_folder"
 	MailNightCodeDiskLow       = "disk_low"
+	MailNightCodeFilesLow      = "files_low"
+	MailNightCodeOtherMailbox  = "other_mailbox"
 	MailNightCodeMailboxBusy   = "mailbox_busy"
 	MailNightCodeTooMany       = "too_many_messages"
+	MailNightCodeTooManyDirs   = "too_many_folders"
 	MailNightCodeTimeLimit     = "time_limit"
 	MailNightCodeFailed        = "copy_failed"
 	MailNightCodeUnanswered    = "unanswered"
@@ -69,7 +81,8 @@ func MailNightClassOf(code string) string {
 	case MailNightCodeUnanswered:
 		return MailNightClassUnknown
 	case MailNightCodeUnsupported, MailNightCodeOtherDisk, MailNightCodeNoHardLinks, MailNightCodeFolderMissing,
-		MailNightCodeUnsafeFolder, MailNightCodeDiskLow, MailNightCodeBusy, MailNightCodeMailboxBusy:
+		MailNightCodeUnsafeFolder, MailNightCodeDiskLow, MailNightCodeFilesLow, MailNightCodeOtherMailbox,
+		MailNightCodeBusy, MailNightCodeMailboxBusy:
 		return MailNightClassPrerequisite
 	}
 	return MailNightClassFailed
@@ -78,7 +91,12 @@ func MailNightClassOf(code string) string {
 // MailNightServerWide: a reason that holds for every mailbox of the server,
 // so the pass stops instead of asking for each one.
 func MailNightServerWide(code string) bool {
-	return code == MailNightCodeUnsupported || code == MailNightCodeNoHardLinks || code == MailNightCodeDiskLow
+	return code == MailNightCodeUnsupported || code == MailNightCodeNoHardLinks || MailNightDiskShort(code)
+}
+
+// MailNightDiskShort: the disk is nearly full, in bytes or in file numbers.
+func MailNightDiskShort(code string) bool {
+	return code == MailNightCodeDiskLow || code == MailNightCodeFilesLow
 }
 
 // MailNightRecovery is a mailbox's recovery address as the Panel holds it.
@@ -180,6 +198,37 @@ type MailNightFinishRequest struct {
 
 type MailNightFinishResponse struct {
 	Kept bool `json:"kept"`
+	MailNightHeld
+	Code   string `json:"code,omitempty"`
+	Class  string `json:"class,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// MailNightFloorRequest keeps the disk floor without making a copy: below it
+// the oldest copies go, never the newest three of a mailbox.
+type MailNightFloorRequest struct {
+	ExpectedBuildCommit string `json:"expected_build_commit"`
+}
+
+// MailNightFloorResponse: Code is empty when the disk has room (again).
+type MailNightFloorResponse struct {
+	Evicted []MailNightEvicted `json:"evicted,omitempty"`
+	Code    string             `json:"code,omitempty"`
+	Class   string             `json:"class,omitempty"`
+	Detail  string             `json:"detail,omitempty"`
+}
+
+// MailNightThinRequest deletes every copy of one mailbox but the newest: the
+// administrator's confirmed press while the disk is nearly full, never the
+// pass's own decision.
+type MailNightThinRequest struct {
+	ExpectedBuildCommit string `json:"expected_build_commit"`
+	DomainID            int    `json:"domain_id"`
+	AccountID           int    `json:"account_id"`
+}
+
+type MailNightThinResponse struct {
+	Removed int `json:"removed"`
 	MailNightHeld
 	Code   string `json:"code,omitempty"`
 	Class  string `json:"class,omitempty"`

@@ -27,9 +27,19 @@ import (
 //	                                        of the domain waits for its turn
 //	GET  /api/v1/mail/backups               the server (administrator)
 //	PUT  /api/v1/mail/backups               {"nights": n}, saved with Save
+//	POST /api/v1/mail/backups/keep-newest   {} administrator, only while the
+//	                                        disk is nearly full: every copy
+//	                                        but the newest of each mailbox
+//	                                        is deleted
 //
-// Reading changes nothing and starts nothing. Bringing mail back is not here
-// yet (slice 2), and no screen promises it.
+// Reading changes nothing and starts nothing.
+//
+// Presses and the night take turns, one mailbox each, and a mailbox a press
+// copied within the last hour is not copied by a press again: nobody can hold
+// up the others' night. A refused press is tried again as a press, so it
+// never counts as a night.
+//
+// The disk's floor is kept every hour, also between the nights.
 //
 // The long-work pattern of the search index: one goroutine, one mailbox at a
 // time, where it is kept in the database, so a restart goes on after the last
@@ -56,6 +66,12 @@ const (
 
 	errCodeMailNightNone   = "MAIL_NIGHT_NO_MAILBOX"
 	errCodeMailNightNights = "MAIL_NIGHT_NIGHTS_INVALID"
+	errCodeMailNightJust   = "MAIL_NIGHT_JUST_COPIED"
+	errCodeMailNightRoom   = "MAIL_NIGHT_DISK_HAS_ROOM"
+
+	mailNightsThinPath    = "/api/v1/mail/backups/keep-newest"
+	mailNightPressAgain   = transport.MailNightPressAgainSeconds * time.Second
+	mailNightLastWasPress = "press"
 )
 
 // Seams for tests.
@@ -72,6 +88,16 @@ var (
 		err := p.callAgentContext(ctx, "Agent.MailNightFinishV1", &req, &resp)
 		return resp, err
 	}
+	mailNightAgentFloor = func(p *Panel, ctx context.Context, req transport.MailNightFloorRequest) (transport.MailNightFloorResponse, error) {
+		var resp transport.MailNightFloorResponse
+		err := p.callAgentContext(ctx, "Agent.MailNightFloorV1", &req, &resp)
+		return resp, err
+	}
+	mailNightAgentThin = func(p *Panel, ctx context.Context, req transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
+		var resp transport.MailNightThinResponse
+		err := p.callAgentContext(ctx, "Agent.MailNightThinV1", &req, &resp)
+		return resp, err
+	}
 )
 
 type mailNightSettings struct {
@@ -85,13 +111,23 @@ type mailNightSettings struct {
 	PauseDetail string
 	PausedAt    string
 	RetryAt     string
+	LastStep    string
+	FloorNextAt string
+	// The administrator's "delete all copies but the newest".
+	ThinRequestedAt string
+	ThinCursor      int64
+	ThinRemoved     int
+	ThinFailed      int
+	ThinFinishedAt  string
 }
 
 func (p *Panel) readMailNightSettings(ctx context.Context) (mailNightSettings, error) {
 	var s mailNightSettings
 	err := p.db.GetDB().QueryRowContext(ctx, `SELECT nights, state, cursor, current_account_id, started_at, finished_at,
-		pause_code, pause_detail, paused_at, retry_at FROM mail_night_settings WHERE id = 1`).
-		Scan(&s.Nights, &s.State, &s.Cursor, &s.Current, &s.StartedAt, &s.FinishedAt, &s.PauseCode, &s.PauseDetail, &s.PausedAt, &s.RetryAt)
+		pause_code, pause_detail, paused_at, retry_at, last_step, floor_next_at,
+		thin_requested_at, thin_cursor, thin_removed, thin_failed, thin_finished_at FROM mail_night_settings WHERE id = 1`).
+		Scan(&s.Nights, &s.State, &s.Cursor, &s.Current, &s.StartedAt, &s.FinishedAt, &s.PauseCode, &s.PauseDetail, &s.PausedAt, &s.RetryAt,
+			&s.LastStep, &s.FloorNextAt, &s.ThinRequestedAt, &s.ThinCursor, &s.ThinRemoved, &s.ThinFailed, &s.ThinFinishedAt)
 	return s, err
 }
 
@@ -175,57 +211,177 @@ func (p *Panel) mailNightStep(ctx context.Context) bool {
 		return false
 	}
 	now := mailNightNow()
+	if s.ThinRequestedAt != "" {
+		return p.thinNextMailbox(ctx, s, now)
+	}
+	if !mailNightWaits(s.FloorNextAt, now) {
+		return p.keepMailNightFloor(ctx, s, now)
+	}
 	if s.PauseCode != "" && mailNightWaits(s.RetryAt, now) {
 		return false
 	}
-	db := p.db.GetDB()
-	// A press waits for one mailbox at the most, never for the whole pass.
-	const accounts = `FROM email_accounts a LEFT JOIN mail_night_copies c ON c.account_id = a.id
-		WHERE a.domain_id NOT IN (SELECT domain_id FROM domain_deletion_operations) AND `
-	next := func(where string, args ...any) (int64, bool) {
-		var id int64
-		err := db.QueryRowContext(ctx, `SELECT a.id `+accounts+where+` LIMIT 1`, args...).Scan(&id)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("[mail-nights] next mailbox: %v", err)
+	// A press waits for one mailbox at the most, never for the whole pass;
+	// and the pass waits for one press at the most, however many come.
+	turns := []func(context.Context, mailNightSettings, time.Time) (did, goOn bool){p.mailNightPress, p.mailNightOwnWork}
+	if s.LastStep == mailNightLastWasPress {
+		turns[0], turns[1] = turns[1], turns[0]
+	}
+	for _, turn := range turns {
+		if did, goOn := turn(ctx, s, now); did {
+			return goOn
 		}
-		return id, err == nil
 	}
-	if id, ok := next(`c.requested_at <> '' ORDER BY c.requested_at, a.id`); ok {
-		return p.copyMailboxForNight(ctx, id, transport.MailNightKindPressed, s)
+	return false
+}
+
+// nextMailNightAccount is the first mailbox that fits. A read that failed is
+// no "none left": the caller stops and the next turn asks again.
+func (p *Panel) nextMailNightAccount(ctx context.Context, where string, args ...any) (id int64, found bool, err error) {
+	err = p.db.GetDB().QueryRowContext(ctx, `SELECT a.id FROM email_accounts a LEFT JOIN mail_night_copies c ON c.account_id = a.id
+		WHERE a.domain_id NOT IN (SELECT domain_id FROM domain_deletion_operations) AND `+where+` LIMIT 1`, args...).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
 	}
+	if err != nil {
+		log.Printf("[mail-nights] next mailbox: %v", err)
+	}
+	return id, err == nil, err
+}
+
+// mailNightPress copies the mailbox whose press waits longest.
+func (p *Panel) mailNightPress(ctx context.Context, s mailNightSettings, _ time.Time) (did, goOn bool) {
+	id, found, err := p.nextMailNightAccount(ctx, `c.requested_at <> '' ORDER BY c.requested_at, a.id`)
+	if err != nil {
+		return true, false
+	}
+	return found, found && p.copyMailboxForNight(ctx, id, transport.MailNightKindPressed, s)
+}
+
+// mailNightOwnWork is the pass: the next mailbox of the night, the beginning
+// or the end of a night, or a mailbox whose next try has come.
+func (p *Panel) mailNightOwnWork(ctx context.Context, s mailNightSettings, now time.Time) (did, goOn bool) {
 	if s.State == "running" {
-		if id, ok := next(`a.id > ? ORDER BY a.id`, s.Cursor); ok {
-			if !p.copyMailboxForNight(ctx, id, transport.MailNightKindNight, s) {
-				return false
-			}
-			return p.writeMailNightSettings(ctx, `cursor = ?`, id)
+		id, found, err := p.nextMailNightAccount(ctx, `a.id > ? ORDER BY a.id`, s.Cursor)
+		if err != nil {
+			return true, false
 		}
-		return p.writeMailNightSettings(ctx, `state = 'idle', current_account_id = 0, finished_at = ?`, mailNightStamp(now))
+		if found {
+			return true, p.copyMailboxForNight(ctx, id, transport.MailNightKindNight, s) && p.writeMailNightSettings(ctx, `cursor = ?`, id)
+		}
+		return true, p.writeMailNightSettings(ctx, `state = 'idle', current_account_id = 0, finished_at = ?`, mailNightStamp(now))
 	}
+	db := p.db.GetDB()
 	if mailNightDue(s.StartedAt, now) {
 		// The rows of mailboxes that are gone; their copies, if any, are in
 		// the holding list by now.
 		if _, err := db.ExecContext(ctx, `DELETE FROM mail_night_copies WHERE account_id NOT IN (SELECT id FROM email_accounts)`); err != nil {
 			log.Printf("[mail-nights] remove old rows: %v", err)
 		}
-		return p.writeMailNightSettings(ctx, `state = 'running', cursor = 0, current_account_id = 0, started_at = ?, finished_at = ''`, mailNightStamp(now))
+		return true, p.writeMailNightSettings(ctx, `state = 'running', cursor = 0, current_account_id = 0, started_at = ?, finished_at = ''`, mailNightStamp(now))
 	}
-	// A mailbox that could not be copied is asked again by itself.
-	rows, err := db.QueryContext(ctx, `SELECT a.id, c.next_try_at `+accounts+`c.next_try_at <> '' ORDER BY a.id`)
+	// A mailbox that could not be copied is asked again by itself, as what it
+	// was: the night's copy or a press.
+	rows, err := db.QueryContext(ctx, `SELECT account_id, next_try_at, retry_kind FROM mail_night_copies WHERE next_try_at <> ''
+		AND domain_id NOT IN (SELECT domain_id FROM domain_deletion_operations) AND account_id IN (SELECT id FROM email_accounts) ORDER BY next_try_at, account_id`)
 	if err != nil {
 		log.Printf("[mail-nights] read what waits: %v", err)
-		return false
+		return true, false
 	}
+	defer rows.Close()
 	var again int64
+	kind := transport.MailNightKindNight
 	for rows.Next() && again == 0 {
 		var id int64
-		var at string
-		if rows.Scan(&id, &at) == nil && !mailNightWaits(at, now) {
+		var at, as string
+		if err := rows.Scan(&id, &at, &as); err != nil {
+			log.Printf("[mail-nights] read what waits: %v", err)
+			return true, false
+		}
+		if !mailNightWaits(at, now) {
 			again = id
+			if as == transport.MailNightKindPressed {
+				kind = as
+			}
 		}
 	}
 	rows.Close()
-	return again > 0 && p.copyMailboxForNight(ctx, again, transport.MailNightKindNight, s)
+	return again > 0, again > 0 && p.copyMailboxForNight(ctx, again, kind, s)
+}
+
+// pauseMailNights: no mailbox can be copied for a reason that holds for the
+// whole server; nothing is asked for an hour. The pass and the presses keep
+// their place.
+func (p *Panel) pauseMailNights(ctx context.Context, code, detail string, now time.Time) bool {
+	return p.writeMailNightSettings(ctx, `pause_code = ?, pause_detail = ?, paused_at = CASE WHEN pause_code = ? THEN paused_at ELSE ? END, retry_at = ?`,
+		code, boundText(detail, 400), code, mailNightStamp(now), mailNightStamp(now.Add(mailNightRetry)))
+}
+
+func (p *Panel) recordMailNightEvicted(ctx context.Context, evicted []transport.MailNightEvicted) {
+	for _, lost := range evicted {
+		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_night_copies SET copies = ?, newest_at = ?, oldest_at = ?, updated_at = datetime('now')
+			WHERE account_id = ?`, lost.Copies, lost.NewestAt, lost.OldestAt, lost.AccountID); err != nil {
+			log.Printf("[mail-nights] record what the disk floor took: %v", err)
+		}
+	}
+}
+
+// keepMailNightFloor has the Agent look at the disk, every hour and whether
+// or not a copy is due: a disk that fills up at noon does not wait for the
+// night to get the old copies' room back.
+func (p *Panel) keepMailNightFloor(ctx context.Context, s mailNightSettings, now time.Time) bool {
+	answer, err := mailNightAgentFloor(p, ctx, transport.MailNightFloorRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit)})
+	if err == nil && answer.Code == transport.MailNightCodeBusy {
+		return false // asked again at the next turn
+	}
+	if err != nil {
+		log.Printf("[mail-nights] the free space was not looked at and is again in an hour: %v", err)
+	}
+	p.recordMailNightEvicted(ctx, answer.Evicted)
+	if !p.writeMailNightSettings(ctx, `floor_next_at = ?`, mailNightStamp(now.Add(mailNightRetry))) {
+		return false
+	}
+	switch {
+	case err != nil:
+	case transport.MailNightDiskShort(answer.Code):
+		return p.pauseMailNights(ctx, answer.Code, answer.Detail, now)
+	case answer.Code != "":
+		log.Printf("[mail-nights] the free space was not looked at and is again in an hour: %s", answer.Detail)
+	case transport.MailNightDiskShort(s.PauseCode):
+		return p.writeMailNightSettings(ctx, `pause_code = '', pause_detail = '', paused_at = '', retry_at = ''`)
+	}
+	return true
+}
+
+// thinNextMailbox does one mailbox of the administrator's "delete all copies
+// but the newest", or ends it and has the disk looked at again.
+func (p *Panel) thinNextMailbox(ctx context.Context, s mailNightSettings, now time.Time) bool {
+	var id, domainID int64
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT c.account_id, c.domain_id FROM mail_night_copies c JOIN email_accounts a ON a.id = c.account_id
+		WHERE c.account_id > ? ORDER BY c.account_id LIMIT 1`, s.ThinCursor).Scan(&id, &domainID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p.writeMailNightSettings(ctx, `thin_requested_at = '', thin_finished_at = ?, floor_next_at = ''`, mailNightStamp(now))
+	}
+	if err != nil {
+		log.Printf("[mail-nights] next mailbox to thin: %v", err)
+		return false
+	}
+	answer, err := mailNightAgentThin(p, ctx, transport.MailNightThinRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
+		DomainID: int(domainID), AccountID: int(id)})
+	if err == nil && answer.Code == transport.MailNightCodeBusy {
+		return false
+	}
+	failed := 0
+	if err != nil || answer.Code != "" {
+		failed = 1
+		log.Printf("[mail-nights] older copies of mailbox #%d: %v %s", id, err, answer.Detail)
+	}
+	if err == nil && answer.Copies > 0 {
+		if err := p.writeMailNightRow(ctx, id, domainID, `copies = ?, newest_at = ?, oldest_at = ?, bytes = ?`,
+			answer.Copies, answer.NewestAt, answer.OldestAt, answer.Bytes); err != nil {
+			log.Printf("[mail-nights] record mailbox #%d: %v", id, err)
+		}
+	}
+	return p.writeMailNightSettings(ctx, `thin_cursor = ?, thin_removed = thin_removed + ?, thin_failed = thin_failed + ?`, id, answer.Removed, failed)
 }
 
 func (p *Panel) writeMailNightSettings(ctx context.Context, set string, args ...any) bool {
@@ -256,7 +412,11 @@ func (p *Panel) copyMailboxForNight(ctx context.Context, accountID int64, kind s
 		log.Printf("[mail-nights] read mailbox #%d: %v", accountID, err)
 		return false
 	}
-	if !p.writeMailNightSettings(ctx, `current_account_id = ?`, accountID) {
+	last := ""
+	if kind == transport.MailNightKindPressed {
+		last = mailNightLastWasPress
+	}
+	if !p.writeMailNightSettings(ctx, `current_account_id = ?, last_step = ?`, accountID, last) {
 		return false
 	}
 	defer p.writeMailNightSettings(ctx, `current_account_id = 0`)
@@ -264,30 +424,22 @@ func (p *Panel) copyMailboxForNight(ctx context.Context, accountID int64, kind s
 	commit := strings.TrimSpace(buildCommit)
 	made, callErr := mailNightAgent(p, ctx, transport.MailNightMakeRequest{ExpectedBuildCommit: commit,
 		DomainID: int(domainID), AccountID: int(accountID), Kind: kind, Account: account})
-	for _, lost := range made.Evicted {
-		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_night_copies SET copies = ?, newest_at = ?, oldest_at = ?, updated_at = datetime('now')
-			WHERE account_id = ?`, lost.Copies, lost.NewestAt, lost.OldestAt, lost.AccountID); err != nil {
-			log.Printf("[mail-nights] record what the disk floor took: %v", err)
-		}
-	}
+	p.recordMailNightEvicted(ctx, made.Evicted)
 	if callErr != nil {
-		return p.mailNightUnanswered(ctx, accountID, domainID, callErr, now)
+		return p.mailNightUnanswered(ctx, accountID, domainID, kind, callErr, now)
 	}
 	if made.Code == transport.MailNightCodeBusy {
 		return false // an earlier call is still being worked on; asked again at the next turn
 	}
 	if transport.MailNightServerWide(made.Code) {
-		// Holds for every mailbox: nothing is asked for an hour. The pass and
-		// the presses keep their place.
-		p.writeMailNightSettings(ctx, `pause_code = ?, pause_detail = ?, paused_at = CASE WHEN pause_code = ? THEN paused_at ELSE ? END, retry_at = ?`,
-			made.Code, boundText(made.Detail, 400), made.Code, mailNightStamp(now), mailNightStamp(now.Add(mailNightRetry)))
+		p.pauseMailNights(ctx, made.Code, made.Detail, now)
 		return false
 	}
 	if s.PauseCode != "" {
 		p.writeMailNightSettings(ctx, `pause_code = '', pause_detail = '', paused_at = '', retry_at = ''`)
 	}
 	if made.Code != "" {
-		p.mailNightRefused(ctx, accountID, domainID, made.Code, made.Detail, now)
+		p.mailNightRefused(ctx, accountID, domainID, kind, made.Code, made.Detail, now)
 		return true
 	}
 	// The very same account must still be there.
@@ -307,16 +459,23 @@ func (p *Panel) copyMailboxForNight(ctx context.Context, accountID int64, kind s
 	case same != 1:
 		return true
 	case callErr != nil:
-		return p.mailNightUnanswered(ctx, accountID, domainID, callErr, now)
+		return p.mailNightUnanswered(ctx, accountID, domainID, kind, callErr, now)
 	case kept.Code == transport.MailNightCodeBusy:
 		return false
 	case !kept.Kept:
-		p.mailNightRefused(ctx, accountID, domainID, kept.Code, kept.Detail, now)
+		p.mailNightRefused(ctx, accountID, domainID, kind, kept.Code, kept.Detail, now)
 		return true
 	}
+	// The night's copy answers everything that waits for this mailbox. A
+	// press leaves a night that is still to be tried again where it is.
+	ends, args := `next_try_at = '', retry_kind = ''`, []any{kept.Copies, kept.NewestAt, kept.OldestAt, kept.Bytes, made.Messages, made.LeftOut, made.Webmail, mailNightStamp(now)}
+	if kind == transport.MailNightKindPressed {
+		ends = `next_try_at = CASE WHEN retry_kind = 'night' THEN next_try_at ELSE '' END,
+			retry_kind = CASE WHEN retry_kind = 'night' THEN retry_kind ELSE '' END, pressed_at = ?`
+		args = append(args, mailNightStamp(now))
+	}
 	if err := p.writeMailNightRow(ctx, accountID, domainID, `copies = ?, newest_at = ?, oldest_at = ?, bytes = ?, messages = ?, left_out = ?, webmail = ?,
-		reason_code = '', detail = '', unanswered = 0, tried_at = ?, next_try_at = '', requested_at = ''`,
-		kept.Copies, kept.NewestAt, kept.OldestAt, kept.Bytes, made.Messages, made.LeftOut, made.Webmail, mailNightStamp(now)); err != nil {
+		reason_code = '', detail = '', unanswered = 0, tried_at = ?, requested_at = '', `+ends, args...); err != nil {
 		log.Printf("[mail-nights] record mailbox #%d: %v", accountID, err)
 		return false
 	}
@@ -326,7 +485,7 @@ func (p *Panel) copyMailboxForNight(ctx context.Context, accountID int64, kind s
 // mailNightRefused: the Agent said why there is no copy. The earlier copies
 // are as they were. What somebody can put right, or passes by itself, is
 // asked again in an hour; a failure of the copying itself in the next night.
-func (p *Panel) mailNightRefused(ctx context.Context, accountID, domainID int64, code, detail string, now time.Time) {
+func (p *Panel) mailNightRefused(ctx context.Context, accountID, domainID int64, kind, code, detail string, now time.Time) {
 	if code == "" {
 		code = transport.MailNightCodeFailed
 	}
@@ -334,25 +493,47 @@ func (p *Panel) mailNightRefused(ctx context.Context, accountID, domainID int64,
 	if transport.MailNightClassOf(code) == transport.MailNightClassPrerequisite {
 		next = mailNightStamp(now.Add(mailNightRetry))
 	}
-	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = ?, unanswered = 0, tried_at = ?, next_try_at = ?, requested_at = ''`,
-		boundText(code, 64), boundText(detail, 400), mailNightStamp(now), next); err != nil {
+	again, args := mailNightTryAgain(kind, next)
+	if kind == transport.MailNightKindPressed {
+		again += `, requested_at = ''`
+	}
+	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = ?, unanswered = 0, tried_at = ?, `+again,
+		append([]any{boundText(code, 64), boundText(detail, 400), mailNightStamp(now)}, args...)...); err != nil {
 		log.Printf("[mail-nights] record mailbox #%d: %v", accountID, err)
 	}
+}
+
+// mailNightTryAgain writes when a mailbox is tried again and as what. A press
+// never takes the place of a night that still waits for its own next try.
+func mailNightTryAgain(kind, next string) (set string, args []any) {
+	if kind != transport.MailNightKindPressed {
+		if next == "" {
+			return `next_try_at = '', retry_kind = ''`, nil
+		}
+		return `next_try_at = ?, retry_kind = 'night'`, []any{next}
+	}
+	as := kind
+	if next == "" {
+		as = ""
+	}
+	return `next_try_at = CASE WHEN retry_kind = 'night' THEN next_try_at ELSE ? END,
+		retry_kind = CASE WHEN retry_kind = 'night' THEN retry_kind ELSE ? END`, []any{next, as}
 }
 
 // mailNightUnanswered: whether a copy was made is not known. The same mailbox
 // is asked once more at the next turn (the Agent was restarted, for example);
 // a second time without an answer the pass goes on without it.
-func (p *Panel) mailNightUnanswered(ctx context.Context, accountID, domainID int64, callErr error, now time.Time) bool {
+func (p *Panel) mailNightUnanswered(ctx context.Context, accountID, domainID int64, kind string, callErr error, now time.Time) bool {
 	log.Printf("[mail-nights] mailbox #%d: %v", accountID, callErr)
 	var serverErr rpc.ServerError
 	if errors.As(callErr, &serverErr) {
 		// An answer after all: the Agent refused the call itself.
-		p.mailNightRefused(ctx, accountID, domainID, transport.MailNightCodeFailed, serverErr.Error(), now)
+		p.mailNightRefused(ctx, accountID, domainID, kind, transport.MailNightCodeFailed, serverErr.Error(), now)
 		return true
 	}
-	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = '', unanswered = unanswered + 1, tried_at = ?, next_try_at = ?`,
-		transport.MailNightCodeUnanswered, mailNightStamp(now), mailNightStamp(now.Add(mailNightRetry))); err != nil {
+	again, args := mailNightTryAgain(kind, mailNightStamp(now.Add(mailNightRetry)))
+	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = '', unanswered = unanswered + 1, tried_at = ?, `+again,
+		append([]any{transport.MailNightCodeUnanswered, mailNightStamp(now)}, args...)...); err != nil {
 		log.Printf("[mail-nights] record mailbox #%d: %v", accountID, err)
 		return false
 	}
@@ -360,7 +541,11 @@ func (p *Panel) mailNightUnanswered(ctx context.Context, accountID, domainID int
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT unanswered FROM mail_night_copies WHERE account_id = ?`, accountID).Scan(&times); err != nil || times < 2 {
 		return false
 	}
-	return p.writeMailNightRow(ctx, accountID, domainID, `unanswered = 0, requested_at = ''`) == nil
+	done := `unanswered = 0`
+	if kind == transport.MailNightKindPressed {
+		done += `, requested_at = ''`
+	}
+	return p.writeMailNightRow(ctx, accountID, domainID, done) == nil
 }
 
 // mailNightAccount reads what the Panel holds about a mailbox and its folder
@@ -503,11 +688,23 @@ func (p *Panel) queueDomainMailNights(w http.ResponseWriter, r *http.Request, do
 		writeMailDomainMutationError(w, err)
 		return
 	}
-	now := mailNightStamp(mailNightNow())
+	now := mailNightNow()
+	mailboxes, just, againAt, err := p.mailNightJustPressed(ctx, domainID, now)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if mailboxes > 0 && just == mailboxes {
+		writeCodedErrorVars(w, http.StatusConflict, errCodeMailNightJust,
+			"every mailbox of this domain was copied by a press within the last hour", "", nil, map[string]string{"at": againAt})
+		return
+	}
+	since, until := mailNightJustRange(now)
 	result, err := p.db.GetDB().ExecContext(ctx, `INSERT INTO mail_night_copies (account_id, domain_id, requested_at)
-		SELECT id, domain_id, ? FROM email_accounts WHERE domain_id = ? ORDER BY id
+		SELECT a.id, a.domain_id, ? FROM email_accounts a WHERE a.domain_id = ?
+			AND NOT EXISTS (SELECT 1 FROM mail_night_copies c WHERE c.account_id = a.id AND c.pressed_at > ? AND c.pressed_at <= ?) ORDER BY a.id
 		ON CONFLICT(account_id) DO UPDATE SET requested_at = CASE WHEN requested_at = '' THEN excluded.requested_at ELSE requested_at END,
-			updated_at = datetime('now')`, now, domainID)
+			updated_at = datetime('now')`, mailNightStamp(now), domainID, since, until)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -521,7 +718,28 @@ func (p *Panel) queueDomainMailNights(w http.ResponseWriter, r *http.Request, do
 	p.writeMailNightSettings(ctx, `retry_at = ''`)
 	p.auditDetailed(r, "mail.night.start", "domain", domainID, map[string]any{"mailboxes": queued})
 	wakeMailNightWorker()
-	_ = json.NewEncoder(w).Encode(map[string]any{"queued": queued})
+	_ = json.NewEncoder(w).Encode(map[string]any{"queued": queued, "just_copied": just, "press_again_at": againAt})
+}
+
+// mailNightJustRange: a press that made its copy after since and not after
+// until (a clock set back leaves times to come behind) was less than an hour
+// ago.
+func mailNightJustRange(now time.Time) (since, until string) {
+	return mailNightStamp(now.Add(-mailNightPressAgain)), mailNightStamp(now)
+}
+
+// mailNightJustPressed: how many of a domain's mailboxes a press copied
+// within the last hour, and when the first of them can be pressed again.
+func (p *Panel) mailNightJustPressed(ctx context.Context, domainID int, now time.Time) (mailboxes, just int, againAt string, err error) {
+	since, until := mailNightJustRange(now)
+	var first string
+	err = p.db.GetDB().QueryRowContext(ctx, `SELECT COUNT(*), COUNT(c.account_id), COALESCE(MIN(c.pressed_at), '') FROM email_accounts a
+		LEFT JOIN mail_night_copies c ON c.account_id = a.id AND c.pressed_at > ? AND c.pressed_at <= ? WHERE a.domain_id = ?`, since, until, domainID).
+		Scan(&mailboxes, &just, &first)
+	if at, parseErr := time.Parse(time.RFC3339, first); err == nil && parseErr == nil {
+		againAt = mailNightStamp(at.Add(mailNightPressAgain))
+	}
+	return mailboxes, just, againAt, err
 }
 
 func (p *Panel) answerDomainMailNights(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -573,9 +791,20 @@ func (p *Panel) answerDomainMailNights(w http.ResponseWriter, r *http.Request, d
 		return
 	}
 	now := mailNightNow()
-	_ = json.NewEncoder(w).Encode(map[string]any{"nights": s.Nights, "mailboxes": boxes, "paused": mailNightPauseOf(s, admin),
+	answer := map[string]any{"nights": s.Nights, "mailboxes": boxes, "paused": mailNightPauseOf(s, admin),
 		"night_running": s.State == "running", "next_night_at": mailNightStamp(mailNightNext(now)),
-		"may_start": p.mayStartMailNights(r, domainID)})
+		"may_start": p.mayStartMailNights(r, domainID)}
+	// When every mailbox was pressed within the hour, the button says from
+	// when it can be pressed again.
+	mailboxes, just, againAt, err := p.mailNightJustPressed(ctx, domainID, now)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if mailboxes > 0 && just == mailboxes {
+		answer["press_again_at"] = againAt
+	}
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 // mayStartMailNights: whether "Back up now" is shown; the press checks again.
@@ -651,6 +880,59 @@ func (p *Panel) handleMailNights(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleMailNightsThin: "Delete all copies but the newest", for the
+// administrator and only while the disk is nearly full. The screen asks first
+// and says what is deleted; the pass does it, one mailbox after the other.
+func (p *Panel) handleMailNightsThin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		rejectRouteMethod(w, []string{http.MethodPost})
+		return
+	}
+	var body struct{}
+	if err := decodeStrictJSON(w, r, &body); err != nil {
+		writeClientError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	ctx := r.Context()
+	var older int
+	var bytes int64
+	if err := p.db.GetDB().QueryRowContext(ctx, mailNightOlderQuery).Scan(&older, &bytes); err != nil {
+		writeServerError(w, err)
+		return
+	}
+	// One statement decides and starts it: while the disk is nearly full and
+	// none is running.
+	result, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_night_settings SET thin_requested_at = ?, thin_cursor = 0, thin_removed = 0, thin_failed = 0,
+		thin_finished_at = '', updated_at = datetime('now') WHERE id = 1 AND thin_requested_at = '' AND pause_code IN (?, ?)`,
+		mailNightStamp(mailNightNow()), transport.MailNightCodeDiskLow, transport.MailNightCodeFilesLow)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if started, _ := result.RowsAffected(); started == 0 {
+		s, err := p.readMailNightSettings(ctx)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		if s.ThinRequestedAt == "" {
+			writeCodedError(w, http.StatusConflict, errCodeMailNightRoom, "the disk has room again; no copy was deleted", "")
+			return
+		}
+	} else {
+		p.auditDetailed(r, "mail.night.thin", "mail_night_settings", 1, map[string]any{"copies": older, "bytes_held": bytes})
+		wakeMailNightWorker()
+	}
+	p.answerMailNights(w, r)
+}
+
+// mailNightOlderQuery: how many copies are not the newest of their mailbox,
+// and the disk all copies hold of their own.
+const mailNightOlderQuery = `SELECT COALESCE(SUM(MAX(c.copies - 1, 0)), 0), COALESCE(SUM(MAX(c.bytes, 0)), 0)
+	FROM mail_night_copies c JOIN email_accounts a ON a.id = c.account_id`
+
 func (p *Panel) answerMailNights(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	s, err := p.readMailNightSettings(ctx)
@@ -675,6 +957,15 @@ func (p *Panel) answerMailNights(w http.ResponseWriter, r *http.Request) {
 	if unmeasured > 0 {
 		answer["bytes_unknown"] = unmeasured
 	}
+	var older int
+	var held int64
+	if err := db.QueryRowContext(ctx, mailNightOlderQuery).Scan(&older, &held); err != nil {
+		writeServerError(w, err)
+		return
+	}
+	answer["older_copies"] = older
+	answer["thin"] = map[string]any{"running": s.ThinRequestedAt != "", "removed": s.ThinRemoved, "failed": s.ThinFailed, "finished_at": s.ThinFinishedAt}
+	answer["may_thin"] = older > 0 && s.ThinRequestedAt == "" && transport.MailNightDiskShort(s.PauseCode)
 	if s.Current > 0 {
 		var address string
 		if err := db.QueryRowContext(ctx, `SELECT address FROM email_accounts WHERE id = ?`, s.Current).Scan(&address); err == nil {

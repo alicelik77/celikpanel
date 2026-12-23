@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useMailNightsWords } from '../i18n/mailNights';
 import { formatDateTime } from '../lib/dateFormat';
@@ -31,7 +32,7 @@ function Detail({ detail }: { detail: string }) {
     );
 }
 
-export function NightPauseNote({ paused, admin }: { paused: NightPause; admin: boolean }) {
+export function NightPauseNote({ paused, admin, children }: { paused: NightPause; admin: boolean; children?: ReactNode }) {
     const { t, locale } = useMailNightsWords();
     const reason = nightReason(paused.code);
     return (
@@ -39,6 +40,7 @@ export function NightPauseNote({ paused, admin }: { paused: NightPause; admin: b
             next={admin ? t(reason.next) : undefined}
             then={paused.retryAt ? t('mnight.paused.then', { date: formatDateTime(paused.retryAt, locale) }) : t('mnight.paused.thenNow')}
             data-mail-night-paused={paused.code}>
+            {children}
             <Detail detail={paused.detail} />
         </Guidance>
     );

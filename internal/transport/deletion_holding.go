@@ -11,8 +11,7 @@ package transport
 //   - "mail_nights" (23 Dec 2026): the nightly copies of a deleted mailbox
 //     (domain id and account id) or of every mailbox of a deleted domain
 //     (account id 0), left where the copies are made
-//     (<mail root>/.celikpanel-mail-nights/d<D>/m<A>); both ids are never
-//     reused;
+//     (<mail root>/.celikpanel-mail-nights/d<D>/m<A>);
 //   - "backups": the backups of a deleted domain on this server, left where
 //     the backup store keeps them (<backup root>/subscriptions/<S>/domains/<D>);
 //     domain ids are never reused (AUTOINCREMENT).
@@ -81,6 +80,9 @@ type RemoveHeldItemRequest struct {
 // RemoveHeldItemResponse: Removed is true when the item is gone (Absent when
 // it was already gone); Error names a verified refusal or failure.
 type RemoveHeldItemResponse struct {
+	// Busy: a mailbox is being copied at this moment, so its copies could not
+	// be touched. Nothing failed; asked again in a moment.
+	Busy    bool   `json:"busy,omitempty"`
 	Removed bool   `json:"removed"`
 	Absent  bool   `json:"absent,omitempty"`
 	Error   string `json:"error,omitempty"`

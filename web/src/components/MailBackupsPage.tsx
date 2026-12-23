@@ -1,14 +1,16 @@
 import { useMemo } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useMailNightsWords } from '../i18n/mailNights';
 import { apiErrorText, readApiError } from '../lib/apiError';
+import { confirmAction, type OperationEnd } from '../lib/confirmAction';
 import { formatDateTime } from '../lib/dateFormat';
-import { MAIL_NIGHTS_URL, decodeServerNights, type ServerNights } from '../lib/mailNights';
-import { useRefreshEvery, useRemote } from '../lib/remote';
+import { MAIL_NIGHTS_THIN_URL, MAIL_NIGHTS_URL, decodeServerNights, type ServerNights } from '../lib/mailNights';
+import { readRemote, useRefreshEvery, useRemote } from '../lib/remote';
 import { Link } from '../router';
 import { NightPauseNote, NightReason, SameDiskNote } from './MailNightsParts';
 import { PageHeader } from './PageHeader';
 import { showToast } from './Toast';
-import { RemoteGate, inputClass } from './ui';
+import { Button, RemoteGate, inputClass } from './ui';
 import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
 import { useSaveWords } from './kit/save/words';
@@ -109,10 +111,50 @@ function Problems({ view }: { view: ServerNights }) {
     );
 }
 
+/** While the disk is nearly full: every copy but the newest of each mailbox goes, after the panel's own question. */
+function ThinButton({ view, reread }: { view: ServerNights; reread: () => Promise<unknown> }) {
+    const { t, locale } = useMailNightsWords();
+    const number = (value: number) => value.toLocaleString(locale);
+    const ask = () => void confirmAction({
+        title: t('mnight.thin.title'),
+        message: t('mnight.thin.message'),
+        lost: [t('mnight.thin.lost', { n: number(view.olderCopies) }),
+            t(view.bytesUnknown > 0 ? 'mnight.thin.sizeAtLeast' : 'mnight.thin.size', { size: sizeWord(view.bytes, locale) })],
+        confirmLabel: t('mnight.thin.confirm'),
+        tone: 'danger',
+        progressTitle: t('mnight.thin.progress'),
+        action: async (report): Promise<OperationEnd> => {
+            const since = Date.now();
+            try {
+                const res = await fetch(MAIL_NIGHTS_THIN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                if (!res.ok) return { state: 'failed', reason: `${t('mnight.thin.failed')} ${apiErrorText(await readApiError(res), t)}` };
+                // The server deletes one mailbox's copies after the other; it goes on by itself also when this window is gone.
+                let now = decodeServerNights(await res.json());
+                while (now.thin.running) {
+                    report.steps([{ id: 'thin', label: t('mnight.thin.step', { n: number(now.thin.removed) }), state: 'running', since }]);
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                    const again = await readRemote(MAIL_NIGHTS_URL, decodeServerNights);
+                    if (again.state !== 'known') return { state: 'unknown', reason: t('common.resultUnknown') };
+                    now = again.value;
+                }
+                if (now.thin.failed > 0) return { state: 'failed', reason: t('mnight.thin.unfinished', { n: number(now.thin.removed), failed: number(now.thin.failed) }) };
+                return { state: 'done', title: t('mnight.thin.done', { n: number(now.thin.removed) }) };
+            } catch {
+                return { state: 'unknown', reason: t('common.resultUnknown') };
+            } finally {
+                await reread();
+            }
+        },
+    });
+    if (view.thin.running) return <p className="text-sm" role="status" data-mail-night-thinning="">{t('mnight.thin.running', { n: number(view.thin.removed) })}</p>;
+    if (!view.mayThin) return null;
+    return <Button type="button" variant="danger" icon={Trash2} onClick={ask} className="max-sm:min-h-11" data-mail-night-thin="">{t('mnight.thin.button')}</Button>;
+}
+
 export function MailBackupsPage() {
     const { t, locale } = useMailNightsWords();
     const read = useRemote(MAIL_NIGHTS_URL, decodeServerNights);
-    const running = read.remote.state === 'known' && read.remote.value.running && !read.remote.value.paused;
+    const running = read.remote.state === 'known' && ((read.remote.value.running && !read.remote.value.paused) || read.remote.value.thin.running);
     useRefreshEvery(read, running ? 3000 : 60_000);
     return (
         <div className="p-4 sm:p-6 md:p-8">
@@ -125,7 +167,9 @@ export function MailBackupsPage() {
                             <p className="max-w-[75ch] text-sm text-fg-muted">
                                 {t('mnight.intro', { n: value.nights })} {value.running ? t('mnight.runningNow') : t('mnight.next', { date: formatDateTime(value.nextNightAt, locale) })}
                             </p>
-                            {value.paused && <NightPauseNote paused={value.paused} admin />}
+                            {value.paused ? (
+                                <NightPauseNote paused={value.paused} admin><ThinButton view={value} reread={read.retry} /></NightPauseNote>
+                            ) : value.thin.running && <ThinButton view={value} reread={read.retry} />}
                             <ThisServer view={value} />
                             {value.mailboxes > 0 && !value.paused && <Problems view={value} />}
                             <NightsKept view={value} stale={stale} reread={read.retry} reading={read.reading} />

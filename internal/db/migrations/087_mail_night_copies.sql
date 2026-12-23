@@ -6,15 +6,21 @@
 -- pass finished with, so a restart of the panel goes on after it; it is
 -- current_account_id that is being copied. pause_* say why no mailbox can be
 -- copied at the moment (the disk is nearly full, the mail server or the file
--- system cannot do it) and when it is tried again by itself.
+-- system cannot do it) and when it is tried again by itself. last_step is
+-- 'press' after a mailbox copied by a press, so that presses and the night
+-- take turns. floor_next_at is when the free space is looked at again between
+-- the nights. thin_* is the administrator's confirmed "delete all copies but
+-- the newest": when it was pressed (empty when none is running), how far it
+-- is, and how the last one ended.
 --
 -- mail_night_copies has one row for each mailbox that was copied or whose copy
 -- failed: what copies it has and how the last run ended. requested_at is a
--- press of "Back up now" that waits for its turn. account_id and domain_id
--- are kept without a reference on purpose: they are never given twice, a
--- mailbox put back after a deletion that failed finds its row again, and the
--- copies of a deleted mailbox are named by them until they are removed. The
--- pass removes the rows of mailboxes that no longer exist.
+-- press of "Back up now" that waits for its turn, pressed_at the last copy a
+-- press made, retry_kind what the try at next_try_at is: the night's copy or
+-- the press again. account_id and domain_id are kept without a reference on
+-- purpose: a mailbox put back after a deletion that failed finds its row
+-- again, and the copies of a deleted mailbox are named by them until they are
+-- removed. The pass removes the rows of mailboxes that no longer exist.
 --
 -- No password or other secret is stored here, and no mailbox address.
 -- New tables only: no existing table or row changes. The release before this
@@ -33,6 +39,13 @@ CREATE TABLE mail_night_settings (
     pause_detail TEXT NOT NULL DEFAULT '' CHECK (length(pause_detail) <= 400),
     paused_at TEXT NOT NULL DEFAULT '',
     retry_at TEXT NOT NULL DEFAULT '',
+    last_step TEXT NOT NULL DEFAULT '' CHECK (last_step IN ('', 'press')),
+    floor_next_at TEXT NOT NULL DEFAULT '',
+    thin_requested_at TEXT NOT NULL DEFAULT '',
+    thin_cursor INTEGER NOT NULL DEFAULT 0 CHECK (thin_cursor >= 0),
+    thin_removed INTEGER NOT NULL DEFAULT 0 CHECK (thin_removed >= 0),
+    thin_failed INTEGER NOT NULL DEFAULT 0 CHECK (thin_failed >= 0),
+    thin_finished_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -53,7 +66,9 @@ CREATE TABLE mail_night_copies (
     unanswered INTEGER NOT NULL DEFAULT 0 CHECK (unanswered >= 0),
     tried_at TEXT NOT NULL DEFAULT '',
     next_try_at TEXT NOT NULL DEFAULT '',
+    retry_kind TEXT NOT NULL DEFAULT '' CHECK (retry_kind IN ('', 'night', 'now')),
     requested_at TEXT NOT NULL DEFAULT '',
+    pressed_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

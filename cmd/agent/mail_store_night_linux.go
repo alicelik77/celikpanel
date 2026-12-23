@@ -11,6 +11,7 @@ import (
 	"hash/maphash"
 	"io"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,12 @@ var (
 	// mailNightMaxMessages bounds the memory of one copy: about 40 bytes for
 	// each message, no more than some 90 MB.
 	mailNightMaxMessages = 2_000_000
+	// mailNightMaxFolders bounds the file numbers of one copy: each folder
+	// costs four folders and a list file in every copy.
+	mailNightMaxFolders = 2_000
+	// mailNightCopiedLimit bounds the bytes of the messages of one copy that
+	// had to be really copied, because their file can take no further name.
+	mailNightCopiedLimit int64 = 256 << 20
 )
 
 const (
@@ -40,6 +47,11 @@ const (
 
 // mailNightAfterFolder is a seam: tests change the mailbox between two steps.
 var mailNightAfterFolder = func(pass int, folder, sub string) {}
+
+// mailNightLinkMessage gives a message a second name in the tree (a seam).
+var mailNightLinkMessage = func(from int, name string, into int) error {
+	return unix.Linkat(from, name, into, name, 0)
+}
 
 // mailNightOwner is the account every message belongs to.
 func mailNightOwner() (uint32, uint32) {
@@ -63,6 +75,10 @@ type maildirNight struct {
 	seedA, seedB maphash.Seed
 	started      time.Time
 	entries      int
+	// copied: the messages really copied, by the file number in the mailbox,
+	// and where in the tree their copy is; its further names are linked to it.
+	copied      map[uint64]string
+	copiedBytes int64
 }
 
 func (maildirNightMaker) makeTree(ctx context.Context, address string, dst *os.File) (mailNightTree, error) {
@@ -80,7 +96,7 @@ func (maildirNightMaker) makeTree(ctx context.Context, address string, dst *os.F
 		return mailNightTree{}, mailNightFolderFailure(err, "the mailbox's folder")
 	}
 	defer unix.Close(box)
-	n := &maildirNight{ctx: ctx, box: box, dst: int(dst.Fd()), seen: map[[2]uint64]struct{}{},
+	n := &maildirNight{ctx: ctx, box: box, dst: int(dst.Fd()), seen: map[[2]uint64]struct{}{}, copied: map[uint64]string{},
 		seedA: maphash.MakeSeed(), seedB: maphash.MakeSeed(), started: time.Now()}
 	n.uid, n.gid = mailNightOwner()
 
@@ -155,6 +171,10 @@ func (n *maildirNight) folders() ([]string, error) {
 			}
 		case unix.DT_LNK:
 			n.leaveOut(name, "")
+		}
+		if len(folders) > mailNightMaxFolders {
+			return mailNightFail(transport.MailNightCodeTooManyDirs,
+				fmt.Sprintf("the mailbox has more than %d folders, the most one copy may hold", mailNightMaxFolders))
 		}
 		return nil
 	})
@@ -269,7 +289,14 @@ func (n *maildirNight) messages(source, into int, folder, sub string) (news bool
 		}
 		// The link is made by name and never follows one: what was linked is
 		// looked at inside the private folder, where nobody can swap it.
-		if err := unix.Linkat(from, name, into, name, 0); err != nil {
+		err := mailNightLinkMessage(from, name, into)
+		if errors.Is(err, unix.EMLINK) {
+			var there bool
+			if there, err = n.copyMessage(from, into, folder, sub, name); err == nil && !there {
+				return nil
+			}
+		}
+		if err != nil {
 			if errors.Is(err, unix.ENOENT) {
 				news = true
 				return nil
@@ -296,6 +323,39 @@ func (n *maildirNight) messages(source, into int, folder, sub string) (news bool
 		return nil
 	})
 	return news, err
+}
+
+// copyMessage really copies a message whose file already has as many names as
+// the file system allows (a message copied thousands of times inside one
+// mailbox); its further names in this tree are linked to that copy. What goes
+// beyond the limit is left out and counted. there: the tree has it now.
+func (n *maildirNight) copyMessage(from, into int, folder, sub, name string) (there bool, err error) {
+	var stat unix.Stat_t
+	if err := unix.Fstatat(from, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return false, err
+	}
+	if first, known := n.copied[stat.Ino]; known {
+		err := unix.Linkat(n.dst, first, into, name, 0)
+		if err == nil || !errors.Is(err, unix.EMLINK) {
+			return err == nil, err
+		}
+	}
+	if n.copiedBytes+stat.Size > mailNightCopiedLimit {
+		n.leaveOut(folder, name)
+		return false, nil
+	}
+	if err := n.copyFile(from, into, folder, name, mailNightCopiedLimit, false); err != nil {
+		return false, err
+	}
+	if err := unix.Fstatat(into, name, &unix.Stat_t{}, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if errors.Is(err, unix.ENOENT) {
+			return false, nil // not an ordinary message: left out and counted
+		}
+		return false, err
+	}
+	n.copiedBytes += stat.Size
+	n.copied[stat.Ino] = path.Join(folder, sub, name)
+	return true, nil
 }
 
 // linkFailure: why the file system refused a second name.

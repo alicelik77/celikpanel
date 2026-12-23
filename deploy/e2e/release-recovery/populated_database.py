@@ -166,7 +166,7 @@ MIGRATIONS = {
     # Nightly copies of mailboxes (23 December 2026): 87 adds the tables
     # mail_night_settings (one row) and mail_night_copies with its index. No
     # column is added to an old table, no old table or row is changed.
-    87: 'b95b1b371ddb42729eaf976951184782d2f1d805b4de557ffc260a03df03964b',
+    87: '08eba60f943db4e8aa6e64f38274b2b22a4b2a75cc8496e4a2f4100fcb36cb12',
 }
 # Exact sqlite_schema SQL from the released SQL, including triggers and indexes.
 # Tests reconstruct it from unmodified migration bytes, never a downgraded ledger.
@@ -217,7 +217,7 @@ SCHEMAS = {
     84: '88bc7c669eb9f7ce1514b6c38ba9887a9a7d784026c9584116583d2814915259',
     85: 'd02e5923a83040a4acc31b7fc9725f34113de88dda117d4f35874ca4e8fcf683',
     86: '9c4886243f698fb78a55840b0c22cccd8432df107488756913babea52b5c05e8',
-    87: '87607e364aab062e27ccd9f89575468426688df8e61dab2dd8237d042e5498f1',
+    87: '0287661ba86be8104eb563d797ab3c1c51c893dee7944e22d7129afa224496f4',
 }
 ADMISSION_SCHEMA = 'celikpanel/lab-populated-database-admission/v1'
 MANIFEST_SCHEMA = 'celikpanel/lab-populated-database-manifest/v1'

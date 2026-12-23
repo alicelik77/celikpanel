@@ -96,9 +96,9 @@ Kopyalar postalarla aynı sunucuda, aynı diskte durur. Yanlışlıkla silinen b
 
 Bir kopyada bütün klasörlerdeki bütün iletiler, süzgeçler, kutunun buradaki ayarları (özet olarak parola, boyut, yönlendirme, otomatik yanıt) ve web postası kuruluysa oradaki kişiler ile ayarlar bulunur. Kopyalar paketin alanından sayılmaz. Kutuda duran bir ileti ikinci kez yer kaplamaz; silinen bir iletinin yeri, onu tutan son kopya silinince boşalır.
 
-Alan adının **Posta** bölümündeki **Posta yedekleri** sekmesi her kutu için kaç kopya olduğunu, en yenisini, en eskisini ve kapladıkları yeri gösterir. **Şimdi yedekle**, alan adının bütün kutularından hemen bir kopya daha alır. Böyle alınanların en yeni üçü gecelerin yanında saklanır.
+Alan adının **Posta** bölümündeki **Posta yedekleri** sekmesi her kutu için kaç kopya olduğunu, en yenisini, en eskisini ve kapladıkları yeri gösterir. **Şimdi yedekle**, alan adının bütün kutularından hemen bir kopya daha alır. Böyle alınanların en yeni üçü gecelerin yanında saklanır. Böyle kopyalanan bir kutu, düğmeyle bir saat sonra yeniden kopyalanabilir.
 
-Bir kutu kopyalanamadıysa satırı nedenini, kimin ne yapacağını ve ne zaman yeniden deneneceğini söyler; önceki kopyalar durur. Diskte 2 GB'den az boş yer varsa kopya alınmaz, çünkü dolan disk postayı durdurur: önce en eski kopyalar silinir, her kutunun en yeni üçü hep kalır.
+Bir kutu kopyalanamadıysa satırı nedenini, kimin ne yapacağını ve ne zaman yeniden deneneceğini söyler; önceki kopyalar durur. Diskte 2 GB'den az boş yer varsa ya da dosya numarası neredeyse kalmadıysa kopya alınmaz, çünkü posta durur: önce en eski kopyalar silinir, her kutunun en yeni üçü kalır. Diske her saat bakılır. Bu yetmezse yönetici, disk dolmak üzereyken **Posta yedekleri** sayfasında **En yenisi dışındaki kopyaları sil…** düğmesini bulur. Bir kopya tuttuğu sürece posta silmek tek başına yer açmaz.
 
 Bir kutu ya da alan adı silinince gecelik kopyaları da postası gibi 30 gün saklanır; **Bakım** sayfasındaki **Silmelerden kalanlar** listesindedir.
 

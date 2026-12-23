@@ -30,7 +30,7 @@ test('every word exists in English and Turkish with the same values', () => {
 
 test('no text promises to bring mail back, and the disk sentence says what is lost', () => {
   for (const [key, text] of Object.entries({ ...enMailNights })) assert.doesNotMatch(text, /restor|bring|get .* back/i, key);
-  for (const [key, text] of Object.entries({ ...trMailNights })) assert.doesNotMatch(text, /geri (yükle|getir|al)/i, key);
+  for (const [key, text] of Object.entries({ ...trMailNights })) assert.doesNotMatch(text, /geri (yükle|getir|al(?!ınamaz))/i, key);
   assert.match(enMailNights['mnight.sameDisk'], /If the disk is lost, the mail and these copies are lost together/);
   assert.match(trMailNights['mnight.sameDisk'], /Disk kaybolursa postalar da bu kopyalar da birlikte kaybolur/);
 });
@@ -65,7 +65,7 @@ const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value
 globalThis.nightWords = { locale: 'en', t: say };
 const stub = dataModule(`
   import React from '${reactURL}';
-  ${['Archive', 'Mail', 'ShieldAlert', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle'].map((name) => `export const ${name} = () => null;`).join('\n')}
+  ${['Archive', 'Mail', 'ShieldAlert', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'Trash2'].map((name) => `export const ${name} = () => null;`).join('\n')}
   export const useI18n = () => globalThis.nightWords;
   export const useMailNightsWords = useI18n;
   export const useAuth = () => ({ role: globalThis.nightTest.role });
@@ -152,5 +152,40 @@ test('the administrator page changes the number of nights only with Save and ref
     await act(async () => { saveButton().props.onClick(); for (let i = 0; i < 6; i++) await settled(); });
     assert.deepEqual(calls.filter((call) => call.method === 'PUT').map((call) => call.body), ['{"nights":30}']);
     assert.equal(marked(tree, 'data-save').length, 0);
+  });
+});
+
+test('Back up now is closed for an hour after it copied every mailbox and says until when', async () => {
+  await mounted(tab, { domainId: 104 }, { answers: { GET: () => domainView({ press_again_at: '2026-12-23T11:00:00Z' }) } }, async (tree) => {
+    assert.equal(marked(tree, 'data-mail-night-start').find((node) => node.type === 'button').props.disabled, true);
+    assert.match(words(tree.toJSON()), /copied every mailbox within the last hour\. It can be pressed again after/);
+  });
+});
+
+test('deleting all copies but the newest is offered only while the disk is nearly full, asks first and follows to the end', async () => {
+  const paused = { code: 'disk_low', since: '2026-12-23T02:30:00Z', retry_at: '2026-12-23T11:00:00Z' };
+  await mounted(page, {}, { role: 'admin', answers: { GET: () => serverView({ older_copies: 26 }) } }, async (tree) => {
+    assert.equal(marked(tree, 'data-mail-night-thin').length, 0);
+  });
+  let running = true;
+  const thin = () => ({ running, removed: running ? 9 : 26, failed: 0 });
+  await mounted(page, {}, { role: 'admin', answers: { GET: () => { running = false; return serverView({ paused, older_copies: 26, may_thin: true, thin: thin() }); },
+    POST: () => { running = true; return serverView({ paused, older_copies: 26, thin: thin() }); } } }, async (tree, calls) => {
+    const button = marked(tree, 'data-mail-night-thin').find((node) => node.type === 'button');
+    let question;
+    globalThis.confirm = (_, request) => { question = request; return false; };
+    await act(async () => { button.props.onClick(); for (let i = 0; i < 4; i++) await settled(); });
+    delete globalThis.confirm;
+    // The question names what is deleted and the room the copies hold; nothing was sent yet.
+    assert.match(question.lost.join(' | '), /Older copies: 26.*hold 4\.0 KB of the disk/);
+    assert.deepEqual(calls.map((call) => call.method), ['GET']);
+    const steps = [];
+    const kept = globalThis.setTimeout;
+    globalThis.setTimeout = (run) => kept(run, 0);
+    let end;
+    try { await act(async () => { end = await question.action({ steps: (list) => steps.push(list[0].label) }); }); } finally { globalThis.setTimeout = kept; }
+    assert.deepEqual(steps, ['Copies deleted: 9']);
+    assert.deepEqual(end, { state: 'done', title: 'Older copies deleted: 26' });
+    assert.equal(calls.find((call) => call.method === 'POST').url, '/api/v1/mail/backups/keep-newest');
   });
 });

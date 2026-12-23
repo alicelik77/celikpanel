@@ -197,6 +197,7 @@ func (a *Agent) RemoveHeldItemV1(req *transport.RemoveHeldItemRequest, resp *tra
 		}
 		absent, err := removeHeldMailNights(req.DomainID, req.AccountID)
 		if err != nil {
+			resp.Busy = errors.Is(err, errMailNightBusy)
 			resp.Error = boundedText(err.Error(), 200)
 			return nil
 		}

@@ -19,6 +19,12 @@ func finishMailNight(*transport.MailNightFinishRequest, *transport.MailNightFini
 	return mailNightFail(transport.MailNightCodeUnsupported, "copies of mailboxes are made on Linux only")
 }
 
+func keepMailNightFloor() ([]transport.MailNightEvicted, error) { return nil, nil }
+
+func thinMailNights(context.Context, *transport.MailNightThinRequest, *transport.MailNightThinResponse) error {
+	return mailNightFail(transport.MailNightCodeUnsupported, "copies of mailboxes are kept on Linux only")
+}
+
 func heldMailNights([]int, []int) ([]transport.HeldItemInfo, error) { return nil, nil }
 
 func removeHeldMailNights(int, int) (bool, error) {

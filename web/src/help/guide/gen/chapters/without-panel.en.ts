@@ -32,6 +32,8 @@ const chapter = {
     ["p",["A larger number in a copy's name is a newer copy. To bring its messages back into the mailbox, into folders below ",["b","Restored"],", work on a second copy, because the mail server writes into what it reads; it needs as much free room as the messages take:"]],
     ["pre","sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back\nsudo chown -R vmail:vmail back\nsudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all\nsudo rm -r back"],
     ["p",[["c","all"]," brings back every message; ",["c","mailbox Sent"]," in its place brings back one folder. Without the panel no new copies are made, and none is deleted."]],
+    ["p","When the panel's data was put back to an earlier state, a new mailbox can get a number that another mailbox had. The panel then copies nothing for it and names the folder of the other mailbox's copies. Move that folder to another place, and the copies of the new mailbox begin by themselves:"],
+    ["pre","sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34"],
   ],
 } as unknown as GuideChapter;
 
