@@ -1019,17 +1019,20 @@ func (p *Panel) checkMailRemote(ctx context.Context, s mailRemoteStore) {
 // person confirmed it. When another entry leads to the same store, or another
 // server writes there, only the row goes; the window said so.
 func (p *Panel) removeMailRemoteStore(ctx context.Context, s mailRemoteStore) {
-	done := ""
 	p.endMailRemote(ctx, s, func() error {
 		ctx, cancel := context.WithTimeout(ctx, time.Hour)
 		defer cancel()
+		write := context.WithoutCancel(ctx)
 		forget := func() error {
-			_, err := p.db.GetDB().ExecContext(context.WithoutCancel(ctx), `DELETE FROM mail_remote_stores WHERE id = ?`, s.ID)
+			_, err := p.db.GetDB().ExecContext(write, `DELETE FROM mail_remote_stores WHERE id = ?`, s.ID)
 			return err
 		}
 		if s.onlyEntry() {
-			done = "mail.remote.unlisted"
-			return forget()
+			if err := forget(); err != nil {
+				return err
+			}
+			p.auditBackupSystem(write, "mail.remote.unlisted", s.DomainID)
+			return nil
 		}
 		place, err := p.openMailRemotePlace(ctx, &s)
 		if err != nil {
@@ -1058,18 +1061,15 @@ func (p *Panel) removeMailRemoteStore(ctx context.Context, s mailRemoteStore) {
 			if !p.writeMailRemoteStore(ctx, s.ID, `removing = 0`) {
 				return errors.New("that the deletion was stopped could not be written down")
 			}
-			done = "mail.remote.remove:foreign"
+			p.auditBackupSystem(write, "mail.remote.remove:foreign", s.DomainID)
 			return nil
 		}
 		if err := enginebridge.Remove(ctx, place.conn, s.Folder); err != nil {
 			return err
 		}
-		done = "mail.remote.removed"
+		p.auditBackupSystem(write, "mail.remote.removed", s.DomainID)
 		return forget()
 	})
-	if done != "" {
-		p.auditBackupSystem(ctx, done, s.DomainID)
-	}
 }
 
 // unknownCopies names what lies in the store and was not sent from here.
