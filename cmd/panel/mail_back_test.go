@@ -111,6 +111,25 @@ func (f *mailBackFixture) start(t *testing.T, user int, body string) string {
 
 const backLookOne = `{"mailbox":9931,"until":"2026-12-22T02:30:00Z"}`
 
+// The page refuses an answer without its lists: nothing missing, everything
+// brought back and a job that is gone must still carry them.
+func TestMailBackStatusAlwaysCarriesItsLists(t *testing.T) {
+	f := newMailBackFixture(t)
+	job := f.start(t, authzMatrixCustomerID, backLookOne)
+	for _, state := range []string{transport.MailBackReady, transport.MailBackDone} {
+		f.set(func() {
+			f.status = transport.MailBackStatusResponse{Known: true, State: state, Parts: []transport.MailBackPart{{AccountID: nightBoxOne, Address: "info@customer.matrix.test"}}}
+		})
+		if body := f.as(t, authzMatrixCustomerID, http.MethodGet, backPath+"/status?job="+job, "").Body.String(); !strings.Contains(body, `"folders":[]`) {
+			t.Fatalf("%s without its folders: %s", state, body)
+		}
+	}
+	f.set(func() { f.status = transport.MailBackStatusResponse{} })
+	if body := f.as(t, authzMatrixCustomerID, http.MethodGet, backPath+"/status?job="+job, "").Body.String(); !strings.Contains(body, `"parts":[]`) {
+		t.Fatalf("a job that is gone without its parts: %s", body)
+	}
+}
+
 func TestMailBackFromTheListToTheLog(t *testing.T) {
 	f := newMailBackFixture(t)
 	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodGet, backPath+"?mailbox=0", ""), http.StatusOK, "")

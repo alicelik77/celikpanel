@@ -164,7 +164,7 @@ type MailBackPart struct {
 	// Unlisted are missing too, but beyond the most one job lists. They are
 	// found by looking again after these came back.
 	Unlisted int              `json:"unlisted,omitempty"`
-	Folders  []MailBackFolder `json:"folders,omitempty"`
+	Folders  []MailBackFolder `json:"folders"`
 	Chosen   int              `json:"chosen,omitempty"`
 	Restored int              `json:"restored,omitempty"`
 	// Skipped: chosen, but in the mailbox by then, or the same file as
@@ -177,6 +177,8 @@ type MailBackPart struct {
 	Detail      string `json:"detail,omitempty"`
 }
 
+// MailBackStatusResponse is how a job stands. The page reads Parts and each
+// part's Folders as lists, so an empty one is sent as empty, never left out.
 type MailBackStatusResponse struct {
 	Known bool   `json:"known"`
 	State string `json:"state,omitempty"`
@@ -187,7 +189,7 @@ type MailBackStatusResponse struct {
 	// Current is the mailbox being worked on.
 	Current string         `json:"current,omitempty"`
 	Fetch   *MailBackFetch `json:"fetch,omitempty"`
-	Parts   []MailBackPart `json:"parts,omitempty"`
+	Parts   []MailBackPart `json:"parts"`
 	Code    string         `json:"code,omitempty"`
 	Class   string         `json:"class,omitempty"`
 	Detail  string         `json:"detail,omitempty"`
