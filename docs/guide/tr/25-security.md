@@ -3,7 +3,7 @@ id: security
 title: Güvenlik: güvenlik duvarı, Fail2ban, acil durumlar ve zararlı yazılım
 roles: [admin]
 topics: [security]
-keywords: [güvenlik duvarı, nftables, fail2ban, yasak kaldırma, denetim, acil durum, geri çekme, clamav, zararlı yazılım, karantina, bekleme, güncellemeler]
+keywords: [güvenlik duvarı, nftables, fail2ban, yasak kaldırma, denetim, acil durum, geri çekme, clamav, zararlı yazılım, virüs, antivirüs, karantina, bekleme, güncellemeler]
 ---
 
 **Güvenlik** sayfası güvenlik duvarını, sistemin güvenlik güncellemelerini, Fail2ban'ı ve salt okunur **Güvenlik denetimi** kartını gösterir.
@@ -38,6 +38,18 @@ PHP, Node.js, MariaDB ve PostgreSQL müşteri sitelerinin doğrudan üzerinde ç
 ClamAV'ı **Bileşenler** sayfasından kurun. Alan adının **Zararlı yazılım taraması** bölümü **Bu siteyi tara** ve **Aboneliğin tüm sitelerini tara** düğmelerini sunar; yönetici orada **Her siteyi haftada bir tara (tüm abonelikler, düşük öncelikle)** seçeneğini de işaretleyebilir.
 
 Hiçbir şey kendiliğinden silinmez. **Karantinaya al** bulunan dosyayı kenara alır, **Geri koy** yerine döndürür, **Kalıcı olarak sil** yalnız karantinadan çalışır. Müşteri, bayisi ve yöneticiler bilgilendirilir. İmzalar 7 günden eskiyse "bir şey bulunmadı" tam bir temiz raporu değildir.
+
+## Postaların virüse karşı taranması {#mail-viruses}
+
+Posta sunucusu ve ClamAV birlikte kuruluysa her ileti kendiliğinden taranır. Posta sunucusunun sayfasının (**Bileşenler**, Postfix, **Yönet**) en üstündeki satır şu anki durumu ve gerekiyorsa tek adımı söyler:
+
+- **ClamAV'ı kur**: sunucuda antivirüs yok. ClamAV yaklaşık 1,1 GB bellek kullanır; 4 GB'tan az belleği olan sunucuda önerilmez.
+- **Bağla**: ClamAV kurulu, ama posta ondan geçmiyor ya da tarama sunucuda elle kapatılmış.
+- **Başlat** ya da **Yeniden başlat**: ClamAV durmuş ya da yanıt vermiyor.
+
+Antivirüs postayı hiçbir zaman durdurmaz: durursa, çökerse ya da kaldırılırsa posta taranmadan, en çok birkaç saniyelik gecikmeyle teslim edilir. ClamAV'ı kaldırdığınızda panel önce postayı ondan ayırır. 25 MB'tan büyük iletiler ve parolalı arşivlerin içi taranmaz.
+
+Belleği 8 GB'tan az olan sunucuda panel, imzalar yenilenirken ClamAV'ın iki kat bellek kullanmasını kapatır; kendiniz bir değer yazdıysanız ona dokunmaz.
 
 ## Sistem güncellemeleri {#os-updates}
 

@@ -36,6 +36,14 @@ CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:
 - Sunucuda değiştirilen DNS korunur (bkz. [DNS ve eş sunucular](guide:dns-servers#outside)).
 - Posta sunucusunun arama ayarları `/etc/dovecot/conf.d/95-celikpanel-search.conf` dosyasındadır; siz düzenledikten sonra korunur, **İleti içinde arama** bunu söyler ve hiçbir şey değiştirmez. Panelin dosyayı yeniden yazması için dosyayı başka bir yere taşıyın.
 
+Postaların virüse karşı taranması da panel olmadan sürer: `celikpanel-virus-scan@smtp` ve `celikpanel-virus-scan@local` servisleri iletileri ClamAV'a sorar. Kalıcı olarak kapatmak için aşağıdaki komutu çalıştırın; posta taranmadan teslim edilmeye devam eder. Panel yeniden açıldığında ya da güncellendiğinde de taramayı kapalı bırakır ve bunu posta sunucusunun sayfasında söyler; oradaki **Bağla** düğmesi taramayı yeniden açar.
+
+```
+sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
+```
+
+Posta taranırken ClamAV'a yalnız root ve `clamav` grubu ulaşabilir. Kendi kurduğunuz bir program da ona soruyorsa, o programın hesabını bu gruba ekleyin ve programı yeniden başlatın.
+
 İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:
 
 ```

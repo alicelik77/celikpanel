@@ -183,6 +183,7 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
                                 </span>
                                 {/* "PHP-FPM" and "E-posta" do not break at their hyphen. */}
                                 <span id={`${rowID}-detail`} className="mt-1 block text-sm leading-6 text-fg-muted"><KeepWords text={detail} /></span>
+                                {!installed && group.some(row => row.advice === 'antivirus_low_memory') && <span className="mt-1 block text-sm leading-6" data-component-advice="">{t('mailvirus.setup.lowMemory')}</span>}
                                 {versioned && <span className="mt-1 block text-sm" data-component-version={versioned.id}>
                                     {t('setup.components.version')}: <span className="font-medium">{versionText(versioned)}</span>
                                     {onVersions && <button type="button" className="ml-2 font-medium text-primary underline underline-offset-4" aria-expanded={open === versioned.id} onClick={() => setOpen(open === versioned.id ? null : versioned.id)}>{t(open === versioned.id ? 'setup.components.versionClose' : 'setup.components.versionChange')}</button>}

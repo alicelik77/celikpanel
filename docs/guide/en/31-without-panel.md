@@ -36,6 +36,14 @@ CelikPanel notices your own edits and does not silently overwrite them:
 - DNS changed on the server is kept (see [DNS and peer servers](guide:dns-servers#outside)).
 - The search settings of the mail server, `/etc/dovecot/conf.d/95-celikpanel-search.conf`, are kept once you edit them; **Search inside messages** then says so and changes nothing. Move the file aside to let the panel write it again.
 
+Scanning mail for viruses goes on without the panel too: the services `celikpanel-virus-scan@smtp` and `celikpanel-virus-scan@local` ask ClamAV about each message. To switch it off for good, run the command below; mail is still delivered, unscanned. The panel leaves it off, also when it starts again or is updated, and says so on the mail server's page; **Connect** there switches it on again.
+
+```
+sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
+```
+
+While mail is scanned, only root and the group `clamav` can reach ClamAV. If a program of your own asks it too, add that program's account to the group and restart the program.
+
 Search inside messages is the mail server's own index and works without the panel. While it is on, to index a mailbox or delete its index by hand:
 
 ```

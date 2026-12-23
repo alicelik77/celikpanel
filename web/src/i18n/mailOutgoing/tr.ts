@@ -116,5 +116,6 @@ export const trMailOutgoing: Record<MailOutgoingKey, string> = {
     'mdl.status.bounced': 'Teslim edilmedi: alıcı sunucu reddetti; gönderene bildirim gitti',
     'mdl.status.expired': 'Teslim edilmedi: alıcı sunucuya günlerce ulaşılamadı; gönderene bildirim gitti',
     'mdl.status.refused': 'Kabul edilmeden reddedildi (gönderen sunucu nedeni aldı)',
+    'mdl.status.dropped': 'Düşürüldü: posta süzgeci iletiyi durdurdu (bu sunucuda oluşturulan virüslü iletide böyle olur); kimseye teslim edilmedi, bildirim gitmedi',
     'mdl.status.queued': 'Kabul edildi, henüz sonuç yok',
 };

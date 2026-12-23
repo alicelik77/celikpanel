@@ -65,7 +65,7 @@ const fullerSentence: Record<string, { value: string; key: TranslationKey }> = {
 // Gereksinim bileşen yerine bir rol adı verebilir ("web-server"). Her rol adı
 // görünen adıyla söylenir; bileşen adı olduğu gibi kalır; bilinmeyen rol adı
 // sözcük olarak söylenir, ham belirteç olarak değil.
-const requirementRoles = ['web-server', 'smtp-server', 'imap-server', 'spam-filter', 'dns-server', 'kv-store'] as const;
+const requirementRoles = ['web-server', 'smtp-server', 'imap-server', 'spam-filter', 'antivirus', 'dns-server', 'kv-store'] as const;
 // More than one requirement is said as a list with "and" before the last one,
 // and the sentence takes its plural form (browser batch 14, 2026-10-15:
 // "requires Redis, key-value store, mail relay host, which is not part of

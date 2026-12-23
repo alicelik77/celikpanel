@@ -297,6 +297,11 @@ const (
 	// REMOVAL_NOT_CONFIRMABLE: the removal's confirmation named a package
 	// the Agent never takes along with it; nothing was changed.
 	errCodeRemovalNotConfirmable = "REMOVAL_NOT_CONFIRMABLE"
+	// REMOVAL_MAIL_STILL_CONNECTED: mail could not be taken off the antivirus
+	// first (Details says why). REMOVAL_OWNER_MAIL_FILTER: a filter line of the
+	// owner's own in Postfix uses it (Details names it). Nothing was changed.
+	errCodeRemovalMailStillConnected = "REMOVAL_MAIL_STILL_CONNECTED"
+	errCodeRemovalOwnerMailFilter    = "REMOVAL_OWNER_MAIL_FILTER"
 	// REMOVAL_CHECK_UNAVAILABLE: before moving PHP tools for a version
 	// removal, the package manager's answer could not be read (busy or no
 	// answer), so nothing was moved or removed. REMOVAL_UNKNOWN_AFTER_MOVES:

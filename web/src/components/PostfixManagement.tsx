@@ -10,6 +10,7 @@ import { decodeList, refreshRemote, useRemote } from '../lib/remote';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { CurrentGate, StaleNotice, isStaleWrite, readCurrent, type Current } from './CurrentSettings';
 import { PasswordlessMailNotice } from './PasswordlessMailNotice';
+import { MailVirusNotice } from './MailVirusNotice';
 import { OutgoingMailSettings } from './OutgoingMailSettings';
 import { MailRelaySettings } from './MailRelaySettings';
 import { MailServerOptions } from './MailServerOptions';
@@ -134,6 +135,7 @@ export function PostfixManagement({ onBack }: PostfixManagementProps) {
 
     return (
         <ServiceShell serviceId="postfix" name="Postfix" icon={Mail} onBack={onBack}>
+            <MailVirusNotice />
             <PasswordlessMailNotice />
             {/* Above the queue, where the mail that cannot be delivered waits
                 (fix round 1): the one place the notice and its button are.

@@ -20,7 +20,8 @@ import (
 // journal lines, like the passwordless report: per queue ID the envelope
 // sender (qmgr), each recipient's outcome (smtp/lmtp/local/virtual/pipe
 // "to=<r>, relay=…, dsn=…, status=…"), expiry (qmgr), and refusals before
-// acceptance (smtpd "NOQUEUE: reject: RCPT … from=<s> to=<r>"). Only what
+// acceptance (smtpd "NOQUEUE: reject: RCPT … from=<s> to=<r>"; a filter's
+// "milter-reject:" and "milter-discard:", cleanup). Only what
 // belongs to the asked domain is returned: a message from it (every
 // recipient) or to it (only its own recipients).
 //
@@ -38,6 +39,10 @@ var (
 	deliveryToRe      = regexp.MustCompile(`^` + passwordlessQueueID + `: to=<([^>]*)>,(?: orig_to=<[^>]*>,)? relay=([^,]*), .*?status=(sent|deferred|bounced|expired)(?: \((.*)\))?$`)
 	deliveryExpiredRe = regexp.MustCompile(`^` + passwordlessQueueID + `: from=<([^>]*)>, status=expired`)
 	deliveryRejectRe  = regexp.MustCompile(`^NOQUEUE: reject: RCPT from [^:]*: (\d{3} [0-9.]+ .*?); from=<([^>]*)> to=<([^>]*)>`)
+	// A filter's own answer to a whole message (23 Dec 2026): the antivirus
+	// refuses one that arrives over SMTP and drops one made on this server.
+	// Postfix names the last recipient only.
+	deliveryMilterRe = regexp.MustCompile(`^` + passwordlessQueueID + `: milter-(reject|discard): \S+ from [^:]*(?:\[[^\]]*\])?: (.*?); from=<([^>]*)> to=<([^>]*)>`)
 )
 
 type deliveryMessage struct {
@@ -114,6 +119,17 @@ func (s *deliveryScan) add(line string) {
 		if direction, ok := s.visible(m[2], m[3]); ok {
 			s.record("", transport.MailDeliveryEntry{At: stamp, From: strings.ToLower(m[2]), To: strings.ToLower(m[3]), Status: "refused",
 				Reason: deliveryReason(m[1]), Direction: direction})
+		}
+		return
+	}
+	if m := deliveryMilterRe.FindStringSubmatch(message); m != nil {
+		status := "refused"
+		if m[2] == "discard" {
+			status = "dropped"
+		}
+		if direction, ok := s.visible(m[4], m[5]); ok {
+			s.record(m[1], transport.MailDeliveryEntry{At: stamp, From: strings.ToLower(m[4]), To: strings.ToLower(m[5]), Status: status,
+				Reason: deliveryReason(m[3]), Direction: direction})
 		}
 		return
 	}
@@ -195,7 +211,7 @@ var deliveryReadJournal = func(ctx context.Context, days int, scan *deliveryScan
 		return errors.New("journalctl is not available on this server")
 	}
 	args := []string{"--since=-" + strconv.Itoa(days) + "d", "--no-pager", "--quiet", "--output=short-iso",
-		"-t", "postfix/smtpd", "-t", "postfix/submission/smtpd", "-t", "postfix/smtps/smtpd", "-t", "postfix/qmgr",
+		"-t", "postfix/smtpd", "-t", "postfix/submission/smtpd", "-t", "postfix/smtps/smtpd", "-t", "postfix/qmgr", "-t", "postfix/cleanup",
 		"-t", "postfix/smtp", "-t", "postfix/lmtp", "-t", "postfix/local", "-t", "postfix/virtual", "-t", "postfix/pipe"}
 	cmd := exec.CommandContext(ctx, "journalctl", args...)
 	cmd.WaitDelay = 2 * time.Second

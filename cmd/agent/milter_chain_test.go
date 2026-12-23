@@ -29,13 +29,14 @@ func TestComposeMilterChain(t *testing.T) {
 		wantOutgoing string
 	}{
 		{
-			// The regression: both present must COMPOSE, DKIM first.
-			// Asıl gerileme: ikisi de varsa BİRLEŞMELİ, önce DKIM.
+			// The regression: both present must COMPOSE, DKIM last (a spam
+			// filter may still change the message, 23 Dec 2026).
+			// Asıl gerileme: ikisi de varsa BİRLEŞMELİ, DKIM en son.
 			name:         "dkim ve spam birlikte",
 			dkim:         true,
 			spam:         rspamdMilter,
-			wantIncoming: opendkimMilter + ", " + rspamdMilter,
-			wantOutgoing: opendkimMilter + ", " + rspamdMilter,
+			wantIncoming: rspamdMilter + ", " + opendkimMilter,
+			wantOutgoing: rspamdMilter + ", " + opendkimMilter,
 		},
 		{
 			// A spam filter alone must still reach incoming mail — installed
@@ -53,7 +54,7 @@ func TestComposeMilterChain(t *testing.T) {
 			name:         "dkim ve spamass",
 			dkim:         true,
 			spam:         "unix:/spamass/spamass.sock",
-			wantIncoming: opendkimMilter + ", unix:/spamass/spamass.sock",
+			wantIncoming: "unix:/spamass/spamass.sock, " + opendkimMilter,
 			wantOutgoing: opendkimMilter,
 		},
 		{
@@ -95,17 +96,17 @@ func TestComposeMilterChain(t *testing.T) {
 }
 
 // Mail made on this server without SMTP (a site's PHP mail(), cron) is
-// scanned by Rspamd like mail sent through 587/465, after DKIM signing (final
+// scanned by Rspamd like mail sent through 587/465, then DKIM signed (final
 // alpha.113 acceptance run 3: PHP mail() passed OpenDKIM only). Bounces do
 // not pass non_smtpd_milters (Postfix's internal_mail_filter_classes, which
 // CelikPanel never sets), and milter_default_action=accept keeps a dead
 // Rspamd from holding mail.
 // Sunucuda SMTP'siz üretilen posta (PHP mail(), cron), 587/465 postası gibi
-// DKIM imzasından sonra Rspamd'den geçer.
-func TestLocallyMadeMailIsSignedThenScannedByRspamd(t *testing.T) {
+// Rspamd'den geçer, sonra imzalanır.
+func TestLocallyMadeMailIsScannedByRspamdThenSigned(t *testing.T) {
 	_, outgoing := composeMilterChain(true, rspamdMilter)
-	if outgoing != opendkimMilter+", "+rspamdMilter {
-		t.Errorf("non_smtpd_milters = %q, want DKIM then Rspamd", outgoing)
+	if outgoing != rspamdMilter+", "+opendkimMilter {
+		t.Errorf("non_smtpd_milters = %q, want Rspamd then DKIM", outgoing)
 	}
 	// The list stays CelikPanel's own, so the Panel-start repair keeps
 	// composing it (and an owner's list is still kept and named).
@@ -114,5 +115,32 @@ func TestLocallyMadeMailIsSignedThenScannedByRspamd(t *testing.T) {
 	}
 	if milterListPanelComposed(outgoing+", inet:127.0.0.1:9999", rspamdMilter) {
 		t.Errorf("an owner-extended list was taken as CelikPanel's")
+	}
+}
+
+// A server set up before 23 Dec 2026 has OpenDKIM before the spam filter; its
+// lists are CelikPanel's, so the next start puts them in the new order. A list
+// with an entry of the owner's stays as it is.
+func TestEarlierFilterOrderIsRewritten(t *testing.T) {
+	memoryPort25Record(t)
+	postfix := newSigningPostfix()
+	postfix.main["smtpd_milters"] = opendkimMilter + ", " + packagedSpamassMilter
+	postfix.main["non_smtpd_milters"] = opendkimMilter
+	if _, _, _, err := composeAndWriteMilterChainWith(postfix.run, true, packagedSpamassMilter, mailVirusSMTPMilter, mailVirusLocalMilter); err != nil {
+		t.Fatal(err)
+	}
+	if got := postfix.main["smtpd_milters"]; got != mailVirusSMTPMilter+", "+packagedSpamassMilter+", "+opendkimMilter {
+		t.Errorf("smtpd_milters = %q", got)
+	}
+	if got := postfix.main["non_smtpd_milters"]; got != mailVirusLocalMilter+", "+opendkimMilter {
+		t.Errorf("non_smtpd_milters = %q", got)
+	}
+	if got := postfix.params["smtp/inet/smtpd_milters"]; got != mailVirusSMTPMilter+","+packagedSpamassMilter {
+		t.Errorf("port 25 = %q", got)
+	}
+	owner := opendkimMilter + ", " + packagedSpamassMilter + ", inet:127.0.0.1:10025"
+	postfix.main["smtpd_milters"] = owner
+	if _, _, _, err := composeAndWriteMilterChainWith(postfix.run, true, packagedSpamassMilter, mailVirusSMTPMilter, mailVirusLocalMilter); err != nil || postfix.main["smtpd_milters"] != owner {
+		t.Errorf("the owner's list became %q (%v)", postfix.main["smtpd_milters"], err)
 	}
 }

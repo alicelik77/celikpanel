@@ -230,6 +230,11 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		installedSet[id] = true
 	}
 	for _, id := range required {
+		if serverSetupAntivirusStep(draft, "service", id) {
+			// It starts by itself when its first signatures are there; mail
+			// works without it (server_setup_antivirus.go).
+			continue
+		}
 		if serverSetupReplacedComponent(id) {
 			// S4: setup never waits for a PHP database tool a saved draft
 			// still names; whether it is installed is the owner's matter.

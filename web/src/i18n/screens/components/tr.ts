@@ -485,6 +485,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.mailProfiles.role.smtp-server': 'SMTP sunucusu',
     'services.mailProfiles.role.imap-server': 'IMAP sunucusu',
     'services.mailProfiles.role.spam-filter': 'spam filtresi',
+    'services.mailProfiles.role.antivirus': 'antivirüs',
     'services.mailProfiles.role.dns-server': 'DNS sunucusu',
     'services.mailProfiles.role.kv-store': 'anahtar-değer deposu',
     'services.mailProfiles.code.repair_to_verify': 'Bileşenler çalışıyor. Posta TLS’i ve kimlik doğrulamalı gönderim dahil posta profilinin tamamını doğrulamak ve uzlaştırmak için Onar’ı çalıştırın.',

@@ -171,7 +171,11 @@ func (a *Agent) ConfigureMailStack(req *ConfigureMailStackRequest, resp *Configu
 		// Kurulu olan filtreleri Postfix'in İÇİNE bağla. Bu olmadan spam
 		// filtresi posta sunucusunun yanında koşar, içinde değil — kurulu,
 		// "Çalışıyor", hiçbir şey süzmüyor (operatör, 24 Tem).
+		virusNote := prepareMailVirusScan(func(name string, args ...string) ([]byte, error) {
+			return serviceMutationCommand(ctx, name, args...).CombinedOutput()
+		})
 		milterNote, chain, err := writeMilterChain(ctx)
+		milterNote = joinNotes(virusNote, milterNote)
 		// The signing state after the chain this step wrote (review finding
 		// 5: every path that changes the milters records it).
 		resp.Signing = observedMailSigning(func(name string, args ...string) ([]byte, error) {
@@ -373,7 +377,9 @@ func wireMailFilters(ctx context.Context, resp *WireMailFiltersResponse) error {
 	run := func(name string, args ...string) ([]byte, error) {
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
 	}
+	virusNote := prepareMailVirusScan(run)
 	milterNote, chain, err := applyMilterChainDetailed(ctx)
+	milterNote = joinNotes(virusNote, milterNote)
 	signing := mailSigningInputs{confState: mailSigningNoDKIM, port25: chain, milterErr: err}
 	if layout, ok := opendkimLayoutFor(detectPkgFamily()); ok && unitExists("opendkim") {
 		signing.confPath = layout.confPath
@@ -424,62 +430,88 @@ const rspamdMilter = "inet:127.0.0.1:11332"
 // legacyRspamdMilter, alpha.113'e kadarki sürümlerin yazdığı addır.
 const legacyRspamdMilter = "inet:localhost:11332"
 
-// spamassMilterEndpoint finds where spamass-milter actually listens, instead of
-// hardcoding a path. Two facts make a constant wrong here:
-//   - the socket path is a packaging choice (Debian sets it in
-//     /etc/default/spamass-milter; an operator may move it), and
-//   - Postfix runs CHROOTED in its queue directory, so a socket living under
-//     /var/spool/postfix must be named relative to that root or postfix simply
-//     cannot see it.
+// legacySpamassMilter is the entry CelikPanel documented for a spamass-milter
+// socket in Postfix's queue directory before 23 Dec 2026. It starts at the
+// file system's root wherever smtpd is not chrooted (Ubuntu 26.04), so it is
+// only recognised, never written.
+const legacySpamassMilter = "unix:/spamass/spamass.sock"
+
+// packagedSpamassMilter is what the chain writes for the packages' own socket.
+// It is named here so that it is still known as CelikPanel's entry once
+// SpamAssassin was removed and its socket can no longer be read.
+const packagedSpamassMilter = "unix:spamass/spamass.sock"
+
+// spamassMilterEndpoint finds where spamass-milter actually listens. Its
+// socket is a packaging choice the server's owner may change, so it is read,
+// in the order in which one overrides the other:
 //
-// Guessing a socket path is the exact mistake that made webmail's PHP-FPM
-// socket wrong on Arch. When the path cannot be determined we return "" and the
-// caller skips the filter — a missing milter line is honest; a wrong one is a
-// mail server talking to nothing.
+//  1. `-p <socket>` on the unit's own command line (Arch);
+//  2. SOCKET= in /etc/default/spamass-milter, where the owner sets it;
+//  3. the package's launcher, which names the socket it uses when Postfix is
+//     installed (Debian and Ubuntu).
 //
-// spamassMilterEndpoint, bir yolu koda gömmek yerine spamass-milter'ın gerçekte
-// nerede dinlediğini bulur. Sabit kullanmayı iki olgu yanlışlar:
-//   - soket yolu bir paketleme tercihidir (Debian bunu
-//     /etc/default/spamass-milter'da belirler; operatör taşıyabilir) ve
-//   - Postfix kuyruk dizininde CHROOT'lu koşar; /var/spool/postfix altındaki bir
-//     soket, o köke GÖRE adlandırılmalıdır yoksa postfix onu göremez.
+// Corrected 23 Dec 2026: the third was missing. On Debian 13 and Ubuntu 26.04
+// the defaults file carries SOCKET= only as a comment and the command line
+// names a launcher, so nothing was found, the chain was written without the
+// filter, and SpamAssassin ran without ever being handed a message.
 //
-// Soket yolunu tahmin etmek, webmail'in PHP-FPM soketini Arch'ta yanlışlayan
-// hatanın ta kendisidir. Yol saptanamazsa "" döneriz ve çağıran filtreyi atlar —
-// eksik bir milter satırı dürüsttür; yanlış olanı, hiçliğe konuşan bir posta
-// sunucusudur.
+// Postfix connects from its queue directory, chrooted or not, so a socket
+// below that directory is named relative to it. When the path cannot be
+// determined the answer is "" and the caller leaves the filter out: a missing
+// line is honest, a wrong one is a mail server talking to nothing.
+//
+// spamassMilterEndpoint, spamass-milter'ın gerçekte nerede dinlediğini okur:
+// birimin komut satırı, sahibin defaults dosyası, sonra paketin başlatıcısı.
+// Debian 13 ve Ubuntu 26.04'te üçüncüsü eksik olduğu için SpamAssassin'e hiç
+// posta verilmiyordu.
 func spamassMilterEndpoint() string {
-	sock := ""
-	// The unit's own command line is the most truthful source: -p <socket>.
-	// Unit'in kendi komut satırı en doğru kaynaktır: -p <soket>.
+	command := ""
 	if out, err := exec.Command("systemctl", "show", "spamass-milter.service", "-p", "ExecStart", "--value").Output(); err == nil {
-		if m := regexp.MustCompile(`-p\s+(\S+)`).FindStringSubmatch(string(out)); len(m) == 2 {
-			sock = m[1]
-		}
+		command = string(out)
+	}
+	return spamassMilterEndpointFrom(command, func(path string) string {
+		content, _ := os.ReadFile(path)
+		return string(content)
+	}, postconfValue("queue_directory"))
+}
+
+// spamassLaunchers are the packages' own launch texts: Ubuntu 26.04 and
+// Debian 13.
+var spamassLaunchers = []string{"/usr/lib/spamass-milter/default_variables.sh", "/etc/init.d/spamass-milter"}
+
+var (
+	spamassCommandSocket  = regexp.MustCompile(`(?:^|\s)-p\s+(/\S+)`)
+	spamassPostfixDefault = regexp.MustCompile(`(?s)if \[ -x /usr/sbin/postfix \]; then\s+SOCKET="?(/[^"\s]+)"?`)
+)
+
+func spamassMilterEndpointFrom(command string, read func(string) string, queue string) string {
+	sock := ""
+	if m := spamassCommandSocket.FindStringSubmatch(command); m != nil {
+		sock = m[1]
 	}
 	if sock == "" {
-		// Debian keeps it in the defaults file the unit sources.
-		// Debian bunu, unit'in okuduğu defaults dosyasında tutar.
-		if b, err := os.ReadFile("/etc/default/spamass-milter"); err == nil {
-			for _, line := range strings.Split(string(b), "\n") {
-				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "#") || !strings.HasPrefix(line, "SOCKET=") {
-					continue
-				}
-				if v := strings.Trim(strings.TrimPrefix(line, "SOCKET="), "\"' "); v != "" {
-					sock = v
+		for _, line := range strings.Split(read("/etc/default/spamass-milter"), "\n") {
+			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "SOCKET="); ok {
+				if value = strings.Trim(value, "\"' "); value != "" {
+					sock = value
 				}
 			}
 		}
 	}
-	if sock == "" || !strings.HasPrefix(sock, "/") {
+	for _, launcher := range spamassLaunchers {
+		if sock != "" {
+			break
+		}
+		if m := spamassPostfixDefault.FindStringSubmatch(read(launcher)); m != nil {
+			sock = m[1]
+		}
+	}
+	if !strings.HasPrefix(sock, "/") {
 		return ""
 	}
-	// Inside the chroot the path loses the queue directory prefix.
-	// Chroot içinde yol, kuyruk dizini önekini kaybeder.
-	if queue := strings.TrimSpace(postconfValue("queue_directory")); queue != "" {
-		if rel := strings.TrimPrefix(sock, strings.TrimSuffix(queue, "/")); rel != sock && strings.HasPrefix(rel, "/") {
-			return "unix:" + rel
+	if queue = strings.TrimSuffix(strings.TrimSpace(queue), "/"); queue != "" {
+		if below, ok := strings.CutPrefix(sock, queue+"/"); ok {
+			return "unix:" + below
 		}
 	}
 	return "unix:" + sock
@@ -672,8 +704,13 @@ func writeMilterChainUndoable(ctx context.Context) (string, milterChainUndo, por
 	}
 
 	spam := panelSpamMilterEndpoint()
-	hasDKIM := unitExists("opendkim") && fileExistsAgent(opendkimConfPath())
-	return composeAndWriteMilterChain(run, hasDKIM, spam)
+	virusSMTP, virusLocal := panelVirusMilters()
+	return composeAndWriteMilterChainWith(run, panelHasDKIM(), spam, virusSMTP, virusLocal)
+}
+
+// panelHasDKIM: OpenDKIM is installed and configured on this host.
+func panelHasDKIM() bool {
+	return unitExists("opendkim") && fileExistsAgent(opendkimConfPath())
 }
 
 // panelSpamMilterEndpoint is the spam filter's milter endpoint the chain
@@ -694,8 +731,14 @@ var panelSpamMilterEndpoint = func() string {
 // writeMilterChainUndoable behind a runner, so the order of the writes and
 // the owner's settings can be tested without a mail server.
 func composeAndWriteMilterChain(run postconfRunner, hasDKIM bool, spam string) (string, milterChainUndo, port25Plan, error) {
+	return composeAndWriteMilterChainWith(run, hasDKIM, spam, "", "")
+}
+
+// composeAndWriteMilterChainWith is composeAndWriteMilterChain with the
+// antivirus's two entries (mail_virus_scan.go), empty when there is none.
+func composeAndWriteMilterChainWith(run postconfRunner, hasDKIM bool, spam, virusSMTP, virusLocal string) (string, milterChainUndo, port25Plan, error) {
 	var undo milterChainUndo
-	incoming, outgoing := composeMilterChain(hasDKIM, spam)
+	incoming, outgoing := composeMilterChainWith(hasDKIM, spam, virusSMTP, virusLocal)
 	var settings [][2]string
 	var kept []string
 	read := func(name string) (string, error) {
@@ -796,14 +839,17 @@ func sameStringMap(a, b map[string]string) bool {
 // milterListPanelComposed reports whether a Postfix milter list holds only
 // entries a CelikPanel release writes: the OpenDKIM and Rspamd milters under
 // their current numeric and their earlier "localhost" names, and the
-// spamass-milter endpoint found on this host. Anything else — another
+// spamass-milter endpoint found on this host, and since 23 Dec 2026 the two
+// antivirus entries (mail_virus_scan.go), whether or not one is installed now,
+// so that a chain written with them can be written without them. Anything else — another
 // filter, a different port, a $variable — is the server owner's (D-022).
 // milterListPanelComposed, bir Postfix milter listesinin yalnız bir CelikPanel
 // sürümünün yazdığı girdileri taşıyıp taşımadığını söyler; başka her şey
 // sunucu sahibinindir.
 func milterListPanelComposed(value, spamEndpoint string) bool {
 	known := map[string]bool{}
-	for _, entry := range []string{opendkimMilter, legacyOpenDKIMMilter, rspamdMilter, legacyRspamdMilter, spamEndpoint} {
+	for _, entry := range []string{opendkimMilter, legacyOpenDKIMMilter, rspamdMilter, legacyRspamdMilter, spamEndpoint,
+		legacySpamassMilter, packagedSpamassMilter, mailVirusSMTPMilter, mailVirusLocalMilter} {
 		if entry != "" {
 			known[entry] = true
 		}
@@ -839,7 +885,13 @@ func ownerMilterListNote(kept []string) string {
 // without a mail server.
 //
 // Rules:
-//   - DKIM first: it signs what leaves, so it must see the final content.
+//   - DKIM last: it signs what leaves, so it must see the final content. A
+//     spam filter can change a message (SpamAssassin puts its report around
+//     one that scores high, also a signed-in sender's), and until 23 Dec 2026
+//     it did so after the signature, which then no longer matched. Mail from
+//     outside keeps being checked untouched: port 25 leaves OpenDKIM out, and
+//     Rspamd and SpamAssassin check a signature themselves, after nothing but
+//     the antivirus, which changes no message.
 //   - smtpd_milters covers every SMTP arrival: mail from outside and mail the
 //     owner's users send through 587/465, so both pass DKIM and the spam
 //     filter.
@@ -858,6 +910,8 @@ func ownerMilterListNote(kept []string) string {
 //   - spamass-milter stays on arriving mail only: it has no notion of local
 //     mail and was never part of this decision.
 //   - An unknown spam endpoint contributes nothing rather than a broken line.
+//   - An antivirus comes before everything (23 Dec 2026): a virus is refused,
+//     or dropped, before anyone signs or scores the message.
 //
 // composeMilterChain, iki Postfix milter listesini mevcut olandan karar verir.
 // Sistem çağrılarından ayrıdır; böylece SIRA ve iki-liste ayrımı — postanın
@@ -865,7 +919,8 @@ func ownerMilterListNote(kept []string) string {
 // olmadan test edilebilir.
 //
 // Kurallar:
-//   - Önce DKIM: çıkanı imzalar, bu yüzden nihai içeriği görmelidir.
+//   - En son DKIM: çıkanı imzalar, bu yüzden spam filtresinin
+//     değiştirebildiği iletinin son hâlini görmelidir.
 //   - smtpd_milters her SMTP girişini kapsar: dışarıdan gelen ve 587/465
 //     üzerinden gönderilen posta.
 //   - non_smtpd_milters SMTP'siz üretilen postayı kapsar (sitelerin PHP
@@ -876,13 +931,17 @@ func ownerMilterListNote(kept []string) string {
 //   - spamass-milter yalnız gelen postada kalır.
 //   - Bilinmeyen bir spam ucu, bozuk bir satır yerine hiçbir şey katmaz.
 func composeMilterChain(hasDKIM bool, spamEndpoint string) (incoming, outgoing string) {
+	return composeMilterChainWith(hasDKIM, spamEndpoint, "", "")
+}
+
+func composeMilterChainWith(hasDKIM bool, spamEndpoint, virusSMTP, virusLocal string) (incoming, outgoing string) {
 	in := []string{}
 	out := []string{}
-	if hasDKIM {
-		in = append(in, opendkimMilter)
-		// Locally submitted mail must be signed too.
-		// Yerel gönderilen posta da imzalanmalı.
-		out = append(out, opendkimMilter)
+	if virusSMTP != "" {
+		in = append(in, virusSMTP)
+	}
+	if virusLocal != "" {
+		out = append(out, virusLocal)
 	}
 	if spamEndpoint != "" {
 		in = append(in, spamEndpoint)
@@ -891,6 +950,12 @@ func composeMilterChain(hasDKIM bool, spamEndpoint string) (incoming, outgoing s
 		// Locally made mail (PHP mail()) is scanned like 587/465 mail.
 		// Yerel üretilen posta (PHP mail()) 587/465 postası gibi taranır.
 		out = append(out, spamEndpoint)
+	}
+	if hasDKIM {
+		in = append(in, opendkimMilter)
+		// Locally submitted mail must be signed too.
+		// Yerel gönderilen posta da imzalanmalı.
+		out = append(out, opendkimMilter)
 	}
 	return strings.Join(in, ", "), strings.Join(out, ", ")
 }
