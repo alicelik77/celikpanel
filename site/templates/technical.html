@@ -99,10 +99,9 @@
 <div class="table">
 <table class="stack kv">
 <caption>{{t "common.table"}} 4 · {{t "home.licence.caption"}}</caption>
-<thead><tr><th scope="col">{{t "licence.term"}}</th><th scope="col">{{t "licence.today"}}</th><th scope="col">{{t "licence.from"}}</th></tr></thead>
 <tbody>
-{{- range $k := (list "price" "period" "offline" "ends" "trial" "payment")}}
-<tr><th scope="row">{{t (print "licence." $k)}}</th><td data-k="{{t "licence.today"}}">{{t (print "licence." $k ".today")}}</td><td data-k="{{t "licence.from"}}">{{t (print "licence." $k ".from")}}</td></tr>
+{{- range $k := (list "period" "offline" "ends")}}
+<tr><th scope="row">{{t (print "licence." $k)}}</th><td>{{t (print "licence." $k ".text")}}</td></tr>
 {{- end}}
 </tbody>
 </table>

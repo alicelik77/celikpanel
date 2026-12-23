@@ -904,6 +904,25 @@ service. Open: tables made by a later version need their own explicit step; no c
 outside the server's own backups. This amendment does not authorize contacting the live licence
 service, changing the live portal or updating installed panels.
 
+**Amendment, 23 December 2026 (the owner): no price on the public site.** The owner had the
+price and the terms after the beta taken off celikpanel.net, because the model after the beta
+is open again: "insanlara hep çekici gelen şeyleri söyleyelim. para görmek duymak istemezler."
+("Let us always tell people what attracts them. They do not want to see or hear about money.")
+
+- **What the site says.** CelikPanel is free during the beta, with every feature and without a
+  card. It promises nothing about the time after the beta and does not deny that a paid edition
+  may come. Today's conditions of a licence stay on it: one year, renewed free of charge; the
+  panel's screens closed without a licence while the server keeps working; seven days when the
+  licence service cannot be reached.
+- **What is open again.** The price, the trial and the other terms after the beta in the points
+  above are no longer the settled model. The rule that no licence state stops hosted services
+  (D-022) is not touched.
+- **What stays owed.** The promise published on 22 December 2026, a first free year after 1.0
+  for servers that started during the beta, stays owed to whoever started while it was shown.
+
+This amendment changes the public pages only: no licence, no licence code, no member-service
+text, no installed panel and no live service.
+
 ## D-046 · No mail without a password: sites send only through authenticated submission
 
 *2026-11-04 (owner's decision: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · phase 1 (read-only report and sending mailboxes) for alpha.124, phase 2 (closing) for alpha.125; lab check of phase 2 recorded on lab/alpha114-acceptance (a125-mail)*

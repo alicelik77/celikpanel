@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4079",
+        "cite": "docs/DECISIONS.md:4098",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -157,18 +157,6 @@
         "says": "Copyright (c) 2026 CELIKBROS"
       }
     ],
-    "home.licence.caption": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "home.licence.text": [
-      {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
-      }
-    ],
     "home.measured.caption": [
       {
         "cite": "docs/RISK-REGISTER.md:188",
@@ -259,90 +247,6 @@
       {
         "cite": "README.md:122",
         "says": "paste the key"
-      }
-    ],
-    "licence.ends.from": [
-      {
-        "cite": "docs/DECISIONS.md:801",
-        "says": "before the end date: 30, 7 and 1 day before"
-      },
-      {
-        "cite": "docs/DECISIONS.md:808",
-        "says": "without a licence the panel's management screens"
-      }
-    ],
-    "licence.ends.today": [
-      {
-        "cite": "docs/DECISIONS.md:687",
-        "says": "verified for seven days (D-039), the"
-      }
-    ],
-    "licence.from": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "licence.offline.from": [
-      {
-        "cite": "docs/DECISIONS.md:705",
-        "says": "4. If CelikPanel's own licence service"
-      },
-      {
-        "cite": "docs/DECISIONS.md:806",
-        "says": "does not carry it past that date"
-      }
-    ],
-    "licence.offline.today": [
-      {
-        "cite": "docs/DECISIONS.md:1579",
-        "says": "D-039 · One successful license check"
-      }
-    ],
-    "licence.payment.from": [
-      {
-        "cite": "docs/DECISIONS.md:796",
-        "says": "Payment by card through Stripe is the first"
-      }
-    ],
-    "licence.period.from": [
-      {
-        "cite": "docs/DECISIONS.md:697",
-        "says": "2. Price lock: the price a"
-      },
-      {
-        "cite": "docs/DECISIONS.md:805",
-        "says": "A licence ends on its end date"
-      }
-    ],
-    "licence.period.today": [
-      {
-        "cite": "docs/DECISIONS.md:685",
-        "says": "`expires_at` is one calendar year after"
-      }
-    ],
-    "licence.price.from": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      },
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      }
-    ],
-    "licence.trial.from": [
-      {
-        "cite": "docs/DECISIONS.md:710",
-        "says": "6. A 30-day trial"
-      },
-      {
-        "cite": "docs/DECISIONS.md:816",
-        "says": "the 30-day trial, the first time, stays"
       }
     ],
     "limits.1": [
@@ -453,226 +357,6 @@
       {
         "cite": "docs/RISK-REGISTER.md:201",
         "says": "including provisioning a new machine 105 s; the zone answering again after"
-      }
-    ],
-    "pricing.def": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      },
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      },
-      {
-        "cite": "docs/DECISIONS.md:697",
-        "says": "2. Price lock: the price a"
-      },
-      {
-        "cite": "docs/DECISIONS.md:691",
-        "says": "payment, invoice or reminder exists"
-      }
-    ],
-    "pricing.description": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      },
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      }
-    ],
-    "pricing.ends.panel": [
-      {
-        "cite": "docs/DECISIONS.md:808",
-        "says": "without a licence the panel's management screens"
-      },
-      {
-        "cite": "docs/DECISIONS.md:811",
-        "says": "entering or renewing a licence, and installing the panel's own"
-      },
-      {
-        "cite": "docs/DECISIONS.md:812",
-        "says": "The server keeps working"
-      },
-      {
-        "cite": "cmd/panel/license.go:190",
-        "says": "activation and administrator-only signed updates remain available while locked"
-      }
-    ],
-    "pricing.ends.text": [
-      {
-        "cite": "docs/DECISIONS.md:805",
-        "says": "A licence ends on its end date"
-      },
-      {
-        "cite": "docs/DECISIONS.md:801",
-        "says": "before the end date: 30, 7 and 1 day before"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "pricing.from.beta.text": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      },
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      }
-    ],
-    "pricing.from.caption": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "pricing.from.counted.text": [
-      {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
-      }
-    ],
-    "pricing.from.id": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "pricing.from.lifetime.text": [
-      {
-        "cite": "docs/DECISIONS.md:712",
-        "says": "7. No lifetime licences."
-      }
-    ],
-    "pricing.from.lock.text": [
-      {
-        "cite": "docs/DECISIONS.md:697",
-        "says": "2. Price lock: the price a"
-      },
-      {
-        "cite": "docs/DECISIONS.md:805",
-        "says": "A licence ends on its end date"
-      }
-    ],
-    "pricing.from.move.text": [
-      {
-        "cite": "docs/DECISIONS.md:708",
-        "says": "5. Moving a licence to another"
-      }
-    ],
-    "pricing.from.offline.text": [
-      {
-        "cite": "docs/DECISIONS.md:705",
-        "says": "4. If CelikPanel's own licence service"
-      },
-      {
-        "cite": "docs/DECISIONS.md:806",
-        "says": "does not carry it past that date"
-      }
-    ],
-    "pricing.from.payment.text": [
-      {
-        "cite": "docs/DECISIONS.md:796",
-        "says": "Payment by card through Stripe is the first"
-      }
-    ],
-    "pricing.from.price.text": [
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      }
-    ],
-    "pricing.from.refund.text": [
-      {
-        "cite": "docs/DECISIONS.md:816",
-        "says": "Point 6's 30-day refund is withdrawn"
-      }
-    ],
-    "pricing.from.renewal.text": [
-      {
-        "cite": "docs/DECISIONS.md:711",
-        "says": "a reminder 7 days before."
-      }
-    ],
-    "pricing.from.text": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "pricing.from.title": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
-      }
-    ],
-    "pricing.from.trial.text": [
-      {
-        "cite": "docs/DECISIONS.md:710",
-        "says": "6. A 30-day trial"
-      },
-      {
-        "cite": "docs/DECISIONS.md:816",
-        "says": "the 30-day trial, the first time, stays"
-      }
-    ],
-    "pricing.never.text": [
-      {
-        "cite": "docs/DECISIONS.md:758",
-        "says": "What stays unchanged.** D-022: hosted services"
-      },
-      {
-        "cite": "docs/DECISIONS.md:762",
-        "says": "updates stay available in every licence state"
-      },
-      {
-        "cite": "LICENSE:21",
-        "says": "written license agreements retain their terms."
-      },
-      {
-        "cite": "cmd/panel/license.go:199",
-        "says": "panelUpdateStartPath"
-      }
-    ],
-    "pricing.today.check.text": [
-      {
-        "cite": "docs/DECISIONS.md:1579",
-        "says": "D-039 · One successful license check"
-      }
-    ],
-    "pricing.today.dbtool.text": [
-      {
-        "cite": "docs/guide/en/21-components.md:9",
-        "says": "CelikDBManager comes with CelikPanel itself"
-      }
-    ],
-    "pricing.today.offline.text": [
-      {
-        "cite": "docs/DECISIONS.md:1579",
-        "says": "D-039 · One successful license check"
-      }
-    ],
-    "pricing.today.period.text": [
-      {
-        "cite": "docs/DECISIONS.md:685",
-        "says": "`expires_at` is one calendar year after"
       }
     ],
     "releases.check.fingerprint": [
@@ -1181,20 +865,6 @@
         "says": "At an external DNS provider** |"
       }
     ],
-    "spec.licence.v_html": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      },
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      }
-    ],
     "spec.mail.v_html": [
       {
         "cite": "docs/DISTRO-SUPPORT.md:51",
@@ -1317,7 +987,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4298",
+        "cite": "docs/DECISIONS.md:4317",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1553,22 +1223,6 @@
         "says": "When the panel is stopped, unreachable"
       }
     ],
-    "home.description": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      }
-    ],
-    "pricing.h1": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:691",
-        "says": "payment, invoice or reminder exists"
-      }
-    ],
     "front.h1.runs": [
       {
         "cite": "docs/guide/en/31-without-panel.md:13",
@@ -1591,16 +1245,6 @@
         "says": "CelikPanel runs your websites, mail, domains and databases"
       }
     ],
-    "front.price.button": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:691",
-        "says": "payment, invoice or reminder exists"
-      }
-    ],
     "front.shots": [
       {
         "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:16",
@@ -1609,7 +1253,7 @@
     ],
     "front.overview.alt": [
       {
-        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:70",
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:56",
         "says": "code: 'valid', days: 78"
       }
     ],
@@ -1979,94 +1623,6 @@
         "says": "Conflicts with Nginx"
       }
     ],
-    "front.price.title": [
-      {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
-      }
-    ],
-    "front.price.today": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      }
-    ],
-    "front.price.today.sum": [
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
-      }
-    ],
-    "front.price.today.text": [
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "unlimited. One edition with every feature"
-      },
-      {
-        "cite": "docs/DECISIONS.md:691",
-        "says": "payment, invoice or reminder exists"
-      }
-    ],
-    "front.price.one": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0. Beta"
-      }
-    ],
-    "front.price.one.sum": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      }
-    ],
-    "front.price.one.text": [
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "Beta participants get their first year free"
-      }
-    ],
-    "front.price.then.sum": [
-      {
-        "cite": "docs/DECISIONS.md:696",
-        "says": "List price 99 USD per year"
-      },
-      {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
-      }
-    ],
-    "front.price.then.text": [
-      {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
-      },
-      {
-        "cite": "docs/DECISIONS.md:697",
-        "says": "2. Price lock: the price a"
-      }
-    ],
-    "front.price.beta.text": [
-      {
-        "cite": "README.md:57",
-        "says": "**Beta: in daily use on our own servers.**"
-      }
-    ],
-    "front.price.new": [
-      {
-        "cite": "docs/DECISIONS.md:710",
-        "says": "6. A 30-day trial without a card"
-      }
-    ],
-    "front.price.new.text": [
-      {
-        "cite": "docs/DECISIONS.md:710",
-        "says": "6. A 30-day trial without a card"
-      },
-      {
-        "cite": "docs/DECISIONS.md:816",
-        "says": "the 30-day trial, the first time, stays"
-      }
-    ],
     "front.install.1.text": [
       {
         "cite": "README.md:120",
@@ -2157,6 +1713,244 @@
       {
         "cite": "docs/guide/en/01-getting-started.md:28",
         "says": "has the help button"
+      }
+    ],
+    "home.description": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "home.licence.text": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:695",
+        "says": "1. One flat price per server"
+      }
+    ],
+    "home.licence.caption": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "licence.period.text": [
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      },
+      {
+        "cite": "internal/membership/service.go:830",
+        "says": "// Renew is the free renewal"
+      }
+    ],
+    "licence.offline.text": [
+      {
+        "cite": "docs/DECISIONS.md:1598",
+        "says": "D-039 · One successful license check"
+      }
+    ],
+    "licence.ends.text": [
+      {
+        "cite": "docs/DECISIONS.md:808",
+        "says": "without a licence the panel's management screens"
+      },
+      {
+        "cite": "docs/DECISIONS.md:811",
+        "says": "entering or renewing a licence, and installing the panel's own"
+      },
+      {
+        "cite": "docs/DECISIONS.md:812",
+        "says": "The server keeps working"
+      }
+    ],
+    "spec.licence.v_html": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      },
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      }
+    ],
+    "pricing.h1": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "pricing.title": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "pricing.description": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      },
+      {
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
+      }
+    ],
+    "pricing.def": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      },
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      }
+    ],
+    "pricing.get.features.text": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      }
+    ],
+    "pricing.get.unlimited.text": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      }
+    ],
+    "pricing.get.dbtool.text": [
+      {
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
+      }
+    ],
+    "pricing.get.start.text": [
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "pricing.licence.create.text": [
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      }
+    ],
+    "pricing.licence.period.text": [
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      },
+      {
+        "cite": "internal/membership/service.go:830",
+        "says": "// Renew is the free renewal"
+      }
+    ],
+    "pricing.licence.check.text": [
+      {
+        "cite": "docs/DECISIONS.md:1598",
+        "says": "D-039 · One successful license check"
+      }
+    ],
+    "pricing.licence.offline.text": [
+      {
+        "cite": "docs/DECISIONS.md:1598",
+        "says": "D-039 · One successful license check"
+      }
+    ],
+    "pricing.ends.sites": [
+      {
+        "cite": "docs/DECISIONS.md:812",
+        "says": "The server keeps working"
+      },
+      {
+        "cite": "docs/DECISIONS.md:758",
+        "says": "What stays unchanged.** D-022: hosted services"
+      }
+    ],
+    "pricing.ends.panel": [
+      {
+        "cite": "docs/DECISIONS.md:808",
+        "says": "without a licence the panel's management screens"
+      },
+      {
+        "cite": "docs/DECISIONS.md:811",
+        "says": "entering or renewing a licence, and installing the panel's own"
+      },
+      {
+        "cite": "cmd/panel/license.go:190",
+        "says": "activation and administrator-only signed updates remain available while locked"
+      }
+    ],
+    "front.free.button": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "front.free.title": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "front.free.all": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      }
+    ],
+    "front.free.all.text": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      }
+    ],
+    "front.free.card": [
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "front.free.card.text": [
+      {
+        "cite": "internal/membership/service.go:548",
+        "says": "// Issue creates a free licence whose year starts now."
+      }
+    ],
+    "front.free.dbtool.text": [
+      {
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
+      }
+    ],
+    "front.free.beta.text": [
+      {
+        "cite": "README.md:57",
+        "says": "**Beta: in daily use on our own servers.**"
       }
     ]
   }

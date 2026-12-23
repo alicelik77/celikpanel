@@ -892,6 +892,23 @@ sürümün tabloları kendi açık adımını ister; veritabanının sunucunun k
 yoktur. Bu değişiklik canlı lisans hizmetine bağlanmaya, canlı portalı değiştirmeye ya da kurulu
 panelleri güncellemeye izin vermez.
 
+**Değişiklik, 23 Aralık 2026 (sahip): herkese açık sitede fiyat yok.** Sahip, beta sonrasının fiyatını
+ve koşullarını celikpanel.net'ten kaldırttı, çünkü beta sonrasının modeli yeniden açıktır: "insanlara
+hep çekici gelen şeyleri söyleyelim. para görmek duymak istemezler."
+
+- **Sitenin söylediği.** CelikPanel beta süresince, bütün özellikleriyle ve kart istenmeden
+  ücretsizdir. Site beta sonrası için söz vermez, ücretli bir sürümün gelebileceğini de inkâr etmez.
+  Lisansın bugünkü koşulları sitede kalır: bir yıl geçerlidir ve ücretsiz yenilenir; lisans yokken
+  panelin ekranları kapalıdır, sunucu çalışır; lisans hizmetine ulaşılamazsa yedi gün.
+- **Yeniden açık olan.** Yukarıdaki maddelerde beta sonrası için yazan fiyat, deneme ve öteki koşullar
+  artık kesinleşmiş model değildir. Hiçbir lisans durumunun barındırılan hizmetleri durdurmaması
+  kuralına (D-022) dokunulmaz.
+- **Borç kalan.** 22 Aralık 2026'da yayımlanan söz, beta sırasında başlayan sunuculara 1.0'dan
+  sonraki ilk yılın ücretsiz olması, o söz sitedeyken başlayan herkese karşı geçerli kalır.
+
+Bu değişiklik yalnız herkese açık sayfaları değiştirir: lisans, lisans kodu, üyelik hizmetinin
+metinleri, kurulu paneller ve canlı hizmet değişmez.
+
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 
 *2026-11-04 (sahibin kararı: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · 1. aşama (salt okunur rapor ve gönderim posta kutuları) alpha.124, 2. aşama (kapatma) alpha.125; 2. aşamanın laboratuvar denetimi lab/alpha114-acceptance dalında (a125-mail)*
