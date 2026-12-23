@@ -120,6 +120,17 @@ func TestThePanelConnectsMailToClamAVOnlyWhenOnePackageIsMissing(t *testing.T) {
 			if f.agent.installCalls.Load() != 1 || f.agent.wireMailCalls.Load() != 1 {
 				t.Fatalf("installs %d, wired %d", f.agent.installCalls.Load(), f.agent.wireMailCalls.Load())
 			}
+			// A signature updater the owner switched off stays off, also when
+			// the panel is restarted in the middle and resumes this install.
+			var data string
+			if err := f.database.GetDB().QueryRow(`SELECT operation_data FROM service_operations`).Scan(&data); err != nil {
+				t.Fatal(err)
+			}
+			resumed := serviceInstallRequest{ServiceID: "clamav"}
+			restoreServiceInstallChoices(&resumed, data)
+			if !f.agent.installRequests[0].LeaveHelpersOff || !resumed.LeaveHelpersOff {
+				t.Fatalf("sent %v, resumed %v", f.agent.installRequests[0].LeaveHelpersOff, resumed.LeaveHelpersOff)
+			}
 		})
 	}
 }

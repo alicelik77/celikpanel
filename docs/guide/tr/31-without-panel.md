@@ -42,6 +42,8 @@ Postaların virüse karşı taranması da panel olmadan sürer: `celikpanel-viru
 sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
 ```
 
+Posta taranırken ClamAV'a yalnız root ve `clamav` grubu ulaşabilir. Kendi kurduğunuz bir program da ona soruyorsa, o programın hesabını bu gruba ekleyin ve programı yeniden başlatın.
+
 İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:
 
 ```

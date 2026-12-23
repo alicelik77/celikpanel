@@ -885,7 +885,13 @@ func ownerMilterListNote(kept []string) string {
 // without a mail server.
 //
 // Rules:
-//   - DKIM first: it signs what leaves, so it must see the final content.
+//   - DKIM last: it signs what leaves, so it must see the final content. A
+//     spam filter can change a message (SpamAssassin puts its report around
+//     one that scores high, also a signed-in sender's), and until 23 Dec 2026
+//     it did so after the signature, which then no longer matched. Mail from
+//     outside keeps being checked untouched: port 25 leaves OpenDKIM out, and
+//     Rspamd and SpamAssassin check a signature themselves, after nothing but
+//     the antivirus, which changes no message.
 //   - smtpd_milters covers every SMTP arrival: mail from outside and mail the
 //     owner's users send through 587/465, so both pass DKIM and the spam
 //     filter.
@@ -913,7 +919,8 @@ func ownerMilterListNote(kept []string) string {
 // olmadan test edilebilir.
 //
 // Kurallar:
-//   - Önce DKIM: çıkanı imzalar, bu yüzden nihai içeriği görmelidir.
+//   - En son DKIM: çıkanı imzalar, bu yüzden spam filtresinin
+//     değiştirebildiği iletinin son hâlini görmelidir.
 //   - smtpd_milters her SMTP girişini kapsar: dışarıdan gelen ve 587/465
 //     üzerinden gönderilen posta.
 //   - non_smtpd_milters SMTP'siz üretilen postayı kapsar (sitelerin PHP
@@ -936,12 +943,6 @@ func composeMilterChainWith(hasDKIM bool, spamEndpoint, virusSMTP, virusLocal st
 	if virusLocal != "" {
 		out = append(out, virusLocal)
 	}
-	if hasDKIM {
-		in = append(in, opendkimMilter)
-		// Locally submitted mail must be signed too.
-		// Yerel gönderilen posta da imzalanmalı.
-		out = append(out, opendkimMilter)
-	}
 	if spamEndpoint != "" {
 		in = append(in, spamEndpoint)
 	}
@@ -949,6 +950,12 @@ func composeMilterChainWith(hasDKIM bool, spamEndpoint, virusSMTP, virusLocal st
 		// Locally made mail (PHP mail()) is scanned like 587/465 mail.
 		// Yerel üretilen posta (PHP mail()) 587/465 postası gibi taranır.
 		out = append(out, spamEndpoint)
+	}
+	if hasDKIM {
+		in = append(in, opendkimMilter)
+		// Locally submitted mail must be signed too.
+		// Yerel gönderilen posta da imzalanmalı.
+		out = append(out, opendkimMilter)
 	}
 	return strings.Join(in, ", "), strings.Join(out, ", ")
 }

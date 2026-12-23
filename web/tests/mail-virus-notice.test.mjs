@@ -73,6 +73,11 @@ test('each state says its own sentence, and a button only where there is somethi
   }
 });
 
+test('a signature updater that is switched off is said beside "scanned"', async () => {
+  await mounted(view({ state: 'scanning', ...clamav, updater_off: 'clamav-freshclam' }), ({ text }) => assert.ok(text.includes('mailvirus.updater_off[ClamAV|clamav-freshclam]'), text));
+  await mounted(view({ state: 'scanning', ...clamav }), ({ text }) => assert.ok(!text.includes('updater_off')));
+});
+
 test('a server without mail shows nothing; an unread state is not called scanned or unscanned', async () => {
   await mounted(view({ state: 'no_mail_server' }), ({ text }) => assert.equal(text, 'null'));
   await mounted(view({ state: 'unknown', detail: 'systemctl show: x' }), ({ text }) => {

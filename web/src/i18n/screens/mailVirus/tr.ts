@@ -11,6 +11,7 @@ export const trMailVirusScreens: Record<MailVirusScreenKey, string> = {
     'mailvirus.limit.all': 'Posta sunucusu en çok {limit} MB’lık ileti kabul ediyor ve hepsi taranıyor. Parolayla korunan arşivlerin içi taranamaz.',
     'mailvirus.limit.over': '{scan} MB’tan büyük iletiler taranmadan geçer; posta sunucusu en çok {limit} MB’lık ileti kabul ediyor. Parolayla korunan arşivlerin içi taranamaz.',
     'mailvirus.limit.unknown': '{scan} MB’tan büyük iletiler taranmadan geçer. Parolayla korunan arşivlerin içi taranamaz.',
+    'mailvirus.updater_off': '{program} virüs imzalarını yenilemiyor: güncelleyicisi ({updater}) bu sunucuda kapatılmış. İmzaları başka bir şey yenilemiyorsa yeni virüsler tanınmaz. Açmak için sunucuda şunu çalıştırın: sudo systemctl enable --now {updater}',
     'mailvirus.none': 'Postalar virüse karşı taranmıyor: bu sunucuda antivirüs yok. Posta normal çalışıyor. ClamAV yaklaşık 1,1 GB bellek kullanır; bu sunucuda {total} GB var.',
     'mailvirus.none.memoryUnknown': 'Postalar virüse karşı taranmıyor: bu sunucuda antivirüs yok. Posta normal çalışıyor. ClamAV yaklaşık 1,1 GB bellek kullanır.',
     'mailvirus.none.low': '4 GB’tan az belleği olan sunucuda önermiyoruz: bellek biterse diğer hizmetler etkilenebilir.',
@@ -19,7 +20,7 @@ export const trMailVirusScreens: Record<MailVirusScreenKey, string> = {
     'mailvirus.not_connected': '{program} kurulu, ama posta ondan geçmiyor; postalar taranmıyor. Posta normal çalışıyor. Bağla düğmesi bağlantıyı yeniden kurar.',
     'mailvirus.switched_off': 'Postalar virüse karşı taranmıyor: tarama bu sunucuda elle kapatılmış. Posta normal çalışıyor.',
     'mailvirus.connect': 'Bağla',
-    'mailvirus.owner': 'Postfix’in posta süzgeçlerini sunucu sahibi düzenliyor (/etc/postfix/main.cf); CelikPanel onlara dokunmuyor, bu yüzden postaların virüse karşı taranıp taranmadığını bilmiyor.',
+    'mailvirus.owner': 'Postfix’in posta süzgeçlerini sunucu sahibi düzenliyor (/etc/postfix/main.cf ya da master.cf); CelikPanel onlara dokunmuyor, bu yüzden postaların virüse karşı taranıp taranmadığını bilmiyor.',
     'mailvirus.signatures': 'Virüs imzaları iniyor. Bitince tarama kendiliğinden başlar; bir şey yapmanız gerekmiyor. O zamana kadar postalar taranmadan geçer.',
     'mailvirus.starting': '{program} açılıyor. Tarama birazdan kendiliğinden başlar; bir şey yapmanız gerekmiyor. O zamana kadar postalar taranmadan geçer.',
     'mailvirus.stopped': 'Postalar şu anda taranmıyor: {program} çalışmıyor. Posta, kısa bir gecikmeyle de olsa teslim ediliyor. Başlatınca tarama kendiliğinden sürer.',
@@ -43,4 +44,5 @@ export const trMailVirusScreens: Record<MailVirusScreenKey, string> = {
     'pnow.source.mail_virus': 'postaların virüse karşı taranması',
     'rmrule.stop.mail_virus_scan': 'Postalar artık virüse karşı taranmaz; posta çalışmaya devam eder.',
     'err.REMOVAL_MAIL_STILL_CONNECTED': 'Hiçbir şey kaldırılmadı: posta önce bu antivirüsten ayrılamadı ve eskisi gibi teslim ediliyor. Nedeni aşağıda; giderilince kaldırmayı yeniden deneyin.',
+    'err.REMOVAL_OWNER_MAIL_FILTER': 'Hiçbir şey kaldırılmadı ve değiştirilmedi: sunucu sahibinin Postfix’e yazdığı bir posta süzgeci satırı bu antivirüsü kullanıyor. Aşağıdaki kaydı o satırdan çıkarın, Postfix’i yeniden yükleyin (sudo systemctl reload postfix), sonra yeniden kaldırın.',
 };

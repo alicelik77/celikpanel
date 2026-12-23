@@ -13,6 +13,7 @@ export interface MailVirusView {
     program?: string;
     unit?: string;
     missing_packages?: string[];
+    updater_off?: string;
     scan_limit_bytes: number;
     message_limit_bytes: number;
     message_limit_known: boolean;

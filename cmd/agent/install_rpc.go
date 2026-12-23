@@ -706,6 +706,9 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	// iletiyi puanlar ama Postfix'in postasını uzatan spamass-milter'dır. Onu
 	// durmuş bırakmak "kurulu", "Çalışıyor", süzülen posta sıfır üretiyordu.
 	for _, h := range svc.HelperUnits {
+		if req.LeaveHelpersOff && clamAVHelperLeftOff(ctx, systemctl, h) {
+			continue
+		}
 		if unitExistsWithExecutable(systemctl, h) {
 			if err := enableServiceForMutationWithExecutable(ctx, systemctl, h, true); err != nil {
 				resp.Error = fmt.Sprintf("helper service did not become ready: %v", err)
@@ -1724,10 +1727,7 @@ func (a *Agent) uninstallServiceWithOps(
 		stop: func() error {
 			if ops.beforeStop != nil {
 				if err := ops.beforeStop(); err != nil {
-					return &packageRemovalRefusal{
-						Code:    errCodeRemovalMailStillConnected,
-						Message: fmt.Sprintf("mail could not be taken off %s first, so nothing was removed and mail is delivered as before: %v", svc.Name, err),
-					}
+					return mailVirusRemovalRefusal(svc.Name, err)
 				}
 			}
 			for _, unit := range work.units {
@@ -1801,6 +1801,7 @@ func (a *Agent) uninstallServiceWithOps(
 			resp.Error = refusal.Message
 			resp.ErrorCode = refusal.Code
 			resp.Collateral = refusal.Collateral
+			resp.RefusalDetails = refusal.Details
 			// Refused after the stop: the host changed only if the stopped
 			// services could not be started again.
 			changed := refusal.AfterStop && refusal.RestartFailed != ""

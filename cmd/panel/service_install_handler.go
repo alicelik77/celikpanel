@@ -143,6 +143,7 @@ func (p *Panel) runServiceInstall(
 		CheckInstalls:        true,
 		ConfirmedInstalls:    req.ConfirmedInstalls,
 		AcceptedPointUpdates: req.AcceptedPointUpdates,
+		LeaveHelpersOff:      req.LeaveHelpersOff,
 	}, &resp); err != nil {
 		// A failed attempt must leave a trace. Netdata could not be installed
 		// on Debian (apt has no such package) and the audit log stayed SILENT —
@@ -1234,6 +1235,8 @@ func uninstallRefusalCode(resp transport.UninstallServiceResponse) (string, []st
 		return resp.ErrorCode, details, true
 	case errCodeRemovalSimulationFailed, errCodeRemovalPlanChanged, errCodeRemovalNotConfirmable:
 		return resp.ErrorCode, nil, true
+	case errCodeRemovalMailStillConnected, errCodeRemovalOwnerMailFilter:
+		return resp.ErrorCode, resp.RefusalDetails, true
 	}
 	return "", nil, false
 }

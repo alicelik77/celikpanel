@@ -18,6 +18,7 @@ export const enMailVirusScreens = {
     'mailvirus.limit.all': 'The mail server takes messages up to {limit} MB and all of them are scanned. The inside of a password-protected archive cannot be scanned.',
     'mailvirus.limit.over': 'Messages over {scan} MB pass unscanned; the mail server takes messages up to {limit} MB. The inside of a password-protected archive cannot be scanned.',
     'mailvirus.limit.unknown': 'Messages over {scan} MB pass unscanned. The inside of a password-protected archive cannot be scanned.',
+    'mailvirus.updater_off': '{program} does not renew its virus signatures: its updater ({updater}) is switched off on this server. Unless something else renews them, new viruses are not recognised. To switch it on, run on the server: sudo systemctl enable --now {updater}',
     'mailvirus.none': 'Mail is not scanned for viruses: this server has no antivirus. Mail works normally. ClamAV uses about 1.1 GB of memory; this server has {total} GB.',
     'mailvirus.none.memoryUnknown': 'Mail is not scanned for viruses: this server has no antivirus. Mail works normally. ClamAV uses about 1.1 GB of memory.',
     'mailvirus.none.low': 'We do not recommend it on a server with less than 4 GB: if memory runs out, other services can be affected.',
@@ -26,7 +27,7 @@ export const enMailVirusScreens = {
     'mailvirus.not_connected': '{program} is installed, but mail does not pass through it; mail is not scanned. Mail works normally. Connect puts it back.',
     'mailvirus.switched_off': 'Mail is not scanned for viruses: scanning was switched off by hand on this server. Mail works normally.',
     'mailvirus.connect': 'Connect',
-    'mailvirus.owner': 'The server owner arranges Postfix’s mail filters (/etc/postfix/main.cf) and CelikPanel leaves them alone, so it does not know whether they scan mail for viruses.',
+    'mailvirus.owner': 'The server owner arranges Postfix’s mail filters (/etc/postfix/main.cf or master.cf) and CelikPanel leaves them alone, so it does not know whether they scan mail for viruses.',
     'mailvirus.signatures': 'Virus signatures are downloading. Scanning starts by itself when they are complete; you do not need to do anything. Until then mail passes unscanned.',
     'mailvirus.starting': '{program} is starting. Scanning begins by itself in a moment; you do not need to do anything. Until then mail passes unscanned.',
     'mailvirus.stopped': 'Mail is not being scanned right now: {program} is not running. Mail is still delivered, possibly with a short delay. Scanning resumes by itself once it is started.',
@@ -50,6 +51,7 @@ export const enMailVirusScreens = {
     'pnow.source.mail_virus': 'mail virus scanning',
     'rmrule.stop.mail_virus_scan': 'Mail will no longer be scanned for viruses; mail keeps working.',
     'err.REMOVAL_MAIL_STILL_CONNECTED': 'Nothing was removed: mail could not be taken off this antivirus first, and mail is delivered as before. The reason is below; try the removal again when it is fixed.',
+    'err.REMOVAL_OWNER_MAIL_FILTER': 'Nothing was removed or changed: a mail filter line the server owner wrote in Postfix uses this antivirus. Take the entry below out of that line, reload Postfix (sudo systemctl reload postfix), then remove it again.',
 } as const;
 
 export type MailVirusScreenKey = keyof typeof enMailVirusScreens;

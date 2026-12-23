@@ -26,7 +26,7 @@ import (
 // stopped, hanging or removed clamd lets mail pass (at once or after the ten
 // seconds of ReadTimeout) and scanning resumes by itself.
 //
-// Two settings on ClamAV itself, both only while mail passes it:
+// Three settings on ClamAV itself, only while mail passes it:
 //
 //   - a start limit. Its socket starts clamd for every message; where the
 //     memory is not enough that is an endless loop of starts that costs each
@@ -36,11 +36,18 @@ import (
 //     second copy in memory: clamd answers nobody for about ten seconds then
 //     (mail waits or passes) instead of needing 2 GB. A value the owner wrote
 //     is kept, and the line is taken back with the bridge.
+//   - its socket is closed to other accounts (review of 23 Dec 2026). The
+//     package leaves it open to all, a site's programs included, and whoever
+//     can connect can stop an older clamd or keep it busy, which would now
+//     leave everybody's mail unscanned. The bridge and freshclam run as clamav
+//     and the site scan as root, so they still reach it. An owner's stricter
+//     value is kept, and a drop-in of his decides over this one.
 //
 // ClamAV'ın yarısı: Postfix ile clamd arasında ClamAV'ın kendi köprüsü durur;
 // panel onu kendi birimi ve ayarlarıyla iki kez çalıştırır. clamd'ye bir
 // başlatma sınırı, 8 GB altında da imzaların ikinci kopya olmadan
-// yenilenmesi eklenir; sahibin yazdığı değer korunur.
+// yenilenmesi eklenir; soketi başka hesaplara (sitelerin programları dahil)
+// kapatılır. Sahibin yazdığı değer korunur.
 const (
 	clamAVDaemonUnit     = "clamav-daemon"
 	clamAVPackagedBridge = "clamav-milter.service"
@@ -57,11 +64,24 @@ const (
 	clamAVReloadComment = "# Added by CelikPanel for the mail virus scan: signatures are renewed without a second copy in memory."
 	// clamAVReloadBelowMiB: a server sold as 8 GB reports a little less.
 	clamAVReloadBelowMiB = 7000
+
+	clamAVSocketModeKey  = "LocalSocketMode"
+	clamAVSocketModeLine = clamAVSocketModeKey + " 660"
+
+	clamAVUpdaterUnit = "clamav-freshclam"
 )
 
 var (
-	clamAVConfPath  = "/etc/clamav/clamd.conf"
-	clamAVDropInDir = "/etc/systemd/system/clamav-daemon.service.d"
+	clamAVConfPath        = "/etc/clamav/clamd.conf"
+	clamAVDropInDir       = "/etc/systemd/system/clamav-daemon.service.d"
+	clamAVSocketDropInDir = "/etc/systemd/system/clamav-daemon.socket.d"
+	clamAVBridgeConfPath  = "/etc/clamav/clamav-milter.conf"
+	clamAVUpdaterCron     = "/etc/cron.d/clamav-freshclam"
+	// clamAVSocketOpen: every account of the server can connect now.
+	clamAVSocketOpen = func() bool {
+		info, err := os.Stat(clamAVSocketPath)
+		return err == nil && info.Mode()&os.ModeSocket != 0 && info.Mode().Perm()&0o002 != 0
+	}
 	clamAVMemoryMiB = readMemTotalMiB
 	clamAVPing      = pingClamAV
 	// clamAVPresent asks systemd whether ClamAV's daemon is installed. known
@@ -92,6 +112,22 @@ var (
 // a comment alone would not tell whose value it is.
 func clamAVReloadRecord() mailVirusFile {
 	return mailVirusFile{path: mailVirusConfDir + "/clamd-reload.conf", body: "# CelikPanel added \"" + clamAVReloadLine + "\" to " + clamAVConfPath + " and removes it with the mail virus scan.\n"}
+}
+
+// clamAVSocketRecord keeps the line that LocalSocketMode had before.
+func clamAVSocketRecord(before string) mailVirusFile {
+	return mailVirusFile{path: mailVirusConfDir + "/clamd-socket.conf", body: "# CelikPanel wrote \"" + clamAVSocketModeLine + "\" to " + clamAVConfPath + " and puts this back with the mail virus scan:\n" + before + "\n"}
+}
+
+// clamAVSocketDropIn sorts after listen.conf, which Ubuntu 26.04's package
+// generates from clamd.conf at every reload with SocketMode=666, and before
+// override.conf, the name `systemctl edit` gives an owner's own.
+func clamAVSocketDropIn() mailVirusFile {
+	return mailVirusFile{path: clamAVSocketDropInDir + "/mail-" + mailVirusName + ".conf", body: `# Only root and the group clamav may ask ClamAV. A program of yours that asks
+# it needs that group; a drop-in of yours in this folder decides over this one.
+[Socket]
+SocketMode=0660
+`}
 }
 
 // clamAVDropIn is also the sign that mail was connected once: it is written
@@ -142,6 +178,8 @@ LogInfected Full
 [Unit]
 Description=Mail virus scan (%i)
 Documentation=man:clamav-milter(8)
+# Without the program it is not started, and below (203) not started again.
+ConditionFileIsExecutable=` + clamAVBridgePath + `
 
 [Service]
 # The folder's group is inherited by the socket, so Postfix can use it and the
@@ -152,6 +190,7 @@ User=clamav
 Group=clamav
 Restart=always
 RestartSec=2
+RestartPreventExitStatus=203
 OOMScoreAdjust=300
 # No private /tmp or other mount namespace: ClamAV is handed the open message
 # file, and its AppArmor profile must recognise that file's path.
@@ -171,7 +210,7 @@ WantedBy=multi-user.target
 
 // clamAVMailFiles are all files of this half, for their removal.
 func clamAVMailFiles(queue string) []mailVirusFile {
-	return append(clamAVBridgeFiles(queue), clamAVDropIn(), clamAVReloadRecord())
+	return append(clamAVBridgeFiles(queue), clamAVDropIn(), clamAVSocketDropIn(), clamAVReloadRecord(), clamAVSocketRecord(""))
 }
 
 // clamAVMailConnected: a connect of CelikPanel's was finished here and nothing
@@ -233,7 +272,8 @@ func prepareClamAVMailBridge(run postconfRunner) string {
 		}
 	}
 	reloadChanged, reloadNote := tuneClamAVReload()
-	note = joinNotes(note, reloadNote)
+	closeSocket, socketNote := closeClamAVSocket(run)
+	note = joinNotes(note, reloadNote, socketNote)
 	// Last: from here on a disabled unit is the owner's doing.
 	dropInChanged, dropInNote, err := writeMailVirusFiles([]mailVirusFile{clamAVDropIn()})
 	note = joinNotes(note, dropInNote)
@@ -245,14 +285,219 @@ func prepareClamAVMailBridge(run postconfRunner) string {
 			note = joinNotes(note, err.Error())
 		}
 	}
-	if reloadChanged || len(dropInChanged) > 0 {
+	if reloadChanged || len(closeSocket) > 0 || len(dropInChanged) > 0 {
 		// This start is CelikPanel's own and must not use up the limit.
 		_ = systemctl("reset-failed", clamAVDaemonUnit+".service")
-		if err := systemctl("try-restart", clamAVDaemonUnit+".service"); err != nil {
+		if err := systemctl(append(append([]string{"try-restart"}, closeSocket...), clamAVDaemonUnit+".service")...); err != nil {
 			note = joinNotes(note, err.Error())
 		}
 	}
 	return note
+}
+
+// closeClamAVSocket lets only root and the group clamav connect to clamd. The
+// socket is systemd's (clamav-daemon.socket); where an owner runs clamd without
+// that unit, clamd makes it with the mode in clamd.conf. restart names what
+// must be started again for the setting to be in force.
+func closeClamAVSocket(run postconfRunner) (restart []string, note string) {
+	unit, err := readClamAVSocketUnit(run)
+	if err != nil {
+		return nil, "who can connect to ClamAV could not be read: " + err.Error()
+	}
+	if !unit.used {
+		closed, note := closeClamAVOwnSocket()
+		if closed && clamAVSocketOpen() {
+			restart = []string{clamAVDaemonUnit + ".service"}
+		}
+		return restart, note
+	}
+	_, statErr := os.Lstat(clamAVSocketDropIn().path)
+	changed := false
+	switch ours := statErr == nil; {
+	case unit.ownerOpens && ours:
+		removeOwnMailVirusFile(clamAVSocketDropIn().path)
+		changed, restart = true, []string{clamAVDaemonSocket}
+	case !unit.ownerOpens && (ours || unit.mode&0o002 != 0):
+		written, fileNote, err := writeMailVirusFiles([]mailVirusFile{clamAVSocketDropIn()})
+		if note = fileNote; err != nil {
+			return nil, joinNotes(note, err.Error())
+		}
+		changed = len(written) > 0
+	}
+	if changed {
+		if out, err := run("systemctl", "daemon-reload"); err != nil {
+			return nil, joinNotes(note, "systemctl daemon-reload: "+firstLine(string(out)))
+		}
+		if unit, err = readClamAVSocketUnit(run); err != nil {
+			return nil, joinNotes(note, "who can connect to ClamAV could not be read: "+err.Error())
+		}
+	}
+	if unit.mode&0o002 == 0 && clamAVSocketOpen() {
+		restart = []string{clamAVDaemonSocket}
+	}
+	return restart, note
+}
+
+// clamAVSocketUnit is clamav-daemon.socket as systemd has it.
+type clamAVSocketUnit struct {
+	// used is false where the unit is not there or clamd runs without it.
+	used bool
+	mode uint64
+	// ownerOpens: a drop-in of the owner's, under whatever name, lets others in.
+	ownerOpens bool
+}
+
+func readClamAVSocketUnit(run postconfRunner) (unit clamAVSocketUnit, err error) {
+	out, err := run("systemctl", "show", "--property=LoadState,ActiveState,SocketMode,DropInPaths", clamAVDaemonSocket)
+	values := unitProperties(string(out))
+	if err != nil || values["LoadState"] == "" {
+		return unit, fmt.Errorf("systemctl show %s: %s", clamAVDaemonSocket, firstLine(string(out)))
+	}
+	if values["LoadState"] != "loaded" {
+		return unit, nil
+	}
+	if values["ActiveState"] != "active" {
+		daemon, err := run("systemctl", "show", "--property=ActiveState", clamAVDaemonUnit+".service")
+		if err != nil {
+			return unit, fmt.Errorf("systemctl show %s: %s", clamAVDaemonUnit, firstLine(string(daemon)))
+		}
+		if unitProperties(string(daemon))["ActiveState"] == "active" {
+			return unit, nil
+		}
+	}
+	if unit.mode, err = strconv.ParseUint(values["SocketMode"], 8, 32); err != nil {
+		return unit, fmt.Errorf("systemctl show %s: SocketMode=%q", clamAVDaemonSocket, values["SocketMode"])
+	}
+	unit.used = true
+	for _, path := range strings.Fields(values["DropInPaths"]) {
+		if path == clamAVSocketDropIn().path || strings.HasPrefix(path, "/run/systemd/generator") {
+			continue
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return unit, err
+		}
+		mode, err := strconv.ParseUint(unitProperties(strings.ReplaceAll(string(content), " ", ""))["SocketMode"], 8, 32)
+		unit.ownerOpens = unit.ownerOpens || err == nil && mode&0o002 != 0
+	}
+	return unit, nil
+}
+
+// closeClamAVOwnSocket is the same in clamd.conf. Without the line clamd lets
+// everybody in. A value that is already closed is the owner's and stays; so is
+// one opened again after CelikPanel closed it (the record is there).
+func closeClamAVOwnSocket() (closed bool, note string) {
+	content, err := os.ReadFile(clamAVConfPath)
+	if err != nil {
+		return false, clamAVConfPath + " could not be read: " + err.Error()
+	}
+	lines, before, found := strings.Split(strings.TrimSuffix(string(content), "\n"), "\n"), "", false
+	for i, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.EqualFold(fields[0], clamAVSocketModeKey) {
+			continue
+		}
+		mode, err := strconv.ParseUint(fields[1], 8, 32)
+		if err != nil || mode&0o002 == 0 {
+			return err == nil, ""
+		}
+		lines[i], before, found = clamAVSocketModeLine, line, true
+		break
+	}
+	record := clamAVSocketRecord(before)
+	if _, err := os.Lstat(record.path); err == nil {
+		return false, ""
+	}
+	if !found {
+		lines = append(lines, clamAVSocketModeLine)
+	}
+	if err := writeClamAVConf(strings.Join(lines, "\n") + "\n"); err != nil {
+		return false, clamAVConfPath + " could not be written: " + err.Error()
+	}
+	_, note, err = writeMailVirusFiles([]mailVirusFile{record})
+	if err != nil {
+		note = joinNotes(note, err.Error())
+	}
+	return true, note
+}
+
+// takeBackClamAVOwnSocket puts the recorded line back while clamd.conf still
+// says what CelikPanel wrote. The record itself goes with the other files.
+func takeBackClamAVOwnSocket() (changed bool, note string) {
+	record, err := os.ReadFile(clamAVSocketRecord("").path)
+	if err != nil || !digestHeaderIntact(record, mailVirusFileHeader) {
+		return false, ""
+	}
+	text := strings.Split(strings.TrimSuffix(string(record), "\n"), "\n")
+	content, err := os.ReadFile(clamAVConfPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, ""
+	} else if err != nil {
+		return false, clamAVConfPath + " could not be read: " + err.Error()
+	}
+	var kept []string
+	for _, line := range strings.Split(string(content), "\n") {
+		if strings.Join(strings.Fields(line), " ") == clamAVSocketModeLine && !changed {
+			changed = true
+			if line = text[len(text)-1]; line == "" {
+				continue
+			}
+		}
+		kept = append(kept, line)
+	}
+	if !changed {
+		return false, ""
+	}
+	if err := writeClamAVConf(strings.Join(kept, "\n")); err != nil {
+		return false, clamAVConfPath + " could not be written: " + err.Error()
+	}
+	return true, ""
+}
+
+// clamAVUpdaterOff: nothing of the package renews the signatures, because its
+// updater was switched off (or is run from neither the timer nor cron).
+func clamAVUpdaterOff(units map[string]mailVirusUnit) bool {
+	updater, timer := units[clamAVFreshclamDaemon], units[clamAVFreshclamOnceTimer]
+	if _, err := os.Lstat(clamAVUpdaterCron); err == nil {
+		return false
+	}
+	return (updater.file == "disabled" || strings.HasPrefix(updater.file, "masked")) && updater.active != "active" && timer.active != "active"
+}
+
+// clamAVHelperLeftOff: the operation is CelikPanel's own (LeaveHelpersOff) and
+// the owner switched this helper unit off; an unread state is left too.
+func clamAVHelperLeftOff(ctx context.Context, systemctl, unit string) bool {
+	out, err := clamAVSystemctl(ctx, systemctl, "show", "--property=UnitFileState", unit+".service")
+	state := unitProperties(string(out))["UnitFileState"]
+	return err != nil || state == "disabled" || strings.HasPrefix(state, "masked")
+}
+
+// clamAVPackagedMilter: the entry of a filter list is the package's own bridge
+// (clamav-milter with /etc/clamav/clamav-milter.conf), which only an owner
+// connects; CelikPanel's own entries are named otherwise.
+func clamAVPackagedMilter(entry string) bool {
+	kind, address, _ := strings.Cut(entry, ":")
+	content, _ := os.ReadFile(clamAVBridgeConfPath)
+	socket := ""
+	for _, line := range strings.Split(string(content), "\n") {
+		if fields := strings.Fields(line); len(fields) > 1 && fields[0] == "MilterSocket" {
+			socket = fields[1]
+		}
+	}
+	switch kind {
+	case "unix", "local":
+		if strings.Contains(address, "clamav") {
+			return true
+		}
+		path := strings.TrimPrefix(strings.TrimPrefix(socket, "unix:"), "local:")
+		return strings.HasPrefix(path, "/") && (address == path || mailVirusQueueDir()+"/"+strings.TrimPrefix(address, "/") == path)
+	case "inet":
+		port, _, _ := strings.Cut(strings.TrimPrefix(socket, "inet:"), "@")
+		at := strings.LastIndexByte(address, ':')
+		host := strings.Trim(address[:max(at, 0)], "[]")
+		return strings.HasPrefix(socket, "inet:") && address[at+1:] == port && (host == "" || host == "localhost" || net.ParseIP(host).IsLoopback())
+	}
+	return false
 }
 
 // tuneClamAVReload writes the reload line on a server with less than 8 GB,
@@ -334,9 +579,11 @@ func writeClamAVConf(content string) error {
 }
 
 // undoClamAVMailTuning gives ClamAV back as its package has it, except for the
-// drop-in, which removeMailVirusFiles removes with the other files.
+// two drop-ins, which removeMailVirusFiles removes with the other files.
 func undoClamAVMailTuning(run postconfRunner) string {
 	changed, note := takeBackClamAVReload()
+	socketChanged, socketNote := takeBackClamAVOwnSocket()
+	changed, note = changed || socketChanged, joinNotes(note, socketNote)
 	_, _ = run("systemctl", "unmask", clamAVPackagedBridge)
 	if present, _ := clamAVPresent(); changed && present {
 		_, _ = run("systemctl", "reset-failed", clamAVDaemonUnit+".service")

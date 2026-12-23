@@ -10,8 +10,9 @@ const (
 	MailVirusUnknown = "unknown"
 	// MailVirusNoAntivirus: no antivirus is installed.
 	MailVirusNoAntivirus = "no_antivirus"
-	// MailVirusOwner: the server's owner composes Postfix's filter lists, and
-	// CelikPanel's entry is not in them.
+	// MailVirusOwner: the server's owner composes Postfix's filter lists
+	// (main.cf, or port 25's own in master.cf), and CelikPanel's entry is not
+	// in them.
 	MailVirusOwner = "owner"
 	// MailVirusSwitchedOff: the scan was connected once and its owner switched
 	// it off by hand (systemctl); CelikPanel leaves it off until Connect.
@@ -50,6 +51,9 @@ type MailVirusScanState struct {
 	Unit           string `json:"unit,omitempty"`
 	Program        string `json:"program,omitempty"`
 	ProgramRunning bool   `json:"program_running,omitempty"`
+	// UpdaterOff names the unit that would renew the virus signatures, where
+	// it was switched off.
+	UpdaterOff string `json:"updater_off,omitempty"`
 	// MissingPackages are what an install of Component would still bring.
 	MissingPackages []string `json:"missing_packages,omitempty"`
 	// ScanLimitBytes is the largest message scanned; MessageLimitBytes is

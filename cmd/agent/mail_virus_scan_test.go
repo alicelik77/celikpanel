@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,10 +18,14 @@ import (
 // live below a temporary folder, systemctl is answered from units.
 type virusHost struct {
 	*signingPostfix
-	units    map[string]mailVirusUnit
-	conf     string
-	failSub  string
-	commands []string
+	units   map[string]mailVirusUnit
+	conf    string
+	failSub string
+	// socketMode is what systemd says without CelikPanel's drop-in; open is
+	// the socket as it stands; ownerDropIn decides over CelikPanel's.
+	socketMode, ownerDropIn string
+	open                    bool
+	commands                []string
 }
 
 func (h *virusHost) run(name string, args ...string) ([]byte, error) {
@@ -38,17 +43,30 @@ func (h *virusHost) run(name string, args ...string) ([]byte, error) {
 	}
 	var blocks []string
 	for _, id := range args[2:] {
+		mode := h.socketMode
+		if _, err := os.Stat(clamAVSocketDropIn().path); err == nil {
+			mode = "0660"
+		}
+		dropIns := "/run/systemd/generator/clamav-daemon.socket.d/listen.conf " + clamAVSocketDropIn().path
+		if h.ownerDropIn != "" {
+			mode, dropIns = h.ownerDropIn, dropIns+" "+h.ownerDropInPath()
+		}
 		load, unit := "not-found", h.units[id]
 		if unit.loaded {
 			load = "loaded"
 		}
-		blocks = append(blocks, "Id="+id+"\nLoadState="+load+"\nUnitFileState="+unit.file+"\nActiveState="+unit.active+"\nResult="+unit.result+"\nActiveEnterTimestampMonotonic=1000000")
+		blocks = append(blocks, "Id="+id+"\nLoadState="+load+"\nUnitFileState="+unit.file+"\nActiveState="+unit.active+"\nSocketMode="+mode+"\nDropInPaths="+dropIns+"\nResult="+unit.result+"\nActiveEnterTimestampMonotonic=1000000")
 	}
 	return []byte(strings.Join(blocks, "\n\n") + "\n"), nil
 }
 
+func (h *virusHost) ownerDropInPath() string { return filepath.Join(filepath.Dir(h.conf), "own.conf") }
+
 // change does to the scan's two units what systemctl would.
 func (h *virusHost) change(args []string) {
+	if args[0] == "try-restart" && slices.Contains(args, clamAVDaemonSocket) {
+		h.open = false
+	}
 	for _, name := range []string{mailVirusSMTPUnit, mailVirusLocalUnit} {
 		if !slices.Contains(args, name) {
 			continue
@@ -77,7 +95,7 @@ func newVirusHost(t *testing.T, memoryMiB int) *virusHost {
 	t.Helper()
 	memoryPort25Record(t)
 	dir := t.TempDir()
-	host := &virusHost{signingPostfix: newSigningPostfix(), conf: filepath.Join(dir, "clamd.conf"), units: map[string]mailVirusUnit{
+	host := &virusHost{signingPostfix: newSigningPostfix(), socketMode: "0666", open: true, conf: filepath.Join(dir, "clamd.conf"), units: map[string]mailVirusUnit{
 		"clamav-daemon.service": {loaded: true, active: "active"}, clamAVDaemonSocket: {loaded: true, active: "active"},
 		mailVirusSMTPUnit: {loaded: true, active: "active"}, mailVirusLocalUnit: {loaded: true, active: "active"},
 	}}
@@ -85,9 +103,11 @@ func newVirusHost(t *testing.T, memoryMiB int) *virusHost {
 		t.Fatal(err)
 	}
 	unitDir, confDir, write, program, queue := mailVirusUnitDir, mailVirusConfDir, mailVirusWriteConfig, mailVirusProgramHere, mailVirusQueueDir
+	socketDropIn, bridgeConf, cron, open := clamAVSocketDropInDir, clamAVBridgeConfPath, clamAVUpdaterCron, clamAVSocketOpen
 	confPath, dropIn, memory, ping, uptime, present := clamAVConfPath, clamAVDropInDir, clamAVMemoryMiB, clamAVPing, clamAVUptime, clamAVPresent
 	signatures, spam, lookup := clamAVSignaturesPresent, panelSpamMilterEndpoint, mailServerBinaryLookup
 	t.Cleanup(func() {
+		clamAVSocketDropInDir, clamAVBridgeConfPath, clamAVUpdaterCron, clamAVSocketOpen = socketDropIn, bridgeConf, cron, open
 		mailVirusUnitDir, mailVirusConfDir, mailVirusWriteConfig, mailVirusProgramHere, mailVirusQueueDir = unitDir, confDir, write, program, queue
 		clamAVConfPath, clamAVDropInDir, clamAVMemoryMiB, clamAVPing, clamAVUptime, clamAVPresent = confPath, dropIn, memory, ping, uptime, present
 		clamAVSignaturesPresent, panelSpamMilterEndpoint, mailServerBinaryLookup = signatures, spam, lookup
@@ -97,6 +117,9 @@ func newVirusHost(t *testing.T, memoryMiB int) *virusHost {
 	mailVirusProgramHere = func(string) bool { return true }
 	mailVirusQueueDir = func() string { return filepath.Join(dir, "queue") }
 	clamAVConfPath, clamAVDropInDir = host.conf, filepath.Join(dir, "clamav-daemon.service.d")
+	clamAVSocketDropInDir, clamAVBridgeConfPath = filepath.Join(dir, "clamav-daemon.socket.d"), filepath.Join(dir, "clamav-milter.conf")
+	clamAVUpdaterCron = filepath.Join(dir, "cron")
+	clamAVSocketOpen = func() bool { return host.open }
 	clamAVMemoryMiB = func() (int, error) { return memoryMiB, nil }
 	clamAVPing = func() bool { return true }
 	clamAVUptime = func() (time.Duration, bool) { return time.Hour, true }
@@ -141,7 +164,7 @@ func TestMailVirusScanStandsFirstWithEverySpamFilter(t *testing.T) {
 				t.Fatalf("spam %q: smtpd list %q", spam, list)
 			}
 		}
-		if entries := milterEntries(host.main["non_smtpd_milters"]); entries[0] != mailVirusLocalMilter || entries[1] != opendkimMilter {
+		if entries := milterEntries(host.main["non_smtpd_milters"]); entries[0] != mailVirusLocalMilter || entries[len(entries)-1] != opendkimMilter {
 			t.Fatalf("local list %v", entries)
 		}
 		if host.main["milter_default_action"] != "accept" {
@@ -170,7 +193,7 @@ func TestMailVirusScanStandsFirstWithEverySpamFilter(t *testing.T) {
 func TestMailVirusScanIsQuietWhenNothingChanged(t *testing.T) {
 	host := newVirusHost(t, 3900)
 	host.wire(t, false)
-	if !host.ran("try-restart clamav-daemon.service") {
+	if !host.ran("try-restart clamav-daemon.socket clamav-daemon.service") {
 		t.Fatalf("the settings were not taken: %v", host.commands)
 	}
 	host.commands = nil
@@ -376,6 +399,11 @@ func TestMailVirusScanStates(t *testing.T) {
 			mailVirusProgramHere = func(string) bool { return false }
 		}, transport.MailVirusBridgeMissing, ""},
 		{"bridge package taken away by hand", func(h *virusHost) { mailVirusProgramHere = func(string) bool { return false } }, transport.MailVirusSwitchedOff, ""},
+		{"port 25 has the owner's own list", func(h *virusHost) { h.params["smtp/inet/smtpd_milters"] = "inet:127.0.0.1:10025" }, transport.MailVirusOwner, ""},
+		{"port 25 has no filter at all", func(h *virusHost) { h.params["smtp/inet/smtpd_milters"] = "" }, transport.MailVirusOwner, ""},
+		{"port 25's own list scans too", func(h *virusHost) {
+			h.params["smtp/inet/smtpd_milters"] = "inet:127.0.0.1:10025," + mailVirusSMTPMilter
+		}, transport.MailVirusScanning, ""},
 		{"disabled by hand", func(h *virusHost) { h.change([]string{"disable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit}) }, transport.MailVirusSwitchedOff, ""},
 		{"one masked by hand", func(h *virusHost) { h.change([]string{"mask", mailVirusLocalUnit}) }, transport.MailVirusSwitchedOff, ""},
 		{"no antivirus", func(h *virusHost) { h.units["clamav-daemon.service"] = mailVirusUnit{} }, transport.MailVirusNoAntivirus, ""},
@@ -718,5 +746,176 @@ fi;
 	// chain would keep naming a socket that is not there.
 	if !milterListPanelComposed(opendkimMilter+", "+packagedSpamassMilter, "") {
 		t.Error("the written entry is taken for the owner's after the removal")
+	}
+}
+
+// Only root and the group clamav reach ClamAV once mail passes it, whether
+// systemd or clamd itself makes the socket; what the owner set himself stays.
+func TestClamAVSocketIsClosedToOtherAccounts(t *testing.T) {
+	restarts := "try-restart clamav-daemon.socket clamav-daemon.service"
+	for _, test := range []struct {
+		name, mode, owner string
+		written, restart  bool
+	}{
+		{"the package's", "0666", "", true, true},
+		{"already closed", "0660", "", false, false},
+		{"the owner opened it in a drop-in", "0666", "0666", false, true},
+		{"the owner closed it in a drop-in", "0666", "0600", false, false},
+	} {
+		host := newVirusHost(t, 16000)
+		host.socketMode, host.ownerDropIn, host.open = test.mode, test.owner, test.mode == "0666" && test.owner != "0600"
+		if test.owner != "" {
+			if err := os.WriteFile(host.ownerDropInPath(), []byte("[Socket]\nSocketMode = "+test.owner+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// Written before he opened it: it must not stand over his.
+			if test.owner == "0666" {
+				if _, _, err := writeMailVirusFiles([]mailVirusFile{clamAVSocketDropIn()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if note := host.wire(t, false); note != "" {
+			t.Fatalf("%s: note %q", test.name, note)
+		}
+		if _, err := os.Stat(clamAVSocketDropIn().path); (err == nil) != test.written {
+			t.Errorf("%s: drop-in %v", test.name, err)
+		}
+		if host.ran(restarts) != test.restart {
+			t.Errorf("%s: %v", test.name, host.commands)
+		}
+		if strings.Contains(host.read(t, host.conf), clamAVSocketModeKey) {
+			t.Errorf("%s: clamd.conf was changed", test.name)
+		}
+		host.commands = nil
+		host.wire(t, false)
+		if host.ran("restart") {
+			t.Errorf("%s: the second start: %v", test.name, host.commands)
+		}
+		if _, err := disconnectMailVirusScan(host.run, false, rspamdMilter, func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(clamAVSocketDropInDir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: left behind", test.name)
+		}
+	}
+
+	for name, test := range map[string]struct{ before, during string }{
+		"the package's":      {"LocalSocket /x\nLocalSocketMode 666\nUser clamav\n", "LocalSocket /x\nLocalSocketMode 660\nUser clamav\n"},
+		"no line":            {"LocalSocket /x\n", "LocalSocket /x\nLocalSocketMode 660\n"},
+		"the owner's closed": {"LocalSocketMode 600\n", "LocalSocketMode 600\n"},
+	} {
+		host := newVirusHost(t, 16000)
+		host.units[clamAVDaemonSocket] = mailVirusUnit{file: "masked"}
+		if err := os.WriteFile(host.conf, []byte(test.before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		host.wire(t, false)
+		if got := host.read(t, host.conf); got != test.during {
+			t.Errorf("%s: %q", name, got)
+		}
+		if !host.ran("try-restart clamav-daemon.service") || host.ran(restarts) {
+			t.Errorf("%s: %v", name, host.commands)
+		}
+		host.open = false
+		host.wire(t, false)
+		if _, err := disconnectMailVirusScan(host.run, false, rspamdMilter, func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if got := host.read(t, host.conf); got != test.before {
+			t.Errorf("%s: after the removal %q", name, got)
+		}
+		if _, err := os.Stat(mailVirusConfDir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: left behind", name)
+		}
+	}
+
+	// Opened again by the owner after CelikPanel closed it: his.
+	host := newVirusHost(t, 16000)
+	host.units[clamAVDaemonSocket] = mailVirusUnit{}
+	host.wire(t, false)
+	open := strings.Replace(host.read(t, host.conf), clamAVSocketModeLine, "LocalSocketMode 666", 1)
+	if err := os.WriteFile(host.conf, []byte(open), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host.commands = nil
+	host.wire(t, false)
+	if host.read(t, host.conf) != open || host.ran("restart") {
+		t.Errorf("overruled: %v\n%s", host.commands, host.read(t, host.conf))
+	}
+}
+
+// ClamAV's own bridge, connected by the owner: removing ClamAV is refused with
+// the place of his entry, and nothing is changed.
+func TestRemovalRefusedWhileTheOwnersFilterUsesTheAntivirus(t *testing.T) {
+	for name, test := range map[string]struct {
+		socket, main, master string
+		want                 []string
+	}{
+		"main.cf, below Postfix's folder": {"/var/spool/postfix/clamav/clamav-milter.ctl", "unix:/clamav/clamav-milter.ctl", "",
+			[]string{"/etc/postfix/main.cf: smtpd_milters: unix:/clamav/clamav-milter.ctl"}},
+		"master.cf, a port of its own": {"inet:7357@localhost", "", "inet:127.0.0.1:7357",
+			[]string{"/etc/postfix/master.cf: submission/inet/smtpd_milters: inet:127.0.0.1:7357"}},
+		"a socket under another name": {"/run/scan/a.sock", "inet:127.0.0.1:10025, unix:/run/scan/a.sock", "",
+			[]string{"/etc/postfix/main.cf: smtpd_milters: unix:/run/scan/a.sock"}},
+		"another server's ClamAV": {"inet:7357", "inet:192.0.2.9:7357", "", nil},
+		"another filter":          {"/run/clamav/clamav-milter.ctl", "inet:127.0.0.1:10025", "", nil},
+	} {
+		host := newVirusHost(t, 16000)
+		if err := os.WriteFile(clamAVBridgeConfPath, []byte("MilterSocket "+test.socket+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		host.wire(t, false)
+		if test.main != "" {
+			host.main["smtpd_milters"] = test.main
+		}
+		if test.master != "" {
+			host.params["submission/inet/smtpd_milters"] = test.master
+		}
+		if got, err := ownerAntivirusFilters(host.run); err != nil || !slices.Equal(got, test.want) {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+	refusal := mailVirusRemovalRefusal("ClamAV", &packageRemovalRefusal{Code: errCodeRemovalOwnerMailFilter, Details: []string{"x"}})
+	if refusal.Code != errCodeRemovalOwnerMailFilter || len(refusal.Details) != 1 {
+		t.Errorf("%+v", refusal)
+	}
+}
+
+// A signature updater its owner switched off is said, unless the package's
+// timer or cron does the work; CelikPanel's own operation leaves it off.
+func TestClamAVUpdaterSwitchedOff(t *testing.T) {
+	for name, test := range map[string]struct {
+		updater, timer mailVirusUnit
+		cron, want     bool
+	}{
+		"runs":             {mailVirusUnit{file: "enabled", active: "active"}, mailVirusUnit{}, false, false},
+		"disabled":         {mailVirusUnit{file: "disabled", active: "inactive"}, mailVirusUnit{file: "disabled"}, false, true},
+		"masked":           {mailVirusUnit{file: "masked", active: "inactive"}, mailVirusUnit{}, false, true},
+		"the timer does":   {mailVirusUnit{file: "disabled", active: "inactive"}, mailVirusUnit{file: "enabled", active: "active"}, false, false},
+		"cron does":        {mailVirusUnit{file: "disabled", active: "inactive"}, mailVirusUnit{}, true, false},
+		"nothing is known": {mailVirusUnit{}, mailVirusUnit{}, false, false},
+	} {
+		host := newVirusHost(t, 16000)
+		host.wire(t, false)
+		host.units[clamAVFreshclamDaemon], host.units[clamAVFreshclamOnceTimer] = test.updater, test.timer
+		if test.cron {
+			if err := os.WriteFile(clamAVUpdaterCron, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if state := readMailVirusScanState(host.run); state.State != transport.MailVirusScanning || (state.UpdaterOff == clamAVUpdaterUnit) != test.want {
+			t.Errorf("%s: %+v", name, state)
+		}
+	}
+	keep := clamAVSystemctl
+	t.Cleanup(func() { clamAVSystemctl = keep })
+	for state, want := range map[string]bool{"enabled": false, "disabled": true, "masked": true, "masked-runtime": true} {
+		clamAVSystemctl = func(context.Context, string, ...string) ([]byte, error) {
+			return []byte("UnitFileState=" + state + "\n"), nil
+		}
+		if got := clamAVHelperLeftOff(context.Background(), "systemctl", clamAVUpdaterUnit); got != want {
+			t.Errorf("%s: %v", state, got)
+		}
 	}
 }

@@ -290,6 +290,10 @@ type InstallServiceRequest struct {
 	// as before.
 	// ConfirmedRemovals: sahibin birlikte gitmesini onayladığı paketler.
 	ConfirmedRemovals []string `json:"confirmed_removals,omitempty"`
+	// LeaveHelpersOff: CelikPanel started this install by itself (the mail
+	// virus scan's one package, 23 Dec 2026), so a helper unit its owner
+	// disabled or masked is not switched on. Additive.
+	LeaveHelpersOff bool `json:"leave_helpers_off,omitempty"`
 }
 
 // NotableInstall is one package an install would bring beyond what it
@@ -440,6 +444,9 @@ type UninstallServiceResponse struct {
 	ErrorCode  string                     `json:"error_code,omitempty"`
 	Collateral []PackageRemovalCollateral `json:"collateral,omitempty"`
 	BoundTools []string                   `json:"bound_tools,omitempty"`
+	// RefusalDetails name the cause of the two mail refusals
+	// (REMOVAL_MAIL_STILL_CONNECTED, REMOVAL_OWNER_MAIL_FILTER). Additive.
+	RefusalDetails []string `json:"refusal_details,omitempty"`
 	// PostgreSQLClustersRemoved (alpha.130, no leftovers) are the clusters
 	// ("16/main") whose files went with their packages; PostgreSQLArchives
 	// are where anything beyond what initdb made was kept first. Additive.

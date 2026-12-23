@@ -30,6 +30,7 @@ type ServiceOperationInstallRequest struct {
 	Package              string
 	CheckInstalls        bool
 	AcceptedPointUpdates []string
+	LeaveHelpersOff      bool
 }
 
 type ServiceOperationInstallResponse struct {

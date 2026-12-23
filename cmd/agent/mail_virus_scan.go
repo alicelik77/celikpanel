@@ -203,6 +203,59 @@ func mailVirusListsOwners(smtpd, other string) bool {
 	return owner(smtpd, mailVirusSMTPMilter) || owner(other, mailVirusLocalMilter)
 }
 
+// port25LeavesTheScanOut: the smtpd that receives mail on port 25 has a list of
+// its own in master.cf without CelikPanel's entry, so mail from outside does not
+// pass where the rest does. CelikPanel never writes such a list beside a
+// main.cf that names the entry; whether his scans mail is the owner's to know.
+func port25LeavesTheScanOut(run postconfRunner) (bool, error) {
+	for _, entry := range port25SMTPDEntries(run) {
+		list, set, err := masterServiceParam(run, entry, "smtpd_milters")
+		if err != nil {
+			return false, err
+		}
+		if set && !slices.Contains(milterEntries(list), mailVirusSMTPMilter) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ownerAntivirusFilters are the places in Postfix's settings that name the
+// antivirus's packaged bridge, as "file: setting: entry". Only an owner writes
+// one. Removing the antivirus would leave Postfix asking a filter that is
+// gone, and by Postfix's own default it then puts every message off.
+func ownerAntivirusFilters(run postconfRunner) ([]string, error) {
+	if !mailVirusProgramHere(clamAVBridgeProgram) {
+		return nil, nil
+	}
+	var found []string
+	look := func(file, setting, list string) {
+		for _, entry := range milterEntries(list) {
+			if clamAVPackagedMilter(entry) {
+				found = append(found, file+": "+setting+": "+entry)
+			}
+		}
+	}
+	for _, name := range []string{"smtpd_milters", "non_smtpd_milters"} {
+		out, err := run("postconf", "-x", "-h", name)
+		value, known := postconfOneValue(out)
+		if err != nil || !known {
+			return nil, &postconfUnreadError{setting: name, command: "postconf -x -h " + name}
+		}
+		look("/etc/postfix/main.cf", name, value)
+	}
+	out, err := run("postconf", "-x", "-P")
+	if err != nil {
+		return nil, fmt.Errorf("postconf -x -P: %s", firstLine(string(out)))
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if key, value, ok := strings.Cut(line, "="); ok && strings.HasSuffix(strings.TrimSpace(key), "smtpd_milters") {
+			look("/etc/postfix/master.cf", strings.TrimSpace(key), value)
+		}
+	}
+	return found, nil
+}
+
 func readMilterList(run postconfRunner, name string) (string, error) {
 	out, err := run("postconf", "-h", name)
 	value, known := postconfOneValue(out)
@@ -276,6 +329,23 @@ func milterListWithout(list, gone, separator string) string {
 // antivirus, so the antivirus was not removed.
 const errCodeRemovalMailStillConnected = "REMOVAL_MAIL_STILL_CONNECTED"
 
+// errCodeRemovalOwnerMailFilter: the owner's own filter list names the
+// antivirus; Details says where.
+const errCodeRemovalOwnerMailFilter = "REMOVAL_OWNER_MAIL_FILTER"
+
+// mailVirusRemovalRefusal words an error of mailVirusRemoval.disconnect.
+func mailVirusRemovalRefusal(name string, err error) *packageRemovalRefusal {
+	var refusal *packageRemovalRefusal
+	if errors.As(err, &refusal) {
+		return refusal
+	}
+	return &packageRemovalRefusal{
+		Code:    errCodeRemovalMailStillConnected,
+		Message: fmt.Sprintf("mail could not be taken off %s first, so nothing was removed and mail is delivered as before: %v", name, err),
+		Details: []string{err.Error()},
+	}
+}
+
 // mailVirusRemoval is what the removal of an antivirus does with mail: off it
 // before anything is stopped, and on it again when the removal did not happen.
 type mailVirusRemoval struct {
@@ -293,6 +363,17 @@ func (r *mailVirusRemoval) disconnect(ctx context.Context) error {
 	defer mailMutex.Unlock()
 	run := func(name string, args ...string) ([]byte, error) {
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
+	}
+	switch filters, err := ownerAntivirusFilters(run); {
+	case err != nil:
+		return err
+	case len(filters) > 0:
+		return &packageRemovalRefusal{
+			Code: errCodeRemovalOwnerMailFilter,
+			Message: "nothing was removed or changed: a mail filter line the server owner wrote uses this antivirus (" + strings.Join(filters, "; ") +
+				"). Take the entry out, reload Postfix and remove it again",
+			Details: filters,
+		}
 	}
 	if units, err := readMailVirusUnits(run); err == nil {
 		r.switchedOff = mailVirusSwitchedOff(units)
@@ -374,6 +455,7 @@ func removeMailVirusFiles(run postconfRunner) string {
 	// Only an empty folder goes.
 	_ = os.Remove(mailVirusConfDir)
 	_ = os.Remove(clamAVDropInDir)
+	_ = os.Remove(clamAVSocketDropInDir)
 	removeMailVirusSocketDir()
 	if out, err := run("systemctl", "daemon-reload"); err != nil {
 		notes = append(notes, "systemctl daemon-reload: "+firstLine(string(out)))
@@ -501,6 +583,16 @@ func readMailVirusScanState(run postconfRunner) transport.MailVirusScanState {
 		state.State = transport.MailVirusNotConnected
 		return state
 	}
+	if leftOut, err := port25LeavesTheScanOut(run); err != nil {
+		state.State, state.Detail = transport.MailVirusUnknown, err.Error()
+		return state
+	} else if leftOut {
+		state.State = transport.MailVirusOwner
+		return state
+	}
+	if clamAVUpdaterOff(units) {
+		state.UpdaterOff = clamAVUpdaterUnit
+	}
 	state.State, state.Reason = clamAVMailState(units)
 	return state
 }
@@ -517,22 +609,28 @@ type mailVirusUnit struct {
 }
 
 func readMailVirusUnits(run postconfRunner) (map[string]mailVirusUnit, error) {
-	names := []string{clamAVDaemonUnit + ".service", clamAVDaemonSocket, mailVirusSMTPUnit, mailVirusLocalUnit}
+	names := []string{clamAVDaemonUnit + ".service", clamAVDaemonSocket, mailVirusSMTPUnit, mailVirusLocalUnit, clamAVFreshclamDaemon, clamAVFreshclamOnceTimer}
 	out, err := run("systemctl", append([]string{"show", "--property=Id,LoadState,UnitFileState,ActiveState,Result,ActiveEnterTimestampMonotonic"}, names...)...)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show: %s", firstLine(string(out)))
 	}
 	units := map[string]mailVirusUnit{}
 	for _, block := range strings.Split(strings.TrimSpace(string(out)), "\n\n") {
-		values := map[string]string{}
-		for _, line := range strings.Split(block, "\n") {
-			if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
-				values[key] = value
-			}
-		}
+		values := unitProperties(block)
 		since, _ := strconv.ParseInt(values["ActiveEnterTimestampMonotonic"], 10, 64)
 		units[values["Id"]] = mailVirusUnit{loaded: values["LoadState"] == "loaded", file: values["UnitFileState"], active: values["ActiveState"],
 			result: values["Result"], since: time.Duration(since) * time.Microsecond}
 	}
 	return units, nil
+}
+
+// unitProperties reads the Key=value lines of one unit in `systemctl show`.
+func unitProperties(block string) map[string]string {
+	values := map[string]string{}
+	for _, line := range strings.Split(block, "\n") {
+		if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			values[key] = value
+		}
+	}
+	return values
 }

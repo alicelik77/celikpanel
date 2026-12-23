@@ -42,6 +42,8 @@ Scanning mail for viruses goes on without the panel too: the services `celikpane
 sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
 ```
 
+While mail is scanned, only root and the group `clamav` can reach ClamAV. If a program of your own asks it too, add that program's account to the group and restart the program.
+
 Search inside messages is the mail server's own index and works without the panel. While it is on, to index a mailbox or delete its index by hand:
 
 ```

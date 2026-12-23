@@ -81,6 +81,7 @@ export function MailVirusNotice() {
                 <Box tone="quiet" state={view.state}>
                     <p>{t('mailvirus.scanning', { program })}</p>
                     <p className="mt-1">{t(limit.key, limit.vars)}</p>
+                    {view.updater_off && <p className="mt-1 text-fg">{t('mailvirus.updater_off', { program, updater: view.updater_off })}</p>}
                 </Box>
             );
         }

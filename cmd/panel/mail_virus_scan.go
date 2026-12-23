@@ -21,7 +21,8 @@ import (
 // one case only: a server that already had mail and ClamAV before the update
 // lacks the bridge between them. That is the ordinary install operation of
 // ClamAV, with its lock, record and progress, at most once in a run of the
-// panel. When it cannot, mail is unaffected and the notice offers Connect,
+// panel, and it does not switch on a signature updater its owner switched
+// off. When it cannot, mail is unaffected and the notice offers Connect,
 // which is the same operation. A server without an antivirus only gets the
 // offer.
 //
@@ -151,9 +152,10 @@ func (p *Panel) connectMailVirusScan(ctx context.Context) bool {
 		release()
 		return false
 	}
-	request := serviceInstallRequest{ServiceID: "clamav"}
+	request := serviceInstallRequest{ServiceID: "clamav", LeaveHelpersOff: true}
 	actor := serviceOperationActor{}
-	op, err := p.createServiceOperationRequest(ctx, serviceOperationKindInstall, request.ServiceID, "", "", actor)
+	op, err := p.createServiceOperationRequestWithState(ctx, serviceOperationKindInstall, request.ServiceID, "", "", actor,
+		"queued", encodeServiceInstallOperationData(request))
 	if err != nil {
 		release()
 		log.Printf("mail virus scan: the panel could not start connecting mail to ClamAV: %v", err)
