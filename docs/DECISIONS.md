@@ -921,6 +921,11 @@ is open again.
 This amendment changes the public pages only: no licence, no licence code, no member-service
 text, no installed panel and no live service.
 
+**Second amendment, 23 December 2026 (the owner): the site says "free".** "Free during the beta"
+read as a warning that payment follows. The site, the guide and the member service say that
+CelikPanel is free, without tying it to the beta. They name no price and make no promise about
+later terms; the yearly renewal of a licence is free of charge.
+
 ## D-046 · No mail without a password: sites send only through authenticated submission
 
 *2026-11-04 (owner's decision: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · phase 1 (read-only report and sending mailboxes) for alpha.124, phase 2 (closing) for alpha.125; lab check of phase 2 recorded on lab/alpha114-acceptance (a125-mail)*

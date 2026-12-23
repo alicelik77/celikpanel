@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"regexp"
@@ -106,6 +108,26 @@ func TestDovecotVirtualDropInEachMailSettingOnce(t *testing.T) {
 	for _, forbid := range []string{"mail_inbox_path", "mail_home", "mail_path"} {
 		if strings.Contains(v23, forbid) {
 			t.Fatalf("2.3 dialect must not contain %q:\n%s", forbid, v23)
+		}
+	}
+}
+
+// Every mailbox offers the same four folders, marked for mail programs, in
+// both dialects; a server that runs the previous text gets them at the start
+// repair, because that text carries its own digest.
+func TestDovecotVirtualDropInOffersTheStandardFolders(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		conf := buildDovecotVirtualConfAt(modern, "/var/mail/vhosts")
+		for _, name := range []string{"Drafts", "Sent", "Junk", "Trash"} {
+			if want := "  mailbox " + name + " {\n    auto = subscribe\n    special_use = \\" + name + "\n  }\n"; strings.Count(conf, want) != 1 {
+				t.Errorf("modern=%v: %s is not offered once:\n%s", modern, name, conf)
+			}
+		}
+		body := dovecotVirtualSettings(modern, "/var/mail/vhosts")
+		sum := sha256.Sum256([]byte(body))
+		previous := dovecotVirtualHeaderStart + hex.EncodeToString(sum[:]) + "\n" + body
+		if got := classifyDovecotVirtualDropIn([]byte(previous), true, nil); got != dovecotVirtualDropInManaged {
+			t.Errorf("modern=%v: the previous release's text is %s", modern, got)
 		}
 	}
 }
