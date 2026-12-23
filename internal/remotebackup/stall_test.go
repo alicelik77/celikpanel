@@ -115,8 +115,11 @@ func TestListingsEnd(t *testing.T) {
 }
 
 func TestSFTPThatHangsIsBrokenOff(t *testing.T) {
-	stallSoon(t, 200*time.Millisecond)
+	usual := stallAfter
 	for name, typ := range map[string]int32{"stat": fxpLstat, "open": fxpOpen, "read": fxpRead, "write": fxpWrite, "remove": fxpRemove, "list": fxpReaddir} {
+		// The short limit is for the request that hangs only: a busy machine may
+		// take longer than that to answer one of the setup.
+		stallAfter = usual
 		server := startFakeSFTP(t, true)
 		store, err := DialSFTP(testCtx(t), server.config())
 		if err != nil {
@@ -126,6 +129,7 @@ func TestSFTPThatHangsIsBrokenOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		server.hang.Store(typ)
+		stallSoon(t, 200*time.Millisecond)
 		soon(t, name, func() error {
 			switch name {
 			case "write":
