@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,6 +147,7 @@ func configureEngineTest(t *testing.T) (root, box string, store *backTestStore, 
 	mailBackupEngineFor = func() mailBackupEngine { return engine }
 	mailEngineCacheDir, mailEngineSocketRoot = t.TempDir(), t.TempDir()
 	t.Cleanup(func() {
+		endEngineRuns(t) // a run still at work reads what is put back here and below
 		mailBackupEngineFor, mailEngineCacheDir, mailEngineSocketRoot = savedEngine, savedCache, savedSockets
 		mailEngineBook.Lock()
 		clear(mailEngineBook.runs)
@@ -153,6 +155,31 @@ func configureEngineTest(t *testing.T) (root, box string, store *backTestStore, 
 		clear(mailFetchLive.jobs)
 	})
 	return root, box, store, engine
+}
+
+// endEngineRuns stops every run and waits until the last one is over.
+func endEngineRuns(t *testing.T) {
+	t.Helper()
+	mailEngineBook.Lock()
+	jobs := slices.Collect(maps.Values(mailEngineBook.runs))
+	mailEngineBook.Unlock()
+	for _, job := range jobs {
+		job.cancel()
+	}
+	for _, job := range jobs {
+		for i := 0; ; i++ {
+			job.mu.Lock()
+			over := job.state.Ended
+			job.mu.Unlock()
+			if over {
+				break
+			}
+			if i > 2000 {
+				t.Fatal("a run did not end with its test")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
 }
 
 var engineTestRuns int
