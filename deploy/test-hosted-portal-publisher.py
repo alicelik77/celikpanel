@@ -214,12 +214,24 @@ class HostedPublisher(unittest.TestCase):
         self.assertEqual(archive.stat().st_ino, inode)  # linked, not sent again
         self.assertEqual(stat.S_IMODE((self.site.live / "assets/site.css").stat().st_mode), 0o644)
 
+    def test_content_only_adds_and_removes_a_language(self):
+        pages = {"en/index.html": b"English", "ar/index.html": b"Arabic", "ar/systems.html": b"systems"}
+        code, said = self.site.run(self.site.content() | pages, NOW, NOW, "--site-content-only")
+        self.assertEqual(code, 0, said)
+        for name, data in pages.items():
+            self.assertEqual((self.site.live / name).read_bytes(), data)
+        self.assertEqual(stat.S_IMODE((self.site.live / "ar").stat().st_mode), 0o755)
+        code, said = self.site.run(self.site.content(), NOW, NOW, "--site-content-only")
+        self.assertEqual(code, 0, said)
+        self.assertFalse((self.site.live / "ar").exists())
+
     def test_content_only_protects_the_rest(self):
-        for name, data in ((f"releases/{NOW}/a.bin", b"A" * 69_999 + b"x"), ("get.sh", b"other"), ("extra.html", b"x")):
+        for name, data in ((f"releases/{NOW}/a.bin", b"A" * 69_999 + b"x"), ("get.sh", b"other"), ("extra.html", b"x"),
+                           ("de/extra.html", b"x"), ("it/index.html", b"x")):
             with self.subTest(name):
                 code, said = self.site.run(self.site.content() | {name: data}, NOW, NOW, "--site-content-only")
                 self.assertEqual(code, 1, said)
-                self.assertIn(name, said)
+                self.assertIn(name.split("/")[0] if name.startswith("it/") else name, said)
                 self.assert_former()
         self.assertEqual(self.site.checks, [])
 

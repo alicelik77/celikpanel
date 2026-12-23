@@ -338,7 +338,7 @@ The frontmatter display and headline roles describe the current landing-page hea
 
 **The Mono Means Measured Rule.** Use mono for literal machine values and code; use sans for explanatory prose. Sample values in product captures remain labelled as sample data.
 
-**The Paired String Rule.** Maintain Turkish and English for visible text and accessible labels. The public site supports explicit `data-en` and label attributes alongside its existing text-node map; dynamic product descriptions and release states use the current language as well.
+**The Paired String Rule.** Maintain Turkish and English for visible text and accessible labels. The public site carries nine languages (see The public site). The account pages support explicit `data-en` and label attributes alongside its existing text-node map; dynamic product descriptions and release states use the current language as well.
 
 ## Layout
 
@@ -379,6 +379,8 @@ The home page is read by a person who runs or wants a hosting server, not only b
 - **Surfaces:** wide flat bands of paper, tint and navy (`--navy`, `--band` in `site/assets/home.css`); navy is for the first screen and the "panel stops" drawing only. Overpass, large statements, no gradient, shadow, icon cards or movement.
 - **Pictures:** parts of the real panel and of CelikDBManager with sample data, never drawn or painted over, one light set for both themes. Version numbers are taken out of the open page before the picture is taken, so that a picture does not age with them. On a phone only the first screen, the applications, CelikDBManager and the "panel stops" drawing stay; every word stays, above all a limit or "optional".
 - **Free:** the same words on every page: CelikPanel is free, no card needed. No page names a price, ties the word free to the beta or promises "always". The licence's conditions stand on the page about what is free, not on the home page.
+
+**Nine languages (December 2026).** Turkish is the root of the site; English, German, French, Simplified Chinese, Arabic, Russian, Spanish and Portuguese each have a folder. The switch is a small menu in the header with a globe and the current language's own name, never a flag; on a phone it has its own strip above the brand, outside the folded menu, and it opens without JavaScript. No visitor is sent to another language: when the browser prefers another one that the page has, one closable line at the top says so in that language. Overpass covers Latin; Russian, Chinese and Arabic use the reader's own system fonts, with larger line heights for Chinese and Arabic headings and no letter spacing in Arabic. Write logical properties (`margin-inline-start`, not `margin-left`): the Arabic pages mirror from them, while commands and panel screens stay left to right. A link that opens in English from another language says so beside it.
 
 ### Product tabs and enlarged viewing
 

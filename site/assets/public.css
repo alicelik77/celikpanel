@@ -34,8 +34,8 @@ body{margin:0;background:var(--paper);color:var(--ink);font:400 var(--t-body)/1.
 a{color:var(--accent);text-underline-offset:.2em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 img{max-width:100%}
-.skip{position:absolute;left:-9999px}
-.skip:focus{left:16px;top:12px;background:var(--paper);color:var(--accent);padding:8px 12px;z-index:9}
+.skip{position:absolute;inset-inline-start:-9999px}
+.skip:focus{inset-inline-start:16px;top:12px;background:var(--paper);color:var(--accent);padding:8px 12px;z-index:9}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .wrap{max-width:1320px;margin:0 auto;padding:0 var(--gutter)}
 .mono,code,kbd{font-family:var(--mono)}
@@ -54,6 +54,27 @@ code{font-size:.94em;overflow-wrap:anywhere}
 .doc nav a{color:var(--ink);text-decoration:none}
 .doc nav a:hover,.doc nav a[aria-current="page"]{text-decoration:underline;text-decoration-thickness:2px}
 .menu{display:none;font:600 16px/1 var(--sans);color:var(--ink);background:none;border:1.5px solid var(--rule);min-height:44px;padding:3px 16px 0;cursor:pointer}
+
+/* The language switch: every language by its own name. On a phone it stands
+   above everything, outside the folded menu. */
+.lang{position:relative}
+.lang summary{display:flex;align-items:center;gap:7px;min-height:44px;padding-top:3px;font-size:16px;white-space:nowrap;cursor:pointer;list-style:none}
+.lang summary::-webkit-details-marker{display:none}
+.lang summary::after{content:"";width:7px;height:7px;margin:-6px 2px 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg}
+.lang[open] summary::after{margin-top:2px;rotate:225deg}
+.lang svg{width:18px;height:18px;margin-top:-3px;fill:none;stroke:currentColor;stroke-width:1.6}
+.lang ul{position:absolute;z-index:5;top:100%;inset-inline-end:0;min-width:190px;margin:0;padding:6px 0;list-style:none;background:var(--paper);border:1.5px solid var(--rule)}
+.lang a{display:block;padding:11px 18px 8px;color:var(--ink);text-decoration:none;font-size:16px;line-height:1.3;text-align:start}
+.lang a:hover{background:var(--tint);text-decoration:underline}
+.lang a[aria-current]{font-weight:700}
+
+/* The same page in the reader's own language, offered once (public.js). */
+.offer{display:flex;align-items:center;justify-content:center;gap:6px 22px;padding:0 16px;background:var(--tint);border-bottom:1px solid var(--hair);font-size:15px;font-family:system-ui,"Segoe UI",sans-serif}
+.offer button{min-height:44px;padding:0 6px;font:inherit;color:var(--ink-2);background:none;border:0;cursor:pointer}
+.offer button:hover{text-decoration:underline}
+/* Beside a link that opens in English on a page in another language. */
+.in-en{font-size:.86em;color:var(--ink-2);white-space:nowrap}
+.actions .in-en{align-self:center}
 
 /* The statement that opens every page. */
 .lead{padding:34px 0 0}
@@ -90,8 +111,8 @@ h1{font:700 var(--t-h1)/1.15 var(--sans);letter-spacing:-.01em;margin:0}
 /* Data tables. */
 .table{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:var(--t-table);line-height:1.45}
-caption{caption-side:top;text-align:left;font:600 13px/1.4 var(--mono);color:var(--ink-2);padding-bottom:8px}
-th,td{text-align:left;vertical-align:top;padding:9px 18px 8px 0;border-bottom:1px solid var(--hair)}
+caption{caption-side:top;text-align:start;font:600 13px/1.4 var(--mono);color:var(--ink-2);padding-bottom:8px}
+th,td{text-align:start;vertical-align:top;padding:9px 0 8px;padding-inline-end:18px;border-bottom:1px solid var(--hair)}
 th.n{width:4.5em}
 td small{color:var(--ink-2);font-size:var(--t-small)}
 .nowrap{white-space:nowrap}
@@ -99,9 +120,9 @@ table.kv tbody th{width:24%}
 thead th{font:600 var(--t-label)/1.4 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);border-bottom:1px solid var(--ink)}
 tbody th{font-weight:600}
 td.v{font-family:var(--mono);white-space:nowrap}
-.code-name{font:400 13px/1 var(--mono);color:var(--ink-2);margin-left:4px}
+.code-name{font:400 13px/1 var(--mono);color:var(--ink-2);margin-inline-start:4px}
 .tag{font:600 13px/1.2 var(--mono);white-space:nowrap}
-.tag::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;background:currentColor}
+.tag::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:7px;background:currentColor}
 .tag.ok{color:var(--ok)}
 .tag.warn{color:var(--warn)}
 .tag.no{color:var(--ink-2)}
@@ -113,7 +134,7 @@ td.v{font-family:var(--mono);white-space:nowrap}
 /* Overpass sets a middle dot against the next word; give it room on both sides. */
 .sep{padding:0 .5em;color:var(--ink-2)}
 .part > div:not(.split) > .more{margin-top:14px}
-ul.plain{margin:0;padding-left:18px}
+ul.plain{margin:0;padding:0;padding-inline-start:18px}
 ul.plain li{margin:3px 0}
 
 /* A command, with its label and a copy button (shown by public.js). */
@@ -121,7 +142,7 @@ ul.plain li{margin:3px 0}
 .cmd-head h3{font:inherit;margin:0}
 .copy{font:600 13px/1 var(--mono);color:var(--accent);background:none;border:1.5px solid var(--accent);padding:6px 10px 4px;cursor:pointer}
 .copy:hover{text-decoration:underline}
-pre{margin:8px 0 0;padding:14px 16px;background:var(--tint);border-left:3px solid var(--ink);font:400 14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+pre{margin:8px 0 0;padding:14px 16px;background:var(--tint);border-inline-start:3px solid var(--ink);font:400 14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 pre code{font-size:inherit}
 
 /* Two columns of short text. */
@@ -142,6 +163,19 @@ pre code{font-size:inherit}
 .moved-sign h1{font-size:var(--t-h2)}
 .moved-sign h2{font:700 var(--t-h2)/1.2 var(--sans);margin:36px 0 0;padding-top:24px;border-top:2px solid var(--ink)}
 
+/* Scripts the site's typeface does not hold: the reader's own system fonts, by
+   script, for the words; the typeface stays for the name and the commands. */
+:lang(ru){--sans:system-ui,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,"Noto Sans Mono","DejaVu Sans Mono",monospace}
+:lang(zh){--sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC",system-ui,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace}
+:lang(ar){--sans:"Segoe UI","SF Arabic","Geeza Pro","Noto Sans Arabic","Noto Kufi Arabic",Tahoma,Arial,sans-serif;--mono:"Overpass Mono","Segoe UI","SF Arabic","Geeza Pro","Noto Sans Arabic",Tahoma,monospace}
+:lang(ru) .brand,:lang(zh) .brand,:lang(ar) .brand{font-family:"Overpass",sans-serif}
+/* Arabic letters join: no spacing between them. A command, an address, a
+   version and a date keep their own direction. */
+:lang(ar) :is(h1,h2,h3,dt,th){letter-spacing:0}
+[dir="rtl"] :is(code,.mono,time){direction:ltr;unicode-bidi:isolate}
+pre{direction:ltr;text-align:left}
+:lang(fr) table.stack td[data-k]::before{content:attr(data-k) "\a0: "}
+
 @media (max-width:1100px){
   .part{grid-template-columns:1fr;gap:18px}
   .split{grid-template-columns:1fr}
@@ -150,7 +184,9 @@ pre code{font-size:inherit}
 @media (max-width:860px){
   td.v{white-space:normal}
   .doc .wrap{flex-wrap:wrap;gap:10px;min-height:64px;padding-top:10px;padding-bottom:10px}
-  .brand{margin-right:auto}
+  .brand{margin-inline-end:auto}
+  .lang{order:-1;flex:1 0 100%;display:flex;justify-content:flex-end;margin:-10px 0 -8px}
+  .lang summary{font-size:15px}
   .js .menu{display:block}
   .js .doc nav{display:none}
   .doc nav,.js .doc nav.open{display:block;order:3;flex:1 0 100%;padding:0}

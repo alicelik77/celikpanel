@@ -28,8 +28,9 @@ SMALL_RESPONSE_BUDGET = 1024 * 1024
 # Fixed plan: 15 root files, three selectors, five release metadata files,
 # and exactly one authoritative archive body, plus three membership checks
 # when that surface exists. No historical paths are fetched. The root files
-# are the generated site's entry pages in both languages (including the kept
-# /systems.html and /technical.html addresses), its shared and home
+# are the generated site's home and install pages in Turkish and English, the
+# Arabic home as the sample of the other languages' folders, the kept old
+# address /systems.html that installed panels link, its shared and home
 # stylesheets, the stylesheet the guide and account pages share, the first panel
 # screen in both languages, and the trust files; the other site files ship in
 # the same verified package.
@@ -42,11 +43,11 @@ COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
 ROOT_CRITICAL = (
     "index.html",
-    "tr/index.html",
-    "download.html",
-    "tr/indir.html",
+    "indir.html",
+    "en/index.html",
+    "en/download.html",
+    "ar/index.html",
     "systems.html",
-    "technical.html",
     "assets/public.css",
     "assets/home.css",
     "assets/site.css",
