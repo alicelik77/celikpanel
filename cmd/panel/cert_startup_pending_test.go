@@ -66,6 +66,16 @@ func (a *startupPendingAgent) ReconcileSiteCertLineages(
 	return nil
 }
 
+// These tests are about a server with mail; the shared agent answers that none
+// is installed unless a test seeds one.
+func (a *startupPendingAgent) MailFilterWiringState(
+	_ *transport.Empty,
+	resp *transport.MailFilterWiringStateResponse,
+) error {
+	resp.MailServerInstalled = true
+	return nil
+}
+
 func (a *startupPendingAgent) InspectInstalledCertificate(
 	req *StartupPendingInspectRequest,
 	resp *StartupPendingInspectResponse,
