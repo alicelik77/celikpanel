@@ -69,10 +69,10 @@ func TestEveryLicenceChangeRaisesTheGeneration(t *testing.T) {
 	h := newHarness(t)
 	s := h.s
 	password := "invariant-password-1234"
-	if err := s.Register("invariant@example.com"); err != nil {
+	if err := s.Register("invariant@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("invariant@example.com", password, "8.8.8.8"))
@@ -252,10 +252,10 @@ func TestNoSQLRevokesWithoutRaisingTheGeneration(t *testing.T) {
 func TestARemovedLicenceIsNeverBehind(t *testing.T) {
 	h := newHarness(t)
 	s := h.s
-	if err := s.Register("removed@example.com"); err != nil {
+	if err := s.Register("removed@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", "removed-password-1234", "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", "removed-password-1234", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("removed@example.com", "removed-password-1234", "8.8.8.8"))
@@ -280,10 +280,10 @@ func TestARemovedLicenceIsNeverBehind(t *testing.T) {
 func TestBoundElsewhereAtTheSameGenerationIsNotBehind(t *testing.T) {
 	h := newHarness(t)
 	s := h.s
-	if err := s.Register("fork@example.com"); err != nil {
+	if err := s.Register("fork@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", "fork-password-12345", "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", "fork-password-12345", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("fork@example.com", "fork-password-12345", "8.8.8.8"))
@@ -305,10 +305,10 @@ func TestBoundElsewhereAtTheSameGenerationIsNotBehind(t *testing.T) {
 func TestDatabaseIsAuthorityRejectsLikePHP(t *testing.T) {
 	h := newHarness(t)
 	s := h.s
-	if err := s.Register("authority@example.com"); err != nil {
+	if err := s.Register("authority@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", "authority-password-1", "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", "authority-password-1", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("authority@example.com", "authority-password-1", "8.8.8.8"))
