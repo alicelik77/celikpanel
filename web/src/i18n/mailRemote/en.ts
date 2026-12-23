@@ -18,6 +18,7 @@ export const enMailRemote = {
     'mrem.note.late': 'For {late} of {covered} mailboxes no copy has reached {place} for two days or longer. The nightly copies on this server are made as usual.',
     'mrem.note.problem': 'Some mailboxes cannot be copied to {place} now. Up to date there: {current} of {covered}.',
     'mrem.note.kept': 'A copy of the mail is also kept outside this server, at {place}: {current} of {covered} mailboxes are up to date there. For some of them older copies are not being cleared; “Remote copy” says why.',
+    'mrem.note.earlier': 'The mail is not being copied outside this server: it went to a place of the earlier owner, which this domain may no longer use. Choose another place under “Remote copy”.',
     'mrem.earlier': 'a place of the earlier owner',
     // An earlier schedule never starts to send mail by itself: it is asked once.
     'mrem.ask.title': 'Should the mail go to “{place}” too?',

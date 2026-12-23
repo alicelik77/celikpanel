@@ -238,9 +238,10 @@ test('a place of the earlier owner is said without its name, and what to do stan
   await mounted(Page, { domainId: 371, onClose() {} }, () => answer, async (tree) => {
     assert.ok(tree.root.findAll((node) => node.type === 'option').some((node) => words(node) === enMailRemote['mrem.earlier']));
     assert.equal(marked(tree, 'data-mail-remote-earlier').length, 1);
+    assert.ok(!words(tree.toJSON()).includes(enMailNights['mnight.empty']), 'there are mailboxes');
   });
   await mounted(Note, { domainId: 372, onOpen() {} }, () => answer, async (tree) => {
-    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.earlier']));
+    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.note.earlier']));
   });
 });
 

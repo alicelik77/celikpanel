@@ -152,7 +152,7 @@ export function decodeMailRemote(raw: unknown): MailRemote {
 /** How the whole stands: off (nothing is sent), none (turned on, no mailbox yet), or the worst of the mailboxes. */
 export function remoteStands(view: MailRemote): 'off' | 'none' | 'late' | 'problem' | 'waiting' | 'kept' | 'current' {
     if (!view.plan?.enabled && !view.every?.enabled) return 'off';
-    if (view.covered === 0) return 'none';
+    if (view.covered === 0) return view.plan?.enabled && view.plan.earlier && !view.every?.enabled ? 'problem' : 'none';
     if (view.late > 0) return 'late';
     if (view.boxes.some((box) => box.state === 'problem' && !box.kept) || (view.engine.state !== 'ready' && view.engine.state !== 'installing')) return 'problem';
     if (view.current < view.covered) return 'waiting';

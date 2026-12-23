@@ -398,6 +398,8 @@ export function MailRemote({ domainId, readOnly = false, turnOn = false, onClose
                 {({ value: answer, stale, observedAt }) => {
                     const value = readOnly ? { ...answer, mayManage: false } : answer;
                     const { engine, plan, every } = value;
+                    // The passphrase of what the administrator chose, unless the choice below shows the same place.
+                    const set = plan?.held ? plan : every?.destinationId === (plan?.enabled ? plan.destinationId : 0) ? null : every;
                     return (
                         <>
                             <p className="max-w-[75ch] text-sm text-fg-muted">
@@ -408,11 +410,11 @@ export function MailRemote({ domainId, readOnly = false, turnOn = false, onClose
                             <Engine view={value} url={url} admin={admin} reread={read.retry} />
                             {every && <p className="max-w-[75ch] text-sm text-fg" data-mail-remote-every="">{t('mrem.every', { place: every.destination, daily: every.keepDaily, weekly: every.keepWeekly })}</p>}
                             {plan?.held && <p className="max-w-[75ch] text-sm text-fg" data-mail-remote-held="">{t('mrem.held', { place: plan.earlier ? t('mrem.earlier') : plan.destination })}</p>}
-                            {(every || plan?.held) && value.places.filter((one) => one.id === (plan?.enabled ? plan : every)?.destinationId).map((one) => <MailPassphrase key={one.id} place={one} />)}
+                            {value.places.filter((one) => one.id === set?.destinationId).map((one) => <MailPassphrase key={one.id} place={one} />)}
                             {value.mayManage && !plan?.held && (engine.state !== 'unsupported' || plan?.enabled) && (
                                 <Where domainId={domainId} view={value} url={url} stale={stale} reading={read.reading} admin={admin} turnOn={turnOn} reread={read.retry} />
                             )}
-                            {value.covered === 0 && (plan?.enabled || every) && domainId !== null && (
+                            {value.accounts === 0 && (plan?.enabled || every) && domainId !== null && (
                                 <KnownEmpty of={{ value, observedAt }} icon={Mail} title={t('mnight.empty')} hint={t('mnight.emptyHint')} />
                             )}
                             <Boxes domainId={domainId} view={value} url={url} stale={stale} admin={admin} reread={read.retry} />

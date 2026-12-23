@@ -14,6 +14,7 @@ export const trMailRemote: Record<MailRemoteKey, string> = {
     'mrem.note.late': 'Uzak yere ({place}) iki gündür ya da daha uzun süredir kopyası ulaşmayan kutu: {late} / {covered}. Bu sunucudaki gecelik kopyalar her zamanki gibi alınıyor.',
     'mrem.note.problem': 'Bazı kutular şu anda uzak yere ({place}) kopyalanamıyor. Kopyası orada güncel olan kutu: {current} / {covered}.',
     'mrem.note.kept': 'Postaların bir kopyası bu sunucunun dışında da duruyor: {place}. Kopyası orada güncel olan kutu: {current} / {covered}. Bazılarının eski kopyaları temizlenmiyor; nedeni “Uzak kopya” sayfasında yazar.',
+    'mrem.note.earlier': 'Postalar bu sunucunun dışına kopyalanmıyor: önceki sahibin bir yerine gidiyordu ve bu alan adı o yeri artık kullanamıyor. “Uzak kopya” sayfasında başka bir yer seçin.',
     'mrem.earlier': 'önceki sahibin bir yeri',
     'mrem.ask.title': 'Postalar da “{place}” adlı uzak yere gönderilsin mi?',
     'mrem.ask.why': 'Site yedekleri zaten oraya gidiyor, postalar gitmiyor. Posta kutusu sayısı {n}, postaların boyutu {size}.',
