@@ -908,6 +908,11 @@ ve koşullarını celikpanel.net'ten kaldırttı, çünkü beta sonrasının mod
 Bu değişiklik yalnız herkese açık sayfaları değiştirir: lisans, lisans kodu, üyelik hizmetinin
 metinleri, kurulu paneller ve canlı hizmet değişmez.
 
+**İkinci değişiklik, 23 Aralık 2026 (sahip): site "ücretsiz" der.** "Beta süresince ücretsiz" sözü,
+sonra ödeme isteneceği uyarısı gibi okunuyordu. Site, kılavuz ve üyelik hizmeti CelikPanel'in
+ücretsiz olduğunu söyler, bunu betaya bağlamaz. Fiyat yazmaz, sonraki koşullar için söz vermez;
+lisansın yıllık yenilemesi ücretsizdir.
+
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 
 *2026-11-04 (sahibin kararı: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · 1. aşama (salt okunur rapor ve gönderim posta kutuları) alpha.124, 2. aşama (kapatma) alpha.125; 2. aşamanın laboratuvar denetimi lab/alpha114-acceptance dalında (a125-mail)*

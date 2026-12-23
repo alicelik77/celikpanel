@@ -70,7 +70,38 @@ const dovecotVirtualPreamble = `# CelikPanel rewrites this file only while it is
 # conf.d. Dovecot runs from this file with or without CelikPanel.
 `
 
+// dovecotStandardFolders gives every mailbox the same four folders from its
+// first sign-in, with the marks (RFC 6154) by which a mail program knows
+// them. The distributions only name them: until somebody made them they were
+// not there, so each program made its own in its own language and one mailbox
+// ended up with "Sent" beside "Gönderilmiş Öğeler" (23 Dec 2026). The blocks
+// add to the distribution's; both dialects read them alike. Dovecot makes a
+// folder on the disk only when it is used.
+const dovecotStandardFolders = `namespace inbox {
+  mailbox Drafts {
+    auto = subscribe
+    special_use = \Drafts
+  }
+  mailbox Sent {
+    auto = subscribe
+    special_use = \Sent
+  }
+  mailbox Junk {
+    auto = subscribe
+    special_use = \Junk
+  }
+  mailbox Trash {
+    auto = subscribe
+    special_use = \Trash
+  }
+}
+`
+
 func dovecotVirtualBody(is24 bool, root string) string {
+	return dovecotVirtualSettings(is24, root) + dovecotStandardFolders
+}
+
+func dovecotVirtualSettings(is24 bool, root string) string {
 	if !is24 {
 		return dovecotVirtualPreamble + fmt.Sprintf(`mail_location = maildir:%s/%%d/%%n
 mail_uid = %s
@@ -111,8 +142,8 @@ userdb {
 	// beside the delivered mail, so delivered mail is silently not shown.
 	// mail_privileged_group (Debian: mail) only matters for an mbox INBOX in
 	// a shared spool and is left as the distribution set it; the stock inbox
-	// namespace (inbox = yes, special-use folders) is what the virtual users
-	// need and is not repeated here.
+	// namespace (inbox = yes) is what the virtual users need and is not
+	// repeated here.
 	// 2.4, 2.3'ün mail_location dizgesini ayrı ayarlara böldü; sonraki dosya
 	// yalnız adını verdiği ayarları değiştirir. Debian 13'ün 10-mail.conf'u
 	// sistem kullanıcıları için mail_home, mail_path ve mail_inbox_path

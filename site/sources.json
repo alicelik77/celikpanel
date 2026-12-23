@@ -1717,8 +1717,8 @@
     ],
     "home.description": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       },
       {
         "cite": "docs/DECISIONS.md:691",
@@ -1727,8 +1727,8 @@
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       },
       {
         "cite": "docs/DECISIONS.md:695",
@@ -1737,8 +1737,8 @@
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "licence.period.text": [
@@ -1773,8 +1773,8 @@
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       },
       {
         "cite": "docs/DECISIONS.md:691",
@@ -1787,20 +1787,20 @@
     ],
     "pricing.h1": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.title": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       },
       {
         "cite": "docs/DECISIONS.md:696",
@@ -1907,14 +1907,14 @@
     ],
     "front.free.button": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.title": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:926",
+        "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.all": [
