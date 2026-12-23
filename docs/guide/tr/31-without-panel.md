@@ -23,7 +23,7 @@ Panel durduğunda, ulaşılamadığında ya da lisansını beklerken şunlar ça
 
 - panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;
 - açılışta güvenlik duvarı kurallarının geri yüklenmesi;
-- zamanlanmış uzak yedeklerin ve postaların uzak kopyalarının gönderilmesi.
+- sitelerin zamanlanmış yedekleri, postaların gecelik kopyaları ve ikisinin de uzak bir yere gönderilmesi.
 
 CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin.
 

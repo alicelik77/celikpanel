@@ -54,6 +54,6 @@ Bir ileti bulunduğu klasöre, tarihi ve işaretleriyle geri gelir; silinmiş bi
 
 Posta geri gelirken sayfadan ayrılabilir ya da işi durdurabilirsiniz; geri gelenler kalır. İletiler kutunun boyut sınırına sığmalıdır; yeni posta için küçük bir pay, diskte de 2 GB boş bırakılır. Posta programı onları kutuyu bir sonraki okuyuşunda gösterir.
 
-Alan adının postasını ve yedeklerini yönetebilen herkes posta geri getirebilir; bir ekip üyesinin ikisi için de yönetme izni olmalıdır.
+Alan adının postasını ve yedeklerini yönetebilen herkes posta geri getirebilir; bir ekip üyesinin ikisi için de yönetme izni olmalıdır. Sunucuda Dovecot 2.4 gerekir (Debian 13, Ubuntu 26.04 ya da sonrası). Daha eski bir sistemde gecelik kopyalar yine alınır; yönetici iletileri [komutlarla](guide:without-panel#mail-copies) kopyadan çıkarır.
 
 Sunucunun yöneticisinin panel olmadan bir iletiyi kopyadan nasıl çıkaracağı [Sunucuyu CelikPanel'siz yönetmek](guide:without-panel#mail-copies) bölümünde yazar.

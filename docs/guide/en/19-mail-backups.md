@@ -54,6 +54,6 @@ A message goes back to the folder it was in, with its date and its marks; a fold
 
 You can leave the page while mail comes back, or stop it; what came back stays. The messages must fit below the mailbox's size limit, with a small part kept free for new mail, and 2 GB of the disk stay free. A mail program shows them the next time it reads the mailbox.
 
-Who may manage the domain's mail and its backups can bring mail back; a team member needs both permissions to manage.
+Who may manage the domain's mail and its backups can bring mail back; a team member needs both permissions to manage. The server needs Dovecot 2.4 (Debian 13, Ubuntu 26.04 or later). On an older system the nightly copies are still made, and the administrator takes messages out of a copy with [commands](guide:without-panel#mail-copies).
 
 How the server's administrator gets a message out of a copy without the panel is in [Running the server without CelikPanel](guide:without-panel#mail-copies).

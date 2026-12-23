@@ -23,7 +23,7 @@ When the panel is stopped, unreachable or waiting for its license, these keep wo
 
 - renewing the panel's and the mail server's own certificates, and site certificates from older releases until they are issued again;
 - restoring the firewall policy at boot;
-- sending scheduled remote backups and the remote copies of the mail.
+- scheduled backups of sites, the nightly copies of the mail, and sending either to a remote place.
 
 Removing CelikPanel from a server is not supported yet. Do not delete its files by hand.
 

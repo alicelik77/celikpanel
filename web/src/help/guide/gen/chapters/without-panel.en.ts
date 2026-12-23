@@ -12,7 +12,7 @@ const chapter = {
     ["p","When the panel is stopped, unreachable or waiting for its license, these keep working:"],
     ["ul",["websites (nginx, PHP-FPM) and Node.js applications;","mail (Postfix, Dovecot) and webmail;","DNS (BIND or PowerDNS), including the copy to a backup DNS server;","databases (MariaDB, PostgreSQL);","scheduled tasks, which are ordinary crontabs of each site's system user;","renewal of site certificates, by the system's own certbot timer."]],
     ["h",2,"needs-panel","What still needs the panel"],
-    ["ul",["renewing the panel's and the mail server's own certificates, and site certificates from older releases until they are issued again;","restoring the firewall policy at boot;","sending scheduled remote backups and the remote copies of the mail."]],
+    ["ul",["renewing the panel's and the mail server's own certificates, and site certificates from older releases until they are issued again;","restoring the firewall policy at boot;","scheduled backups of sites, the nightly copies of the mail, and sending either to a remote place."]],
     ["p","Removing CelikPanel from a server is not supported yet. Do not delete its files by hand."],
     ["h",2,"own-changes","Changes you make yourself"],
     ["p","CelikPanel notices your own edits and does not silently overwrite them:"],

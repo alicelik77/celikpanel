@@ -12,7 +12,7 @@ const chapter = {
     ["p","Panel durduğunda, ulaşılamadığında ya da lisansını beklerken şunlar çalışır:"],
     ["ul",["web siteleri (nginx, PHP-FPM) ve Node.js uygulamaları;","posta (Postfix, Dovecot) ve web postası;","yedek DNS sunucusuna giden kopya dahil DNS (BIND ya da PowerDNS);","veritabanları (MariaDB, PostgreSQL);","her sitenin kendi sistem kullanıcısının sıradan crontab'ı olan zamanlanmış görevler;","sistemin kendi certbot zamanlayıcısıyla site sertifikalarının yenilenmesi."]],
     ["h",2,"needs-panel","Hâlâ panele bağlı olanlar"],
-    ["ul",["panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;","açılışta güvenlik duvarı kurallarının geri yüklenmesi;","zamanlanmış uzak yedeklerin ve postaların uzak kopyalarının gönderilmesi."]],
+    ["ul",["panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;","açılışta güvenlik duvarı kurallarının geri yüklenmesi;","sitelerin zamanlanmış yedekleri, postaların gecelik kopyaları ve ikisinin de uzak bir yere gönderilmesi."]],
     ["p","CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin."],
     ["h",2,"own-changes","Kendi yaptığınız değişiklikler"],
     ["p","CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:"],
