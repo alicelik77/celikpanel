@@ -25,7 +25,7 @@ func mailText(origin, purpose, token, lang string) (subject, body string) {
 		return subject, "Merhaba,\n\n" + body + "\n\nCelikPanel\nhttps://celikpanel.net\n"
 	}
 	subject, body = englishMail(purpose, link)
-	return subject, "Hello,\n\n" + body + "\n\nCelikPanel\nhttps://celikpanel.net\n"
+	return subject, "Hello,\n\n" + body + "\n\nCelikPanel\nhttps://celikpanel.net/en/\n"
 }
 
 func turkishMail(purpose, link string) (subject, body string) {

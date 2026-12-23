@@ -119,10 +119,12 @@ const (
 // after the real-system step of 12 December 2026; TestDBManagerGivesUpAtOneTime
 // holds it on HTTP/1.1 and HTTP/2). It stays above the tool's own longest
 // bounded request: a structure change or a definition run gets 300 s for its
-// statement inside a 330 s request, so the tool's own answer comes before the
-// door's cut and the page can say whether the change finished (fix round 3).
+// statement inside a 330 s request, and since the tool's v0.1.0-beta.6 a
+// commit's answer is waited for up to 15 s past that, 345 s in all; so the
+// tool's own answer comes before the door's cut and the page can say whether
+// the change finished (fix round 3; 23 December 2026: 345 s became 360 s).
 // A variable only so a test can shorten it.
-var dbmProxyDeadline = 345 * time.Second
+var dbmProxyDeadline = 360 * time.Second
 
 // dbmRegisterDeadline: the registration's one total deadline (design C.3:
 // connect, write, read); a variable only so tests can shorten it.

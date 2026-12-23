@@ -133,7 +133,7 @@ export function LicensePanel({ locked = false, onContinue }: { locked?: boolean;
             {keyError && <p id="license-key-error" role="alert" className="text-sm text-danger">{keyError}</p>}
             <div className="flex flex-wrap items-center gap-4 pt-2">
                 <Button type="submit" disabled={busy || !key.trim()}>{t(busy ? 'common.loading' : 'license.activate')}</Button>
-                {!operator && <a href="https://celikpanel.net/account/" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline underline-offset-4">{t(status?.state === 'missing' ? 'license.getKey' : 'license.manage')}</a>}
+                {!operator && <a href={`https://celikpanel.net/account/?lang=${locale === 'tr' ? 'tr' : 'en'}`} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline underline-offset-4">{t(status?.state === 'missing' ? 'license.getKey' : 'license.manage')}</a>}
             </div>
         </form>}
         {!(setup && status?.can_provision) && !operatorOpen && (!status || status.state !== 'missing') && <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-border pt-5">
