@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-Hans" data-page="download">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装 · CelikPanel</title>
+<meta name="description" content="用一条命令在全新的 Linux 服务器上安装 CelikPanel：经过签名的版本、受支持的系统、设置向导，以及面板如何更改您的服务器。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/cn/download.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/indir.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/download.html">
+<link rel="alternate" hreflang="de" href="https://celikpanel.net/de/download.html">
+<link rel="alternate" hreflang="fr" href="https://celikpanel.net/fr/download.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://celikpanel.net/cn/download.html">
+<link rel="alternate" hreflang="ar" href="https://celikpanel.net/ar/download.html">
+<link rel="alternate" hreflang="ru" href="https://celikpanel.net/ru/download.html">
+<link rel="alternate" hreflang="es" href="https://celikpanel.net/es/download.html">
+<link rel="alternate" hreflang="pt" href="https://celikpanel.net/pt/download.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/download.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> 首页</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>菜单</button>
+<nav id="menu" aria-label="主菜单"><ul>
+<li><a href="./#features">功能</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="technical-details.html">技术细节</a></li>
+<li><a href="../guide/en/">指南</a> <small class="in-en">（英文）</small></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">语言：</span>简体中文</summary><ul>
+<li><a href="../indir.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="../en/download.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+<li><a href="../de/download.html" hreflang="de" lang="de" dir="ltr" data-set-lang="de" data-offer="Diese Seite gibt es auch auf Deutsch" data-close="Schließen">Deutsch</a></li>
+<li><a href="../fr/download.html" hreflang="fr" lang="fr" dir="ltr" data-set-lang="fr" data-offer="Cette page existe aussi en français" data-close="Fermer">Français</a></li>
+<li><a href="download.html" hreflang="zh-Hans" lang="zh-Hans" dir="ltr" aria-current="true" data-set-lang="zh-Hans" data-offer="本页也有中文版" data-close="关闭">简体中文</a></li>
+<li><a href="../ar/download.html" hreflang="ar" lang="ar" dir="rtl" data-set-lang="ar" data-offer="هذه الصفحة متاحة أيضًا بالعربية" data-close="إغلاق">العربية</a></li>
+<li><a href="../ru/download.html" hreflang="ru" lang="ru" dir="ltr" data-set-lang="ru" data-offer="Эта страница есть и на русском языке" data-close="Закрыть">Русский</a></li>
+<li><a href="../es/download.html" hreflang="es" lang="es" dir="ltr" data-set-lang="es" data-offer="Esta página también está en español" data-close="Cerrar">Español</a></li>
+<li><a href="../pt/download.html" hreflang="pt" lang="pt" dir="ltr" data-set-lang="pt" data-offer="Esta página também está em português" data-close="Fechar">Português</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html" aria-current="page">安装</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>安装 CelikPanel</h1>
+<p class="def">在全新的 Linux 服务器上执行一条命令，即可下载经过签名的版本、进行校验并安装面板。不需要 Go、Node.js 或 Git。</p>
+<dl class="spec" aria-label="本页安装的版本">
+<div><dt>版本</dt><dd><a class="mono" href="../en/releases.html">@@CP_RELEASE_VERSION@@</a> <small class="in-en">（英文）</small>，<time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time>；使用 Ed25519 签名</dd></div>
+<div><dt>安装包</dt><dd>一个用于 Linux amd64 的归档文件，附 SHA-256 和经过签名的清单</dd></div>
+<div><dt>系统</dt><dd>Ubuntu 26.04 <small>（当前版本已在此系统上测试）</small><br>Debian 13、Ubuntu 24.04、Debian 12、Ubuntu 22.04 <small>（受支持）</small><br>Arch Linux <small>（实验性，新版本不在此系统上测试）</small><br>amd64</dd></div>
+<div><dt>状态</dt><dd>测试版（Beta）：每天在我们自己的服务器上使用；在依赖它之前，请先用您自己的负载试用</dd></div>
+</dl>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="h-steps">
+<header><span class="num">1</span><h2 id="h-steps">步骤</h2><p>请从全新的服务器开始，在依赖它之前先用您自己的负载试用。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 1 · 安装步骤</caption>
+<thead><tr><th scope="col" class="n">步骤</th><th scope="col">要做什么</th><th scope="col">在哪里</th></tr></thead>
+<tbody>
+<tr><td class="v" data-k="步骤">1</td><td data-k="要做什么">创建账户，并为服务器获取许可证</td><td data-k="在哪里">celikpanel.net</td></tr>
+<tr><td class="v" data-k="步骤">2</td><td data-k="要做什么">准备一台全新的服务器，使用受支持的系统</td><td data-k="在哪里">您的服务器提供商</td></tr>
+<tr><td class="v" data-k="步骤">3</td><td data-k="要做什么">执行安装命令；安装程序会先校验该版本的签名和 SHA-256，然后才安装</td><td data-k="在哪里">服务器的 root 终端</td></tr>
+<tr><td class="v" data-k="步骤">4</td><td data-k="要做什么">在安装程序显示的地址登录，并输入许可证密钥；随后设置向导会询问您的域名以及 DNS 放在哪里</td><td data-k="在哪里">面板，在浏览器中</td></tr>
+</tbody>
+</table>
+</div>
+<div class="cmd">
+<div class="cmd-head"><h3 id="cmd-title-download">安装命令</h3><button class="copy" type="button" hidden data-copy="cmd-download" data-copied="已复制" data-failed="请选中文字进行复制">复制</button></div>
+<pre dir="ltr" tabindex="0" aria-labelledby="cmd-title-download"><code id="cmd-download">timedatectl set-ntp true
+curl -fL --proto '=https' -o celikpanel-install.sh https://celikpanel.net/get.sh &amp;&amp;
+sh celikpanel-install.sh</code></pre>
+<p class="note">请在服务器的 root 终端中一次执行这三行。第一行会开启时钟同步。</p>
+<p class="sr-only" role="status" data-copy-status></p>
+</div>
+</div>
+</section>
+<section class="part" aria-labelledby="h-systems">
+<header><span class="num">2</span><h2 id="h-systems">系统</h2><p>当前版本在哪里测试过，以及还支持哪些系统。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 2 · 操作系统（各发行版日期核对于 2026 年 10 月 24 日）</caption>
+<thead><tr><th scope="col">系统</th><th scope="col">状态</th><th scope="col">发行版提供安全更新至</th><th scope="col">系统更新</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="状态"><span class="tag ok">已测试</span></td><td class="v" data-k="发行版提供安全更新至">见 ubuntu.com/about/release-cycle</td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2030-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2029-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2028-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2027-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">滚动发行</span></th><td data-k="状态"><span class="tag no">实验性</span></td><td data-k="发行版提供安全更新至">无终止日期</td><td data-k="系统更新">手动，进行完整升级</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">已测试：当前版本发布前在该系统上运行过。受支持：CelikPanel 可以在该系统上安装和运行；当前版本发布前没有在该系统上运行过。实验性（Arch Linux）：CelikPanel 可以在它目前的状态下安装和运行；新版本不在该系统上测试，滚动更新也可能改变可用的功能。它适合用来试用 CelikPanel，不适合您所依赖的服务器。Debian 的日期包含 Debian LTS；Ubuntu 的日期为标准支持期，不含 ESM。安装包为 amd64 构建。</p>
+<p class="more"><a href="systems.html">每个系统提供什么，以及如何更新</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-wizard">
+<header><span class="num">3</span><h2 id="h-wizard">设置向导</h2><p>首次登录时，它会询问主域名以及 DNS 放在哪里。它会显示计划，在您启动之前不做任何更改。</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>表格 3 · DNS 放在哪里</caption>
+<thead><tr><th scope="col">选项</th><th scope="col">会发生什么</th></tr></thead>
+<tbody>
+<tr><th scope="row">这台服务器</th><td data-k="会发生什么">服务器用 BIND 运行自己的 DNS；在部分系统上，向导还提供 PowerDNS。一台服务器就够了。</td></tr>
+<tr><th scope="row">外部 DNS 服务商</th><td data-k="会发生什么">不安装任何 DNS 软件。面板会显示需要在服务商处添加的记录，以及互联网对每条记录的应答；它不会向服务商写入任何内容。</td></tr>
+<tr><th scope="row">两台服务器（可选）</th><td data-k="会发生什么">第二台服务器保存 DNS 的副本。它通过一个代码加入，该代码只显示一次，有效期为 24 小时。每台服务器都有自己的许可证。</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" id="how" aria-labelledby="h-how">
+<header><span class="num">4</span><h2 id="h-how">CelikPanel 如何更改您的服务器</h2><p>每项更改都遵循的规则。</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>表格 4 · 更改规则</caption>
+<thead><tr><th scope="col">规则</th><th scope="col">含义</th></tr></thead>
+<tbody>
+<tr><th scope="row">先确认</th><td data-k="含义">对服务器的更改（安装组件、设置向导、更新）会先显示将要做什么，并等待您确认。</td></tr>
+<tr><th scope="row">只执行一次</th><td data-k="含义">重复点击或重新发送的请求绝不会让同一更改执行两次。</td></tr>
+<tr><th scope="row">一次一项</th><td data-k="含义">影响整台服务器的更改（安装、设置、更新）逐项进行；在前一项结束之前，后一项会等待或被拒绝。</td></tr>
+<tr><th scope="row">系统自己的服务</th><td data-k="含义">网站、邮件、DNS 和数据库作为系统自己的服务运行，面板停止时仍继续运行。</td></tr>
+<tr><th scope="row">保留您的修改</th><td data-k="含义">您手动修改过的配置文件会保留；CelikPanel 把自己的内容放在旁边，并告知您。</td></tr>
+<tr><th scope="row">两个服务</th><td data-k="含义">面向网络的面板从不以 root 运行。只有本地代理程序可以更改系统。</td></tr>
+<tr><th scope="row">密码留在您的服务器上</th><td data-k="含义">第一个管理员在您的服务器上创建；密码绝不会发送到本网站。</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" aria-labelledby="h-installed">
+<header><span class="num">5</span><h2 id="h-installed">已经安装？</h2></header>
+<div>
+<p>请在您的面板中更新，位置是“Settings”下的“CelikPanel updates”。只有所有者可以启动更新；不会自行安装任何内容。如果更新在替换已安装的版本之后失败，面板会自行恢复上一个版本及其数据库（更新后在面板中所做的更改会丢失）；如果更新在此之前停止，则没有任何改动。更新页面会说明发生的是哪种情况。</p>
+<p class="more"><a href="../en/releases.html">发布说明和文件</a> <small class="in-en">（英文）</small><span class="sep" aria-hidden="true">·</span><a href="../guide/en/panel-settings.html">更新如何进行</a> <small class="in-en">（英文）</small></p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>面向 Linux 服务器的主机控制面板。</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">产品</h2><ul>
+<li><a href="systems.html">系统</a></li>
+<li><a href="technical-details.html">技术细节</a></li>
+<li><a href="download.html">安装</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="../en/releases.html">版本</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/changelog.html">更新日志</a> <small class="in-en">（英文）</small></li>
+<li><a href="../guide/en/">用户指南</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">账户</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=register&amp;lang=en">创建账户</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=terms&amp;lang=en">条款与数据说明</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">联系我们</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">私下报告安全问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/problems.html">已知问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">报告错误</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">提出功能建议</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

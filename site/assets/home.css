@@ -62,9 +62,9 @@
 .wide{max-width:20em}
 .copying{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:56px;margin-top:48px;align-items:start}
 .numbered{list-style:none;counter-reset:n;margin:0;padding:0}
-.numbered li{counter-increment:n;position:relative;padding:0 0 28px 60px}
+.numbered li{counter-increment:n;position:relative;padding:0 0 28px;padding-inline-start:60px}
 .numbered li:last-child{padding-bottom:0}
-.numbered li::before{content:counter(n);position:absolute;left:0;top:-3px;font:700 34px/1 var(--sans);color:var(--accent)}
+.numbered li::before{content:counter(n);position:absolute;inset-inline-start:0;top:-3px;font:700 34px/1 var(--sans);color:var(--accent)}
 .numbered p{font-size:17px;line-height:1.55;color:var(--ink-2)}
 .copying .small,.install .small{margin-top:18px}
 
@@ -72,6 +72,7 @@
 .navy{background:var(--navy);color:#fff}
 .navy .big,.navy .small{color:var(--navy-2)}
 .navy a{color:#fff}
+.navy .in-en{color:inherit}
 .map{display:grid;grid-template-columns:250px minmax(32px,1fr) minmax(0,480px) minmax(32px,1fr) 250px;align-items:center;margin:16px 0 48px}
 .box{border:2px solid #fff;border-radius:8px;padding:22px 24px}
 .box strong{font-size:22px;line-height:1.25}
@@ -118,6 +119,10 @@
 .ask details p{font-size:17px;line-height:1.6;color:var(--ink-2);padding:0 0 22px;max-width:64ch}
 [data-page="home"] .foot{margin-top:0;border-top:0}
 
+/* Arabic: joined letters and marks above and below them. */
+:lang(ar) :is(.hero h1,.band h2,.gifts h3){letter-spacing:0;line-height:1.35}
+:lang(zh) :is(.hero h1,.band h2,.gifts h3){letter-spacing:0;line-height:1.25}
+
 @media (max-width:1100px){
   :root{--h2:34px;--air:76px}
   .hero h1{font-size:46px}
@@ -130,9 +135,10 @@
   .four{grid-template-columns:repeat(2,minmax(0,1fr))}
   .gifts{gap:32px}
   .gifts h3{font-size:28px}
+  :lang(ar) .gifts h3,:lang(zh) .gifts h3{font-size:24px}
   .map{grid-template-columns:minmax(0,1fr);justify-items:stretch}
-  .wire{width:0;height:34px;border-top:0;border-left:2px solid #fff;justify-self:center}
-  .wire.broken{border-top:0;border-left:2px dashed #8ea8d4}
+  .wire{width:0;height:34px;border-top:0;border-inline-start:2px solid #fff;justify-self:center}
+  .wire.broken{border-top:0;border-inline-start:2px dashed #8ea8d4}
 }
 /* A phone: the same words, tighter; only the screens that help there. */
 @media (max-width:640px){
@@ -165,7 +171,7 @@
   .ruled div{padding:8px 0 7px;font-size:16px;line-height:1.4}
   .ruled dt,.ruled dd{display:inline;margin:0;font-size:16px;line-height:1.4}
   .ruled dt::after{content:": "}
-  .numbered li{padding:0 0 16px 36px}
+  .numbered li{padding-bottom:16px;padding-inline-start:36px}
   .numbered li::before{font-size:25px;top:-2px}
   .copying .small,.install .small{margin-top:14px}
   .map{margin:4px 0 20px}

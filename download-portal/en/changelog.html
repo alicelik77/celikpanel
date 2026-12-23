@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en" data-page="changelog">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog · CelikPanel</title>
+<meta name="description" content="What each CelikPanel release changed, newest first: security, fixes, new features and known limits, each with a link to the full release notes.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/changelog.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/degisiklikler.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/changelog.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/changelog.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../degisiklikler.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="changelog.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>Changelog</h1>
+<p class="def">What each release changed, in a few plain lines, newest first. Each release’s full notes also say what was tried in the lab and what was not.</p>
+<div class="actions">
+<a class="btn plain" href="problems.html">Known problems</a>
+<a class="btn plain" href="releases.html">Current release and its files</a>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" id="v0.1.0-beta.5" aria-labelledby="h-v0.1.0-beta.5">
+<header><span class="num">2026-12-21</span><h2 id="h-v0.1.0-beta.5">v0.1.0-beta.5</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.5</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a domain with a catch-all address, mail to the domain’s mailboxes went to the catch-all’s address unless the mailbox had a forwarder of its own. Each mailbox now keeps its own mail; the update corrects such a server by itself. Mail that already went to the catch-all’s address stays there.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A forwarded address can go to several addresses, at most 20, typed or pasted. With “Keep it in the mailbox too”, a mailbox’s mail is forwarded and stays in the mailbox as well; before Save, the form says where the mail will go.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Search inside messages: with the mail server’s index of the text of messages, a search answers at once in every mail program and in webmail, also in large mailboxes. The administrator turns it on with one press on the mail server’s page; an update never turns it on.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A mailbox’s largest size is typed and shown in GB, with “No limit” beside it; a hosting plan’s largest mailbox still applies. The form for a new mailbox starts at 1 GB every time. The copy tool guards the disk for every mailbox and shows its progress while the old mailbox is still being read.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Mailboxes are not part of the panel’s backups. Mail delivered to a mailbox is added to the search index at its next search or by the daily look. The plans’ rights editor still shows the largest mailbox in MB.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.5.md">Full release notes of v0.1.0-beta.5</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-beta.4" aria-labelledby="h-v0.1.0-beta.4">
+<header><span class="num">2026-12-20</span><h2 id="h-v0.1.0-beta.4">v0.1.0-beta.4</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.4</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On the Databases page of the left menu, Open opens the database in CelikDBManager.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The first update of a server whose first start was slow no longer stops at the check of the panel’s certificate files: the update repairs the two files by itself, and the installer waits for the panel’s first certificate.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Copy mail from another server: in a domain’s Mail section, the messages of each mailbox at the old provider are copied into the mailbox of the same address here, over IMAP with TLS on port 993. The old server is only read, and the old password is not kept.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A mailbox’s first copy deletes nothing here. Copying again copies only what is new, and deletes here what was deleted at the old server since the last copy; the window says so and asks first.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Webmail gets its address by itself, from the mail host name saved in the panel or a domain the panel knows is its own. The address can be changed, and an address you remove stays removed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Copying mail needs Dovecot 2.4 on this server (Debian 13, Ubuntu 26.04), copies two mailboxes at a time for the whole server, and was tried against the lab’s own old server.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.4.md">Full release notes of v0.1.0-beta.4</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-beta.3" aria-labelledby="h-v0.1.0-beta.3">
+<header><span class="num">2026-12-20</span><h2 id="h-v0.1.0-beta.3">v0.1.0-beta.3</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.3</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A site’s own PHP, programs and scheduled tasks no longer see the folders of a second web server or a second mail server (Apache’s and Exim’s).</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The server’s command that creates an administrator no longer turns a customer’s or a reseller’s account into one; it refuses and changes nothing.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Saving a larger message size no longer stops mail delivery: Postfix’s mailbox file limit is raised with it, and the Postfix page offers “Fix mail delivery” when delivery is stopped. A message larger than the mailbox quota plus Dovecot’s allowance (10 MB by default) is refused while the sender is connected.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Components lists only what can be installed on this server, or is installed, and a package put on hold counts as installed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">On a server where Exim is installed, the first setup asks which mail server to use and recommends Postfix. Exim is removed only on your confirmation, after the window lists what is deleted; a removal never installs anything, and waiting mail is not deleted.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Add domain offers Forwarding with a target address and 301 or 302; the server checks the target exactly as the Site section does.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">An account’s user name can be changed: your own on My account with your current password, and an account you manage on Users.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">CelikDBManager v0.1.0-beta.4: an empty database or schema offers a “New table” button that opens the table designer.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.3.md">Full release notes of v0.1.0-beta.3</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-beta.2" aria-labelledby="h-v0.1.0-beta.2">
+<header><span class="num">2026-12-18</span><h2 id="h-v0.1.0-beta.2">v0.1.0-beta.2</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.2</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">Every screen names the panel’s database tool by its name, CelikDBManager: Components, Databases, the first setup, the dashboard and the guide. Only words change: nothing behaves differently, and nothing is turned on or off.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The known limits of beta.1 remain.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.2.md">Full release notes of v0.1.0-beta.2</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-beta.1" aria-labelledby="h-v0.1.0-beta.1">
+<header><span class="num">2026-12-18</span><h2 id="h-v0.1.0-beta.1">v0.1.0-beta.1</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.1</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A site’s own PHP, programs and scheduled tasks no longer see other customers’ processes, accounts or mailbox lists, nor other sites’ folders. What the panel runs with a site’s account sees no more than that site’s task and stays inside its limits. A running site program keeps that view when accounts change on the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A database file that is imported can start no program on the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A Node.js release is installed only when the publisher’s signature verifies. Line 20 is no longer offered; an installed Node.js 20 keeps running.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A site account’s SSH and SFTP sign-in sessions run within the site’s limits, as a budget of their own beside the site’s programs.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A new server signs its outgoing mail: the mail-signing package’s own, unchanged file is no longer taken for the owner’s change.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A site’s certificate is requested without the server’s own mail name, which has a certificate of its own.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Ubuntu 26.04 LTS is a supported system, with the distribution’s own PHP 8.5 and PostgreSQL 18. In the first setup of one server, PowerDNS can be chosen there as the server’s own DNS server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">In PostgreSQL every database user can read the names of the server’s other database users and databases, not their data.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.1.md">Full release notes of v0.1.0-beta.1</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.170" aria-labelledby="h-v0.1.0-alpha.170">
+<header><span class="num">2026-12-15</span><h2 id="h-v0.1.0-alpha.170">v0.1.0-alpha.170</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.170</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">A server can run on a licence file signed for it, never checked online: while the file is valid, the panel is open and does not contact the licence service. It is meant for CelikPanel’s own servers; customers’ licences do not change.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The licence page names the file’s holder and end date; thirty days before the end, the licence page and the dashboard ask for a new file. A file that is not accepted opens nothing and closes nothing, and the administrator sees its reason.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A licence file is bound to the server’s machine ID: a system installed anew needs a new file.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.170.md">Full release notes of v0.1.0-alpha.170</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.169" aria-labelledby="h-v0.1.0-alpha.169">
+<header><span class="num">2026-12-15</span><h2 id="h-v0.1.0-alpha.169">v0.1.0-alpha.169</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.169</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">The server’s administrator turns on the database tool that comes inside every release, and each database has an Open button that opens it in a new tab, already signed in. A database user whose password the panel does not keep can enter its current password; the panel keeps it only when the database accepts it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A new server whose first setup installs MariaDB or PostgreSQL turns the database tool on. The two PHP database tools are no longer installed new; where one is installed it keeps working, and only the administrator removes it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Applications is its own section of a domain, right after Site. A site changed from static files to PHP can receive an application while it holds only CelikPanel’s welcome page, and the installer’s refusals are said in plain words.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A site’s folder is named after its domain, and SFTP, FTP and the command line show the site under its domain’s name; no screen shows a site number as a folder. Every step on a site first confirms that the folder is that site’s own.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The folders of a site’s other FTP and SFTP logins are hidden from the site’s programs, scheduled tasks, applications and PHP service.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">This version is installed on a newly installed server. A server set up by an earlier version on which websites were made is not updated to it, even after they were deleted: the update is refused before anything starts, and such a server is installed anew.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A database tool page left open is not told when the tool is turned off; its next request finds the port closed.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.169.md">Full release notes of v0.1.0-alpha.169</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.168" aria-labelledby="h-v0.1.0-alpha.168">
+<header><span class="num">2026-12-13</span><h2 id="h-v0.1.0-alpha.168">v0.1.0-alpha.168</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.168</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">Every release carries the database tool’s program and screens, checked against the tool’s signature when the release is built; nothing is fetched when a server installs or updates. Nothing is offered: the tool is not installed, nothing listens on port 1925, and the two PHP database tools work as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Each kept copy of the panel’s programs and each prepared release is about 16.7 MB larger. A server installed from source has no program file of the tool.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.168.md">Full release notes of v0.1.0-alpha.168</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.167" aria-labelledby="h-v0.1.0-alpha.167">
+<header><span class="num">2026-12-12</span><h2 id="h-v0.1.0-alpha.167">v0.1.0-alpha.167</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.167</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">The release carries another unseen part of the database tool: the door it is opened through, on port 1925. Nothing is offered, nothing listens on port 1925, and the two PHP database tools work as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Port 1925 is kept for the database tool: it can no longer be the panel’s port or a Node.js site’s port, and websites’ programs cannot connect to it on their own server where the site reach rules are in force. A site that already uses it keeps it.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.167.md">Full release notes of v0.1.0-alpha.167</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.166" aria-labelledby="h-v0.1.0-alpha.166">
+<header><span class="num">2026-12-12</span><h2 id="h-v0.1.0-alpha.166">v0.1.0-alpha.166</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.166</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">When the panel does not answer for a moment, for example while it restarts during an update, the page the browser keeps for a lost connection waits with no command and no button, and goes back to the panel by itself as soon as the panel answers. Only after two minutes without an answer does it show the help and the administrator’s commands.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-78">CP-2026-78</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The update to this release still meets the earlier page in a browser that holds it; the browser keeps the new page the first time it opens the panel after the update.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.166.md">Full release notes of v0.1.0-alpha.166</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.165" aria-labelledby="h-v0.1.0-alpha.165">
+<header><span class="num">2026-12-12</span><h2 id="h-v0.1.0-alpha.165">v0.1.0-alpha.165</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.165</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">On a server with the optional VPN, the VPN’s rules that limit its devices come back by themselves up to about 30 seconds (plus a few seconds) after the server’s firewall service was restarted or reloaded, from the lines of the VPN’s own configuration file, with or without the panel. Until now, while they were gone, its devices could reach one another, and services of the server listening on its private or VPN address, and anything behind the server whose answers return through it, could be reached; new connections to the internet did not work.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-77">CP-2026-77</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On a server with the optional VPN, between the moment the rules are cleared and the guard’s next look there are up to about 30 seconds (plus a few seconds) in which the VPN’s devices are not limited.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.165.md">Full release notes of v0.1.0-alpha.165</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.164" aria-labelledby="h-v0.1.0-alpha.164">
+<header><span class="num">2026-12-11</span><h2 id="h-v0.1.0-alpha.164">v0.1.0-alpha.164</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.164</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a server where PowerDNS answers DNS and the optional VPN was set up afterwards, a new domain’s DNS change no longer holds every other change: the check now asks the DNS service at an address where it answers.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-74">CP-2026-74</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The Scheduled tasks screen refuses a time it cannot run, such as @reboot, with a plain sentence, and a task without a command can no longer be saved. Lines written into a task file by hand are not changed.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-75">CP-2026-75</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A customer’s or reseller’s My account page shows the line about the remote API being off only when they have a token it stops.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-76">CP-2026-76</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A server whose changes are already held by the DNS check cannot start this update until the hold is released; the release notes give the server’s owner four short steps for it.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.164.md">Full release notes of v0.1.0-alpha.164</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.163" aria-labelledby="h-v0.1.0-alpha.163">
+<header><span class="num">2026-12-11</span><h2 id="h-v0.1.0-alpha.163">v0.1.0-alpha.163</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.163</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A device connected through the panel’s optional VPN now reaches only the internet: no longer the server’s private network, the cloud provider’s internal services, other VPN devices, a mail server on port 25 or anything over IPv6. The VPN stays connected while the filter is put in place.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-70">CP-2026-70</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A reseller’s or customer’s destination for the optional remote backups is reached only at a public address of another machine; the administrator’s own destinations work as before.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-71">CP-2026-71</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">On Ubuntu 22.04, Ubuntu 24.04 and Debian 12, site programs, Node.js sites, apps, a site’s own PHP service, scheduled tasks and tool steps are now kept away from the cloud provider’s metadata addresses by their own service files. Existing sites get it by themselves; nothing is restarted.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-72">CP-2026-72</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a server whose own name server lies inside those addresses, the line is not written, and the update takes it out of the units that had it, so a site’s programs look up names again. A note names the resolver; it closes nothing.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-73">CP-2026-73</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The release carries the first, unseen part of the database tool that will take the place of the two PHP database tools. Nothing is offered and nothing changes on any server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After the update a device of the optional VPN no longer reaches the server’s private network or other devices, and a reseller’s or customer’s backup destination at a private address is refused at its next run. The release notes say who acts for each.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.163.md">Full release notes of v0.1.0-alpha.163</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.162" aria-labelledby="h-v0.1.0-alpha.162">
+<header><span class="num">2026-12-10</span><h2 id="h-v0.1.0-alpha.162">v0.1.0-alpha.162</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.162</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A website’s code reaches on its own server only what a website needs: DNS, the web server, the server’s databases, the mail sign-in ports (at most four new connections at a time), its own programs’ ports and what the server’s owner allows. Everything else there, other websites’ programs included, is refused at once. This covers a site’s programs, scheduled tasks, PHP and SSH sessions.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-67">CP-2026-67</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Each site’s program answers only on its own port: a program that opens a port that is not its own receives no connection there.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A Node.js site’s environment values: every refusal says the reason in the interface’s language; the server’s own English is shown to the administrator only.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-68">CP-2026-68</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">When an AI or automation app’s install or update fails, the server’s message is shown to the administrator only; anyone else reads that the administrator sees why.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-69">CP-2026-69</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The protection is put in place by itself a few minutes after the update, loads at every start of the server and comes back by itself after a flush; the server’s owner can open a port to a site in his own file, and his choice to turn it off is respected. Problems now names every state, with who acts.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After the update some things a site did on its own server are refused: mail handed to port 25 without signing in, sessions or caches in this server’s shared Redis or Memcached, FTP or SSH from a site’s code to its own server, and a service the owner installed on another port. The release notes say who acts for each.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Unix sockets are outside this protection: their file modes decide, as before.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.162.md">Full release notes of v0.1.0-alpha.162</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
+<header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.161</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">On Arch Linux, the PostgreSQL that CelikPanel installed checks local sign-ins: over the local socket its administrator signs in only as its own system account, every other database user with its password. CelikPanel makes the change once, by itself, keeps the earlier file beside it and reloads PostgreSQL without a restart; where programs were seen signing in over the local socket without a password, the PostgreSQL page names them and waits for the administrator’s “Make the change now”. Debian and Ubuntu servers were never in this state.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-61">CP-2026-61</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">On Arch Linux, MariaDB keeps no first-run sample accounts without a name and no open grants on the test databases. No database is removed.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-62">CP-2026-62</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Right after an update the administrator’s Store checks this server’s components itself, with one line above the cards, which fill in by themselves; a card whose state is not known no longer reads “Not supported on this server”. Catalog management shows the reduced-protection warning once, in plain words instead of a code, and the line about Python whole in the interface’s language.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-63">CP-2026-63</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On the Programs tab, Deploy, Deploy again, Start, Stop, Restart and Remove run in the panel’s progress window and end with “Completed” or the reason; a failure is said once, in the interface’s language, with what the site’s visitors get now. The notice for a kind the administrator has to allow again says why, where and which button, and goes away by itself.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-65">CP-2026-65</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Arch Linux is experimental: CelikPanel installs and runs on it as it is today, and release candidates are tried on Debian and Ubuntu.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On Arch Linux, local jobs and programs that signed in to PostgreSQL without a password need their user’s password after the change, and a job that signed in as postgres runs as the postgres system account.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Problems now does not list the PostgreSQL sign-in states; they stand on the PostgreSQL page and in the activity record.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After a deploy again that fails, the new program keeps answering the site’s visitors with its own answer until a working version is deployed; the failure says so.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.161.md">Full release notes of v0.1.0-alpha.161</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.160" aria-labelledby="h-v0.1.0-alpha.160">
+<header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.160">v0.1.0-alpha.160</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.160</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">While an offer is closed or a subscription’s disk is full, a program’s card keeps Start, Stop and Restart open, as the server allows, and names what waits and who acts, with the kind’s own name on a Python app’s card.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-60">CP-2026-60</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A Python offer made with source builds keeps that choice ticked when the administrator offers it again.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">An uploaded program has the setting “This program compiles code while it runs (Node.js, Java and similar)” in its Settings. With it on, that program alone may use memory that is both writable and executable; every other limit of the program stays. It is off by default and applies at the next Deploy.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-59">CP-2026-59</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The permission “Uploaded programs that compile code while they run” decides who may turn the setting on. It is open wherever uploaded programs are included; the administrator can leave it out of a plan, and a reseller can only narrow it. When it is closed later, what runs keeps running and only Deploy is refused, with the reason.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The risk summary of uploaded programs and Python apps has one new line for the setting, and its lines about ports say exactly what is enforced. Because it changed, the administrator offers uploaded programs and Python apps again once per server after the update; until then what runs keeps running, while creating, saving settings and Deploy wait.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.160.md">Full release notes of v0.1.0-alpha.160</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.159" aria-labelledby="h-v0.1.0-alpha.159">
+<header><span class="num">2026-12-05</span><h2 id="h-v0.1.0-alpha.159">v0.1.0-alpha.159</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.159</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">The Programs tab no longer sends people to the file manager, which cannot reach a program’s folder: it says to upload over SFTP into the folder it shows, next to public_html, and never into public_html. Paths on the server and service names are shown to the administrator only.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-56">CP-2026-56</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A file larger than the file manager’s Upload button takes (10 MB) is refused before it is sent, with the limit and the way on: upload it over SFTP. The file manager names its top level public_html.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-58">CP-2026-58</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A program that has just been started reads as starting, not as a problem, and the tab reads again by itself until it listens.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A database’s connections from outside say why they could not be read and who acts, keep the list read last on the screen and recover by themselves.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The PostgreSQL page lists the clusters again while a running cluster holds no database besides the system’s own.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-55">CP-2026-55</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A site’s FTP, SFTP and SSH part begins with one Connection details block: whether access is open, the user name, the password’s state (never the password), the SFTP and FTP server and port and the start folder, each with a Copy button, also while access is closed. Where FTP is not installed, the block says to use SFTP and nothing about FTP is offered.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-57">CP-2026-57</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A database’s card begins with its connection details: server, port, database, the user made with it and the password’s state, each with a Copy button.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A program’s Environment window has compact rows and takes several NAME=value lines at once, as in a .env file; nothing is saved before Save.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.159.md">Full release notes of v0.1.0-alpha.159</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.158" aria-labelledby="h-v0.1.0-alpha.158">
+<header><span class="num">2026-12-05</span><h2 id="h-v0.1.0-alpha.158">v0.1.0-alpha.158</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.158</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A new site whose system account would have the name of a PostgreSQL user of the server — another customer’s database user or CelikPanel’s own PostgreSQL account — is refused before anything is made: PostgreSQL lets a system account sign in as the database user of the same name without a password. A customer reads the ordinary answer for a name that is taken; the administrator reads why.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-53">CP-2026-53</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The name of CelikPanel’s own PostgreSQL account is kept from every site, PostgreSQL installed or not.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A new PostgreSQL user named like a site’s account or another system account of the server is refused.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Problems now shows the administrator every site that already runs as such a PostgreSQL user, says who acts and how, and raises an alert where another customer’s user or CelikPanel’s own account is concerned.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">CelikPanel no longer copies a PostgreSQL database to another cluster: the copy read and loaded the database with the rights of PostgreSQL’s administrator. The PostgreSQL page no longer offers it, a request through the API is refused and nothing is changed, and a move made earlier can still be switched, switched back or removed. Moving a database to another cluster is done on the server, by its administrator.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-54">CP-2026-54</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A site and a database user that already share a name are not renamed or removed by the update; the server’s administrator moves one of them, as Problems now describes.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.158.md">Full release notes of v0.1.0-alpha.158</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
+<header><span class="num">2026-12-04</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.157</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Every PHP site created after the update runs its PHP in a service of its own, as the site’s own account, inside the site’s memory, processor and process limits and its protection: it sees no other site’s files and cannot reach another site’s PHP. Every change of such a site reaches that site alone.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">For such a site the application catalogue’s installers and the WordPress tools run as the site’s account inside the site’s limits; a step that reaches the site’s memory says so and names what to do.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">For every site, an installer’s database user and administrator e-mail address travel on standard input, not on a command line, and the MariaDB client that loads a dump starts with local file loading off.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A site’s programs, scheduled tasks, Node.js and Python applications, and a new PHP site’s PHP can send mail through an outside mail provider on ports 465 and 587. Port 25 stays closed to them everywhere, and this server’s own 465 and 587 stay closed unless they are CelikPanel’s own unchanged mail sending service.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-52">CP-2026-52</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">PHP sites that exist before the update are not moved: their PHP stays in the PHP version’s shared service, outside the site’s limits, with their installers and WordPress tools as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">PHP’s own mail() and port 25 do not send from a new PHP site; such a site sends by SMTP with a login.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A link the server’s owner adds to a new site’s PHP service in another PHP version’s own folder is removed by Apply, a version change and the security emergency’s lock; links made anywhere else are kept.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.157.md">Full release notes of v0.1.0-alpha.157</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.156" aria-labelledby="h-v0.1.0-alpha.156">
+<header><span class="num">2026-12-03</span><h2 id="h-v0.1.0-alpha.156">v0.1.0-alpha.156</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.156</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">The database tools’ own local web server on the server answers only the panel: a hosted site’s program, a PHP site, a scheduled task or any other account on the server is refused before any program of the tools runs. The tools open through the panel as before.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-50">CP-2026-50</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The Databases page no longer says that the database tools take files up to 1 MB, which was not true where the server’s owner had set a larger limit; it names phpMyAdmin’s Import page and the panel’s own Import.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-51">CP-2026-51</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Where the server’s owner set no such value, the database tools’ web server takes files up to 8 MB (until now 1 MB) and waits up to 300 seconds for the tools’ work; PHP’s own limit for uploaded files still applies.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Until the panel’s step has run a few minutes after a start, the tools’ local web server answers every account on the server as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A program running as the web server’s account can still talk to the database tools’ PHP directly through their sockets, past the web server and its key check.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.156.md">Full release notes of v0.1.0-alpha.156</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.155" aria-labelledby="h-v0.1.0-alpha.155">
+<header><span class="num">2026-12-02</span><h2 id="h-v0.1.0-alpha.155">v0.1.0-alpha.155</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.155</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">An open database tool window no longer keeps the panel sign-in alive past the panel’s idle setting: only the person’s own clicks, keys, scrolling and touches in the tool’s window, and a page of the tool the person opens, count as use.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-46">CP-2026-46</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A closed database tool window names the one cause that closed it, instead of three possible causes.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-47">CP-2026-47</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A file larger than the database tools take gets the panel’s own page, which says that nothing was imported and names the panel’s own Import, instead of the web server’s plain “413” page.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-48">CP-2026-48</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">In the first minutes after the panel starts, a customer’s or reseller’s Databases page says that the tools become reachable within a few minutes by themselves, instead of naming a firewall in front of the server or the certificate.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-49">CP-2026-49</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The panel can read a site whose PHP runs in a PHP service of its own, so that a server taken back to this release from a newer one keeps serving and showing such a site; this release sets up no such service.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A browser that sends no fetch metadata is signed out after the idle setting even while someone works in a database tool in it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A script on a database tool’s own page can keep its own person’s panel sign-in alive while that window is open, and a website or service on the panel’s host name can do so from the person’s own network address, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.155.md">Full release notes of v0.1.0-alpha.155</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.154" aria-labelledby="h-v0.1.0-alpha.154">
+<header><span class="num">2026-12-01</span><h2 id="h-v0.1.0-alpha.154">v0.1.0-alpha.154</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.154</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">The panel’s sign-in cookie alone no longer works: every request must also carry the sign-in key the panel gives its own page at each sign-in, so a website or service on the panel’s host name that reads the cookie can no longer act as the person in the panel.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-44">CP-2026-44</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a server where CelikPanel’s remote access to MariaDB is on and MariaDB’s host name lookup is off, the panel reaches its own MariaDB again through MariaDB’s local socket, and an address MariaDB refuses is no longer reported as “did not answer”.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-45">CP-2026-45</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A script that uses the panel with a sign-in cookie must send the sign-in key from the sign-in’s answer with every request; API tokens are not affected.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Something in front of the panel that removes the header X-CelikPanel-Session-Proof stops the panel from being used through it: let the header through in both directions, or open the panel directly.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A website or service on the panel’s own host name can still sign the person out and reach an open database tool from the person’s own network address, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.154.md">Full release notes of v0.1.0-alpha.154</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.153" aria-labelledby="h-v0.1.0-alpha.153">
+<header><span class="num">2026-12-01</span><h2 id="h-v0.1.0-alpha.153">v0.1.0-alpha.153</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.153</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">phpMyAdmin and phpPgAdmin are no longer served under the panel’s own address: they open in a window of their own on port 1924 of the panel’s host name, every request of a tool is checked against the panel sign-in, and the tools’ own sign-in cookies never reach the browser.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-42">CP-2026-42</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The database tools work when opened from a domain’s Databases page, for administrators, resellers and customers; before, the panel’s own page rules kept them from working.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-41">CP-2026-41</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A panel start no longer takes Postfix’s own service processes for another program on ports 465 and 587, so the tasks and programs of hosted sites keep their way to this server’s own mail submission.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-43">CP-2026-43</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">TCP port 1924 must reach the server: CelikPanel’s own firewall lets it in by itself once, where that changes nothing else in it; a firewall in front of the server is opened by the server’s owner.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A website or service on the panel’s own host name receives the panel’s cookie and the tools’ cookie, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.153.md">Full release notes of v0.1.0-alpha.153</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.152" aria-labelledby="h-v0.1.0-alpha.152">
+<header><span class="num">2026-11-30</span><h2 id="h-v0.1.0-alpha.152">v0.1.0-alpha.152</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.152</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A sign-in cookie that another website or service on the panel’s own host name planted or replaced in the browser no longer puts the person into another account: the panel refuses it before anything is done, and the sign-in page says why.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-40">CP-2026-40</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A cookie that a website or service on the panel’s own host name has read can still be used by it, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.152.md">Full release notes of v0.1.0-alpha.152</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.151" aria-labelledby="h-v0.1.0-alpha.151">
+<header><span class="num">2026-11-29</span><h2 id="h-v0.1.0-alpha.151">v0.1.0-alpha.151</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.151</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">On servers with remote access to their databases, a restart no longer leaves the server half-started or the database ports without their address filter at boot: CelikPanel corrects its own timer file by itself after the update, without restarting anything.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-36">CP-2026-36</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A timer file the server’s owner changed is left as it is; the administrator reads one line in Problems now with the three lines to add.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">After an update that was returned to the earlier version, the page of the browser that pressed Update ends by itself on “Update not completed; previous version restored”, and the update can be started again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-37">CP-2026-37</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">An update request that was returned is no longer recorded as succeeded when a later update to the same version succeeds.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-38">CP-2026-38</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a server that has not finished starting, Check for updates and Update say so, name the start the boot left out when its journal shows it, and give the command that lets the boot finish.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-39">CP-2026-39</a></td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.151.md">Full release notes of v0.1.0-alpha.151</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.150" aria-labelledby="h-v0.1.0-alpha.150">
+<header><span class="num">2026-11-28</span><h2 id="h-v0.1.0-alpha.150">v0.1.0-alpha.150</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.150</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A site’s scheduled tasks run as standard systemd timers inside the site’s own limits and under the same mail block as its programs; a site’s account can no longer install its own crontab, switch lingering on for itself or start a service manager of its own at an SFTP login.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-31">CP-2026-31</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">After the update every site goes inside its limits by itself, its scheduled tasks first, then its running programs, one site at a time; there is nothing to press, and a site that cannot be moved is shown in Problems now with why, who acts and Try again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-32">CP-2026-32</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A restart of the server during an update to this release no longer leaves the update unfinished: it finishes by itself once the server has started again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-33">CP-2026-33</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The update page no longer stays locked after an update that was refused before it started: the reason for the refusal appears at once, nothing is locked, and Update can be pressed again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-34">CP-2026-34</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Deleting a database whose user was left on the database server says which users were left, why and who acts, instead of asking to press Delete again where that cannot help.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-35">CP-2026-35</a></td></tr>
+<tr><th scope="row">Removed</th><td data-k="Change">The buttons “Move into the limits” and “Move them all” are gone.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A soft restart (systemctl soft-reboot) is not recognised as a restart: an update in its last stage then stays unfinished; do not restart the server that way until the update’s page says it has finished.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A site’s PHP (its PHP-FPM pool, and what a PHP script starts) runs outside the site’s limits.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.150.md">Full release notes of v0.1.0-alpha.150</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.149" aria-labelledby="h-v0.1.0-alpha.149">
+<header><span class="num">2026-11-26</span><h2 id="h-v0.1.0-alpha.149">v0.1.0-alpha.149</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.149</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">The panel’s agent asks the database server itself before it changes a database account, and refuses an account with administrator rights; it never drops or empties one of the database server’s own system databases. Nothing changes for the database users the panel makes for sites.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-24">CP-2026-24</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Removing a user added to a PostgreSQL database no longer hands what that user made to the panel’s own database account; such a user is not removed while it owns objects there, and the server’s administrator hands them to the database’s own user first.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-30">CP-2026-30</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The plan’s database limits reach the PostgreSQL users of sites and every newly created database user; the server owner’s own values are kept, and Problems now names a user the limits did not reach, with Apply again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-25">CP-2026-25</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">When a move into the limits does not complete, a program that does not start again where it ran is reported as not running, with Try again; the move’s window and its reasons are in the page’s language.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-26">CP-2026-26</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A stopped program started from the panel starts inside its site’s limits.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">No update starts while a site is being moved into its limits, and no site is moved while the update runs; the update gives the panel’s agent about a minute to start.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-27">CP-2026-27</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A local MySQL server running in MariaDB’s place is not managed: the server’s administrator changes its database accounts on the server itself.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.149.md">Full release notes of v0.1.0-alpha.149</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.148" aria-labelledby="h-v0.1.0-alpha.148">
+<header><span class="num">2026-11-25</span><h2 id="h-v0.1.0-alpha.148">v0.1.0-alpha.148</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.148</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Each site’s programs (uploaded programs, Python apps, the Node.js application, service apps, and their install, build and deploy steps) run inside one memory, process and processor limit of their own, so together they can no longer take the whole server from the other customers; a site’s PHP keeps its own limits and its scheduled tasks are not inside them.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-21">CP-2026-21</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The panel’s sign-in cookies carry names a browser keeps only for the panel’s own host name, so a website on another host name under the same domain can no longer set, shadow or replace the panel’s sign-in; the database tools reached through the panel’s address no longer receive it.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-22">CP-2026-22</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Signing out after “Log in as” also ends the administrator’s own session in that browser, so nobody who signs in there afterwards can return to it; when a “Log in as” session ends any other way, the browser no longer keeps the administrator’s sign-in.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-23">CP-2026-23</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Plans, reseller plans and accounts set a site’s memory, processes and processor; without a setting a site gets 512 processes, two processor cores and the smaller of 3072 MB and 75 % of the server’s memory. Lowering a limit below what a site uses lists that site first.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Programs that ran before the update stay outside their site’s limits until the administrator moves the site; the move restarts each of its running programs once.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A site’s PHP and its scheduled tasks are outside the site’s limits; PHP keeps its own limits per site.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Resellers, customers and team members who were signed in at the time of the update sign in once. Every service on the panel’s own host name shares its cookies, whatever the port, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.148.md">Full release notes of v0.1.0-alpha.148</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.147" aria-labelledby="h-v0.1.0-alpha.147">
+<header><span class="num">2026-11-24</span><h2 id="h-v0.1.0-alpha.147">v0.1.0-alpha.147</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.147</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">phpMyAdmin, phpPgAdmin and webmail run under system accounts of their own instead of the web server’s shared account, which can read every site; webmail needs a file system with access-control lists for this.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-18">CP-2026-18</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Site accounts can no longer schedule jobs with the system’s at; an at.allow the owner wrote is kept and the site accounts it names are shown to the administrator.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-19">CP-2026-19</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The distribution’s shared PHP pool, which runs as the web server’s account, is switched off where nothing uses it; where something still uses it, it is kept and Problems now names what.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-20">CP-2026-20</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A longer change no longer stays “in progress” when the panel loses touch with its agent for a moment: the panel reads what the server did and records the result by itself.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-17">CP-2026-17</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Crontab lines a site adds outside the panel are marked on its Scheduled tasks list; they can be deleted, and the administrator may keep them.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On Arch Linux the tools stay on the web server’s account and the PHP pool is not switched off; at and the site crontabs are handled on every system.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A site account can still add lines to its own crontab; they are shown, can be deleted and, by the administrator, kept.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.147.md">Full release notes of v0.1.0-alpha.147</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.146" aria-labelledby="h-v0.1.0-alpha.146">
+<header><span class="num">2026-11-23</span><h2 id="h-v0.1.0-alpha.146">v0.1.0-alpha.146</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.146</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">New</th><td data-k="Change">The new public website, in Turkish and English, with this changelog by version and the known-problems page; nothing changes in the panel.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.146.md">Full release notes of v0.1.0-alpha.146</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.145" aria-labelledby="h-v0.1.0-alpha.145">
+<header><span class="num">2026-11-23</span><h2 id="h-v0.1.0-alpha.145">v0.1.0-alpha.145</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.145</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Webmail’s local door on the server answers only CelikPanel’s own checks; before, any account on the server could read Roundcube’s files through it and run plugin scripts.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-16">CP-2026-16</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Webmail can send mail: it switches encryption on and signs in with the mailbox’s own address and password.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-12">CP-2026-12</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">An alias’s “waiting to be published” ends when its zone’s change is published, not an hour later.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-13">CP-2026-13</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The window of a PostgreSQL close or its undo ends with a title that says the outcome.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-14">CP-2026-14</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A longer change can stay “in progress” on the panel after it has finished on the server; after about five minutes, run sudo systemctl restart celikpanel-panel. The panel then records what was really done: a webmail update is only read and not run again; an interrupted install is resumed and completed on the server.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-17">CP-2026-17</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The Webmail card still offers Repair while webmail cannot send; Repair does not correct the configuration, and the step is in Problems now.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Nothing of this release was tried on Arch Linux in its lab.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.145.md">Full release notes of v0.1.0-alpha.145</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.144" aria-labelledby="h-v0.1.0-alpha.144">
+<header><span class="num">2026-11-22</span><h2 id="h-v0.1.0-alpha.144">v0.1.0-alpha.144</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.144</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Webmail’s own address gives out only the files its pages load, no longer every file of its plugins.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-11">CP-2026-11</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A mailbox created while you leave the page is created completely, with its record.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-8">CP-2026-8</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Closing a PostgreSQL database to other accounts shows its real result even when the page was left.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-9">CP-2026-9</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Alias and certificate refusals are said in the page’s language.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-10">CP-2026-10</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Traffic figures are complete again after the nightly log rotation.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">An alias inside a domain of the same account whose DNS this server keeps now answers in DNS; aliases made earlier do so once removed and added again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-7">CP-2026-7</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Webmail cannot send mail; reading mail, attachments and settings work. Until a fix, send from a mail program.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-12">CP-2026-12</a></td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.144.md">Full release notes of v0.1.0-alpha.144</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.143" aria-labelledby="h-v0.1.0-alpha.143">
+<header><span class="num">2026-11-22</span><h2 id="h-v0.1.0-alpha.143">v0.1.0-alpha.143</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.143</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Mail sent with a mailbox login is signed only for that mailbox’s own domain, and mail arriving on port 25 is no longer signed. On Arch Linux, mail sent with a login is still signed for any hosted domain.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-5">CP-2026-5</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">PostgreSQL databases made before alpha.141 are closed to other accounts: by the panel after a day in which no other account was seen using them, otherwise by the administrator with one button.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-6">CP-2026-6</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A customer whose domain lies under one of the server’s own names can add subdomains and aliases inside it again.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-3">CP-2026-3</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A Node.js site whose application had failed can be deleted in one press.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-4">CP-2026-4</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">An additional out-of-office address must be a forwarder the panel knows.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A website that hands mail to port 25 without a login is no longer signed; set it to sign in on port 587.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.143.md">Full release notes of v0.1.0-alpha.143</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.142" aria-labelledby="h-v0.1.0-alpha.142">
+<header><span class="num">2026-11-21</span><h2 id="h-v0.1.0-alpha.142">v0.1.0-alpha.142</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.142</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">No customer or reseller can take another account’s domain name, site account, a port of the server’s own services, or its files through a link.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-2">CP-2026-2</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Each site’s configuration files are no longer readable by every account on the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Web server directives a customer may be given can no longer switch the link rule off, list folders, raise the site’s PHP limits or read a file as the administrator.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Add domain no longer looks into a subscription named in the request before checking that the caller may use it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The name and port checks run in the panel: a name or port set by hand on the server is not checked.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Names that already overlapped before the update are kept and listed for the administrator in Problems now.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.142.md">Full release notes of v0.1.0-alpha.142</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.141" aria-labelledby="h-v0.1.0-alpha.141">
+<header><span class="num">2026-11-20</span><h2 id="h-v0.1.0-alpha.141">v0.1.0-alpha.141</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.141</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">SQL from a backup, a copy or an import runs with the rights of the database’s own owner, no longer with the administrator’s.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-1">CP-2026-1</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A new PostgreSQL database no longer accepts connections from other accounts’ users.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Every PostgreSQL database the panel creates is UTF-8.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Removed</th><td data-k="Change">Open WebUI is no longer offered; an existing one keeps running.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On PostgreSQL, users added to a database lose their rights on what a restore makes again; add them again on the database card.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.141.md">Full release notes of v0.1.0-alpha.141</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-earlier">
+<header><h2 id="h-earlier">Earlier releases</h2></header>
+<div>
+<p>This list starts with v0.1.0-alpha.141. Every earlier release has its own notes.</p>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/releases">Every release and its notes</a></p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

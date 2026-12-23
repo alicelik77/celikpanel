@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="de" data-page="technical">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technische Details · CelikPanel</title>
+<meta name="description" content="Die technischen Details von CelikPanel: Systeme, die Dienste auf dem Server, Trennung zwischen Kunden, Messungen, Lizenz und Version.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/de/technical-details.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/teknik-bilgiler.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/technical-details.html">
+<link rel="alternate" hreflang="de" href="https://celikpanel.net/de/technical-details.html">
+<link rel="alternate" hreflang="fr" href="https://celikpanel.net/fr/technical-details.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://celikpanel.net/cn/technical-details.html">
+<link rel="alternate" hreflang="ar" href="https://celikpanel.net/ar/technical-details.html">
+<link rel="alternate" hreflang="ru" href="https://celikpanel.net/ru/technical-details.html">
+<link rel="alternate" hreflang="es" href="https://celikpanel.net/es/technical-details.html">
+<link rel="alternate" hreflang="pt" href="https://celikpanel.net/pt/technical-details.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/technical-details.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> Startseite</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Hauptmenü"><ul>
+<li><a href="./#features">Funktionen</a></li>
+<li><a href="pricing.html">Kostenlos</a></li>
+<li><a href="technical-details.html" aria-current="page">Technische Details</a></li>
+<li><a href="../guide/en/">Handbuch</a> <small class="in-en">(auf Englisch)</small></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Anmelden</a> <small class="in-en">(auf Englisch)</small></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Sprache: </span>Deutsch</summary><ul>
+<li><a href="../teknik-bilgiler.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="../en/technical-details.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+<li><a href="technical-details.html" hreflang="de" lang="de" dir="ltr" aria-current="true" data-set-lang="de" data-offer="Diese Seite gibt es auch auf Deutsch" data-close="Schließen">Deutsch</a></li>
+<li><a href="../fr/technical-details.html" hreflang="fr" lang="fr" dir="ltr" data-set-lang="fr" data-offer="Cette page existe aussi en français" data-close="Fermer">Français</a></li>
+<li><a href="../cn/technical-details.html" hreflang="zh-Hans" lang="zh-Hans" dir="ltr" data-set-lang="zh-Hans" data-offer="本页也有中文版" data-close="关闭">简体中文</a></li>
+<li><a href="../ar/technical-details.html" hreflang="ar" lang="ar" dir="rtl" data-set-lang="ar" data-offer="هذه الصفحة متاحة أيضًا بالعربية" data-close="إغلاق">العربية</a></li>
+<li><a href="../ru/technical-details.html" hreflang="ru" lang="ru" dir="ltr" data-set-lang="ru" data-offer="Эта страница есть и на русском языке" data-close="Закрыть">Русский</a></li>
+<li><a href="../es/technical-details.html" hreflang="es" lang="es" dir="ltr" data-set-lang="es" data-offer="Esta página también está en español" data-close="Cerrar">Español</a></li>
+<li><a href="../pt/technical-details.html" hreflang="pt" lang="pt" dir="ltr" data-set-lang="pt" data-offer="Esta página também está em português" data-close="Fechar">Português</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Installieren</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>Technische Details</h1>
+<p class="def">Systeme, die Dienste auf dem Server, Trennung zwischen Kunden, Messungen, Lizenz und Version auf einer Seite.</p>
+<div class="actions">
+<a class="btn primary" href="download.html">Auf einem frischen Server installieren</a>
+<a class="btn plain" href="pricing.html">Lizenzbedingungen</a>
+</div>
+<div class="sheet">
+<dl class="spec" aria-label="Technische Daten">
+<div><dt>Systeme</dt><dd>Ubuntu 26.04 <small>(die aktuelle Version wurde darauf getestet)</small><br>Debian 13, Ubuntu 24.04, Debian 12, Ubuntu 22.04 <small>(unterstützt)</small><br>Arch Linux <small>(experimentell, neue Versionen werden dort nicht getestet)</small><br>amd64</dd></div>
+<div><dt>Web</dt><dd>Nginx; PHP-FPM mit eigener PHP-Version je Website; statische Websites; Node.js- und Python-Anwendungen (optional)</dd></div>
+<div><dt>E-⁠Mail</dt><dd>Postfix, Dovecot, Rspamd; Roundcube als Webmail</dd></div>
+<div><dt>DNS</dt><dd>BIND auf diesem Server (auf einigen Systemen auch PowerDNS) oder ein externer Anbieter; ein zweiter Server mit einer Kopie des DNS ist optional</dd></div>
+<div><dt>Datenbanken</dt><dd>MariaDB, PostgreSQL</dd></div>
+<div><dt>Backups</dt><dd>Website-Backups von Hand oder nach Zeitplan, auf dem Server gespeichert; eine entfernte Kopie (S3-kompatibler Speicher oder SFTP) ist optional</dd></div>
+<div><dt>Benutzer</dt><dd>Administrator, Reseller, Kunde und die Teammitglieder eines Kunden; Pakete mit Limits</dd></div>
+<div><dt>Lizenz</dt><dd>Kostenlos, keine Karte nötig. Eine Lizenz pro Server, jedes Jahr kostenlos erneuert</dd></div>
+<div><dt>Version</dt><dd><a class="mono" href="../en/releases.html">@@CP_RELEASE_VERSION@@</a> <small class="in-en">(auf Englisch)</small>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time>; mit Ed25519 signiert</dd></div>
+<div><dt>Status</dt><dd>Beta: täglich auf unseren eigenen Servern im Einsatz; testen Sie es mit Ihrer eigenen Last, bevor Sie sich darauf verlassen</dd></div>
+</dl>
+<figure class="fig">
+<picture>
+<source media="(max-width: 640px)" srcset="../assets/shots/overview-en-light-phone.webp" width="780" height="1040">
+<img src="../assets/shots/overview-en-light.webp" srcset="../assets/shots/overview-en-light.webp 1280w, ../assets/shots/overview-en-light-2x.webp 2560w" sizes="(max-width: 1100px) 94vw, 710px" width="1280" height="800" alt="Die Übersicht der Domain magaza.celikpanel.net in CelikPanel: Die Domain ist verbunden, ihr Zertifikat gilt noch 78 Tage, E-⁠Mail ist vollständig eingerichtet und das letzte Backup ist von heute." decoding="async">
+</picture>
+<figcaption>Die Übersicht einer Domain. Das echte Panel mit Beispieldaten.</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="h-install">
+<header><span class="num">1</span><h2 id="h-install">Systeme</h2><p>Wo die aktuelle Version getestet wurde und was sonst unterstützt wird.</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>Tabelle 1 · Betriebssysteme (Termine der Distributionen geprüft am 24. Oktober 2026)</caption>
+<thead><tr><th scope="col">System</th><th scope="col">Status</th><th scope="col">Sicherheitsupdates der Distribution bis</th><th scope="col">Systemupdates</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Status"><span class="tag ok">Getestet</span></td><td class="v" data-k="Sicherheitsupdates der Distribution bis">Siehe ubuntu.com/about/release-cycle</td><td data-k="Systemupdates">Automatisch oder von Hand, Sie entscheiden</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Status"><span class="tag no">Unterstützt</span></td><td class="v" data-k="Sicherheitsupdates der Distribution bis"><span class="nowrap">2030-06-30</span></td><td data-k="Systemupdates">Automatisch oder von Hand, Sie entscheiden</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Status"><span class="tag no">Unterstützt</span></td><td class="v" data-k="Sicherheitsupdates der Distribution bis"><span class="nowrap">2029-05</span></td><td data-k="Systemupdates">Automatisch oder von Hand, Sie entscheiden</td></tr>
+<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Status"><span class="tag no">Unterstützt</span></td><td class="v" data-k="Sicherheitsupdates der Distribution bis"><span class="nowrap">2028-06-30</span></td><td data-k="Systemupdates">Automatisch oder von Hand, Sie entscheiden</td></tr>
+<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Status"><span class="tag no">Unterstützt</span></td><td class="v" data-k="Sicherheitsupdates der Distribution bis"><span class="nowrap">2027-05</span></td><td data-k="Systemupdates">Automatisch oder von Hand, Sie entscheiden</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">Rolling Release</span></th><td data-k="Status"><span class="tag no">Experimentell</span></td><td data-k="Sicherheitsupdates der Distribution bis">Kein Enddatum</td><td data-k="Systemupdates">Von Hand, als vollständiges Upgrade</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Getestet: Die aktuelle Version lief vor der Veröffentlichung darauf. Unterstützt: CelikPanel lässt sich darauf installieren und läuft; die aktuelle Version wurde vor der Veröffentlichung nicht darauf ausgeführt. Experimentell (Arch Linux): CelikPanel lässt sich in seiner heutigen Form darauf installieren und läuft; neue Versionen werden dort nicht getestet, und ein rollierendes Update kann ändern, was funktioniert. Das ist zum Ausprobieren von CelikPanel gedacht, nicht für einen Server, auf den Sie angewiesen sind. Die Debian-Termine schließen Debian LTS ein; die Ubuntu-Termine gelten für den Standardsupport ohne ESM. Das Installationspaket wird für amd64 gebaut.</p>
+<p class="more"><a href="systems.html">Was jedes System bietet und wie Updates funktionieren</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-separation">
+<header><span class="num">2</span><h2 id="h-separation">Trennung zwischen Kunden</h2><p>Was ein Konto daran hindert, ein anderes zu erreichen, und was davon nicht abgedeckt ist.</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>Tabelle 2 · Trennung zwischen Konten nach den Versionshinweisen bis 0.1.0-beta.1</caption>
+<thead><tr><th scope="col">Maßnahme</th><th scope="col">Status</th><th scope="col">Seit</th></tr></thead>
+<tbody>
+<tr><td data-k="Maßnahme">Jede Website hat ein eigenes Systemkonto, und ihr PHP läuft unter diesem Konto</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.82 oder früher</td></tr>
+<tr><td data-k="Maßnahme">Node.js-Websites, Python-Anwendungen und hochgeladene Programme (optionale Programme) laufen in einer Sandbox unter dem eigenen Konto der Website; bestehende Node.js-Websites kommen hinein, sobald der Administrator sie umstellt</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.127</td></tr>
+<tr><td data-k="Maßnahme">Zusätzliche FTP- und SFTP-Zugänge sehen einen Ordner ihrer Website und nie eine Kommandozeile</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.128</td></tr>
+<tr><td data-k="Maßnahme">Kein Kunde oder Reseller kann den Domainnamen oder das Website-Konto eines anderen Kontos übernehmen, ebenso wenig einen Port der servereigenen Dienste (Namen, die sich schon vor alpha.142 überschnitten, werden dem Administrator aufgelistet)</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.142</td></tr>
+<tr><td data-k="Maßnahme">Ein Link im Ordner einer Website liefert keine Dateien eines anderen Kontos aus</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.142</td></tr>
+<tr><td data-k="Maßnahme">SQL aus einem Backup, einer Kopie oder einem Import läuft mit den Rechten des Datenbankbesitzers, nicht mit denen des Administrators</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.141</td></tr>
+<tr><td data-k="Maßnahme">PostgreSQL-Datenbanken sind für andere Konten gesperrt: neue von Anfang an; ältere durch das Panel nach einem Tag, an dem kein anderes Konto sie erkennbar genutzt hat, sonst dann, wenn der Administrator sie auf der Seite „PostgreSQL“ sperrt</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.143</td></tr>
+<tr><td data-k="Maßnahme">Ausgehende E-⁠Mails werden nur für die eigene Domain des Absenders signiert (außer unter Arch Linux, dessen OpenDKIM die Signatur nicht an die Anmeldung binden kann)</td><td data-k="Status"><span class="tag ok">Ja, außer Arch Linux</span></td><td class="v" data-k="Seit">alpha.143</td></tr>
+<tr><td data-k="Maßnahme">Der lokale Zugang zum Webmail auf dem Server antwortet nur auf CelikPanels eigene Prüfungen, nicht anderen Konten, die nach Roundcubes Dateien fragen</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.145</td></tr>
+<tr><td data-k="Maßnahme">Webmail läuft unter einem eigenen Systemkonto, nicht unter dem des Webservers, das jede Website lesen kann (Webmail braucht dafür ein Dateisystem mit Zugriffskontrolllisten; ohne sie bleibt es beim Konto des Webservers, und das Panel sagt das)</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.147</td></tr>
+<tr><td data-k="Maßnahme">phpMyAdmin und phpPgAdmin werden nicht mehr installiert: An ihre Stelle tritt CelikDBManager, das mit CelikPanel kommt; die Ersteinrichtung eines neuen Servers schaltet es ein, wenn sie MariaDB oder PostgreSQL installiert. Auf einem Server, der eines der beiden hat, wird das Entfernen unter „Components“ angeboten und nie stillschweigend ausgeführt</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.169</td></tr>
+<tr><td data-k="Maßnahme">Website-Konten können mit at keine Aufgaben planen (ein vom Besitzer geschriebenes at.allow bleibt erhalten, und die darin genannten Website-Konten werden dem Administrator angezeigt); crontab-Zeilen, die außerhalb des Panels hinzugefügt wurden, werden für den Administrator markiert</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.147</td></tr>
+<tr><td data-k="Maßnahme">Der gemeinsame PHP-Pool der Distribution, der unter dem Konto des Webservers läuft, wird abgeschaltet, wo nichts ihn nutzt</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.147</td></tr>
+<tr><td data-k="Maßnahme">Die Programme einer Website (die Node.js-Anwendung, Python-Anwendungen, hochgeladene Programme, Dienstanwendungen und ihre Installations-, Build- und Deployment-Schritte) und ihre geplanten Aufgaben teilen sich ein Speicher-, Prozess- und Prozessorlimit, ebenso das PHP einer seit alpha.157 angelegten Website; das Panel nimmt Websites, die vor diesen Limits angelegt wurden, von selbst auf, ausgenommen ein Programm, dessen Unit der Besitzer des Servers geändert hat, und die Aufgaben eines Kontos, das in der cron.allow des Besitzers steht</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.148</td></tr>
+<tr><td data-k="Maßnahme">PHP und geplante Aufgaben einer Website laufen in ihrer eigenen Sandbox, unter ihrem Konto und innerhalb ihrer Limits (PHP-Websites, die vor alpha.157 angelegt wurden, bleiben beim gemeinsamen PHP-Dienst)</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">alpha.157</td></tr>
+<tr><td data-k="Maßnahme">PHP, Programme und geplante Aufgaben einer Website sehen weder Konten, Prozesse oder Postfachlisten anderer Kunden noch Ordner anderer Websites in der Mount-Tabelle (die SSH-, SFTP- und FTP-Sitzungen einer Website und das PHP einer vor alpha.157 angelegten Website liegen nicht in dieser Ansicht; eine geplante Aufgabe kann weiterhin bestätigen, dass eine erratene Domain eine Website auf dem Server hat)</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">beta.1</td></tr>
+<tr><td data-k="Maßnahme">E-⁠Mail-Adresslisten, die vor anderen Konten verborgen sind: Die Postfach- und Weiterleitungslisten von Postfix können nur root und Postfix lesen (die Liste der automatischen Antworten nennt weiterhin die Postfächer, die eine automatische Antwort haben)</td><td data-k="Status"><span class="tag ok">Ja</span></td><td class="v" data-k="Seit">beta.1</td></tr>
+<tr><td data-k="Maßnahme">Limits für ausgehende E-⁠Mails je Postfach, Domain und Hosting-Konto (optional; ausgeschaltet, bis der Administrator sie einschaltet)</td><td data-k="Status"><span class="tag no">Optional</span></td><td class="v" data-k="Seit">alpha.128</td></tr>
+<tr><td data-k="Maßnahme">Prozessor- und Speicherlimits für ein ganzes Hosting-Konto, einschließlich PHP und geplanter Aufgaben seiner Websites (heute: Jede Website hat ein gemeinsames Limit für ihre Programme, ihre geplanten Aufgaben und, falls sie seit alpha.157 angelegt wurde, ihr PHP; für PHP gelten zusätzlich Speicher, Laufzeit und Prozesszahl je Website)</td><td data-k="Status"><span class="tag warn">Nein</span></td><td class="v" data-k="Seit">—</td></tr>
+<tr><td data-k="Maßnahme">Eine eigene Webserver-Gruppe je Website (heute kann die Gruppe des Webservers den Ordner jeder Website lesen; die Link-Regel ist die Barriere)</td><td data-k="Status"><span class="tag warn">Nein</span></td><td class="v" data-k="Seit">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Nein: in der aktuellen Version nicht enthalten.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-stops">
+<header><span class="num">3</span><h2 id="h-stops">Wenn das Panel stoppt</h2><p>Die Dienste gehören dem System selbst; CelikPanel verwaltet sie.</p></header>
+<div>
+<div class="split">
+<div><h3>Läuft weiter</h3><ul class="plain">
+<li>Websites und Node.js-Anwendungen</li>
+<li>E-⁠Mail und Webmail</li>
+<li>DNS, einschließlich der Kopie auf einem optionalen zweiten DNS-Server</li>
+<li>Datenbanken</li>
+<li>Geplante Aufgaben</li>
+<li>Erneuerung der Website-Zertifikate durch den certbot-Timer des Systems</li>
+</ul></div>
+<div><h3>Braucht weiterhin das Panel</h3><ul class="plain">
+<li>Erneuerung der eigenen Zertifikate des Panels und des Mailservers</li>
+<li>Website-Zertifikate aus älteren Versionen, bis sie neu ausgestellt sind</li>
+<li>Wiederherstellen der Firewall beim Systemstart</li>
+<li>Versand geplanter entfernter Backups (eine optionale Funktion)</li>
+<li>Warnungen der Überwachung</li>
+</ul></div>
+</div>
+<p class="note">Das Entfernen von CelikPanel von einem Server wird nicht unterstützt. <a href="../guide/en/without-panel.html">Den Server ohne das Panel betreiben</a> <small class="in-en">(auf Englisch)</small></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-measured">
+<header><span class="num">4</span><h2 id="h-measured">Messungen</h2><p>Auf echten Maschinen unter der genannten Bedingung gemessen. Die Werte beschreiben diese Tests und sind keine Garantie für jeden Server.</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>Tabelle 3 · Wiederherstellungstests mit Builds vom September 2026</caption>
+<thead><tr><th scope="col">Messung</th><th scope="col">Wert</th><th scope="col">Bedingung</th><th scope="col">Datum</th></tr></thead>
+<tbody>
+<tr><th scope="row">Vom ausgefallenen Server bis zum wieder erreichbaren Panel (DNS antwortete 15 s später)</th><td class="v" data-k="Wert">105 s</td><td data-k="Bedingung">Der erste Server wurde durch einen Stromausfall gestoppt; eine neue Maschine wurde bereitgestellt und aus einem einzigen versiegelten Archiv wiederhergestellt</td><td class="v" data-k="Datum">2026-09-05</td></tr>
+<tr><th scope="row">Alter des Archivs beim Ausfall, verlorene Daten</th><td class="v" data-k="Wert">40,9 s · 0</td><td data-k="Bedingung">In diesem Zeitraum wurde nichts geschrieben, also ging nichts verloren</td><td class="v" data-k="Datum">2026-09-05</td></tr>
+<tr><th scope="row">Unbeantwortete Anfragen bei der Übernahme eines laufenden BIND</th><td class="v" data-k="Wert">0 / 2508</td><td data-k="Bedingung">Ein von Hand installierter BIND unter Debian 13, der seine eigene Zone beantwortet, über das Panel übernommen</td><td class="v" data-k="Datum">2026-09-04</td></tr>
+<tr><th scope="row">Zeit bis zum Abschluss unterbrochener Arbeiten nach einem Stromausfall</th><td class="v" data-k="Wert">≤ 7 s</td><td data-k="Bedingung">Vier Stromausfälle auf einer echten virtuellen Maschine; jedes Mal wurde die Arbeit ohne Eingriff abgeschlossen oder zurückgenommen</td><td class="v" data-k="Datum">2026-09-04</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Die Bedingungen und die offenen Risiken sind im Repository dokumentiert. <a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RISK-REGISTER.md">Risikoregister</a> <small class="in-en">(auf Englisch)</small></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-licence">
+<header><span class="num">5</span><h2 id="h-licence">Lizenz</h2><p>CelikPanel ist kostenlos. Eine Lizenz pro Server; Konten, Domains und Websites werden nicht gezählt.</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Tabelle 4 · Die Lizenz</caption>
+<tbody>
+<tr><th scope="row">Laufzeit</th><td>Ein Jahr ab Erstellung; in Ihrem Konto kostenlos zu erneuern</td></tr>
+<tr><th scope="row">Wenn celikpanel.net nicht erreichbar ist</th><td>Die Verwaltung bleibt bis zu 7 Tage geöffnet</td></tr>
+<tr><th scope="row">Wenn eine Lizenz endet</th><td>Die Bildschirme des Panels schließen sich, bis die Lizenz erneuert ist; Websites, E-⁠Mail, DNS und Datenbanken laufen weiter</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="pricing.html">Die vollständigen Lizenzbedingungen</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-release">
+<header><span class="num">6</span><h2 id="h-release">Version und Grenzen</h2><p>Nur der Besitzer aktualisiert ein installiertes Panel, und zwar auf der Update-Seite des Panels.</p></header>
+<div class="split">
+<div>
+<h3>Aktuelle Version: <span class="mono">@@CP_RELEASE_VERSION@@</span>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time></h3>
+<p>Mit Ed25519 signiert. Die Versionshinweise nennen den Commit der Version, was im Labor getestet wurde, was nicht, und die bekannten Grenzen.</p>
+<p>Schlägt ein Update fehl, nachdem es die installierte Version ersetzt hat, stellt das Panel die vorherige Version und ihre Datenbank selbst wieder her (nach dem Update im Panel vorgenommene Änderungen gehen verloren); bricht es früher ab, wurde nichts geändert. Die Update-Seite sagt, was davon passiert ist.</p>
+<p><a href="../en/releases.html">Versionshinweise, Dateien und wie Sie sie prüfen</a> <small class="in-en">(auf Englisch)</small></p>
+<p><a href="../en/changelog.html">Änderungen nach Version</a> <small class="in-en">(auf Englisch)</small><span class="sep" aria-hidden="true">·</span><a href="../en/problems.html">Bekannte Probleme und wie Sie eines melden</a> <small class="in-en">(auf Englisch)</small></p>
+</div>
+<div>
+<h3>Nicht enthalten</h3>
+<ul class="plain">
+<li>Apache und Exim: CelikPanel verwendet Nginx und Postfix</li>
+<li>Ein Backup des ganzen Servers im Panel: Nutzen Sie für das System die Snapshots Ihres Anbieters</li>
+<li>Das Entfernen des Panels von einem Server</li>
+<li>Prozessor- und Speicherlimits je Konto</li>
+<li>Andere Prozessoren als amd64</li>
+</ul>
+</div>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Ein Hosting-Kontrollpanel für Linux-Server.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Produkt</h2><ul>
+<li><a href="systems.html">Systeme</a></li>
+<li><a href="technical-details.html">Technische Details</a></li>
+<li><a href="download.html">Installieren</a></li>
+<li><a href="pricing.html">Kostenlos</a></li>
+<li><a href="../en/releases.html">Versionen</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="../en/changelog.html">Änderungen</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="../guide/en/">Benutzerhandbuch</a> <small class="in-en">(auf Englisch)</small></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Konto</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Anmelden</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="../account/?action=register&amp;lang=en">Konto erstellen</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="../account/?action=terms&amp;lang=en">Bedingungen und Datenhinweis</a> <small class="in-en">(auf Englisch)</small></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Kontakt</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Sicherheitslücke vertraulich melden</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="../en/problems.html">Bekannte Probleme</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Fehler melden</a> <small class="in-en">(auf Englisch)</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Funktion vorschlagen</a> <small class="in-en">(auf Englisch)</small></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

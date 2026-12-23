@@ -181,7 +181,7 @@ func (p *page) render() string {
 	}
 	b.WriteString(`</head>` + "\n")
 	b.WriteString(`<body class="member-page"><a class="member-skip" href="#main">` + p.t("İçeriğe geç", "Skip to content") + `</a>` + "\n")
-	b.WriteString(`<header class="member-header"><a href="/" class="member-brand"><img src="/assets/favicon-v2.svg" alt="" width="28" height="28">CelikPanel</a><nav aria-label="` +
+	b.WriteString(`<header class="member-header"><a href="` + p.t("/", "/en/") + `" class="member-brand"><img src="/assets/favicon-v2.svg" alt="" width="28" height="28">CelikPanel</a><nav aria-label="` +
 		p.t("Hesap menüsü", "Account navigation") + `"><a href="?action=` + htmlEscape(action) + `&amp;lang=` + other)
 	if id, ok := p.requestID(); ok {
 		b.WriteString(`&amp;id=` + htmlEscape(id.text()))
@@ -222,7 +222,7 @@ func (p *page) render() string {
 	default:
 		p.form(&b, action)
 	}
-	b.WriteString(`</main><footer class="member-footer">CelikPanel · <a href="/">` + p.t("Websitesine dön", "Back to website") + `</a></footer></body></html>` + "\n")
+	b.WriteString(`</main><footer class="member-footer">CelikPanel · <a href="` + p.t("/", "/en/") + `">` + p.t("Websitesine dön", "Back to website") + `</a></footer></body></html>` + "\n")
 	return b.String()
 }
 

@@ -12,7 +12,7 @@
 {{- range $k := (list "systems" "web" "mail" "dns" "databases" "backups" "users" "licence")}}
 <div><dt>{{t (print "spec." $k)}}</dt><dd>{{th (print "spec." $k ".v_html")}}</dd></div>
 {{- end}}
-<div><dt>{{t "spec.release"}}</dt><dd><a class="mono" href="{{link "releases"}}">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time>; {{t "spec.release.signed"}}</dd></div>
+<div><dt>{{t "spec.release"}}</dt><dd><a class="mono" href="{{link "releases"}}">@@CP_RELEASE_VERSION@@</a>{{english "releases"}}{{punct ","}}<time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time>{{punct ";"}}{{t "spec.release.signed"}}</dd></div>
 <div><dt>{{t "spec.status"}}</dt><dd>{{t "spec.status.v"}}</dd></div>
 </dl>
 <figure class="fig">{{$s := screen "overview"}}
@@ -71,7 +71,7 @@
 {{- end}}
 </ul></div>
 </div>
-<p class="note">{{t "home.stops.note"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a></p>
+<p class="note">{{t "home.stops.note"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a>{{english}}</p>
 </div>
 </section>
 
@@ -89,7 +89,7 @@
 </tbody>
 </table>
 </div>
-<p class="note">{{t "home.measured.note"}} <a href="{{repo "docs/RISK-REGISTER.md"}}">{{t "home.measured.register"}}</a></p>
+<p class="note">{{t "home.measured.note"}} <a href="{{repo "docs/RISK-REGISTER.md"}}">{{t "home.measured.register"}}</a>{{english}}</p>
 </div>
 </section>
 
@@ -114,11 +114,11 @@
 {{template "head" (dict "Num" "6" "ID" "h-release" "Title" (t "home.release.title") "Text" (t "home.release.text"))}}
 <div class="split">
 <div>
-<h3>{{t "home.release.current"}} <span class="mono">@@CP_RELEASE_VERSION@@</span>, <time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time></h3>
+<h3>{{t "home.release.current"}} <span class="mono">@@CP_RELEASE_VERSION@@</span>{{punct ","}}<time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time></h3>
 <p>{{t "home.release.about"}}</p>
 <p>{{t "home.release.update"}}</p>
-<p><a href="{{link "releases"}}">{{t "home.release.link"}}</a></p>
-<p><a href="{{link "changelog"}}">{{t "home.release.changelog"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{link "problems"}}">{{t "home.release.problems"}}</a></p>
+<p><a href="{{link "releases"}}">{{t "home.release.link"}}</a>{{english "releases"}}</p>
+<p><a href="{{link "changelog"}}">{{t "home.release.changelog"}}</a>{{english "changelog"}}<span class="sep" aria-hidden="true">·</span><a href="{{link "problems"}}">{{t "home.release.problems"}}</a>{{english "problems"}}</p>
 </div>
 <div>
 <h3>{{t "limits.title"}}</h3>
