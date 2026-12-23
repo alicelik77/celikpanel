@@ -390,6 +390,10 @@ export function sharedLayer(stubURL, extra = {}) {
     '/ui': uiURL,
     '/CopyCommand': copyCommandURL,
     '/ConnectionDetails': connectionDetailsURL,
+    // 23 Dec 2026: the addresses mail leaves from have their own mounted test
+    // (mail-sending-addresses.test.mjs); a screen under test shows none.
+    '/MailSendingAddresses': dataModule('export const MailSendingAddresses = () => null;'),
+    '/SetupMailAddresses': dataModule('export const SetupMailAddresses = () => null; export const useSetupMailAddresses = () => ({ view: null, answers: false, todo: false, unknown: false });'),
     '/lib/fileAccessChanges': fileAccessChangesURL,
     '/i18n/siteLimitsLane': siteLimitsLaneURL,
     '/i18n/appsWords': appsWordsURL,

@@ -1847,6 +1847,7 @@ func main() {
 	http.HandleFunc(serverSetupPeerConnectPath, panel.handleServerSetupPeerConnect)
 	http.HandleFunc(serverSetupPeerRetirePath, panel.handleServerSetupPeerRetire)
 	http.HandleFunc(serverSetupPath+"/complete", panel.handleServerSetupComplete)
+	http.HandleFunc(serverSetupPath+"/mail-addresses", panel.handleServerSetupMailAddresses)
 	http.HandleFunc(serverSetupPath+"/revise", panel.handleServerSetupRevise)
 	http.HandleFunc(serverSetupPath+"/package-updates", panel.handleServerSetupPackageUpdates)
 	http.HandleFunc(serverSetupPath+"/extend", panel.handleServerSetupExtend)
@@ -2056,6 +2057,7 @@ func main() {
 	http.HandleFunc("/api/v1/pdns/enable", panel.handlePDNSEnable)
 	// alpha.121: does this server's own host name resolve publicly (read-only).
 	http.HandleFunc(serverHostnameDNSPath, panel.handleServerHostnameDNS)
+	http.HandleFunc(mailHostAddressPath, panel.handleMailHostAddress)
 	http.HandleFunc(infrastructureDNSZonesPath, panel.handleInfrastructureDNSZones)
 	http.HandleFunc(infrastructureDNSZonesPath+"/", panel.handleInfrastructureDNSZones)
 	http.HandleFunc("/api/v1/dns/engine", panel.handleDNSEngine)
@@ -2279,6 +2281,9 @@ func main() {
 	// mailboxes; a server that already has one gets the map written again
 	// once at start (mail_forwarding_handlers.go).
 	go panel.applyCatchAllMailboxLinesAtStart(context.Background())
+	// 23 Dec 2026: the mail server's name gets its missing AAAA record, once
+	// (mail_host_ipv6.go).
+	go panel.addMailHostIPv6AtStart(context.Background())
 	// R4a: site accounts that are another subscription's PostgreSQL user,
 	// read at start and hourly (pg_peer_audit.go); nothing is changed.
 	panel.startPGPeerAudit()

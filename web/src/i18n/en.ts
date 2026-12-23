@@ -148,6 +148,7 @@ import type { MailboxSizeScreenKey } from './screens/mailboxSize/en';
 import type { MailVirusScreenKey } from './screens/mailVirus/en';
 import type { MailRemoteLinesScreenKey } from './screens/mailRemoteLines/en';
 import type { RepoErrorsScreenKey } from './screens/repoErrors/en';
+import type { MailAddressesScreenKey } from './screens/mailAddresses/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -724,5 +725,6 @@ export type ScreenKey =
     | MailboxSizeScreenKey
     | MailVirusScreenKey
     | MailRemoteLinesScreenKey
-    | RepoErrorsScreenKey;
+    | RepoErrorsScreenKey
+    | MailAddressesScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey | SetupMailChoiceKey;

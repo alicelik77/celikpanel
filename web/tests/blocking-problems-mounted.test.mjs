@@ -61,6 +61,7 @@ export const KeepWords = props => props.text;
 export const Checking = props => React.createElement('span', null, props.label), CouldNotCheck = props => React.createElement('p', null, props.text);
 export const Spinner = () => React.createElement('span', null, 'loading');
 export const AlertTriangle = () => null, ArrowRight = () => null, Check = () => null, Circle = () => null, Loader2 = () => null;
+export const SetupMailAddresses = () => null, useSetupMailAddresses = () => ({ view: null, answers: false, todo: false, unknown: false });
 export const ServerSetupDNSConnection = props => React.createElement('remote-connection', props);
 export const inputClass = '';
 export const AddressLink = props => React.createElement('a', { href: props.href }, props.address);

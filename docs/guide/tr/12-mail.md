@@ -60,6 +60,11 @@ E-posta bölümündeki **Web posta** kutusunda **Webmail’i Aç** düğmesi var
 
 **Kimlik doğrulama** sekmesi SPF, DKIM ve DMARC kayıtlarını gösterir; bunlar postanızın gerçek olduğunu kanıtlar. DNS bu sunucudan sunuluyorsa sizin için yayımlanır. Başka bir sağlayıcıdaysa gösterilen kayıtları kopyalayıp oraya ekleyin.
 
+Aynı sekmedeki **Teslim edilebilirlik sağlığı**, postanın çıktığı her sunucu adresini, IPv4 ve IPv6'yı ayrı ayrı denetler. Adresin ters adı posta sunucusunun adı olmalı, o ad da adrese geri götürmelidir; yoksa Gmail o adresten gönderilen postayı reddeder. Kart hangi adresin yanlış olduğunu, şimdi ne yazdığını ve ne olması gerektiğini söyler:
+
+- **Ters ad:** yalnız barındırma sağlayıcısı değiştirebilir. Adresi ve adı karttan kopyalayıp sağlayıcının panelinde ayarlayın. Bazı sağlayıcılar adı ancak o ad adrese götürünce kabul eder: önce eksik kayıt, sonra ters ad.
+- **Eksik AAAA kaydı:** sunucu kurulumunun hazırladığı DNS bölgesinde CelikPanel bu kaydı bir kez kendisi ekler; silerseniz geri koymaz. Bölge bu sunucuda ama kayıt hâlâ eksikse yönetici **AAAA kaydını ekle** düğmesine basar; DNS başka yerdeyse kaydı kopyalayıp DNS'i yönettiğiniz yerde ekleyin. Var olan bir kayıt değiştirilmez.
+
 ## Virüslü postalar {#viruses}
 
 Sunucuda antivirüs varsa gelen, giden ve posta kutuları arasındaki her ileti ekleriyle birlikte taranır; açılıp kapatılacak bir ayarı yoktur. Virüslü ileti kabul edilmez:

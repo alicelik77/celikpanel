@@ -66,6 +66,12 @@ type mailHealthReport struct {
 	Myhostname string
 	Overall    string
 	Checks     []healthCheck
+	// Per sending address (mail_health_addresses.go); empty from an older Agent.
+	Addresses   []mailAddressView
+	HostRecords []mailHostRecordView
+	SPFIPv6     *mailSPFIPv6View
+	// HostAdded: the AAAA record CelikPanel added by itself (mail_host_ipv6.go).
+	HostAdded *mailHostRecordView
 }
 
 // mailHealthAgentError: the Agent's server facts could not be read; the card
@@ -111,6 +117,7 @@ func (p *Panel) handleMailHealth(w http.ResponseWriter, r *http.Request, domainI
 		"domain": domain, "server_ip": report.ServerIP, "myhostname": report.Myhostname,
 		"expected_ptr": strings.ToLower(report.Myhostname),
 		"overall":      report.Overall, "checks": report.Checks,
+		"addresses": report.Addresses, "host_records": report.HostRecords, "spf_ipv6": report.SPFIPv6, "host_added": report.HostAdded,
 		"checked_at": view.CheckedAt.UTC().Format(time.RFC3339),
 		"rechecking": view.Rechecking,
 	})
@@ -183,13 +190,28 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 	if mode == setupDNSModeExternal || mode == setupDNSModeExisting {
 		checks = append(checks, external)
 	}
-	switch {
-	case mh.PTR == "":
-		add("ptr", "fail", mh.ServerIP)
-	case mh.FCrDNS:
-		add("ptr", "ok", mh.PTR)
-	default:
-		add("ptr", "warn", mh.PTR)
+	report := mailHealthReport{ServerIP: mh.ServerIP, Myhostname: mh.Myhostname}
+	if err := p.mailAddressReport(ctx, &report, mh, domain, live[0]); err != nil {
+		return mailHealthReport{}, err
+	}
+	for _, address := range report.Addresses {
+		detail := address.PTR
+		if detail == "" {
+			detail = address.IP
+		}
+		add(mailAddressCheckID(address.Family), mailAddressStatus(address.Code), detail)
+	}
+	if len(report.Addresses) == 0 {
+		switch {
+		case mh.ReverseDNSLookup == transport.MailDNSLookupFailed:
+			add("ptr", "unknown", mh.ServerIP)
+		case mh.PTR == "":
+			add("ptr", "fail", mh.ServerIP)
+		case mh.FCrDNS:
+			add("ptr", "ok", mh.PTR)
+		default:
+			add("ptr", "warn", mh.PTR)
+		}
 	}
 	if mh.HostnameFQDN {
 		add("helo", "ok", mh.Myhostname)
@@ -208,6 +230,8 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 	for i, id := range []string{"spf", "dkim", "dmarc"} {
 		name, prefix := liveNames[i][0], liveNames[i][1]
 		switch {
+		case id == "spf" && report.SPFIPv6 != nil:
+			add(id, "warn", mailSPFMissesIPv6)
 		case live[i] != "":
 			add(id, "ok", "")
 		case remoteMailDesiredTXT(desiredRemote, name, prefix) != "":
@@ -236,7 +260,8 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 		add("dnssec", "warn", "")
 	}
 
-	return mailHealthReport{ServerIP: mh.ServerIP, Myhostname: mh.Myhostname, Overall: mailHealthOverall(checks), Checks: checks}, nil
+	report.Overall, report.Checks = mailHealthOverall(checks), checks
+	return report, nil
 }
 
 // mailHealthOverall: the worst status wins, except that blocklists which

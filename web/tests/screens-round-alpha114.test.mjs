@@ -70,7 +70,7 @@ test('S3, S12: one way to host the main-domain website; "Add a website" once one
 });
 
 test('S13: the ready headline counts the open items shown, the joined server included', () => {
-  assert.match(wizard, /const readyCount = readyTasks\.length \+ \(readyPeerPending \? 1 : 0\);/);
+  assert.match(wizard, /const readyCount = readyTasks\.length \+ \(readyPeerPending \? 1 : 0\) \+ \(readyMailAddresses\.todo \? 1 : 0\);/);
   assert.match(wizard, /<SetupJoinCard joinPending=\{false\} finished onPending=\{setReadyPeerPending\} \/>/);
   assert.match(steps, /const peerSetupPending = finished && view\?\.peer_setup === 'pending';/);
   assert.match(steps, /useEffect\(\(\) => \{ onPending\?\.\(peerSetupPending\); \}, \[onPending, peerSetupPending\]\);/);

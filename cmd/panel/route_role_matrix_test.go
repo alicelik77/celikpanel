@@ -257,6 +257,7 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/dns/engine/switch/preview":            gateAdmin,
 	"/api/v1/dns/infrastructure-zones":             gateAdmin,
 	"/api/v1/dns/infrastructure-zones/":            gateAdmin,
+	"/api/v1/dns/mail-host-address":                gateAdmin, // 23 Dec 2026: the mail server's AAAA record, admin in handler too
 	"/api/v1/dns/overview":                         gateAdmin,
 	"/api/v1/dns/peer-inspector-tool":              gateAdmin, // 6 Nov 2026: the backup's DNS check tool (admin in handler)
 	"/api/v1/dns/server-hostname":                  gateAdmin, // alpha.121: read-only, admin in handler too
@@ -301,6 +302,7 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/setup/components":                     gateAdmin,
 	"/api/v1/setup/delegation":                     gateAdmin,
 	"/api/v1/setup/extend":                         gateAdmin,
+	"/api/v1/setup/mail-addresses":                 gateAdmin, // 23 Dec 2026: read only, admin in handler too
 	"/api/v1/setup/guidance":                       gateAdmin,
 	"/api/v1/setup/join-codes":                     gateAdmin,
 	"/api/v1/setup/mail-enrollment/continue":       gateAdmin,

@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Which SMTP server is installed on this server (D-055 slice S2, 19 Dec
@@ -284,4 +289,136 @@ func eximRemovalPackages(svc *core.ManagedService, family string, installed func
 // package rule, not a unit (core.InstalledEvidenceFor says the same).
 func eximRecognisedByPackage(svc *core.ManagedService, family string) bool {
 	return svc != nil && svc.ID == core.EximServiceID && core.InstalledEvidenceFor(svc, family) == core.EvidencePackage
+}
+
+// ---- Where mail leaves from -------------------------------------------------
+
+// smtpSendingAddress is one address of this server mail can leave from.
+type smtpSendingAddress struct {
+	family string // transport.MailFamilyIPv4 or MailFamilyIPv6
+	ip     string
+}
+
+// smtpSendingHost is what the answer is read from. Tests replace it.
+type smtpSendingHost struct {
+	// postconf: one Postfix setting, with every $name in it expanded.
+	postconf func(ctx context.Context, name string) (string, error)
+	// source: the address the kernel picks towards the internet, "" without a
+	// route of that family.
+	source func(ctx context.Context, family string) string
+}
+
+var hostSMTPSending = smtpSendingHost{
+	postconf: func(ctx context.Context, name string) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "postconf", "-x", "-h", name).Output()
+		return strings.TrimSpace(string(out)), err
+	},
+	source: func(_ context.Context, family string) string {
+		if family == transport.MailFamilyIPv6 {
+			return detectPublicIPv6()
+		}
+		return detectPublicIP()
+	},
+}
+
+// smtpSendingAddresses is the mail server role's answer to "which addresses
+// can mail leave this server from" (D-056, 23 Dec 2026): one place turns the
+// installed program's own settings into it. Postfix: inet_protocols says the
+// families, smtp_bind_address and smtp_bind_address6 a chosen source,
+// otherwise the kernel's. An IPv6 address is named only when it is public. A
+// program that cannot be read, or that this does not know (Exim), answers
+// nothing, and nothing is then said about its addresses. Read only.
+//
+// Posta bu sunucudan hangi adreslerden cikabilir: posta sunucusu gorevinin
+// yaniti. Okunamayan ya da taninmayan program icin bir sey soylenmez.
+func smtpSendingAddresses(ctx context.Context) []smtpSendingAddress {
+	return hostSMTPSending.addresses(ctx)
+}
+
+func (h smtpSendingHost) addresses(ctx context.Context) []smtpSendingAddress {
+	protocols, err := h.postconf(ctx, "inet_protocols")
+	if err != nil {
+		return nil
+	}
+	families := map[string]bool{}
+	for _, word := range strings.FieldsFunc(strings.ToLower(protocols), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		if word == "all" {
+			families[transport.MailFamilyIPv4], families[transport.MailFamilyIPv6] = true, true
+		}
+		families[word] = true
+	}
+	var addresses []smtpSendingAddress
+	for _, family := range []struct{ name, bind string }{
+		{transport.MailFamilyIPv4, "smtp_bind_address"}, {transport.MailFamilyIPv6, "smtp_bind_address6"},
+	} {
+		if !families[family.name] {
+			continue
+		}
+		address := ""
+		if bound, err := h.postconf(ctx, family.bind); err == nil {
+			if ip := net.ParseIP(strings.Trim(bound, "[]")); ip != nil && !ip.IsUnspecified() {
+				address = ip.String()
+			}
+		}
+		if address == "" {
+			address = h.source(ctx, family.name)
+		}
+		ip := net.ParseIP(address)
+		v6 := family.name == transport.MailFamilyIPv6
+		if ip == nil || (ip.To4() == nil) != v6 || (v6 && !publicIPv6(ip)) {
+			continue
+		}
+		addresses = append(addresses, smtpSendingAddress{family: family.name, ip: ip.String()})
+	}
+	return addresses
+}
+
+// hostMailPortsIPv6: do the mail services listen on IPv6 wherever they listen?
+// Phones and mail programs use the mail server's IPv6 address as soon as its
+// name has one. Read from the kernel's own list of listening ports.
+func hostMailPortsIPv6() string {
+	ipv4, err := os.ReadFile("/proc/net/tcp")
+	if err != nil {
+		return ""
+	}
+	ipv6, err := os.ReadFile("/proc/net/tcp6")
+	if err != nil {
+		return ""
+	}
+	return mailPortsIPv6(string(ipv4), string(ipv6))
+}
+
+// mailPortsIPv6 decides over /proc/net/tcp and tcp6: port 25 must listen on
+// every IPv6 address, and so must 465, 587 and 993 where they are on. A
+// listener on one address only is not counted.
+func mailPortsIPv6(tcp, tcp6 string) string {
+	listening := func(content, anyAddress string) (all, some map[int]bool) {
+		all, some = map[int]bool{}, map[int]bool{}
+		for _, line := range strings.Split(content, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 4 || fields[3] != "0A" {
+				continue
+			}
+			address, portHex, _ := strings.Cut(fields[1], ":")
+			port, err := strconv.ParseInt(portHex, 16, 32)
+			if err != nil {
+				continue
+			}
+			some[int(port)] = true
+			if address == anyAddress {
+				all[int(port)] = true
+			}
+		}
+		return all, some
+	}
+	_, ipv4 := listening(tcp, strings.Repeat("0", 8))
+	ipv6, ipv6Some := listening(tcp6, strings.Repeat("0", 32))
+	for _, port := range []int{25, 465, 587, 993} {
+		if !ipv6[port] && (port == 25 || ipv4[port] || ipv6Some[port]) {
+			return transport.MailPortsIPv6Missing
+		}
+	}
+	return transport.MailPortsIPv6Listen
 }

@@ -60,6 +60,11 @@ The **Username** is always the full email address, such as `bilgi@magaza.celikpa
 
 **Authentication** shows SPF, DKIM and DMARC: records that prove your mail is genuine. When the DNS is served by this server they are published for you. When it is at another provider, copy the records shown and add them there.
 
+**Deliverability health** on the same tab checks every address the server sends mail from, IPv4 and IPv6 each by itself. The address's reverse name must be the mail server's name, and that name must lead back to the address; otherwise Gmail refuses mail sent from it. The card says which address is wrong, what is there now and what it must be:
+
+- **Reverse name:** only the hosting provider can change it. Copy the address and the name from the card and set them in the provider's control panel. Some providers accept the name only once it leads to the address: first the missing record, then the reverse name.
+- **Missing AAAA record:** in the DNS zone that server setup prepared, CelikPanel adds this record once by itself and does not put it back if you remove it. When the zone is on this server and the record is still missing, an administrator presses **Add the AAAA record**; when the DNS is elsewhere, copy the record and add it where you manage the DNS. A record that is already there is not changed.
+
 ## Mail with a virus {#viruses}
 
 Where the server has an antivirus, every message coming in, going out and between mailboxes is scanned with its attachments; there is nothing to switch on or off. A message with a virus is not accepted:

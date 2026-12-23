@@ -48,6 +48,7 @@ func TestDurableServiceMutationHandlersDoNotBypassTrackedCommands(t *testing.T) 
 		{"dpkg-query", "-W", "-f", "${Status}", anyExecArgument},
 		{"ip", "-o", "route", "show", "default"},
 		{"ip", "-o", "route", "get", "1.1.1.1"},
+		{"ip", "-o", "-6", "route", "get", "2606:4700:4700::1111"},
 		{"node", "--version"},
 		{"pacman", "-Q", anyExecArgument},
 		{"php", "-r", `echo in_array("sqlite", PDO::getAvailableDrivers()) ? "yes" : "no";`},

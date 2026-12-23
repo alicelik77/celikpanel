@@ -92,6 +92,13 @@ type serverSetupDraft struct {
 	// which keep their plan identity.
 	// Makinenin kendi tam adi; ilk kurulumda sunucu doldurur.
 	HostName string `json:"host_name,omitempty"`
+	// LocalIPv6 (23 Dec 2026) is this server's public IPv6 address when the
+	// draft was saved for a first setup: the panel's and the mail server's name
+	// get their AAAA record beside the A record. Set by the server, never
+	// typed; empty in every older draft and in an extension of a completed
+	// setup, which keep their plan identity.
+	// Sunucunun genel IPv6 adresi; ilk kurulumda sunucu doldurur.
+	LocalIPv6 string `json:"local_ipv6,omitempty"`
 }
 
 // Reason and Vars are additive (2026-10-10): the typed cause of a check that
@@ -412,6 +419,7 @@ func (p *Panel) saveServerSetupDraft(ctx context.Context, revision int, draft se
 		return serverSetupState{}, err
 	}
 	canonical.HostName = serverSetupDraftHostName(completedAt, currentDraft)
+	canonical.LocalIPv6 = serverSetupDraftIPv6(completedAt, currentDraft)
 	raw, err := json.Marshal(canonical)
 	if err != nil {
 		return serverSetupState{}, err
@@ -462,6 +470,23 @@ func serverSetupDraftHostName(completedAt, storedDraft string) string {
 		return ""
 	}
 	return canonical
+}
+
+// serverSetupDraftIPv6 is the LocalIPv6 a saved draft carries, by the rule of
+// serverSetupDraftHostName: the server's own on a first setup, the stored one
+// afterwards, never what the browser sent.
+func serverSetupDraftIPv6(completedAt, storedDraft string) string {
+	if completedAt != "" {
+		var stored struct {
+			LocalIPv6 string `json:"local_ipv6"`
+		}
+		_ = json.Unmarshal([]byte(storedDraft), &stored)
+		return stored.LocalIPv6
+	}
+	if ip := net.ParseIP(setupMailIPv6()); ip != nil && ip.To4() == nil && ip.IsGlobalUnicast() && !ip.IsPrivate() {
+		return ip.String()
+	}
+	return ""
 }
 
 func serverSetupChecksReady(checks []serverSetupCheck) bool {

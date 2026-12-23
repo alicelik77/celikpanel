@@ -6,6 +6,7 @@ import (
 	"net"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -40,11 +41,9 @@ func (a *Agent) MailHealth(_ *transport.Empty, resp *MailHealthResponse) error {
 		resp.TLSEnabled = level != "" && level != "none"
 	}
 
-	if resp.ServerIP != "" {
-		result, err := publicMailDNSIdentity(context.Background(), resp.ServerIP, resp.Myhostname)
-		recordMailDNSLookup(resp, result.PTR, result.Aligned, result.Forward, err)
-		recordMailDNSResolver(resp, result, err)
-	}
+	recordMailSendingAddresses(context.Background(), resp, smtpSendingAddresses(context.Background()), mailDNSPublicResolvers)
+
+	resp.MailPortsIPv6 = hostMailPortsIPv6()
 
 	// One well-known MX, short timeout. Failure here almost always means the
 	// provider filters outbound 25 (private ranges get "unknown").
@@ -58,6 +57,29 @@ func (a *Agent) MailHealth(_ *transport.Empty, resp *MailHealthResponse) error {
 		resp.OutboundPort25 = "blocked"
 	}
 	return nil
+}
+
+// recordMailSendingAddresses looks up every address mail can leave from, each
+// by itself and at the same time, and the server's own address for the fields
+// an older Panel reads.
+// Postanin cikabilecegi her adres ayri ayri ve ayni anda sorgulanir.
+func recordMailSendingAddresses(ctx context.Context, resp *MailHealthResponse, sending []smtpSendingAddress, resolvers []string) {
+	addresses := make([]transport.MailSendingAddress, len(sending))
+	var wg sync.WaitGroup
+	for i := range sending {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			addresses[i] = mailSendingAddressFacts(ctx, sending[i].family, sending[i].ip, resp.Myhostname, resolvers)
+		}(i)
+	}
+	if resp.ServerIP != "" {
+		result, err := mailDNSIdentityObserved(ctx, resp.ServerIP, resp.Myhostname, resolvers)
+		recordMailDNSLookup(resp, result.PTR, result.Aligned, result.Forward, err)
+		recordMailDNSResolver(resp, result, err)
+	}
+	wg.Wait()
+	resp.Addresses = addresses
 }
 
 // recordMailDNSLookup carries the lookup outcome in the health answer: a
