@@ -1,8 +1,8 @@
 #!/bin/bash
-# Supported-system gate: only the systems on https://celikpanel.net/systems.html
+# Supported-system gate: only the systems on https://celikpanel.net/en/systems.html
 # may continue (Debian 12/13, Ubuntu 22.04/24.04/26.04, Arch Linux). Anything else is
 # refused with a clear English/Turkish message before anything is changed.
-# Desteklenen sistem kapısı: yalnız systems.html listesindeki sistemler devam
+# Desteklenen sistem kapısı: yalnız sistemler.html listesindeki sistemler devam
 # eder; diğerleri bir şey değiştirilmeden açık iki dilli iletiyle reddedilir.
 #
 # Needs only bash (and dash when present). It reads fake os-release files and
@@ -124,8 +124,10 @@ check_message() {
         || die "$label Turkish message does not say nothing was changed ($fixture)"
     grep -Fq 'Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux' <<< "$output" \
         || die "$label message does not list the supported systems ($fixture)"
-    grep -Fq 'https://celikpanel.net/systems.html' <<< "$output" \
+    grep -Fq 'Full list: https://celikpanel.net/en/systems.html' <<< "$output" \
         || die "$label message has no link to the supported list ($fixture)"
+    grep -Fq 'Tam liste: https://celikpanel.net/sistemler.html' <<< "$output" \
+        || die "$label Turkish message has no link to the Turkish supported list ($fixture)"
     if grep -q $'\033\\[31m' <<< "$output"; then
         die "$label message carried a terminal escape from os-release ($fixture)"
     fi

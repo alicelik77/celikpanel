@@ -52,6 +52,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.6" aria-labelledby="h-v0.1.0-beta.6">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.6">v0.1.0-beta.6</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.6</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On Debian 13 and Ubuntu 26.04 mail passed SpamAssassin by without a score. It is now really scored: a message that scores as spam arrives marked.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">After SpamAssassin was installed from the panel, every later update was refused with nothing changed, because its package leaves a program running. The update now moves such a program aside and goes on.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The database tool could say that nothing was changed when a time limit or a stop fell into the last moment of a change, though the change could have been made. It now says what the database answered, or that the result is not known.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Mail is scanned for viruses wherever the mail server and ClamAV are both installed, attachments included, with nothing to switch on. A message with a virus is refused; one made on the server itself is dropped. A stopped antivirus never stops mail. A new mail server gets ClamAV with it from 4 GB of memory; on a server that already has both, the update connects them by itself.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Every mailbox, existing ones included, has the folders Drafts, Sent, Junk and Trash from the start, marked so that mail programs find them. Older double folders are neither merged nor deleted.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">CelikDBManager v0.1.0-beta.6: views, functions, procedures and a table’s triggers are made and changed on the screens, the rows of a PostgreSQL materialized view can be read, and changes you have not run are not lost without a question.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Messages over 25 MB and the inside of password-protected archives are not scanned. In the first seconds after ClamAV restarts a message can pass unscanned. Mailboxes are not part of the panel’s backups.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.6.md">Full release notes of v0.1.0-beta.6</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.5" aria-labelledby="h-v0.1.0-beta.5">
 <header><span class="num">2026-12-21</span><h2 id="h-v0.1.0-beta.5">v0.1.0-beta.5</h2></header>
 <div>

@@ -76,8 +76,9 @@ eskisi gibi reddedilir:
   kapsamda görülür.
 
 Yine hiçbir süreç öldürülmez, hiçbir program adına istisna tanınmaz. Sonraki donmuş
-kimlik, defter ve kilit kanıtları değişmedi. Tek günlük satırı PID'leri ve kapsamı
-yazar. Kapsam hiçbir CelikPanel biriminin parçası değildir ve diske bir şey yazılmaz:
+kimlik, defter ve kilit kanıtları değişmedi. systemd'nin günlükte kalan
+kendi satırı kapsamın adını yazar; güncelleyicinin PID'leri yazan satırı başarılı
+güncellemeden sonra saklanmaz. Kapsam hiçbir CelikPanel biriminin parçası değildir ve diske bir şey yazılmaz:
 systemd kaydını `/run` altında tutar, son süreç bitince siler. Agent'ın durması ya da yeniden başlaması artık o programı bitirmez;
 program kendisi bitene, sahibi durdurana ya da sunucu yeniden başlayana kadar çalışır.
 
@@ -109,5 +110,5 @@ kayboldu.
 **Kanıtlanmayan.** Taşınan programın ne yaptığı: üst süreci bitmiş bir süreç, ne
 defterin ne paket yöneticisi kontrolünün bildiği bir işe ait olabilir. Önceden de
 çalışıyordu, çalışmayı sürdürür. Agent bu programları grubunda bırakmaya devam eder;
-onları yalnız güncelleme ayırır. Gerçek sunucuda baştan sona güncelleme, sürümün kendi
-denetimidir.
+onları yalnız güncelleme ayırır. Baştan sona güncelleme v0.1.0-beta.6 için bir kez, Ubuntu
+26.04'te denendi (23 Aralık 2026).
