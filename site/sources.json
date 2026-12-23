@@ -1717,8 +1717,8 @@
     ],
     "home.description": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       },
       {
         "cite": "docs/DECISIONS.md:691",
@@ -1727,8 +1727,8 @@
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       },
       {
         "cite": "docs/DECISIONS.md:695",
@@ -1737,8 +1737,8 @@
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       }
     ],
     "licence.period.text": [
@@ -1773,8 +1773,8 @@
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       },
       {
         "cite": "docs/DECISIONS.md:691",
@@ -1787,20 +1787,20 @@
     ],
     "pricing.h1": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       }
     ],
     "pricing.title": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       },
       {
         "cite": "docs/DECISIONS.md:696",
@@ -1907,14 +1907,14 @@
     ],
     "front.free.button": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       }
     ],
     "front.free.title": [
       {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "8. Free during the beta"
+        "cite": "docs/DECISIONS.md:927",
+        "says": "CelikPanel always stays free on a server it is installed on"
       }
     ],
     "front.free.all": [

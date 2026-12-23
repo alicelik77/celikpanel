@@ -236,7 +236,7 @@ func (p *page) home(b *strings.Builder) {
 			`</p><code id="license-key">` + htmlEscape(p.issued.Key) + `</code><button type="button" data-copy="license-key">` + p.t("Anahtarı kopyala", "Copy key") +
 			`</button><span id="copy-status" role="status"></span></section>`)
 	}
-	b.WriteString(`<section class="member-summary"><div><h2>CelikPanel</h2><p>` + p.t("Şu an ücretsiz. Oluşturulduğu tarihten itibaren bir yıl geçerli.", "Currently free. Valid for one year from creation.") + `</p></div>`)
+	b.WriteString(`<section class="member-summary"><div><h2>CelikPanel</h2><p>` + p.t("Ücretsiz. Lisans bir yıl geçerlidir ve her yıl ücretsiz yenilenir.", "Free. A license is valid for one year and is renewed every year free of charge.") + `</p></div>`)
 	p.formStart(b, "issue")
 	b.WriteString(`<button type="submit">` + p.t("Ücretsiz lisans oluştur", "Create a free license") + `</button></form></section>` + "\n")
 	if len(p.licenses) == 0 {
@@ -336,7 +336,7 @@ func (p *page) confirm(b *strings.Builder, action string) {
 		description = htmlEscape(p.t("Mevcut anahtar iptal edilip yenisi oluşturulacak. Sunucu eşlemesi ve bitiş tarihi korunur. Yeni anahtarı panelin Lisans ayarlarına girin. Güncel panel sürümlerinde eski doğrulama bir sonraki lisans kontrolünde (kullanımdayken genellikle bir saat içinde) geçersiz olur; lisans hizmetine ulaşamayan bir sunucu en çok 7 gün açık kalabilir. Eski sürümleri önce güncelleyin.",
 			"Your current key will be replaced. The server binding and expiry date stay the same. Enter the new key in the panel’s License settings. On current panel versions, the previous verification becomes invalid at the panel’s next license check (usually within an hour while in use); a server that cannot reach the license service can stay open for up to 7 days. Update older versions first."))
 	default: // renew
-		description = htmlEscape(p.t("Şu an yenileme ücretsizdir. Lisans bitişi bir yıl uzatılır.", "Renewal is currently free. The license expiry is extended by one year."))
+		description = htmlEscape(p.t("Yenileme ücretsizdir. Lisans bitişi bir yıl uzatılır.", "Renewal is free. The license expiry is extended by one year."))
 	}
 	b.WriteString(`<p>` + description + `</p>` + "\n")
 	p.formStart(b, action)
@@ -366,7 +366,7 @@ func (p *page) confirm(b *strings.Builder, action string) {
 // form is view.php:86-93: sign-in, registration, verification and reset forms.
 func (p *page) form(b *strings.Builder, action string) {
 	if action == "register" {
-		b.WriteString(`<p class="member-intro">` + p.t("Bir hesapla sunucularınızın lisanslarını yönetin. Şu an ücretsiz; ödeme bilgisi gerekmez.", "Manage your server licenses from one account. Currently free; no payment details required.") + `</p>`)
+		b.WriteString(`<p class="member-intro">` + p.t("Bir hesapla sunucularınızın lisanslarını yönetin. Ücretsiz; ödeme bilgisi gerekmez.", "Manage your server licenses from one account. Free; no payment details required.") + `</p>`)
 	}
 	p.formStart(b, action)
 	postText := func(name string) string {
@@ -419,15 +419,15 @@ func (p *page) form(b *strings.Builder, action string) {
 func (p *page) terms() string {
 	lines := []string{
 		`<section class="member-terms">`,
-		`<p>` + p.t("Geçerli metin: 30 Ekim 2026.", "Effective text: 30 October 2026.") + `</p>`,
+		`<p>` + p.t("Geçerli metin: 23 Aralık 2026.", "Effective text: 23 December 2026.") + `</p>`,
 		`<h2>` + p.t("Ürün ve ücretsiz lisans", "Product and free license") + `</h2>`,
-		`<p>` + p.t("CelikPanel, CELIKBROS tarafından sunulan sunucu yönetim yazılımıdır. Şu an bir üyelik hesabından ücretsiz lisans alabilirsiniz. Her lisans bir aktif sunucuda kullanım içindir; oluşturulduğu tarihten itibaren bir takvim yılı geçerlidir. Kendi sitelerinizi barındırabilir veya müşterilerinize ve bayilerinize hosting hizmeti verebilirsiniz.",
-			"CelikPanel is server management software provided by CELIKBROS. You can currently obtain free licenses from a member account. Each license covers one active server for one calendar year from creation. You may host your own sites or provide hosting to your customers and resellers.") + `</p>`,
-		`<p>` + p.t("Bu kullanım izni yazılımın mülkiyetini veya kaynak kodunu yeniden dağıtma hakkını devretmez. Üçüncü taraf bileşenlerin kendi lisansları geçerlidir. CelikPanel şu anda alfa aşamasındadır; ilk denemenizi temiz bir test sunucusunda yapın.",
-			"This permission does not transfer ownership of the software or grant source redistribution rights. Third-party components retain their own licenses. CelikPanel is currently in alpha; begin on a clean test server.") + `</p>`,
+		`<p>` + p.t("CelikPanel, CELIKBROS tarafından sunulan sunucu yönetim yazılımıdır. Bir üyelik hesabından ücretsiz lisans alabilirsiniz. CelikPanel, bu metin geçerliyken kurduğunuz sunucuda her zaman ücretsiz kalır. Her lisans bir aktif sunucuda kullanım içindir; oluşturulduğu tarihten itibaren bir takvim yılı geçerlidir. Kendi sitelerinizi barındırabilir veya müşterilerinize ve bayilerinize hosting hizmeti verebilirsiniz.",
+			"CelikPanel is server management software provided by CELIKBROS. You can obtain free licenses from a member account. CelikPanel always stays free on a server you install it on while this text is in effect. Each license covers one active server for one calendar year from creation. You may host your own sites or provide hosting to your customers and resellers.") + `</p>`,
+		`<p>` + p.t("Bu kullanım izni yazılımın mülkiyetini veya kaynak kodunu yeniden dağıtma hakkını devretmez. Üçüncü taraf bileşenlerin kendi lisansları geçerlidir. CelikPanel şu anda beta aşamasındadır; ilk denemenizi temiz bir test sunucusunda yapın.",
+			"This permission does not transfer ownership of the software or grant source redistribution rights. Third-party components retain their own licenses. CelikPanel is currently in beta; begin on a clean test server.") + `</p>`,
 		`<h2>` + p.t("Yenileme ve sunucu değişimi", "Renewal and server transfer") + `</h2>`,
-		`<p>` + p.t("Yenileme şu anda ücretsizdir; son 30 günde veya süre dolduktan sonra hesabınızdan yapılabilir. Ücretli satış eklenirse fiyat ve koşullar satın alma öncesinde gösterilir; otomatik ödeme alınmaz. Lisans, ilk bağlantıda doğrulanan genel IP adresiyle eşleşir. Aynı IP üzerinde yeniden kurulumda aynı anahtar kullanılabilir. IP değişirse hesabınızdan sunucu eşlemesini kaldırıp aynı anahtarla tekrar etkinleştirin. Bu işlemler mevcut lisansın süresini yeniden başlatmaz.",
-			"Renewal is currently free and available from your account during the last 30 days or after expiry. If paid sales are introduced, prices and terms will be shown before purchase; no automatic charges are made. The license binds to the public IP verified on first connection. Reinstalling at the same IP can reuse the same key. If the IP changes, release the server binding from your account and activate with the same key. These operations do not restart the license term.") + `</p>`,
+		`<p>` + p.t("Yenileme ücretsizdir; son 30 günde veya süre dolduktan sonra hesabınızdan yapılabilir. Lisans, ilk bağlantıda doğrulanan genel IP adresiyle eşleşir. Aynı IP üzerinde yeniden kurulumda aynı anahtar kullanılabilir. IP değişirse hesabınızdan sunucu eşlemesini kaldırıp aynı anahtarla tekrar etkinleştirin. Bu işlemler mevcut lisansın süresini yeniden başlatmaz.",
+			"Renewal is free and available from your account during the last 30 days or after expiry. The license binds to the public IP verified on first connection. Reinstalling at the same IP can reuse the same key. If the IP changes, release the server binding from your account and activate with the same key. These operations do not restart the license term.") + `</p>`,
 		`<p>` + p.t("Aktif lisans yoksa veya süresi dolmuşsa tüm kullanıcıların panel ve yönetim API erişimi kapanır. Yönetici lisansı etkinleştirebilir veya yenileyebilir ve imzalı CelikPanel güncellemelerini kurabilir. Güncelleme lisansı etkinleştirmez veya süresini uzatmaz; giriş, çıkış ve kendi hesabını kurtarma işlemleri erişilebilir kalır. Çalışan siteler, e-posta, veritabanları ve mevcut zamanlanmış görevler durdurulmaz. Panel veya API kullanılırken panel, tüm kullanıcılar için ortak lisans kontrolünü yaklaşık saatte bir yeniler. Kullanım yokken otomatik merkezi kontrol yapılmaz. Lisans hizmetine ulaşılamazsa son başarılı kontrol panel erişimini en çok 7 gün, hiçbir zaman lisans bitiş tarihinden sonra olmamak üzere açık tutar; kesinti daha uzun sürerse bir kontrol başarılı olana kadar panel erişimi kapalı kalır. Merkez lisansı reddederse (örneğin lisans kaldırıldığında veya başka bir sunucuya taşındığında) panel erişimi bir sonraki kontrolde kapanır. Geri alınan sunucu saati bu süreyi uzatmaz.",
 			"Without an active license, or after expiry, panel and management API access is locked for all users. The administrator can activate or renew the license and install signed CelikPanel updates. Updating does not activate or extend the license; sign-in, sign-out and own-account recovery remain available. Running websites, mail, databases and existing scheduled tasks are not stopped. During panel or API use, the panel renews one shared license check for all users about once an hour. Idle servers do not make automatic central checks. If the license service cannot be reached, the last successful check keeps panel access open for up to 7 days, never beyond the license expiry date; if the outage lasts longer, panel access stays locked until a check succeeds. An explicit license rejection (for example after the license is removed or moved to another server) locks panel access at the next check. Setting the server clock back does not extend this period.") + `</p>`,
 		`<h2>` + p.t("Hesap ve lisans verileri", "Account and license data") + `</h2>`,

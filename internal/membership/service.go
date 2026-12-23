@@ -227,7 +227,7 @@ func (s *Service) Register(email, lang string) error {
 	defer cancel()
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO members(email,password,created,accepted_terms) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING",
-		email, noPassword, s.Now(), "2026-10-30"); err != nil {
+		email, noPassword, s.Now(), "2026-12-23"); err != nil {
 		return err
 	}
 	return s.queueLink(email, "verify", lang)
