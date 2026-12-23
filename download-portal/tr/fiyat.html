@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lisans ve fiyat · CelikPanel</title>
-<meta name="description" content="Bugün ücretsiz, kart istenmez. 1.0 sürümü çıktığında, beta sırasında başlayanların ilk yılı yine ücretsiz; sonra sunucu başına yılda 99 USD. Site, hesap ve alan adı sınırı yok.">
+<title>Beta süresince ücretsiz · CelikPanel</title>
+<meta name="description" content="CelikPanel beta süresince ücretsiz: bütün özellikler açık, kart istenmez. Site, hesap ve alan adı sayısında sınır yok; veritabanı aracı CelikDBManager da içinde.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
@@ -27,7 +27,7 @@
 <button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
 <nav id="menu" aria-label="Ana menü"><ul>
 <li><a href="./#ozellikler">Özellikler</a></li>
-<li><a href="fiyat.html" aria-current="page">Fiyat</a></li>
+<li><a href="fiyat.html" aria-current="page">Ücretsiz</a></li>
 <li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="../guide/tr/">Kılavuz</a></li>
 </ul><ul class="side">
@@ -40,8 +40,8 @@
 <main id="main">
 <div class="lead">
 <div class="wrap">
-<h1>Bugün ücretsiz, kart istenmez</h1>
-<p class="def">Beta süresince bütün özellikler açık, kendiliğinden ücret alınmaz. 1.0 sürümü çıktığında ilk yılınız yine ücretsiz: CelikPanel’i beta sırasında bir sunucuda kullanmaya başlayanlar için. Sonra sunucu başına yılda 99 USD; site, hesap ve alan adı sınırı yok, lisansınızı ara vermeden yeniledikçe fiyatınız artmaz.</p>
+<h1>Beta süresince ücretsiz</h1>
+<p class="def">Bütün özellikler açık; site, hesap ve alan adı sayısında sınır yok. Kart istenmez: lisansınızı hesabınızda birkaç adımda oluşturursunuz.</p>
 <div class="actions">
 <a class="btn primary" href="../account/?action=register&amp;lang=tr">Ücretsiz hesap oluştur</a>
 <a class="btn plain" href="indir.html">Temiz bir sunucuya kur</a>
@@ -49,57 +49,44 @@
 </div>
 </div>
 <div class="wrap">
-<section class="part" id="bugun" aria-labelledby="h-today">
-<header><span class="num">1</span><h2 id="h-today">Bugün, beta süresince</h2><p>Lisans bugün nasıl işler.</p></header>
+<section class="part" id="neler-var" aria-labelledby="h-get">
+<header><span class="num">1</span><h2 id="h-get">Ücretsiz neler var</h2><p>İlk günden itibaren hepsi.</p></header>
 <div>
 <div class="table">
 <table class="stack kv">
-<caption>Tablo 1 · Bugünkü lisans</caption>
+<caption>Tablo 1 · Beta süresince içinde olanlar</caption>
 <tbody>
-<tr><th scope="row">Fiyat</th><td>Ücretsiz</td></tr>
+<tr><th scope="row">Özellikler</th><td>Hepsi açık: web siteleri, e-posta, veritabanları, DNS, yedekler, güvenlik ve eski sunucudan kopyalama</td></tr>
+<tr><th scope="row">Site, hesap, alan adı</th><td>İstediğiniz kadar; CelikPanel sınır koymaz</td></tr>
 <tr><th scope="row">Veritabanı aracı</th><td>CelikDBManager panelle birlikte gelir, ücretsizdir</td></tr>
-<tr><th scope="row">Süre</th><td>Oluşturduğunuzdan itibaren bir yıl; yenilemek ücretsizdir, hesabınızdan yapılır</td></tr>
-<tr><th scope="row">Denetim</th><td>Panel kullanılırken lisansını yaklaşık saatte bir denetler</td></tr>
-<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td>Yönetim en çok 7 gün açık kalır</td></tr>
+<tr><th scope="row">Başlamak için</th><td>Bir e-posta adresi yeter, kart istenmez</td></tr>
 </tbody>
 </table>
 </div>
 </div>
 </section>
-<section class="part" id="surum-1-0" aria-labelledby="h-from">
-<header><span class="num">2</span><h2 id="h-from">1.0 sürümünden itibaren geçerli koşullar</h2><p>Ücretlendirme 1.0 sürümüyle başlar.</p></header>
+<section class="part" id="lisans" aria-labelledby="h-licence">
+<header><span class="num">2</span><h2 id="h-licence">Lisans nasıl işler</h2><p>Her sunucu için ücretsiz bir lisans.</p></header>
 <div>
 <div class="table">
 <table class="stack kv">
-<caption>Tablo 2 · 1.0 sürümünden itibaren lisans</caption>
+<caption>Tablo 2 · Beta süresince lisans</caption>
 <tbody>
-<tr><th scope="row">Fiyat</th><td>Sunucu başına yıllık 99 USD.</td></tr>
-<tr><th scope="row">Neler sayılır</th><td>Hiçbir şey: hesap, alan adı ve site sınırsızdır. Bütün özellikleri içeren tek seçenek.</td></tr>
-<tr><th scope="row">Ödeme</th><td>Stripe üzerinden kartla.</td></tr>
-<tr><th scope="row">Deneme</th><td>İlk seferde 30 gün, kart istenmez.</td></tr>
-<tr><th scope="row">İade</th><td>Yoktur; ödemeler iade edilmez. Önce denemek isterseniz ilk seferde 30 günlük deneme vardır.</td></tr>
-<tr><th scope="row">Fiyat güvencesi</th><td>Bitiş tarihinden önce yenilediğiniz sürece fiyatınız artmaz.</td></tr>
-<tr><th scope="row">Otomatik yenileme</th><td>Yalnız siz seçerseniz; 7 gün önce bir hatırlatmayla.</td></tr>
-<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td>Panel son başarılı denetimine dayanarak 30 gün çalışır; lisansın bitiş tarihini hiçbir zaman aşmaz. Bir sunucunun lisansı başka bir sunucunun işini hiçbir zaman engellemez.</td></tr>
-<tr><th scope="row">Başka sunucuya taşıma</th><td>Hesabınızdan, ücretsiz, gerektiği kadar sık; lisans başına bir etkin sunucu.</td></tr>
-<tr><th scope="row">Ömür boyu lisans</th><td>Yok.</td></tr>
-<tr><th scope="row">Beta katılımcıları</th><td>CelikPanel’i beta sırasında bir sunucuda kullanmaya başlayanlar için 1.0 çıktıktan sonraki ilk yıl ücretsizdir.</td></tr>
+<tr><th scope="row">Lisans almak</th><td>celikpanel.net hesabınızda birkaç adımda oluşturur, anahtarını panele yapıştırırsınız</td></tr>
+<tr><th scope="row">Süre</th><td>Oluşturduğunuzdan itibaren bir yıl; hesabınızdan ücretsiz yenilersiniz</td></tr>
+<tr><th scope="row">Başka sunucuya geçmek</th><td>Ücretsizdir, hesabınızdan yapılır: eski sunucunun bağını kaldırır, aynı anahtarı yeni sunucuya girersiniz</td></tr>
+<tr><th scope="row">Denetim</th><td>Panel kullanılırken lisansını yaklaşık saatte bir denetler</td></tr>
+<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td>Panel en çok 7 gün çalışmaya devam eder; siteleriniz bundan etkilenmez</td></tr>
 </tbody>
 </table>
 </div>
 </div>
 </section>
 <section class="part" aria-labelledby="h-ends">
-<header><span class="num">3</span><h2 id="h-ends">Lisans bittiğinde</h2></header>
+<header><span class="num">3</span><h2 id="h-ends">Lisans yokken siteleriniz çalışır</h2></header>
 <div>
-<p>Lisans bitiş tarihinde biter. 1.0 sürümünden itibaren hatırlatmalar bir ay önce başlar: bitiş tarihinden 30, 7 ve 1 gün önce, panelde ve e-postayla.</p>
-<p>Lisans yokken panelin ekranları, lisans yenilenene ya da yeni bir lisans girilene kadar kapalıdır; lisans girmek ve panelin kendi güncellemelerini kurmak mümkün kalır. Siteleriniz, postanız, DNS’iniz ve veritabanlarınız çalışmaya devam eder.</p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-never">
-<header><span class="num">4</span><h2 id="h-never">Lisansa hiçbir zaman bağlı olmayanlar</h2></header>
-<div>
-<p>Hiçbir lisans durumu, süre bitimi ya da ulaşılamayan lisans hizmeti barındırılan bir siteyi, DNS’i, postayı, veritabanını, zamanlanmış işi ya da sertifika yenilemeyi durdurmaz, kaldırmaz, değiştirmez: bunlar sunucunun kendi hizmetleridir. Panel güncellemeleri her lisans durumunda açık kalır.</p>
+<p>Siteleriniz, postanız, DNS’iniz, veritabanlarınız ve zamanlanmış görevleriniz sunucunun kendi hizmetleridir. Panel dursa da, lisansı bitse de çalışmaya devam ederler.</p>
+<p>Lisans yokken panelin kendi ekranları kapalıdır. Lisansı yenilediğinizde ya da yeni bir lisans girdiğinizde yeniden açılır. Lisans girmek ve panelin kendi güncellemelerini kurmak her zaman mümkündür.</p>
 <p class="more"><a href="../guide/tr/without-panel.html">Sunucuyu panelsiz yönetmek</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/alicelik77/celikpanel/blob/main/LICENSE">Lisans metni</a><span class="sep" aria-hidden="true">·</span><a href="../account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></p>
 </div>
 </section>
@@ -112,7 +99,7 @@
 <li><a href="sistemler.html">Sistemler</a></li>
 <li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="indir.html">Kurulum</a></li>
-<li><a href="fiyat.html">Fiyat</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
 <li><a href="surumler.html">Sürümler</a></li>
 <li><a href="degisiklikler.html">Değişiklikler</a></li>
 <li><a href="../guide/tr/">Kullanım kılavuzu</a></li>

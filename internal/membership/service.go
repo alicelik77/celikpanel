@@ -73,8 +73,9 @@ const (
 )
 
 // Sender delivers a verification or reset token to an address. An error becomes
-// mail_unavailable for the member (the PHP closure throws Problem('mail_unavailable')).
-type Sender func(email, purpose, token string) error
+// mail_unavailable for the member (the PHP closure throws Problem('mail_unavailable')). lang is
+// "tr" or "en".
+type Sender func(email, purpose, token, lang string) error
 
 // Service is Service.php: central state only.
 type Service struct {
@@ -89,6 +90,7 @@ type Service struct {
 	ready               atomic.Bool
 	sweep               atomic.Uint64
 	kick                chan struct{}
+	languages           mailLanguages
 }
 
 // SetDatabaseIsAuthority is the private configuration's "database_is_authority".
@@ -213,7 +215,7 @@ const noPassword = "!"
 
 // Register: the owner chooses the password only after proving the address. A
 // duplicate registration never replaces the password of an unverified account.
-func (s *Service) Register(email string) error {
+func (s *Service) Register(email, lang string) error {
 	email, err := normalEmail(email)
 	if err != nil {
 		return err
@@ -228,7 +230,7 @@ func (s *Service) Register(email string) error {
 		email, noPassword, s.Now(), "2026-10-30"); err != nil {
 		return err
 	}
-	return s.queueLink(email, "verify")
+	return s.queueLink(email, "verify", lang)
 }
 
 // mayMail says whether a mail with a link can be asked for now. How many of them one mailbox
@@ -248,7 +250,7 @@ func (s *Service) mayMail(purpose string) error {
 // the address is eligible or has had its share of mails, and a mail server that is away costs the
 // member nothing but a wait. Writing takes a little longer than finding nobody to write for; the pages
 // answer no sooner than mailAnswer, which covers it.
-func (s *Service) RequestToken(email, purpose string) error {
+func (s *Service) RequestToken(email, purpose, lang string) error {
 	email, err := normalEmail(email)
 	if err != nil {
 		return err
@@ -259,13 +261,21 @@ func (s *Service) RequestToken(email, purpose string) error {
 	if err := s.mayMail(purpose); err != nil {
 		return err
 	}
-	return s.queueLink(email, purpose)
+	return s.queueLink(email, purpose, lang)
 }
 
-func (s *Service) queueLink(email, purpose string) error {
+func (s *Service) queueLink(email, purpose, lang string) error {
 	ctx, cancel := read()
 	defer cancel()
-	if _, err := s.db.ExecContext(ctx, queueMail("email=$3 AND verified=CASE WHEN $1::text='verify' THEN 0 ELSE 1 END"), purpose, s.Now(), email); err != nil {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // nothing after a commit
+	if err := s.owe(ctx, tx, "email=$3 AND verified=CASE WHEN $1::text='verify' THEN 0 ELSE 1 END", purpose, lang, email); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	s.kickMail()
@@ -276,7 +286,7 @@ var hex64 = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // ConsumeToken verifies the address (choosing the password) or resets the
 // password; either way every existing session ends (epoch+1). address is where the visitor is.
-func (s *Service) ConsumeToken(token, purpose, newPassword, address string) error {
+func (s *Service) ConsumeToken(token, purpose, newPassword, address, lang string) error {
 	if !hex64.MatchString(token) || (purpose != "verify" && purpose != "reset") {
 		return ErrInvalidToken
 	}
@@ -318,7 +328,7 @@ func (s *Service) ConsumeToken(token, purpose, newPassword, address string) erro
 			return err
 		}
 		if purpose == "reset" {
-			if _, err := tx.ExecContext(ctx, queueMail("id=$3 AND verified=1"), "changed", s.Now(), member); err != nil {
+			if err := s.owe(ctx, tx, "id=$3 AND verified=1", "changed", lang, member); err != nil {
 				return err
 			}
 		}
@@ -421,7 +431,7 @@ func (s *Service) Login(email, password, address string) (Member, error) {
 
 // ChangePassword replaces the password of a signed-in member who gives the present one. Every
 // session ends; the answer is the epoch the caller's own session goes on with.
-func (s *Service) ChangePassword(member int64, present, next string) (int64, error) {
+func (s *Service) ChangePassword(member int64, present, next, lang string) (int64, error) {
 	if err := checkPassword(next); err != nil {
 		return 0, err
 	}
@@ -453,8 +463,7 @@ func (s *Service) ChangePassword(member int64, present, next string) (int64, err
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, queueMail("id=$3"), "changed", s.Now(), member)
-		return err
+		return s.owe(ctx, tx, "id=$3", "changed", lang, member)
 	})
 	if err == nil {
 		s.kickMail()

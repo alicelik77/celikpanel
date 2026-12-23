@@ -240,10 +240,10 @@ func tally(results []error) map[string]int {
 
 func (h *serviceHarness) member(email, password string) Member {
 	h.t.Helper()
-	if err := h.s.Register(email); err != nil {
+	if err := h.s.Register(email, "tr"); err != nil {
 		h.t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8", "tr"); err != nil {
 		h.t.Fatal(err)
 	}
 	return must(h.s.Login(email, password, "8.8.8.8"))
@@ -272,7 +272,7 @@ func TestChangesThatRace(t *testing.T) {
 
 	// Registration: one account whatever the letters' case, and exactly one usable link.
 	h.want("the same address registered at once", atOnce(3, func(i int) error {
-		return h.s.Register([]string{"Ilk@Example.com", "ilk@example.com", "ILK@EXAMPLE.COM"}[i])
+		return h.s.Register([]string{"Ilk@Example.com", "ilk@example.com", "ILK@EXAMPLE.COM"}[i], "tr")
 	}), map[string]int{"": 3})
 	if got := h.count("SELECT COUNT(*) FROM members"); got != 1 {
 		t.Fatalf("%d accounts for one address", got)
@@ -280,27 +280,27 @@ func TestChangesThatRace(t *testing.T) {
 	if got := h.count("SELECT COUNT(*) FROM mail_outbox"); got != 1 {
 		t.Fatalf("%d mails are owed for one address", got)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8"); err != nil || len(h.mail) != 1 {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8", "tr"); err != nil || len(h.mail) != 1 {
 		t.Fatalf("%v after %d mails", err, len(h.mail))
 	}
 	m := must(h.s.Login("ilk@example.com", password, "8.8.8.8"))
 
 	// One link used by several requests changes the password once.
 	h.now += 3601 // three mails an hour to one address
-	if err := h.s.RequestToken("ilk@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("ilk@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	token := h.lastMail().Token
 	h.want("one reset link used at once", atOnce(4, func(i int) error {
-		return h.s.ConsumeToken(token, "reset", fmt.Sprintf("new-password-of-%d-12", i), "8.8.8.8")
+		return h.s.ConsumeToken(token, "reset", fmt.Sprintf("new-password-of-%d-12", i), "8.8.8.8", "tr")
 	}), map[string]int{"": 1, "invalid_token": 3})
 	if got := h.count("SELECT epoch FROM members WHERE id=$1", m.ID); got != m.Epoch+1 {
 		t.Fatalf("epoch %d, want %d", got, m.Epoch+1)
 	}
-	if err := h.s.RequestToken("ilk@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("ilk@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", password, "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", password, "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 

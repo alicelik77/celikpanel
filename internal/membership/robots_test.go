@@ -89,7 +89,7 @@ var ticketPattern = regexp.MustCompile(`data-ticket="([^"]+)"`)
 func TestSignUpNeedsTheCheck(t *testing.T) {
 	a := newAPIServer(t)
 	mails := 0
-	a.handler.Service.send = func(string, string, string) error { mails++; return nil }
+	a.handler.Service.send = func(string, string, string, string) error { mails++; return nil }
 	now := time.Now()
 	a.handler.WallClock = func() time.Time { return now }
 	s := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar()}}
@@ -154,7 +154,7 @@ func TestSignUpNeedsTheCheck(t *testing.T) {
 func TestMailToStrangersIsHeld(t *testing.T) {
 	h := newHarness(t)
 	h.member("held@example.com", "held-password-1") // counts as the first
-	signUp := func(i int) error { return h.s.Register(fmt.Sprintf("stranger%d@example.com", i)) }
+	signUp := func(i int) error { return h.s.Register(fmt.Sprintf("stranger%d@example.com", i), "tr") }
 	next := 0
 	hour := func(want int) {
 		t.Helper()
@@ -177,12 +177,12 @@ func TestMailToStrangersIsHeld(t *testing.T) {
 	}
 	// The answer is the same for an address that has an account.
 	for _, address := range []string{"held@example.com", "stranger1@example.com", "nobody@example.com"} {
-		if err := h.s.RequestToken(address, "verify"); !errors.Is(err, ErrSignUpClosed) {
+		if err := h.s.RequestToken(address, "verify", "tr"); !errors.Is(err, ErrSignUpClosed) {
 			t.Fatalf("%s: %v", address, err)
 		}
 	}
 	h.deliver()
-	if err := h.s.RequestToken("held@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("held@example.com", "reset", "tr"); err != nil {
 		t.Fatalf("a member's reset: %v", err)
 	}
 	if m := h.lastMail(); m.Email != "held@example.com" || m.Purpose != "reset" {
@@ -203,21 +203,21 @@ func TestMailToStrangersIsHeld(t *testing.T) {
 func TestAResetNeverGoesToAStranger(t *testing.T) {
 	h := newHarness(t)
 	h.member("sure@example.com", "sure-password-12")
-	if err := h.s.Register("unsure@example.com"); err != nil {
+	if err := h.s.Register("unsure@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
 	before := len(h.mail)
-	if err := h.s.RequestToken("unsure@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("unsure@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	for range 4 {
-		_ = h.s.Register("sure@example.com")
+		_ = h.s.Register("sure@example.com", "tr")
 	}
 	if h.deliver(); len(h.mail) != before {
 		t.Fatalf("mailed: %v", h.mail[before:])
 	}
-	if err := h.s.RequestToken("sure@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("sure@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	if h.deliver(); len(h.mail) != before+1 {
@@ -228,7 +228,7 @@ func TestAResetNeverGoesToAStranger(t *testing.T) {
 func TestUnconfirmedAccountsAreForgotten(t *testing.T) {
 	h := newHarness(t)
 	kept := h.member("confirmed@example.com", "confirmed-password-1")
-	if err := h.s.Register("never@example.com"); err != nil {
+	if err := h.s.Register("never@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
@@ -244,7 +244,7 @@ func TestUnconfirmedAccountsAreForgotten(t *testing.T) {
 	h.now += unconfirmedLife - 1
 	forget(1)
 	// Asked again at the last moment: the new link works to its end.
-	if err := h.s.RequestToken("never@example.com", "verify"); err != nil {
+	if err := h.s.RequestToken("never@example.com", "verify", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.now++
@@ -257,7 +257,7 @@ func TestUnconfirmedAccountsAreForgotten(t *testing.T) {
 	if must(h.s.MemberByEpoch(kept.ID, kept.Epoch)) == nil {
 		t.Fatal("a confirmed account is gone")
 	}
-	if err := h.s.Register("never@example.com"); err != nil {
+	if err := h.s.Register("never@example.com", "tr"); err != nil {
 		t.Fatalf("signing up again: %v", err)
 	}
 }

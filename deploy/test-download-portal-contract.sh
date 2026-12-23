@@ -218,10 +218,13 @@ for lang in en tr; do
   grep -Fq "account/?action=login&amp;lang=$lang" "$tmp/site/$page" \
     || fail "sign-in link is missing ($lang)"
 done
-# Nothing can be bought before 1.0: the price is shown as the 1.0 price and
-# no page offers a purchase or a trial that does not exist yet.
-grep -Fq 'from version 1.0' "$tmp/site/pricing.html" || fail "pricing page does not say the price starts with 1.0"
-grep -Fq '1.0 sürümünden itibaren' "$tmp/site/tr/fiyat.html" || fail "Turkish pricing page does not say the price starts with 1.0"
+# Free during the beta: no page names a price, and no page offers a purchase
+# or a trial that does not exist.
+grep -Fq 'Free during the beta' "$tmp/site/pricing.html" || fail "the page about what is free does not say it is free during the beta"
+grep -Fq 'Beta süresince ücretsiz' "$tmp/site/tr/fiyat.html" || fail "the Turkish page about what is free does not say it is free during the beta"
+for page in index.html pricing.html technical-details.html tr/index.html tr/fiyat.html tr/teknik-bilgiler.html; do
+  ! grep -Eq '\bUSD\b' "$tmp/site/$page" || fail "page names a price: $page"
+done
 for page in index.html pricing.html tr/index.html tr/fiyat.html; do
   ! grep -Eiq '<(a|button)[^>]*>[^<]*(buy|satın al|start a (30-day )?trial|denemeyi başlat|deneme başlat)' "$tmp/site/$page" \
     || fail "page offers a purchase or trial that does not exist yet: $page"

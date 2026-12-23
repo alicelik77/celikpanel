@@ -86,15 +86,15 @@ func (a *apiServer) call(method, action, contentType string, body []byte) (int, 
 func (a *apiServer) issueKey() (Issued, *Service) {
 	a.t.Helper()
 	var token string
-	s, err := New(a.db, a.secret, func(_, _, tk string) error { token = tk; return nil }, nil)
+	s, err := New(a.db, a.secret, func(_, _, tk, _ string) error { token = tk; return nil }, nil)
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	if err := s.Register("api@example.com"); err != nil {
+	if err := s.Register("api@example.com", "tr"); err != nil {
 		a.t.Fatal(err)
 	}
 	must(s.deliverNext(nil))
-	if err := s.ConsumeToken(token, "verify", "api-test-password-123", "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(token, "verify", "api-test-password-123", "8.8.8.8", "tr"); err != nil {
 		a.t.Fatal(err)
 	}
 	m := must(s.Login("api@example.com", "api-test-password-123", "8.8.8.8"))

@@ -24,10 +24,10 @@ func TestTheOutboxWaitsForTheMailServer(t *testing.T) {
 	h.member("known@example.com", "known-password-1")
 	sent := h.s.send
 	tries, answerWith := 0, errors.New("away")
-	h.sendWith(func(string, string, string) error { tries++; return answerWith })
+	h.sendWith(func(string, string, string, string) error { tries++; return answerWith })
 
 	for _, address := range []string{"known@example.com", "nobody@example.com"} {
-		if err := h.s.RequestToken(address, "reset"); err != nil {
+		if err := h.s.RequestToken(address, "reset", "tr"); err != nil {
 			t.Fatalf("%s: %v", address, err)
 		}
 	}
@@ -60,7 +60,7 @@ func TestTheOutboxWaitsForTheMailServer(t *testing.T) {
 
 	// The server is back before the end: one mail, whose link works from then for half an hour.
 	h.now += 3600
-	if err := h.s.RequestToken("known@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("known@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
@@ -68,21 +68,21 @@ func TestTheOutboxWaitsForTheMailServer(t *testing.T) {
 	h.sendWith(sent)
 	token := h.lastMail().Token
 	h.now += 1799
-	if err := h.s.ConsumeToken(token, "reset", "after-the-wait-1", "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(token, "reset", "after-the-wait-1", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 
 	// Refused for good: not tried again. Nobody waits for a reset asked half an hour ago.
 	h.deliver()
 	tries, answerWith = 0, errors.Join(ErrMailUnavailable, errMailRefused)
-	h.sendWith(func(string, string, string) error { tries++; return answerWith })
+	h.sendWith(func(string, string, string, string) error { tries++; return answerWith })
 	h.now += 3600
-	_ = h.s.RequestToken("known@example.com", "reset")
+	_ = h.s.RequestToken("known@example.com", "reset", "tr")
 	h.deliver()
 	if tries != 1 || h.owed() != 0 {
 		t.Fatalf("a refused mail: %d tries, %d owed", tries, h.owed())
 	}
-	_ = h.s.RequestToken("known@example.com", "reset")
+	_ = h.s.RequestToken("known@example.com", "reset", "tr")
 	h.now += 1800
 	h.deliver()
 	if tries != 1 || h.owed() != 0 {
@@ -94,7 +94,7 @@ func TestOneMailIsSentOnce(t *testing.T) {
 	h := newHarness(t)
 	h.member("once@example.com", "once-password-12")
 	before := len(h.mail)
-	if err := h.s.RequestToken("once@example.com", "reset"); err != nil {
+	if err := h.s.RequestToken("once@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.want("workers at once", atOnce(6, func(int) error { _, err := h.s.deliverNext(nil); return err }), map[string]int{"": 6})
@@ -107,12 +107,12 @@ func TestOneMailIsSentOnce(t *testing.T) {
 	inner := h.s.send
 	again := sync.OnceFunc(func() {
 		h.now++
-		if err := h.s.RequestToken("once@example.com", "reset"); err != nil {
+		if err := h.s.RequestToken("once@example.com", "reset", "tr"); err != nil {
 			t.Error(err)
 		}
 	})
-	h.sendWith(func(email, purpose, token string) error { again(); return inner(email, purpose, token) })
-	if err := h.s.RequestToken("once@example.com", "reset"); err != nil {
+	h.sendWith(func(email, purpose, token, lang string) error { again(); return inner(email, purpose, token, lang) })
+	if err := h.s.RequestToken("once@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	must(h.s.deliverNext(nil))
@@ -140,7 +140,7 @@ func TestOneMailIsSentOnce(t *testing.T) {
 func TestWithoutAMailServerNobodyIsToldAMailIsComing(t *testing.T) {
 	h := newHarness(t)
 	h.sendWith(nil)
-	if err := h.s.Register("nomail@example.com"); !errors.Is(err, ErrMailUnavailable) {
+	if err := h.s.Register("nomail@example.com", "tr"); !errors.Is(err, ErrMailUnavailable) {
 		t.Fatal(err)
 	}
 	if MailSender(Config{Origin: "https://example.test"}, nil) != nil {
@@ -193,10 +193,10 @@ func TestWrongPasswordsAreHeldBackWithoutLockingTheOwnerOut(t *testing.T) {
 			t.Fatalf("%s after %d wrong ones: %v", address, maxWrongPasswords, err)
 		}
 	}
-	if err := h.s.RequestToken(email, "reset"); err != nil {
+	if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "owner-password-2", "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "owner-password-2", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	if err := try("9.9.9.9", email, "owner-password-2"); err != nil {
@@ -219,7 +219,7 @@ func TestChangingThePasswordAndSigningOutEverywhere(t *testing.T) {
 	h := newHarness(t)
 	const email, first, second = "change@example.com", "first-password-1", "second-password-2"
 	m := h.member(email, first)
-	if err := h.s.RequestToken(email, "reset"); err != nil {
+	if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	oldLink := h.lastMail().Token
@@ -231,7 +231,7 @@ func TestChangingThePasswordAndSigningOutEverywhere(t *testing.T) {
 		"a wrong present one": {"not-the-password-1", second, ErrInvalidLogin},
 		"a weak new one":      {first, "short1", ErrPasswordLength},
 	} {
-		if _, err := h.s.ChangePassword(m.ID, c.present, c.next); !errors.Is(err, c.want) {
+		if _, err := h.s.ChangePassword(m.ID, c.present, c.next, "tr"); !errors.Is(err, c.want) {
 			t.Fatalf("%s: %v", what, err)
 		}
 	}
@@ -239,14 +239,14 @@ func TestChangingThePasswordAndSigningOutEverywhere(t *testing.T) {
 		t.Fatal("a refused change ended the session")
 	}
 	// A second reset mail is still waiting when the password changes.
-	if err := h.s.RequestToken(email, "reset"); err != nil {
+	if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	epoch := must(h.s.ChangePassword(m.ID, first, second))
+	epoch := must(h.s.ChangePassword(m.ID, first, second, "tr"))
 	if must(h.s.MemberByEpoch(m.ID, m.Epoch)) != nil || must(h.s.MemberByEpoch(m.ID, epoch)) == nil {
 		t.Fatal("the old sessions must end and the caller's go on")
 	}
-	if err := h.s.ConsumeToken(oldLink, "reset", "stolen-password-3", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(oldLink, "reset", "stolen-password-3", "8.8.8.8", "tr"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("a reset link from before the change: %v", err)
 	}
 	before := len(h.mail)
@@ -260,7 +260,7 @@ func TestChangingThePasswordAndSigningOutEverywhere(t *testing.T) {
 	must(h.s.Login(email, second, "8.8.8.8"))
 
 	h.want("changes at once", atOnce(4, func(i int) error {
-		_, err := h.s.ChangePassword(m.ID, second, fmt.Sprintf("racing-password-%d", i))
+		_, err := h.s.ChangePassword(m.ID, second, fmt.Sprintf("racing-password-%d", i), "tr")
 		return err
 	}), map[string]int{"": 1, "invalid_login": 3})
 

@@ -8,6 +8,7 @@ package membership
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -20,6 +21,7 @@ import (
 	"net"
 	"net/smtp"
 	"net/textproto"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,6 +39,8 @@ type SMTPConfig struct {
 // Mailer sends the service's mails.
 type Mailer struct {
 	Sender string
+	// Greeting is the name given to the mail server, "" for localhost.
+	Greeting string
 	// SMTP nil: nothing can be sent.
 	SMTP *SMTPConfig
 	// RootCAs replaces the system roots; tests only (PHP's openssl.cafile).
@@ -48,8 +52,23 @@ type Mailer struct {
 
 var (
 	smtpHostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+	greetingPattern = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	lineBreak       = regexp.MustCompile(`[\r\n]`)
 )
+
+// greetingName is the host name of the site's address, or "" when that is not a name with a
+// domain: an address of digits (the loopback development origin), or anything out of form.
+func greetingName(origin string) string {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+	name := strings.ToLower(u.Hostname())
+	if len(name) > 253 || !greetingPattern.MatchString(name) || net.ParseIP(name) != nil {
+		return ""
+	}
+	return name
+}
 
 // Send delivers one plain-text mail, or answers mail_unavailable.
 func (m Mailer) Send(recipient, subject, body string) error {
@@ -129,7 +148,7 @@ func (m Mailer) smtpSend(ctx context.Context, recipient string, message []byte) 
 		return errors.New("the mail server did not greet")
 	}
 	defer client.Close()
-	if err := client.Hello("localhost"); err != nil {
+	if err := client.Hello(cmp.Or(m.Greeting, "localhost")); err != nil {
 		return errors.New("the mail server refused the greeting")
 	}
 	// PLAIN where it is offered (a CelikPanel mail server offers only that), LOGIN otherwise.
