@@ -30,12 +30,23 @@ const (
 	linkLife = 1800 // seconds from the moment the mail is sent
 )
 
-// queueMail is the statement that owes the members it selects a mail of kind $1 at time $2. A
-// mail of the kind that is still waiting starts again instead of standing twice.
-func queueMail(where string) string {
-	return `INSERT INTO mail_outbox (member_id, purpose, created, due)
-		SELECT id, $1::text, $2::bigint, $2::bigint FROM members WHERE ` + where + `
-		ON CONFLICT (member_id, purpose) DO UPDATE SET created = excluded.created, due = excluded.due, attempts = 0`
+// owe writes that the member whom where selects by $3 is owed a mail of this kind, in this
+// language. A mail of the kind that is still waiting starts again instead of standing twice.
+func (s *Service) owe(ctx context.Context, tx *sql.Tx, where, purpose, lang string, whom any) error {
+	now := s.Now()
+	var member int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO mail_outbox (member_id, purpose, created, due)
+		SELECT id, $1::text, $2::bigint, $2::bigint FROM members WHERE `+where+`
+		ON CONFLICT (member_id, purpose) DO UPDATE SET created = excluded.created, due = excluded.due, attempts = 0
+		RETURNING member_id`, purpose, now, whom).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // nobody to write to
+	}
+	if err != nil {
+		return err
+	}
+	s.languages.set(member, purpose, lang, now)
+	return nil
 }
 
 // kickMail asks DeliverMail to look now.
@@ -54,6 +65,7 @@ func (s *Service) DeliverMail(ctx context.Context, log func(string)) {
 	forgotten := int64(0)
 	for {
 		if now := s.Now(); now-forgotten >= 3600 && s.Ready() == nil && s.forgetUnconfirmed() == nil {
+			s.languages.forget(now)
 			forgotten = now
 		}
 		for ctx.Err() == nil && s.send != nil && s.Ready() == nil {
@@ -140,7 +152,7 @@ func (s *Service) deliverNext(log func(string)) (bool, error) {
 		return due && err == nil, err
 	}
 	// The link's fragment never enters an access log. The browser submits it via POST.
-	if err := s.send(email, purpose, token); err != nil {
+	if err := s.send(email, purpose, token, s.languages.get(member, purpose)); err != nil {
 		if attempts <= len(mailWaits) && !errors.Is(err, errMailRefused) {
 			return true, nil // stays, due after its pause
 		}

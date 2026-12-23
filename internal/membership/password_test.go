@@ -87,10 +87,10 @@ func TestPasswordQueueHasALimitAndADeadline(t *testing.T) {
 // lock, so the rest of the service (every request's rate limit, panels' refreshes) goes on.
 func TestPasswordWorkHoldsNoWriteLock(t *testing.T) {
 	h := newHarness(t)
-	if err := h.s.Register("lock@example.com"); err != nil {
+	if err := h.s.Register("lock@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", "lock-password-12345", "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", "lock-password-12345", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(h.s.Login("lock@example.com", "lock-password-12345", "8.8.8.8"))

@@ -48,7 +48,7 @@ func newHarness(t *testing.T) *serviceHarness {
 
 func (h *serviceHarness) open() *Service {
 	h.t.Helper()
-	s, err := New(h.db, h.secret, func(email, purpose, token string) error {
+	s, err := New(h.db, h.secret, func(email, purpose, token, lang string) error {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.mail = append(h.mail, sentMail{email, purpose, token})
@@ -158,8 +158,8 @@ func TestServicePHPChecks(t *testing.T) {
 	password := "test-password-never-production-1"
 	utc := func(text string) int64 { return must(time.Parse(time.RFC3339, text)).Unix() }
 
-	h.rejects(ErrInvalidEmail, s.Register("x@example.com\r\nBcc: other@example.com"))
-	if err := s.Register("Alice@example.com"); err != nil {
+	h.rejects(ErrInvalidEmail, s.Register("x@example.com\r\nBcc: other@example.com", "tr"))
+	if err := s.Register("Alice@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
@@ -167,15 +167,15 @@ func TestServicePHPChecks(t *testing.T) {
 	_, err := s.Login("alice@example.com", password, "8.8.8.8")
 	h.rejects(ErrInvalidLogin, err)
 	firstToken := h.mail[0].Token
-	if err := s.Register("alice@example.com"); err != nil {
+	if err := s.Register("alice@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
-	h.rejects(ErrInvalidToken, s.ConsumeToken(firstToken, "verify", password, "8.8.8.8"))
-	if err := s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8"); err != nil {
+	h.rejects(ErrInvalidToken, s.ConsumeToken(firstToken, "verify", password, "8.8.8.8", "tr"))
+	if err := s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	h.rejects(ErrInvalidToken, s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8"))
+	h.rejects(ErrInvalidToken, s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8", "tr"))
 	member := must(s.Login("alice@example.com", password, "8.8.8.8"))
 	_, err = s.Login("alice@example.com", "attacker-password-123", "8.8.8.8")
 	h.rejects(ErrInvalidLogin, err)
@@ -290,25 +290,25 @@ func TestServicePHPChecks(t *testing.T) {
 	renewed := h.claims(must(s.Refresh(license.ID, other, moved.ActivationToken, "9.9.9.9")))
 	h.check(renewed.ExpiresAt > h.now, "renewal refreshed")
 	h.rejects(ErrRenewalNotDue, s.Renew(member.ID, license.ID, password))
-	if err := s.RequestToken("alice@example.com", "reset"); err != nil {
+	if err := s.RequestToken("alice@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	reset := h.lastMail().Token
-	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "verify", password, "8.8.8.8"))
-	if err := s.ConsumeToken(reset, "reset", "a-new-password-12345", "8.8.8.8"); err != nil {
+	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "verify", password, "8.8.8.8", "tr"))
+	if err := s.ConsumeToken(reset, "reset", "a-new-password-12345", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	h.check(must(s.MemberByEpoch(member.ID, member.Epoch)) == nil, "reset revokes all sessions")
 	_, err = s.Login("alice@example.com", password, "8.8.8.8")
 	h.rejects(ErrInvalidLogin, err)
 	must(s.Login("alice@example.com", "a-new-password-12345", "8.8.8.8"))
-	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "reset", "another-password-12345", "8.8.8.8"))
-	if err := s.RequestToken("alice@example.com", "reset"); err != nil {
+	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "reset", "another-password-12345", "8.8.8.8", "tr"))
+	if err := s.RequestToken("alice@example.com", "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	late := h.lastMail().Token
 	h.now += 1800
-	h.rejects(ErrInvalidToken, s.ConsumeToken(late, "reset", "another-password-12345", "8.8.8.8"))
+	h.rejects(ErrInvalidToken, s.ConsumeToken(late, "reset", "another-password-12345", "8.8.8.8", "tr"))
 	plain := false
 	for _, table := range []string{"members", "tokens", "licenses", "events", "rate_limits", "mail_outbox"} {
 		for _, line := range dumpRows(t, s, "SELECT * FROM "+table) {

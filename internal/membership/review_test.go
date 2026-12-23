@@ -200,11 +200,11 @@ func TestAnOutsiderCannotLockAMemberOut(t *testing.T) {
 			}
 		}
 		for range 5 {
-			_ = h.s.RequestToken(email, "reset")
+			_ = h.s.RequestToken(email, "reset", "tr")
 			h.deliver()
-			_ = h.s.Register(email)
-			_ = h.s.RequestToken(email, "verify")
-			_ = h.s.RequestToken("nobody@example.com", "reset")
+			_ = h.s.Register(email, "tr")
+			_ = h.s.RequestToken(email, "verify", "tr")
+			_ = h.s.RequestToken("nobody@example.com", "reset", "tr")
 			h.deliver()
 		}
 	}
@@ -218,11 +218,11 @@ func TestAnOutsiderCannotLockAMemberOut(t *testing.T) {
 			if _, err := h.s.Login(email, "locked-password-0", "9.9.9.9"); !errors.Is(err, ErrSignInPaused) {
 				t.Fatalf("minute %d: the attack does not pause the account: %v", minute, err)
 			}
-			if err := h.s.RequestToken(email, "reset"); err != nil {
+			if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 				t.Fatalf("minute %d: the member asks for a new password: %v", minute, err)
 			}
 			// lastMail is the newest mail with a link in the member's mailbox.
-			if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "locked-password-0", "8.8.8.8"); err != nil {
+			if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "locked-password-0", "8.8.8.8", "tr"); err != nil {
 				t.Fatalf("minute %d: no link in the mailbox works: %v", minute, err)
 			}
 			if _, err := h.s.Login(email, "locked-password-0", "9.9.9.9"); err != nil {
@@ -242,7 +242,7 @@ func TestOnlySentMailsCount(t *testing.T) {
 	h := newHarness(t)
 	const email = "later@example.com"
 	for range 5 {
-		if err := h.s.RequestToken(email, "reset"); err != nil { // no such account yet
+		if err := h.s.RequestToken(email, "reset", "tr"); err != nil { // no such account yet
 			t.Fatal(err)
 		}
 	}
@@ -250,15 +250,15 @@ func TestOnlySentMailsCount(t *testing.T) {
 	sent := h.s.send
 	answers := []error{errors.New("away"), errMailRefused}
 	for i := range 6 {
-		h.sendWith(func(string, string, string) error { return answers[i%2] })
-		if err := h.s.RequestToken(email, "reset"); err != nil {
+		h.sendWith(func(string, string, string, string) error { return answers[i%2] })
+		if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 			t.Fatal(err)
 		}
 		h.deliver()
 	}
 	h.sendWith(sent)
 	for i := range 5 {
-		if err := h.s.RequestToken(email, "reset"); err != nil {
+		if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 			t.Fatal(err)
 		}
 		if got, want := h.sentTo(email, "reset"), min(i+1, 3); got != want {
@@ -272,7 +272,7 @@ func TestManyNamesOfOneMailbox(t *testing.T) {
 	h := newHarness(t)
 	closed := 0
 	for i := range 30 {
-		if err := h.s.Register(fmt.Sprintf("name+%d@example.com", i)); errors.Is(err, ErrSignUpClosed) {
+		if err := h.s.Register(fmt.Sprintf("name+%d@example.com", i), "tr"); errors.Is(err, ErrSignUpClosed) {
 			closed++
 		} else if err != nil {
 			t.Fatal(err)
@@ -282,7 +282,7 @@ func TestManyNamesOfOneMailbox(t *testing.T) {
 		t.Fatalf("%d mails into one mailbox, %d refused", n, closed)
 	}
 	h.now += 3600
-	if err := h.s.Register("other@example.com"); err != nil {
+	if err := h.s.Register("other@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	if n := h.sentTo("other@example.com", "verify"); n != 1 {
@@ -345,14 +345,14 @@ func TestNoPasswordWorkForStrangers(t *testing.T) {
 	work := 0
 	passwordWorkHook = func() { work++ }
 	defer func() { passwordWorkHook = nil }()
-	if err := h.s.ConsumeToken(strings.Repeat("a", 64), "reset", "any-password-1", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(strings.Repeat("a", 64), "reset", "any-password-1", "8.8.8.8", "tr"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal(err)
 	}
-	if err := h.s.Register("work@example.com"); err != nil {
+	if err := h.s.Register("work@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	token := h.lastMail().Token
-	if err := h.s.ConsumeToken(token, "reset", "any-password-1", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(token, "reset", "any-password-1", "8.8.8.8", "tr"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal(err)
 	}
 	if work != 0 {
@@ -369,7 +369,7 @@ func TestNoPasswordWorkForStrangers(t *testing.T) {
 			t.Fatalf("%s: %d times", address, work)
 		}
 	}
-	if err := h.s.ConsumeToken(token, "verify", "any-password-1", "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(token, "verify", "any-password-1", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -386,7 +386,7 @@ func TestOneLimitForEveryPasswordForm(t *testing.T) {
 		func(p string) error { return h.s.Remove(m.ID, l.ID, p) },
 		func(p string) error { _, err := h.s.Rotate(m.ID, l.ID, p); return err },
 		func(p string) error { return h.s.Renew(m.ID, l.ID, p) },
-		func(p string) error { _, err := h.s.ChangePassword(m.ID, p, "another-password-1"); return err },
+		func(p string) error { _, err := h.s.ChangePassword(m.ID, p, "another-password-1", "tr"); return err },
 	}
 	for i := range 10 {
 		if err := forms[i%len(forms)]("wrong"); !errors.Is(err, ErrInvalidLogin) {
@@ -441,7 +441,7 @@ func TestFormsPerLargeNetwork(t *testing.T) {
 // Second review, 2: the time of an answer does not show whether the address has an account.
 func TestAnswersThatMayOweAMailTakeTheirTime(t *testing.T) {
 	a := newAPIServer(t)
-	a.handler.Service.send = func(string, string, string) error { return nil }
+	a.handler.Service.send = func(string, string, string, string) error { return nil }
 	a.issueKey()
 	v := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar(),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
@@ -457,7 +457,7 @@ func TestAnswersThatMayOweAMailTakeTheirTime(t *testing.T) {
 	}
 	// It waits with nothing in its hands: another request of the same member goes on meanwhile.
 	s := signIn(t)
-	s.a.handler.Service.send = func(string, string, string) error { return nil }
+	s.a.handler.Service.send = func(string, string, string, string) error { return nil }
 	left, done := make(chan struct{}), atomic.Bool{}
 	s.a.handler.beforeSave = func() { done.Store(true) }
 	go func() {
@@ -492,10 +492,10 @@ func TestANewPasswordWorksWhereItWasChosen(t *testing.T) {
 			_, _ = h.s.Login(email, "wrong", from)
 		}
 	}
-	if err := h.s.RequestToken(email, "reset"); err != nil {
+	if err := h.s.RequestToken(email, "reset", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "second-password-2", "8.8.8.8"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "second-password-2", "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.s.Login(email, "second-password-2", "8.8.8.8"); err != nil {

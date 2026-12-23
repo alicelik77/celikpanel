@@ -216,24 +216,7 @@ func MailSender(config Config, log func(string)) Sender {
 	if config.SMTP == nil && config.TestMailDir == "" {
 		return nil
 	}
-	return func(email, purpose, token string) error {
-		link := config.Origin + "/account/?action=" + purpose + "#token=" + token
-		subject, intro := "CelikPanel password reset / Parola yenileme", "Reset your password / Parolanizi yenileyin:"
-		if purpose == "verify" {
-			subject, intro = "CelikPanel email verification / E-posta dogrulama", "Confirm your email / E-postanizi dogrulayin:"
-		}
-		later := ""
-		if purpose == "verify" {
-			later = "\nAn address that is not confirmed is deleted after 3 days. / Dogrulanmayan adres 3 gun sonra silinir.\n"
-		}
-		body := "CelikPanel\n\n" + intro + "\n" + link +
-			"\n\nValid for 30 minutes. If you did not request this, ignore this email.\n30 dakika gecerlidir. Istegi siz yapmadiysaniz bu e-postayi yok sayin.\n" + later
-		if purpose == "changed" {
-			subject = "CelikPanel password changed / Parolaniz degisti"
-			body = "CelikPanel\n\nThe password of your account was changed and every sign-in was ended.\nIf this was not you, choose a new password now:\n" +
-				config.Origin + "/account/?action=forgot&lang=en\n\nHesabinizin parolasi degisti ve butun oturumlar kapatildi.\nBunu siz yapmadiysaniz hemen yeni bir parola belirleyin:\n" +
-				config.Origin + "/account/?action=forgot&lang=tr\n"
-		}
+	return func(email, purpose, token, lang string) error {
 		// Test delivery is available only in the explicit loopback development config.
 		if config.TestMailDir != "" && strings.HasPrefix(config.Origin, "http://127.0.0.1:") {
 			slash := func(s string) string { return strings.ReplaceAll(jsonString(s), "/", `\/`) }
@@ -241,6 +224,7 @@ func MailSender(config Config, log func(string)) Sender {
 			_ = os.WriteFile(filepath.Join(config.TestMailDir, randomHex(12)+".json"), []byte(record), 0o600)
 			return nil
 		}
+		subject, body := mailText(config.Origin, purpose, token, lang)
 		return Mailer{Sender: config.Sender, SMTP: config.SMTP, Log: log}.Send(email, subject, body)
 	}
 }
@@ -591,7 +575,7 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		if post.str("terms") != "yes" {
 			return "", ErrAcceptTerms
 		}
-		if err := service.Register(email); err != nil {
+		if err := service.Register(email, lang); err != nil {
 			return "", err
 		}
 		data.Notice = "mail_sent"
@@ -600,12 +584,12 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		if action == "forgot" {
 			purpose = "reset"
 		}
-		if err := service.RequestToken(email, purpose); err != nil {
+		if err := service.RequestToken(email, purpose, lang); err != nil {
 			return "", err
 		}
-		data.Notice = "mail_sent"
+		data.Notice = "mail_asked"
 	case "verify", "reset":
-		if err := service.ConsumeToken(post.str("token"), action, password, ip); err != nil {
+		if err := service.ConsumeToken(post.str("token"), action, password, ip, lang); err != nil {
 			return "", err
 		}
 		data.Notice = "email_verified"
@@ -625,7 +609,7 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		if member == nil {
 			return "", ErrAuthenticationRequired
 		}
-		next, err := service.ChangePassword(member.ID, password, post.str("new-password"))
+		next, err := service.ChangePassword(member.ID, password, post.str("new-password"), lang)
 		if err != nil {
 			return "", err
 		}

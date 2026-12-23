@@ -19,10 +19,10 @@ func TestRefreshWhenTheDatabaseIsBehind(t *testing.T) {
 	h := newHarness(t)
 	s := h.s
 	password := "behind-password-1234"
-	if err := s.Register("behind@example.com"); err != nil {
+	if err := s.Register("behind@example.com", "tr"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8"); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8", "tr"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("behind@example.com", password, "8.8.8.8"))
