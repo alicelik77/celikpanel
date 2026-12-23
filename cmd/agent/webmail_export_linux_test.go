@@ -6,11 +6,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/systemsqlite"
 )
 
 // The tables as the shipped webmail makes them (SQL/sqlite.initial.sql).
@@ -97,5 +100,35 @@ func TestWebmailExportRefusesAViewInPlaceOfATable(t *testing.T) {
 	configureWebmailExportTest(t, webmailTestSchema+`DROP TABLE contacts; CREATE VIEW contacts AS SELECT 1 AS contact_id, 1 AS user_id, 0 AS del, 'x' AS name, 'x' AS email, '' AS firstname, '' AS surname, '' AS vcard;`)
 	if _, _, err := exportWebmailMailbox(context.Background(), "info@example.test"); err == nil || !strings.Contains(err.Error(), "replaced by a view") {
 		t.Fatalf("a view was read: %v", err)
+	}
+}
+
+// A small database must fit through a small /tmp: a server with little memory
+// has one of 1 to 2 GiB, and asking for the largest size there left webmail's
+// contacts out of every nightly copy.
+func TestWebmailExportAsksForWhatTheDatabaseNeeds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "webmail.db")
+	need := func(size, wal int64) systemsqlite.SnapshotLimits {
+		t.Helper()
+		for name, bytes := range map[string]int64{path: size, path + "-wal": wal} {
+			file, err := os.Create(name)
+			mustDo(t, err)
+			mustDo(t, errors.Join(file.Truncate(bytes), file.Close()))
+		}
+		limits, err := webmailExportLimits(path)
+		mustDo(t, err)
+		return limits
+	}
+	if got := need(512<<10, 0); got.MaxBytes+got.FreeSpaceFloor > 256<<20 {
+		t.Fatalf("half a MiB asks for %d", got.MaxBytes+got.FreeSpaceFloor)
+	}
+	if got := need(100<<20, 50<<20); got.MaxBytes < 150<<20 {
+		t.Fatalf("what waits in the -wal file is not counted: %d", got.MaxBytes)
+	}
+	if got := need(3<<30, 0); got.MaxBytes != webmailExportMaxDB {
+		t.Fatalf("the largest size: %d", got.MaxBytes)
+	}
+	if _, err := webmailExportLimits(path + ".none"); err == nil {
+		t.Fatal("a missing database has a size")
 	}
 }
