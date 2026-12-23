@@ -146,6 +146,8 @@ test('the administrator page changes the number of nights only with Save and ref
   await mounted(page, {}, { role: 'admin', answers: { GET: () => serverView({ nights, problems: [{ address: 'a@example.test', domain: 'example.test', reason_code: 'copy_failed', class: 'failed', detail: 'x' }] }),
     PUT: () => { nights = 30; return serverView({ nights }); } } }, async (tree, calls) => {
     assert.match(words(tree.toJSON()), /Mailboxes with a copy: 2 of 2.*The copy could not be made\..*tried again by itself next night/s);
+    // One domain may send its own mail elsewhere: the server's page must not say all of it is only here.
+    assert.ok(words(tree.toJSON()).includes(enMailNights['mnight.sameDiskServer']) && !words(tree.toJSON()).includes(enMailNights['mnight.sameDisk']));
     const type = async (value) => act(async () => { tree.root.findByProps({ id: 'mail-nights-kept' }).props.onChange({ target: { value } }); });
     const saveButton = () => marked(tree, 'data-save').find((node) => node.type === 'button');
     await type('2');

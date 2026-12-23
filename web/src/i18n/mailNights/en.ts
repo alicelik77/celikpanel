@@ -7,6 +7,7 @@
 export const enMailNights = {
     'mnight.title': 'Mail backups',
     'mnight.sameDisk': 'This mail is kept only on this server. A deleted message can be brought back, but if the server’s disk is lost, the mail and these copies are lost together.',
+    'mnight.sameDiskServer': 'No remote copy is set up for the whole server. Unless a domain sends its own mail to a remote place, its mail and these copies are only on this server: if the server’s disk is lost, they are lost together.',
     'mnight.intro': 'Every mailbox is copied once a night by itself. The last {n} nights are kept; older ones are deleted by themselves. The copies do not count against the plan.',
     'mnight.next': 'Next night: {date}.',
     'mnight.runningNow': 'Tonight’s copies are being made now.',

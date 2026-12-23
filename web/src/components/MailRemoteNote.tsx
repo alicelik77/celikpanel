@@ -67,7 +67,7 @@ export function MailRemoteNote({ domainId, readOnly = false, onOpen }: {
     if (stands === 'off') {
         return (
             <div className="space-y-3">
-                <SameDiskNote action={mayChange && !view.asks && (
+                <SameDiskNote server={domainId === null} action={mayChange && !view.asks && (
                     <Button type="button" icon={UploadCloud} onClick={() => onOpen(false)} className="max-sm:min-h-11" data-mail-remote-open="">{t('mrem.note.add')}</Button>
                 )} />
                 {mayChange && view.asks && <Ask ask={view.asks} url={url} onOpen={onOpen} reread={read.retry} />}
