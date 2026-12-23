@@ -1,8 +1,10 @@
 package support
 
 import (
+	"bytes"
 	"fmt"
 	"html"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -288,6 +290,24 @@ func TestLimitsOnTheBody(t *testing.T) {
 	hs := newHTTPServer(r.h)
 	if hs.ReadHeaderTimeout == 0 || hs.ReadTimeout == 0 || hs.WriteTimeout == 0 || hs.IdleTimeout == 0 || hs.MaxHeaderBytes > 64<<10 {
 		t.Fatal("a limit of the server is missing")
+	}
+}
+
+// A form that broke off is refused wherever it was cut, also exactly between two of its parts.
+func TestAFormCutAnywhereIsRefused(t *testing.T) {
+	kind, body := multipartBody(good(), testPNG(3, 3))
+	_, params, err := mime.ParseMediaType(kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := body.Bytes()
+	if _, a := readForm(bytes.NewReader(whole), params["boundary"]); a != nil {
+		t.Fatalf("the whole form: %+v", a)
+	}
+	for n := range len(whole) - len("-\r\n") + 1 {
+		if _, a := readForm(bytes.NewReader(whole[:n]), params["boundary"]); a == nil {
+			t.Fatalf("cut after %d of %d bytes: taken as whole", n, len(whole))
+		}
 	}
 }
 
