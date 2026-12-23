@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-Hans" data-page="systems">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受支持的系统 · CelikPanel</title>
+<meta name="description" content="CelikPanel 目前可运行的 Linux 系统、每个系统提供什么、不提供什么及其原因，以及如何更新。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/cn/systems.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/sistemler.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/systems.html">
+<link rel="alternate" hreflang="de" href="https://celikpanel.net/de/systems.html">
+<link rel="alternate" hreflang="fr" href="https://celikpanel.net/fr/systems.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://celikpanel.net/cn/systems.html">
+<link rel="alternate" hreflang="ar" href="https://celikpanel.net/ar/systems.html">
+<link rel="alternate" hreflang="ru" href="https://celikpanel.net/ru/systems.html">
+<link rel="alternate" hreflang="es" href="https://celikpanel.net/es/systems.html">
+<link rel="alternate" hreflang="pt" href="https://celikpanel.net/pt/systems.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/systems.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> 首页</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>菜单</button>
+<nav id="menu" aria-label="主菜单"><ul>
+<li><a href="./#features">功能</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="technical-details.html">技术细节</a></li>
+<li><a href="../guide/en/">指南</a> <small class="in-en">（英文）</small></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">语言：</span>简体中文</summary><ul>
+<li><a href="../sistemler.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="../en/systems.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+<li><a href="../de/systems.html" hreflang="de" lang="de" dir="ltr" data-set-lang="de" data-offer="Diese Seite gibt es auch auf Deutsch" data-close="Schließen">Deutsch</a></li>
+<li><a href="../fr/systems.html" hreflang="fr" lang="fr" dir="ltr" data-set-lang="fr" data-offer="Cette page existe aussi en français" data-close="Fermer">Français</a></li>
+<li><a href="systems.html" hreflang="zh-Hans" lang="zh-Hans" dir="ltr" aria-current="true" data-set-lang="zh-Hans" data-offer="本页也有中文版" data-close="关闭">简体中文</a></li>
+<li><a href="../ar/systems.html" hreflang="ar" lang="ar" dir="rtl" data-set-lang="ar" data-offer="هذه الصفحة متاحة أيضًا بالعربية" data-close="إغلاق">العربية</a></li>
+<li><a href="../ru/systems.html" hreflang="ru" lang="ru" dir="ltr" data-set-lang="ru" data-offer="Эта страница есть и на русском языке" data-close="Закрыть">Русский</a></li>
+<li><a href="../es/systems.html" hreflang="es" lang="es" dir="ltr" data-set-lang="es" data-offer="Esta página también está en español" data-close="Cerrar">Español</a></li>
+<li><a href="../pt/systems.html" hreflang="pt" lang="pt" dir="ltr" data-set-lang="pt" data-offer="Esta página também está em português" data-close="Fechar">Português</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">安装</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>受支持的操作系统</h1>
+<p class="def">CelikPanel 运行在 Linux 服务器上。目前支持哪些系统、每个系统提供什么，以及如何更新。</p>
+</div>
+</div>
+<div class="wrap">
+<section class="part" id="list" aria-labelledby="h-list">
+<header><span class="num">1</span><h2 id="h-list">列表</h2><p>日期为各发行版自身的安全支持日期。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 1 · 操作系统（各发行版日期核对于 2026 年 10 月 24 日）</caption>
+<thead><tr><th scope="col">系统</th><th scope="col">状态</th><th scope="col">发行版提供安全更新至</th><th scope="col">系统更新</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="状态"><span class="tag ok">已测试</span></td><td class="v" data-k="发行版提供安全更新至">见 ubuntu.com/about/release-cycle</td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2030-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2029-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2028-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2027-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">滚动发行</span></th><td data-k="状态"><span class="tag no">实验性</span></td><td data-k="发行版提供安全更新至">无终止日期</td><td data-k="系统更新">手动，进行完整升级</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">已测试：当前版本发布前在该系统上运行过。受支持：CelikPanel 可以在该系统上安装和运行；当前版本发布前没有在该系统上运行过。实验性（Arch Linux）：CelikPanel 可以在它目前的状态下安装和运行；新版本不在该系统上测试，滚动更新也可能改变可用的功能。它适合用来试用 CelikPanel，不适合您所依赖的服务器。Debian 的日期包含 Debian LTS；Ubuntu 的日期为标准支持期，不含 ESM。安装包为 amd64 构建。</p>
+<p class="note">不支持其他系统；计划支持更多系统。Red Hat 系列系统（RHEL、AlmaLinux、Rocky Linux 9）可以识别，但安装程序会拒绝安装。未列在此表中的系统没有经过检查。</p>
+</div>
+</section>
+<section class="part" id="debian-ubuntu" aria-labelledby="h-deb">
+<header><span class="num">2</span><h2 id="h-deb">使用 apt 的系统</h2><p>Debian 和 Ubuntu。软件包来自发行版。</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>表格 2 · 使用 apt 的系统提供什么</caption>
+<tbody>
+<tr><th scope="row">提供的内容</th><td>CelikPanel 的组件来自发行版自己的软件包。需要更新的版本时，供应商软件源（例如 PHP 或 PostgreSQL）只作为需要您明确选择的选项提供，适用于每个使用 apt 的系统，包括 Ubuntu 26.04。Netdata 监控代理来自其供应商的软件源，这是唯一为 Debian 和 Ubuntu 提供其软件包的来源。</td></tr>
+<tr><th scope="row">不提供的内容</th><td>任何系统上都不提供 Apache 和 Exim：CelikPanel 使用 Nginx 和 Postfix。版本因系统版本而异：Debian 13 提供 PHP 8.4 和 PostgreSQL 17，Ubuntu 24.04 提供 PHP 8.3 和 PostgreSQL 16，Ubuntu 26.04 提供 PHP 8.5 和 PostgreSQL 18。面板会显示您的系统提供的版本。</td></tr>
+<tr><th scope="row">更新如何进行</th><td>修复来自发行版。选择“Automatic”时，系统自带的 <code>unattended-upgrades</code> 每天自行安装它被设定接收的内容（默认是安全更新）；选择“Manual”时，由您自己安装。您可以在面板的“Security”下选择；面板会显示使用了哪些软件源。该选择保存在一个 apt 文件 <code>/etc/apt/apt.conf.d/20auto-upgrades</code> 中，因此 CelikPanel 停止时仍然有效。面板绝不会自行重启服务器。</td></tr>
+<tr><th scope="row">新的主版本</th><td>新的主版本，例如 PostgreSQL 16 之后的 17，或 PHP 8.4 之后的 8.5，是单独的程序，而不是更新。更新修复您现有的版本；何时换到新的主版本，由您自己决定并执行。</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" id="arch" aria-labelledby="h-arch">
+<header><span class="num">3</span><h2 id="h-arch">使用 pacman 的系统</h2><p>Arch Linux，滚动发行版。只使用 Arch 官方软件包。</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>表格 3 · Arch Linux 提供什么</caption>
+<tbody>
+<tr><th scope="row">提供的内容</th><td>有 Arch 官方软件包的服务器角色：Web、PHP、MariaDB、PostgreSQL、邮件、证书、防火墙和备份。其他系统提供 Redis 的地方，这里提供 Valkey。</td></tr>
+<tr><th scope="row">不提供的内容及其原因</th><td><ul class="plain">
+<li>SpamAssassin 与 Postfix 之间的连接组件不在 Arch 官方软件源中（只在 AUR 中，而 CelikPanel 不使用 AUR），因此请使用 Rspamd 作为垃圾邮件过滤器。任何系统上都不再安装 phpMyAdmin 和 phpPgAdmin：随 CelikPanel 提供的 CelikDBManager 负责管理 MariaDB 和 PostgreSQL。</li>
+<li>Redis：Arch 改为提供与之兼容的 Valkey，因此提供的是 Valkey。</li>
+<li>Apache 和 Exim：任何系统上都不提供；CelikPanel 使用 Nginx 和 Postfix。</li>
+<li>将现有 DNS 服务器切换到 PowerDNS：在 Arch 上，PowerDNS 只安装在没有 DNS 软件的服务器上。</li>
+<li>自动升级：CelikPanel 在 Arch 上不安排自动升级。</li>
+</ul></td></tr>
+<tr><th scope="row">更新如何进行</th><td>每次更新都是由您在服务器上执行的完整升级：先阅读 archlinux.org/news，然后执行 <code>sudo pacman -Syu</code>，再检查失败的单元、<code>nginx -t</code>、PHP-FPM 和邮件服务，如果内核有变化，请重启服务器。面板会列出这些步骤；它绝不会替您执行升级。</td></tr>
+<tr><th scope="row">大型升级之前</th><td>完整升级可能会把 Arch 的 php 和 PostgreSQL 软件包换成新的主版本。请在升级后测试您的网站，或事先在服务器的副本上测试。</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" aria-labelledby="h-yours">
+<header><span class="num">4</span><h2 id="h-yours">独立于面板</h2></header>
+<div>
+<p>CelikPanel 操作您的服务器，但并不拥有它。在上述每个系统上，面板停止时，网站、邮件、DNS、数据库、计划任务和网站证书续期都会继续运行。</p>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/DISTRO-SUPPORT.md">各系统的组件，由目录生成</a> <small class="in-en">（英文）</small><span class="sep" aria-hidden="true">·</span><a href="../guide/en/without-panel.html">不使用面板来管理服务器</a> <small class="in-en">（英文）</small></p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>面向 Linux 服务器的主机控制面板。</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">产品</h2><ul>
+<li><a href="systems.html">系统</a></li>
+<li><a href="technical-details.html">技术细节</a></li>
+<li><a href="download.html">安装</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="../en/releases.html">版本</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/changelog.html">更新日志</a> <small class="in-en">（英文）</small></li>
+<li><a href="../guide/en/">用户指南</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">账户</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=register&amp;lang=en">创建账户</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=terms&amp;lang=en">条款与数据说明</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">联系我们</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">私下报告安全问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/problems.html">已知问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">报告错误</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">提出功能建议</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

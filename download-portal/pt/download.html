@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pt" data-page="download">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalação · CelikPanel</title>
+<meta name="description" content="Instale o CelikPanel em um servidor Linux limpo com um único comando: a versão assinada, os sistemas compatíveis, o assistente de configuração e como o painel altera seu servidor.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/pt/download.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/indir.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/download.html">
+<link rel="alternate" hreflang="de" href="https://celikpanel.net/de/download.html">
+<link rel="alternate" hreflang="fr" href="https://celikpanel.net/fr/download.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://celikpanel.net/cn/download.html">
+<link rel="alternate" hreflang="ar" href="https://celikpanel.net/ar/download.html">
+<link rel="alternate" hreflang="ru" href="https://celikpanel.net/ru/download.html">
+<link rel="alternate" hreflang="es" href="https://celikpanel.net/es/download.html">
+<link rel="alternate" hreflang="pt" href="https://celikpanel.net/pt/download.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/download.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Ir para o conteúdo</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> início</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Menu principal"><ul>
+<li><a href="./#features">Recursos</a></li>
+<li><a href="pricing.html">Grátis</a></li>
+<li><a href="technical-details.html">Detalhes técnicos</a></li>
+<li><a href="../guide/en/">Guia</a> <small class="in-en">(em inglês)</small></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Entrar</a> <small class="in-en">(em inglês)</small></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Idioma: </span>Português</summary><ul>
+<li><a href="../indir.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="../en/download.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+<li><a href="../de/download.html" hreflang="de" lang="de" dir="ltr" data-set-lang="de" data-offer="Diese Seite gibt es auch auf Deutsch" data-close="Schließen">Deutsch</a></li>
+<li><a href="../fr/download.html" hreflang="fr" lang="fr" dir="ltr" data-set-lang="fr" data-offer="Cette page existe aussi en français" data-close="Fermer">Français</a></li>
+<li><a href="../cn/download.html" hreflang="zh-Hans" lang="zh-Hans" dir="ltr" data-set-lang="zh-Hans" data-offer="本页也有中文版" data-close="关闭">简体中文</a></li>
+<li><a href="../ar/download.html" hreflang="ar" lang="ar" dir="rtl" data-set-lang="ar" data-offer="هذه الصفحة متاحة أيضًا بالعربية" data-close="إغلاق">العربية</a></li>
+<li><a href="../ru/download.html" hreflang="ru" lang="ru" dir="ltr" data-set-lang="ru" data-offer="Эта страница есть и на русском языке" data-close="Закрыть">Русский</a></li>
+<li><a href="../es/download.html" hreflang="es" lang="es" dir="ltr" data-set-lang="es" data-offer="Esta página también está en español" data-close="Cerrar">Español</a></li>
+<li><a href="download.html" hreflang="pt" lang="pt" dir="ltr" aria-current="true" data-set-lang="pt" data-offer="Esta página também está em português" data-close="Fechar">Português</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html" aria-current="page">Instalar</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>Instalar o CelikPanel</h1>
+<p class="def">Um único comando em um servidor Linux limpo baixa a versão assinada, faz a verificação e instala o painel. Go, Node.js e Git não são necessários.</p>
+<dl class="spec" aria-label="A versão que esta página instala">
+<div><dt>Versão</dt><dd><a class="mono" href="../en/releases.html">@@CP_RELEASE_VERSION@@</a> <small class="in-en">(em inglês)</small>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time>; assinada com Ed25519</dd></div>
+<div><dt>Pacote</dt><dd>Um arquivo para Linux amd64, com seu SHA-256 e um manifesto assinado</dd></div>
+<div><dt>Sistemas</dt><dd>Ubuntu 26.04 <small>(a versão atual foi testada nele)</small><br>Debian 13, Ubuntu 24.04, Debian 12, Ubuntu 22.04 <small>(compatíveis)</small><br>Arch Linux <small>(experimental, as novas versões não são testadas nele)</small><br>amd64</dd></div>
+<div><dt>Situação</dt><dd>Beta: em uso diário em nossos próprios servidores; experimente com sua própria carga de trabalho antes de depender dele</dd></div>
+</dl>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="h-steps">
+<header><span class="num">1</span><h2 id="h-steps">Etapas</h2><p>Comece com um servidor limpo e experimente com sua própria carga de trabalho antes de depender dele.</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>Tabela 1 · Etapas da instalação</caption>
+<thead><tr><th scope="col" class="n">Etapa</th><th scope="col">O que fazer</th><th scope="col">Onde</th></tr></thead>
+<tbody>
+<tr><td class="v" data-k="Etapa">1</td><td data-k="O que fazer">Criar uma conta e obter uma licença para o servidor</td><td data-k="Onde">celikpanel.net</td></tr>
+<tr><td class="v" data-k="Etapa">2</td><td data-k="O que fazer">Preparar um servidor limpo com um sistema compatível</td><td data-k="Onde">Seu provedor de servidores</td></tr>
+<tr><td class="v" data-k="Etapa">3</td><td data-k="O que fazer">Executar o comando de instalação; o instalador verifica a assinatura e o SHA-256 da versão antes de instalar qualquer coisa</td><td data-k="Onde">O terminal root do servidor</td></tr>
+<tr><td class="v" data-k="Etapa">4</td><td data-k="O que fazer">Entrar no endereço que o instalador mostra e informar a chave de licença; em seguida, o assistente de configuração pergunta seu domínio e onde ficará o DNS</td><td data-k="Onde">O painel, em um navegador</td></tr>
+</tbody>
+</table>
+</div>
+<div class="cmd">
+<div class="cmd-head"><h3 id="cmd-title-download">Comando de instalação</h3><button class="copy" type="button" hidden data-copy="cmd-download" data-copied="Copiado" data-failed="Selecione o texto para copiá-lo">Copiar</button></div>
+<pre dir="ltr" tabindex="0" aria-labelledby="cmd-title-download"><code id="cmd-download">timedatectl set-ntp true
+curl -fL --proto '=https' -o celikpanel-install.sh https://celikpanel.net/get.sh &amp;&amp;
+sh celikpanel-install.sh</code></pre>
+<p class="note">Execute as três linhas juntas no terminal root do servidor. A primeira linha ativa a sincronização do relógio.</p>
+<p class="sr-only" role="status" data-copy-status></p>
+</div>
+</div>
+</section>
+<section class="part" aria-labelledby="h-systems">
+<header><span class="num">2</span><h2 id="h-systems">Sistemas</h2><p>Onde a versão atual foi testada e o que mais é compatível.</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>Tabela 2 · Sistemas operacionais (datas das distribuições verificadas em 24 de outubro de 2026)</caption>
+<thead><tr><th scope="col">Sistema</th><th scope="col">Situação</th><th scope="col">Com correções da distribuição até</th><th scope="col">Atualizações do sistema</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Situação"><span class="tag ok">Testado</span></td><td class="v" data-k="Com correções da distribuição até">Consulte ubuntu.com/about/release-cycle</td><td data-k="Atualizações do sistema">Automáticas ou manuais, você escolhe</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Situação"><span class="tag no">Compatível</span></td><td class="v" data-k="Com correções da distribuição até"><span class="nowrap">2030-06-30</span></td><td data-k="Atualizações do sistema">Automáticas ou manuais, você escolhe</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Situação"><span class="tag no">Compatível</span></td><td class="v" data-k="Com correções da distribuição até"><span class="nowrap">2029-05</span></td><td data-k="Atualizações do sistema">Automáticas ou manuais, você escolhe</td></tr>
+<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Situação"><span class="tag no">Compatível</span></td><td class="v" data-k="Com correções da distribuição até"><span class="nowrap">2028-06-30</span></td><td data-k="Atualizações do sistema">Automáticas ou manuais, você escolhe</td></tr>
+<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Situação"><span class="tag no">Compatível</span></td><td class="v" data-k="Com correções da distribuição até"><span class="nowrap">2027-05</span></td><td data-k="Atualizações do sistema">Automáticas ou manuais, você escolhe</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">lançamento contínuo</span></th><td data-k="Situação"><span class="tag no">Experimental</span></td><td data-k="Com correções da distribuição até">Sem data final</td><td data-k="Atualizações do sistema">Manuais, como atualização completa</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Testado: a versão atual foi executada nele antes de ser publicada. Compatível: o CelikPanel é instalado e funciona nele; a versão atual não foi executada nele antes de ser publicada. Experimental (Arch Linux): o CelikPanel é instalado e funciona nele como está hoje; as novas versões não são testadas nele, e uma atualização contínua pode mudar o que funciona. Serve para experimentar o CelikPanel, não para um servidor do qual você depende. As datas do Debian incluem o Debian LTS; as do Ubuntu são do suporte padrão, sem ESM. O pacote de instalação é compilado para amd64.</p>
+<p class="more"><a href="systems.html">O que cada sistema oferece e como ele é atualizado</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-wizard">
+<header><span class="num">3</span><h2 id="h-wizard">Assistente de configuração</h2><p>No primeiro acesso, ele pergunta o domínio principal e onde ficará o DNS. Mostra seu plano e não altera nada até você iniciá-lo.</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Tabela 3 · Onde fica o DNS</caption>
+<thead><tr><th scope="col">Opção</th><th scope="col">O que acontece</th></tr></thead>
+<tbody>
+<tr><th scope="row">Este servidor</th><td data-k="O que acontece">O servidor mantém seu próprio DNS com BIND; em alguns sistemas o assistente também oferece PowerDNS. Um servidor é suficiente.</td></tr>
+<tr><th scope="row">Um provedor de DNS externo</th><td data-k="O que acontece">Nenhum software de DNS é instalado. O painel mostra os registros a adicionar no seu provedor e o que a internet responde para cada um; ele não grava nada no provedor.</td></tr>
+<tr><th scope="row">Dois servidores (opcional)</th><td data-k="O que acontece">O segundo servidor mantém uma cópia do DNS. Ele se junta com um código que é mostrado uma única vez e vale por 24 horas. Cada servidor tem sua própria licença.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" id="how" aria-labelledby="h-how">
+<header><span class="num">4</span><h2 id="h-how">Como o CelikPanel altera seu servidor</h2><p>As regras que toda alteração segue.</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Tabela 4 · Regras das alterações</caption>
+<thead><tr><th scope="col">Regra</th><th scope="col">O que significa</th></tr></thead>
+<tbody>
+<tr><th scope="row">Primeiro, a confirmação</th><td data-k="O que significa">As alterações no servidor (instalar componentes, o assistente de configuração, atualizações) mostram o que vão fazer e aguardam sua confirmação.</td></tr>
+<tr><th scope="row">Uma única vez</th><td data-k="O que significa">Um clique repetido ou uma solicitação reenviada nunca executa uma alteração duas vezes.</td></tr>
+<tr><th scope="row">Uma de cada vez</th><td data-k="O que significa">As alterações que afetam o servidor todo (instalações, configuração, atualizações) são executadas uma de cada vez; outra espera ou é recusada até a primeira terminar.</td></tr>
+<tr><th scope="row">Os serviços do próprio sistema</th><td data-k="O que significa">Sites, e-⁠mail, DNS e bancos de dados funcionam como serviços do próprio sistema e continuam funcionando quando o painel para.</td></tr>
+<tr><th scope="row">Suas edições são mantidas</th><td data-k="O que significa">Um arquivo de configuração que você alterou manualmente é mantido; o CelikPanel coloca sua própria versão ao lado e avisa você.</td></tr>
+<tr><th scope="row">Dois serviços</th><td data-k="O que significa">O painel acessível pela web nunca é executado como root. Somente o agente local pode alterar o sistema.</td></tr>
+<tr><th scope="row">Sua senha fica no seu servidor</th><td data-k="O que significa">O primeiro administrador é criado no seu servidor; a senha nunca é enviada a este site.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="part" aria-labelledby="h-installed">
+<header><span class="num">5</span><h2 id="h-installed">Já está instalado?</h2></header>
+<div>
+<p>Atualize dentro do seu painel, em “Settings”, “CelikPanel updates”. Somente o proprietário inicia a atualização; nada se instala sozinho. Se uma atualização falhar depois de ter substituído a versão instalada, o próprio painel restaura a versão anterior e seu banco de dados (as mudanças feitas no painel depois da atualização são perdidas); se ela parar antes disso, nada foi alterado. A tela de atualização informa qual dos dois casos ocorreu.</p>
+<p class="more"><a href="../en/releases.html">Notas de versão e arquivos</a> <small class="in-en">(em inglês)</small><span class="sep" aria-hidden="true">·</span><a href="../guide/en/panel-settings.html">Como funcionam as atualizações</a> <small class="in-en">(em inglês)</small></p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Um painel de controle de hospedagem para servidores Linux.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Produto</h2><ul>
+<li><a href="systems.html">Sistemas</a></li>
+<li><a href="technical-details.html">Detalhes técnicos</a></li>
+<li><a href="download.html">Instalar</a></li>
+<li><a href="pricing.html">Grátis</a></li>
+<li><a href="../en/releases.html">Versões</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="../en/changelog.html">Registro de alterações</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="../guide/en/">Guia do usuário</a> <small class="in-en">(em inglês)</small></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Conta</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Entrar</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="../account/?action=register&amp;lang=en">Criar uma conta</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="../account/?action=terms&amp;lang=en">Termos e aviso de dados</a> <small class="in-en">(em inglês)</small></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contato</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Relato de segurança privado</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="../en/problems.html">Problemas conhecidos</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Relatar um erro</a> <small class="in-en">(em inglês)</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Sugerir um recurso</a> <small class="in-en">(em inglês)</small></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

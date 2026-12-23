@@ -53,11 +53,11 @@ def json_bytes(value: object) -> bytes:
 def build_site(root: Path) -> tuple[int, set[str], int]:
     root_files = {
         "index.html": b"<!doctype html><title>CelikPanel</title>\n",
-        "tr/index.html": b"<!doctype html><title>CelikPanel TR</title>\n",
-        "download.html": b"<!doctype html><title>Download</title>\n",
-        "tr/indir.html": b"<!doctype html><title>Indir</title>\n",
-        "technical.html": b"<!doctype html><title>Moved</title>\n",
-        "systems.html": b"<!doctype html><title>Supported systems</title>\n",
+        "indir.html": b"<!doctype html><title>Indir</title>\n",
+        "en/index.html": b"<!doctype html><title>CelikPanel EN</title>\n",
+        "en/download.html": b"<!doctype html><title>Download</title>\n",
+        "ar/index.html": b"<!doctype html><title>CelikPanel AR</title>\n",
+        "systems.html": b"<!doctype html><title>Moved</title>\n",
         "assets/favicon-v2.svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>\n',
         "assets/site.css": b"body { color: #10213a; }\n",
         "assets/public.css": b"body { color: #0e1f3d; }\n",
@@ -329,8 +329,8 @@ class PublicPortalVerifierTests(unittest.TestCase):
         self.assertEqual(summary["phase"], "full")
         self.assertEqual(summary["requests"], 24)
         self.assertEqual(summary["request_limit"], VERIFIER.HARD_REQUEST_LIMIT)
-        expected_visual_paths = {"/" + relative for relative in ("index.html", "tr/index.html", "download.html", "tr/indir.html", "systems.html",
-             "technical.html", "assets/public.css", "assets/home.css", "assets/site.css",
+        expected_visual_paths = {"/" + relative for relative in ("index.html", "indir.html", "en/index.html", "en/download.html", "ar/index.html",
+             "systems.html", "assets/public.css", "assets/home.css", "assets/site.css",
              "assets/favicon-v2.svg", "assets/shots/overview-en-light.webp",
              "assets/shots/overview-tr-light.webp")}
         self.assertTrue(expected_visual_paths.issubset(self.server.request_paths))
@@ -361,8 +361,8 @@ class PublicPortalVerifierTests(unittest.TestCase):
         self.assertEqual(self.server.historical_requests, [])
 
     def test_visual_asset_tampering_fails_before_archive(self):
-        for relative in ("index.html", "tr/index.html", "download.html", "tr/indir.html", "systems.html",
-             "technical.html", "assets/public.css", "assets/home.css", "assets/site.css",
+        for relative in ("index.html", "indir.html", "en/index.html", "en/download.html", "ar/index.html",
+             "systems.html", "assets/public.css", "assets/home.css", "assets/site.css",
              "assets/favicon-v2.svg", "assets/shots/overview-en-light.webp",
              "assets/shots/overview-tr-light.webp"):
             with self.subTest(relative=relative):

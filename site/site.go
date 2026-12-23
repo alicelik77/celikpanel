@@ -21,34 +21,97 @@ import (
 //go:embed templates/*.html text/*.json assets/* changelog/*.json problems.json
 var sources embed.FS
 
+// language is one language of the site: the folder its pages live in (the root
+// for Turkish), the tag a browser reads, its own name in the language switch
+// and the direction it is written in.
+type language struct {
+	Folder, Tag, Name, Dir string
+}
+
 // The languages, in the order the language switch shows them.
-var languages = []string{"en", "tr"}
+var languages = []string{"tr", "en", "de", "fr", "cn", "ar", "ru", "es", "pt"}
+
+var languageOf = map[string]language{
+	"tr": {"", "tr", "Türkçe", "ltr"},
+	"en": {"en/", "en", "English", "ltr"},
+	"de": {"de/", "de", "Deutsch", "ltr"},
+	"fr": {"fr/", "fr", "Français", "ltr"},
+	"cn": {"cn/", "zh-Hans", "简体中文", "ltr"},
+	"ar": {"ar/", "ar", "العربية", "rtl"},
+	"ru": {"ru/", "ru", "Русский", "ltr"},
+	"es": {"es/", "es", "Español", "ltr"},
+	"pt": {"pt/", "pt", "Português", "ltr"},
+}
+
+// Turkish and English carry the whole site and are the languages of the
+// guide, the account, the support form and the panel's own screens.
+var fullLanguages = []string{"tr", "en"}
+
+// full is the language of those parts for a page in lang: Turkish for the
+// Turkish pages, English for all others.
+func full(lang string) string {
+	if lang == "tr" {
+		return "tr"
+	}
+	return "en"
+}
 
 // Every page: its key (template and catalogue prefix) and its output path per
-// language. English is the root of the site; Turkish lives under tr/.
-// /systems.html keeps its old address; /technical.html becomes a pointer to
-// the download page, where its content now lives.
+// language. Turkish is the root of the site and keeps its own file names;
+// every other language lives in its folder under the English ones. A page that
+// exists in Turkish and English only is linked in English by the others.
 var pages = []struct {
 	Key   string
 	Paths map[string]string
 }{
-	{"home", map[string]string{"en": "index.html", "tr": "tr/index.html"}},
-	{"technical", map[string]string{"en": "technical-details.html", "tr": "tr/teknik-bilgiler.html"}},
-	{"pricing", map[string]string{"en": "pricing.html", "tr": "tr/fiyat.html"}},
-	{"download", map[string]string{"en": "download.html", "tr": "tr/indir.html"}},
-	{"systems", map[string]string{"en": "systems.html", "tr": "tr/sistemler.html"}},
-	{"releases", map[string]string{"en": "releases.html", "tr": "tr/surumler.html"}},
-	{"changelog", map[string]string{"en": "changelog.html", "tr": "tr/degisiklikler.html"}},
-	{"problems", map[string]string{"en": "problems.html", "tr": "tr/sorunlar.html"}},
+	{"home", inEvery("index.html", "index.html")},
+	{"technical", inEvery("teknik-bilgiler.html", "technical-details.html")},
+	{"pricing", inEvery("fiyat.html", "pricing.html")},
+	{"download", inEvery("indir.html", "download.html")},
+	{"systems", inEvery("sistemler.html", "systems.html")},
+	{"releases", map[string]string{"en": "en/releases.html", "tr": "surumler.html"}},
+	{"changelog", map[string]string{"en": "en/changelog.html", "tr": "degisiklikler.html"}},
+	{"problems", map[string]string{"en": "en/problems.html", "tr": "sorunlar.html"}},
 }
 
-// Old addresses that are now pointers to a section of a new page.
+func inEvery(tr, others string) map[string]string {
+	paths := map[string]string{"tr": tr}
+	for _, lang := range languages {
+		if lang != "tr" {
+			paths[lang] = languageOf[lang].Folder + others
+		}
+	}
+	return paths
+}
+
+// Every address the site had while it was in two languages, when English was at the
+// root and Turkish under tr/. Each stays for good as a small page that leads to
+// the page's new address, part of the page included (problems.html#CP-2026-1):
+// installed panels, the guide and other people's pages keep linking them. The
+// old English home page is the one that cannot stay, because the Turkish home
+// is there now; boot.js knows its parts.
 var moved = []struct {
 	Path     string
 	Target   string // page key
-	Fragment map[string]string
+	Lang     string
+	Fragment map[string]string // a fixed part of the target, or none
 }{
-	{"technical.html", "download", map[string]string{"en": "how", "tr": "nasil"}},
+	{"technical-details.html", "technical", "en", nil},
+	{"pricing.html", "pricing", "en", nil},
+	{"download.html", "download", "en", nil},
+	{"systems.html", "systems", "en", nil},
+	{"releases.html", "releases", "en", nil},
+	{"changelog.html", "changelog", "en", nil},
+	{"problems.html", "problems", "en", nil},
+	{"technical.html", "download", "en", map[string]string{"en": "how", "tr": "nasil"}},
+	{"tr/index.html", "home", "tr", nil},
+	{"tr/teknik-bilgiler.html", "technical", "tr", nil},
+	{"tr/fiyat.html", "pricing", "tr", nil},
+	{"tr/indir.html", "download", "tr", nil},
+	{"tr/sistemler.html", "systems", "tr", nil},
+	{"tr/surumler.html", "releases", "tr", nil},
+	{"tr/degisiklikler.html", "changelog", "tr", nil},
+	{"tr/sorunlar.html", "problems", "tr", nil},
 }
 
 // Files copied verbatim from assets/ into <out>/assets/.
@@ -99,7 +162,25 @@ func loadCatalogues() (map[string]catalogue, error) {
 		}
 		result[lang] = text
 	}
+	// The other seven files hold only what is translated: a part's address is
+	// the English one, and a text that English and Turkish write alike (a
+	// name, a version, a date) is the same everywhere unless the file has its
+	// own.
+	for _, lang := range languages {
+		if lang == full(lang) {
+			continue
+		}
+		for key, value := range result["en"] {
+			if _, ok := result[lang][key]; !ok && sameEverywhere(result, key) {
+				result[lang][key] = value
+			}
+		}
+	}
 	return result, nil
+}
+
+func sameEverywhere(text map[string]catalogue, key string) bool {
+	return strings.HasSuffix(key, ".id") || text["en"][key] == text["tr"][key]
 }
 
 // view is what a page template sees.
@@ -125,8 +206,13 @@ func pagePath(key, lang string) (string, bool) {
 	return "", false
 }
 
+// address is a page's public address.
+func address(p string) string {
+	return "https://celikpanel.net/" + strings.TrimSuffix(p, "index.html")
+}
+
 // href is the relative address of another page from this one. Published
-// pages name a directory's index by the directory (./, tr/); the disk
+// pages name a directory's index by the directory (./, en/); the disk
 // preview names the file, because a browser opens a directory listing from
 // disk.
 func (v view) href(target string) string {
@@ -158,7 +244,7 @@ func (v view) href(target string) string {
 // renderer renders every page and records the catalogue keys it used.
 type renderer struct {
 	text     map[string]catalogue
-	used     map[string]bool
+	used     map[string]map[string]bool // by language
 	preview  bool
 	releases []changelogRelease
 	cases    []problemCase
@@ -172,11 +258,35 @@ func (r *renderer) funcs(v view) template.FuncMap {
 		if !ok {
 			return "", fmt.Errorf("catalogue %s has no key %q (page %s)", v.Lang, key, v.Path)
 		}
-		r.used[key] = true
+		r.use(v.Lang, key)
 		return value, nil
 	}
+	written := func(value string) string {
+		if v.Lang != full(v.Lang) {
+			value = strings.NewReplacer("E-Mail", "E-\u2060Mail", "e-mail", "e-\u2060mail").Replace(value) // no line ends in "E-"
+		}
+		if languageOf[v.Lang].Dir == "rtl" {
+			return isolate(value)
+		}
+		return value
+	}
 	funcs := template.FuncMap{
-		"t": lookup,
+		"t": func(key string) (string, error) {
+			value, err := lookup(key)
+			if strings.HasSuffix(key, ".id") {
+				return value, err // an address, not a text
+			}
+			return written(value), err
+		},
+		// tp is the bare text, for the title and the description.
+		"tp": lookup,
+		// punct is a mark between two parts of a line, as the language writes it.
+		"punct": func(mark string) string {
+			if own, ok := punctuation[v.Lang][mark]; ok {
+				return own
+			}
+			return mark + " "
+		},
 		// th returns reviewed catalogue markup; only keys ending in "_html"
 		// may carry it, and only the few inline elements allowedMarkup names.
 		"th": func(key string) (template.HTML, error) {
@@ -184,10 +294,13 @@ func (r *renderer) funcs(v view) template.FuncMap {
 				return "", fmt.Errorf("th used on %q, which is not an _html key", key)
 			}
 			value, err := lookup(key)
-			return template.HTML(value), err
+			return template.HTML(written(value)), err
 		},
 		"link": func(key string, fragment ...string) (string, error) {
 			target, ok := pagePath(key, v.Lang)
+			if !ok {
+				target, ok = pagePath(key, "en")
+			}
 			if !ok {
 				return "", fmt.Errorf("no page %q in %s", key, v.Lang)
 			}
@@ -205,26 +318,41 @@ func (r *renderer) funcs(v view) template.FuncMap {
 			}
 			return v.href(target), nil
 		},
+		// english stands beside a link that opens in English although the page
+		// is in one of the seven languages without that page: it says so in the
+		// reader's language. Without a page key the target is never translated.
+		"english": func(key ...string) (template.HTML, error) {
+			if v.Lang == full(v.Lang) {
+				return "", nil
+			}
+			if len(key) > 0 {
+				if _, ok := pagePath(key[0], v.Lang); ok {
+					return "", nil
+				}
+			}
+			note, err := lookup("common.english")
+			return template.HTML(` <small class="in-en">` + template.HTMLEscapeString(note) + `</small>`), err
+		},
 		"asset": func(name string) string { return v.root() + "assets/" + name },
 		"guide": func(chapter string) string {
 			if chapter == "" {
 				if v.Preview {
-					return v.root() + "guide/" + v.Lang + "/index.html"
+					return v.root() + "guide/" + full(v.Lang) + "/index.html"
 				}
-				return v.root() + "guide/" + v.Lang + "/"
+				return v.root() + "guide/" + full(v.Lang) + "/"
 			}
-			return v.root() + "guide/" + v.Lang + "/" + chapter + ".html"
+			return v.root() + "guide/" + full(v.Lang) + "/" + chapter + ".html"
 		},
 		// account names the existing membership pages (portal-membership,
 		// unchanged by this site).
 		"account": func(action string) string {
-			return v.root() + "account/?action=" + action + "&lang=" + v.Lang
+			return v.root() + "account/?action=" + action + "&lang=" + full(v.Lang)
 		},
 		"feedback": func(kind string) (string, error) {
 			const base = "https://github.com/alicelik77/celikpanel-feedback"
 			switch kind {
 			case "bug", "feature":
-				return base + "/issues/new?template=" + kind + "_" + v.Lang + ".yml", nil
+				return base + "/issues/new?template=" + kind + "_" + full(v.Lang) + ".yml", nil
 			case "security":
 				return base + "/security/advisories/new", nil
 			}
@@ -234,11 +362,11 @@ func (r *renderer) funcs(v view) template.FuncMap {
 			return "https://github.com/alicelik77/celikpanel/blob/main/" + file
 		},
 		"screen": func(name string) (map[string]any, error) {
-			size, ok := parts[name+"-"+v.Lang]
+			size, ok := parts[name+"-"+full(v.Lang)]
 			if !ok {
 				return nil, fmt.Errorf("no panel screen %q", name)
 			}
-			file := v.root() + "assets/shots/" + name + "-" + v.Lang + "-light"
+			file := v.root() + "assets/shots/" + name + "-" + full(v.Lang) + "-light"
 			phone := ""
 			if size[2] > 0 {
 				phone = file + "-phone.webp"
@@ -274,20 +402,88 @@ func (r *renderer) funcs(v view) template.FuncMap {
 			}
 			return "", fmt.Errorf("unknown marker %q", which)
 		},
-		"langs": func() []string { return languages },
+		// langs are the languages this page exists in, for the language
+		// switch and the page's alternates; offer is what the switch's script
+		// says in that language to a reader of it (public.js).
+		"langs": func() ([]map[string]string, error) {
+			var out []map[string]string
+			for _, lang := range languages {
+				target, ok := pagePath(v.Key, lang)
+				if !ok {
+					continue
+				}
+				own := languageOf[lang]
+				entry := map[string]string{"Tag": own.Tag, "Name": own.Name, "Dir": own.Dir, "Here": "", "Href": v.href(target), "Address": address(target)}
+				if lang == v.Lang {
+					entry["Here"] = "yes"
+				}
+				for field, key := range map[string]string{"Offer": "lang.offer", "Close": "lang.close"} {
+					value, ok := r.text[lang][key]
+					if !ok {
+						return nil, fmt.Errorf("catalogue %s has no key %q", lang, key)
+					}
+					r.use(lang, key)
+					entry[field] = value
+				}
+				out = append(out, entry)
+			}
+			return out, nil
+		},
+		"tag":  func() string { return languageOf[v.Lang].Tag },
+		"dir":  func() string { return languageOf[v.Lang].Dir },
+		"name": func() string { return languageOf[v.Lang].Name },
 		"canonical": func() string {
 			p, _ := pagePath(v.Key, v.Lang)
-			return "https://celikpanel.net/" + strings.TrimSuffix(p, "index.html")
+			return address(p)
 		},
-		"absolute": func(lang string) string {
-			p, _ := pagePath(v.Key, lang)
-			return "https://celikpanel.net/" + strings.TrimSuffix(p, "index.html")
+		"default": func() string {
+			p, _ := pagePath(v.Key, "en")
+			return address(p)
 		},
 	}
 	for name, fn := range r.recordFuncs(v, lookup) {
 		funcs[name] = fn
 	}
 	return funcs
+}
+
+func (r *renderer) use(lang, key string) {
+	if r.used[lang] == nil {
+		r.used[lang] = map[string]bool{}
+	}
+	r.used[lang][key] = true
+}
+
+// The marks that stand in the templates between two parts of a line; every
+// other language writes the mark and a space.
+var punctuation = map[string]map[string]string{
+	"cn": {",": "，", ";": "；", ":": "："},
+	"ar": {",": "، ", ";": "؛ "},
+	"fr": {";": "\u00a0; ", ":": "\u00a0: "},
+}
+
+var (
+	// A run of Latin letters, digits and what joins them: a name, a version, a
+	// date, an address, a command. A placeholder the builder fills is one whole
+	// run: a mark inside it would leave it unfilled.
+	latinRun  = regexp.MustCompile(`@@CP_[A-Z0-9_]+@@|(?:≤ )?[A-Za-z0-9]+(?:[A-Za-z0-9]|[-._/:+%@](?:[A-Za-z0-9])| / [0-9]| [A-Za-z0-9])*`)
+	markupRun = regexp.MustCompile(`<code>.*?</code>|<[^>]*>`)
+)
+
+// isolate keeps every Latin run of a right-to-left text together and in its own
+// order (Unicode's LRI and PDI, invisible characters): without it "2026-09-05"
+// or "PHP 8.4" is drawn back to front. Markup and commands are left alone.
+func isolate(text string) string {
+	mark := func(s string) string { return latinRun.ReplaceAllString(s, "\u2066$0\u2069") }
+	var out strings.Builder
+	last := 0
+	for _, at := range markupRun.FindAllStringIndex(text, -1) {
+		out.WriteString(mark(text[last:at[0]]))
+		out.WriteString(text[at[0]:at[1]])
+		last = at[1]
+	}
+	out.WriteString(mark(text[last:]))
+	return out.String()
 }
 
 func (r *renderer) base() (*template.Template, error) {
@@ -336,7 +532,7 @@ func tidy(page []byte) []byte {
 }
 
 // render returns every generated file by its path below the site root.
-func render(preview bool) (map[string][]byte, map[string]bool, error) {
+func render(preview bool) (map[string][]byte, map[string]map[string]bool, error) {
 	text, err := loadCatalogues()
 	if err != nil {
 		return nil, nil, err
@@ -345,13 +541,13 @@ func render(preview bool) (map[string][]byte, map[string]bool, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	r := &renderer{text: text, used: map[string]bool{}, preview: preview, releases: releases, cases: cases}
+	r := &renderer{text: text, used: map[string]map[string]bool{}, preview: preview, releases: releases, cases: cases}
 	files := map[string][]byte{}
 	for _, page := range pages {
 		for _, lang := range languages {
 			out, ok := page.Paths[lang]
 			if !ok {
-				return nil, nil, fmt.Errorf("page %s has no %s path", page.Key, lang)
+				continue
 			}
 			body, err := r.page(page.Key, lang, out)
 			if err != nil {
@@ -361,7 +557,7 @@ func render(preview bool) (map[string][]byte, map[string]bool, error) {
 		}
 	}
 	for _, item := range moved {
-		body, err := r.movedPage(item.Path, item.Target, item.Fragment)
+		body, err := r.movedPage(item.Path, item.Target, item.Lang, item.Fragment)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", item.Path, err)
 		}
@@ -421,42 +617,50 @@ func minifyCSS(source []byte) []byte {
 
 var cssDeclaration = regexp.MustCompile(`[{;]-{0,2}[a-z][-a-z]*: `)
 
-// movedPage is a small bilingual pointer for an old address. Without
-// JavaScript it moves to the English section after a moment; boot.js moves a
-// visitor who chose Turkish to the Turkish one at once.
-func (r *renderer) movedPage(out, target string, fragment map[string]string) ([]byte, error) {
+// movedPage is the small page of an old address, in the language the address
+// was in, with the other language's link below. boot.js goes on to the new
+// address at once and takes the part of the page along; without JavaScript the
+// browser does the same without the part.
+func (r *renderer) movedPage(out, target, lang string, fragment map[string]string) ([]byte, error) {
 	base, err := r.base()
 	if err != nil {
 		return nil, err
 	}
-	v := view{Key: "moved", Lang: "en", Path: out, Preview: r.preview}
-	links := map[string]string{}
-	for _, lang := range languages {
+	v := view{Key: "moved", Lang: lang, Path: out, Preview: r.preview}
+	other := "tr"
+	if lang == "tr" {
+		other = "en"
+	}
+	says := "moved.text"
+	if fragment != nil {
+		says = "moved.technical"
+	}
+	var ways []map[string]string
+	for _, lang := range []string{lang, other} {
 		p, ok := pagePath(target, lang)
 		if !ok {
 			return nil, fmt.Errorf("no %s page %q", lang, target)
 		}
-		links[lang] = v.href(p) + "#" + fragment[lang]
+		way := map[string]string{"Tag": languageOf[lang].Tag, "Href": v.href(p), "Address": address(p)}
+		if fragment != nil {
+			way["Href"] += "#" + fragment[lang]
+		}
+		for field, key := range map[string]string{"Title": "moved.title", "Text": says, "Link": target + ".title"} {
+			value, ok := r.text[lang][key]
+			if !ok {
+				return nil, fmt.Errorf("catalogue %s has no key %q", lang, key)
+			}
+			r.use(lang, key)
+			way[field] = value
+		}
+		ways = append(ways, way)
 	}
 	set, err := base.Clone()
 	if err != nil {
 		return nil, err
 	}
-	en, tr := r.text["en"], r.text["tr"]
-	for _, key := range []string{"moved.title", "moved.text", "moved.link"} {
-		if _, ok := en[key]; !ok {
-			return nil, fmt.Errorf("catalogue en has no key %q", key)
-		}
-		if _, ok := tr[key]; !ok {
-			return nil, fmt.Errorf("catalogue tr has no key %q", key)
-		}
-		r.used[key] = true
-	}
 	data := map[string]any{
-		"View": v, "EN": links["en"], "TR": links["tr"],
-		"TitleEN": en["moved.title"], "TitleTR": tr["moved.title"],
-		"TextEN": en["moved.text"], "TextTR": tr["moved.text"],
-		"LinkEN": en["moved.link"], "LinkTR": tr["moved.link"],
+		"To": ways[0], "Ways": ways,
 		"CSS": v.root() + "assets/public.css", "Pages": v.root() + "assets/pages.css", "Boot": v.root() + "assets/boot.js",
 		"Icon": v.root() + "assets/favicon-v2.svg",
 	}

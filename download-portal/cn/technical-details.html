@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-Hans" data-page="technical">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技术细节 · CelikPanel</title>
+<meta name="description" content="CelikPanel 的技术细节：系统、服务器上的服务、客户之间的隔离、测量结果、许可证和版本。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/cn/technical-details.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/teknik-bilgiler.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/technical-details.html">
+<link rel="alternate" hreflang="de" href="https://celikpanel.net/de/technical-details.html">
+<link rel="alternate" hreflang="fr" href="https://celikpanel.net/fr/technical-details.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://celikpanel.net/cn/technical-details.html">
+<link rel="alternate" hreflang="ar" href="https://celikpanel.net/ar/technical-details.html">
+<link rel="alternate" hreflang="ru" href="https://celikpanel.net/ru/technical-details.html">
+<link rel="alternate" hreflang="es" href="https://celikpanel.net/es/technical-details.html">
+<link rel="alternate" hreflang="pt" href="https://celikpanel.net/pt/technical-details.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/technical-details.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> 首页</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>菜单</button>
+<nav id="menu" aria-label="主菜单"><ul>
+<li><a href="./#features">功能</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="technical-details.html" aria-current="page">技术细节</a></li>
+<li><a href="../guide/en/">指南</a> <small class="in-en">（英文）</small></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">语言：</span>简体中文</summary><ul>
+<li><a href="../teknik-bilgiler.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="../en/technical-details.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+<li><a href="../de/technical-details.html" hreflang="de" lang="de" dir="ltr" data-set-lang="de" data-offer="Diese Seite gibt es auch auf Deutsch" data-close="Schließen">Deutsch</a></li>
+<li><a href="../fr/technical-details.html" hreflang="fr" lang="fr" dir="ltr" data-set-lang="fr" data-offer="Cette page existe aussi en français" data-close="Fermer">Français</a></li>
+<li><a href="technical-details.html" hreflang="zh-Hans" lang="zh-Hans" dir="ltr" aria-current="true" data-set-lang="zh-Hans" data-offer="本页也有中文版" data-close="关闭">简体中文</a></li>
+<li><a href="../ar/technical-details.html" hreflang="ar" lang="ar" dir="rtl" data-set-lang="ar" data-offer="هذه الصفحة متاحة أيضًا بالعربية" data-close="إغلاق">العربية</a></li>
+<li><a href="../ru/technical-details.html" hreflang="ru" lang="ru" dir="ltr" data-set-lang="ru" data-offer="Эта страница есть и на русском языке" data-close="Закрыть">Русский</a></li>
+<li><a href="../es/technical-details.html" hreflang="es" lang="es" dir="ltr" data-set-lang="es" data-offer="Esta página también está en español" data-close="Cerrar">Español</a></li>
+<li><a href="../pt/technical-details.html" hreflang="pt" lang="pt" dir="ltr" data-set-lang="pt" data-offer="Esta página também está em português" data-close="Fechar">Português</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">安装</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>技术细节</h1>
+<p class="def">系统、服务器上的服务、客户之间的隔离、测量结果、许可证和版本，都在一页上。</p>
+<div class="actions">
+<a class="btn primary" href="download.html">安装到全新的服务器</a>
+<a class="btn plain" href="pricing.html">许可条款</a>
+</div>
+<div class="sheet">
+<dl class="spec" aria-label="规格">
+<div><dt>系统</dt><dd>Ubuntu 26.04 <small>（当前版本已在此系统上测试）</small><br>Debian 13、Ubuntu 24.04、Debian 12、Ubuntu 22.04 <small>（受支持）</small><br>Arch Linux <small>（实验性，新版本不在此系统上测试）</small><br>amd64</dd></div>
+<div><dt>网站</dt><dd>Nginx；PHP-FPM，每个网站可选择各自的 PHP 版本；静态网站；Node.js 和 Python 应用（可选）</dd></div>
+<div><dt>邮件</dt><dd>Postfix、Dovecot、Rspamd；Roundcube 网页邮箱</dd></div>
+<div><dt>DNS</dt><dd>本服务器上的 BIND（部分系统也可用 PowerDNS），或外部服务商；保存 DNS 副本的第二台服务器为可选</dd></div>
+<div><dt>数据库</dt><dd>MariaDB、PostgreSQL</dd></div>
+<div><dt>备份</dt><dd>网站备份，可手动或按计划进行，保存在服务器上；远程副本（S3 兼容存储或 SFTP）为可选</dd></div>
+<div><dt>用户</dt><dd>管理员、代理商、客户以及客户的团队成员；带限额的套餐</dd></div>
+<div><dt>许可证</dt><dd>免费，无需银行卡。每台服务器一个许可证，每年免费续期</dd></div>
+<div><dt>版本</dt><dd><a class="mono" href="../en/releases.html">@@CP_RELEASE_VERSION@@</a> <small class="in-en">（英文）</small>，<time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time>；使用 Ed25519 签名</dd></div>
+<div><dt>状态</dt><dd>测试版（Beta）：每天在我们自己的服务器上使用；在依赖它之前，请先用您自己的负载试用</dd></div>
+</dl>
+<figure class="fig">
+<picture>
+<source media="(max-width: 640px)" srcset="../assets/shots/overview-en-light-phone.webp" width="780" height="1040">
+<img src="../assets/shots/overview-en-light.webp" srcset="../assets/shots/overview-en-light.webp 1280w, ../assets/shots/overview-en-light-2x.webp 2560w" sizes="(max-width: 1100px) 94vw, 710px" width="1280" height="800" alt="CelikPanel 中域名 magaza.celikpanel.net 的概览：域名已连接，证书还有 78 天有效期，邮件设置完整，最近一次备份是今天。" decoding="async">
+</picture>
+<figcaption>域名概览。真实的面板，使用示例数据。</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="h-install">
+<header><span class="num">1</span><h2 id="h-install">系统</h2><p>当前版本在哪里测试过，以及还支持哪些系统。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 1 · 操作系统（各发行版日期核对于 2026 年 10 月 24 日）</caption>
+<thead><tr><th scope="col">系统</th><th scope="col">状态</th><th scope="col">发行版提供安全更新至</th><th scope="col">系统更新</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="状态"><span class="tag ok">已测试</span></td><td class="v" data-k="发行版提供安全更新至">见 ubuntu.com/about/release-cycle</td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2030-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2029-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2028-06-30</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="状态"><span class="tag no">受支持</span></td><td class="v" data-k="发行版提供安全更新至"><span class="nowrap">2027-05</span></td><td data-k="系统更新">自动或手动，由您选择</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">滚动发行</span></th><td data-k="状态"><span class="tag no">实验性</span></td><td data-k="发行版提供安全更新至">无终止日期</td><td data-k="系统更新">手动，进行完整升级</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">已测试：当前版本发布前在该系统上运行过。受支持：CelikPanel 可以在该系统上安装和运行；当前版本发布前没有在该系统上运行过。实验性（Arch Linux）：CelikPanel 可以在它目前的状态下安装和运行；新版本不在该系统上测试，滚动更新也可能改变可用的功能。它适合用来试用 CelikPanel，不适合您所依赖的服务器。Debian 的日期包含 Debian LTS；Ubuntu 的日期为标准支持期，不含 ESM。安装包为 amd64 构建。</p>
+<p class="more"><a href="systems.html">每个系统提供什么，以及如何更新</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-separation">
+<header><span class="num">2</span><h2 id="h-separation">客户之间的隔离</h2><p>哪些措施阻止一个账户接触另一个账户，以及哪些情况不在其范围内。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 2 · 账户之间的隔离，依据截至 0.1.0-beta.1 的发布说明</caption>
+<thead><tr><th scope="col">措施</th><th scope="col">状态</th><th scope="col">自版本</th></tr></thead>
+<tbody>
+<tr><td data-k="措施">每个网站都有自己的系统账户，其 PHP 以该账户运行</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.82 或更早</td></tr>
+<tr><td data-k="措施">Node.js 网站、Python 应用和上传的程序（可选程序）在沙箱中以网站自己的账户运行；已有的 Node.js 网站在管理员迁入后进入沙箱</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.127</td></tr>
+<tr><td data-k="措施">额外的 FTP 和 SFTP 登录只能看到所属网站的一个文件夹，绝不会得到命令行</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.128</td></tr>
+<tr><td data-k="措施">任何客户或代理商都不能占用其他账户的域名或网站账户，也不能占用服务器自身服务的端口（alpha.142 之前已经重叠的名称会列给管理员）</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.142</td></tr>
+<tr><td data-k="措施">网站文件夹中的链接不会提供其他账户的文件</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.142</td></tr>
+<tr><td data-k="措施">来自备份、副本或导入的 SQL 以数据库所有者的权限执行，而不是管理员的权限</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.141</td></tr>
+<tr><td data-k="措施">PostgreSQL 数据库对其他账户关闭：新建的从一开始就关闭；较早的数据库，若一天内没有发现其他账户使用，由面板关闭，否则由管理员在“PostgreSQL”页面上关闭</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.143</td></tr>
+<tr><td data-k="措施">外发邮件只为发件人自己的域名签名（Arch Linux 除外，其 OpenDKIM 无法把签名与登录绑定）</td><td data-k="状态"><span class="tag ok">是，Arch Linux 除外</span></td><td class="v" data-k="自版本">alpha.143</td></tr>
+<tr><td data-k="措施">网页邮箱在服务器上的本地入口只应答 CelikPanel 自己的检查，不应答请求 Roundcube 文件的其他账户</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.145</td></tr>
+<tr><td data-k="措施">网页邮箱以自己的系统账户运行，而不是以可读取每个网站的 Web 服务器账户运行（网页邮箱需要支持访问控制列表的文件系统；若不支持，它仍使用 Web 服务器的账户，面板会予以说明）</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.147</td></tr>
+<tr><td data-k="措施">不再安装 phpMyAdmin 和 phpPgAdmin：由随 CelikPanel 提供的 CelikDBManager 取代，新服务器在首次设置中安装 MariaDB 或 PostgreSQL 时会启用它；在已有其中之一的服务器上，可在“Components”中将其移除，绝不会悄悄移除</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.169</td></tr>
+<tr><td data-k="措施">网站账户不能用 at 安排任务（所有者编写的 at.allow 会保留，其中列出的网站账户会显示给管理员）；在面板之外添加的 crontab 行会为管理员标出</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.147</td></tr>
+<tr><td data-k="措施">发行版自带、以 Web 服务器账户运行的共享 PHP 进程池，在没有任何内容使用时会关闭</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.147</td></tr>
+<tr><td data-k="措施">网站的程序（Node.js 应用、Python 应用、上传的程序、服务应用及其安装、构建和部署步骤）与计划任务共用一个内存、进程和处理器限额，自 alpha.157 起创建的网站的 PHP 也是如此；在这些限额出现之前创建的网站，面板会自行纳入，但单元文件被服务器所有者修改过的程序，以及所有者自己的 cron.allow 中列出的账户的任务除外</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.148</td></tr>
+<tr><td data-k="措施">网站的 PHP 和计划任务在该网站自己的沙箱中运行，使用网站的账户并受其限额约束（alpha.157 之前创建的 PHP 网站仍使用共享的 PHP 服务）</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">alpha.157</td></tr>
+<tr><td data-k="措施">网站自己的 PHP、程序和计划任务看不到其他客户的账户、进程或邮箱列表，也无法在挂载表中看到其他网站的文件夹（网站的 SSH、SFTP 和 FTP 会话，以及 alpha.157 之前创建的网站的 PHP 不在此范围内；计划任务仍可确认它猜到的某个域名在服务器上有网站）</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">beta.1</td></tr>
+<tr><td data-k="措施">对其他账户隐藏邮件地址列表：Postfix 的邮箱列表和转发列表只有 root 和 Postfix 可以读取（自动回复列表仍会列出设有自动回复的邮箱）</td><td data-k="状态"><span class="tag ok">是</span></td><td class="v" data-k="自版本">beta.1</td></tr>
+<tr><td data-k="措施">按邮箱、域名和主机账户限制外发邮件（可选；在管理员开启之前处于关闭状态）</td><td data-k="状态"><span class="tag no">可选</span></td><td class="v" data-k="自版本">alpha.128</td></tr>
+<tr><td data-k="措施">对整个主机账户的处理器和内存限额，包括其网站的 PHP 和计划任务（目前：每个网站有一组限额，用于其程序、计划任务，以及自 alpha.157 起创建的网站的 PHP；PHP 另有按网站设定的内存、运行时间和进程数限制）</td><td data-k="状态"><span class="tag warn">否</span></td><td class="v" data-k="自版本">—</td></tr>
+<tr><td data-k="措施">每个网站使用自己的 Web 服务器组（目前 Web 服务器的组可以读取每个网站的文件夹；链接规则就是屏障）</td><td data-k="状态"><span class="tag warn">否</span></td><td class="v" data-k="自版本">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">否：当前版本中没有。</p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-stops">
+<header><span class="num">3</span><h2 id="h-stops">面板停止时</h2><p>这些服务属于系统本身；CelikPanel 负责管理它们。</p></header>
+<div>
+<div class="split">
+<div><h3>继续运行</h3><ul class="plain">
+<li>网站和 Node.js 应用</li>
+<li>邮件和网页邮箱</li>
+<li>DNS，包括可选备用 DNS 服务器上的副本</li>
+<li>数据库</li>
+<li>计划任务</li>
+<li>网站证书续期，由系统自己的 certbot 定时器完成</li>
+</ul></div>
+<div><h3>仍需要面板</h3><ul class="plain">
+<li>面板和邮件服务器自身证书的续期</li>
+<li>旧版本签发的网站证书，直到重新签发</li>
+<li>开机时恢复防火墙</li>
+<li>发送按计划进行的远程备份（可选功能）</li>
+<li>监控告警</li>
+</ul></div>
+</div>
+<p class="note">不支持从服务器上移除 CelikPanel。 <a href="../guide/en/without-panel.html">不使用面板来管理服务器</a> <small class="in-en">（英文）</small></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-measured">
+<header><span class="num">4</span><h2 id="h-measured">测量结果</h2><p>在真实机器上按所列条件测得。这些数字描述的是这些测试，并不是对每台服务器的保证。</p></header>
+<div>
+<div class="table">
+<table class="stack">
+<caption>表格 3 · 对 2026 年 9 月构建版本的恢复测试</caption>
+<thead><tr><th scope="col">测量项目</th><th scope="col">数值</th><th scope="col">条件</th><th scope="col">日期</th></tr></thead>
+<tbody>
+<tr><th scope="row">从服务器失效到面板重新提供服务（DNS 在 15 秒后应答）</th><td class="v" data-k="数值">105 秒</td><td data-k="条件">第一台服务器因断电停止；准备了一台新机器，并从一个密封归档中恢复</td><td class="v" data-k="日期">2026-09-05</td></tr>
+<tr><th scope="row">断电时归档已存在的时间，丢失的数据</th><td class="v" data-k="数值">40.9 秒 · 0</td><td data-k="条件">这段时间内没有写入，因此没有丢失任何数据</td><td class="v" data-k="日期">2026-09-05</td></tr>
+<tr><th scope="row">接管正在运行的 BIND 期间未得到应答的查询</th><td class="v" data-k="数值">0 / 2508</td><td data-k="条件">Debian 13 上手动安装、为自己的区域应答的 BIND，通过面板接管</td><td class="v" data-k="日期">2026-09-04</td></tr>
+<tr><th scope="row">断电后处理完未完成工作的时间</th><td class="v" data-k="数值">≤ 7 秒</td><td data-k="条件">在真实虚拟机上进行四次断电；每次工作都在无人干预的情况下完成或回滚</td><td class="v" data-k="日期">2026-09-04</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">测试条件和未解决的风险记录在代码仓库中。 <a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RISK-REGISTER.md">风险登记表</a> <small class="in-en">（英文）</small></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-licence">
+<header><span class="num">5</span><h2 id="h-licence">许可证</h2><p>CelikPanel 免费。每台服务器一个许可证；账户、域名和网站数量不计。</p></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>表格 4 · 许可证</caption>
+<tbody>
+<tr><th scope="row">期限</th><td>自创建之日起一年；可在您的账户中免费续期</td></tr>
+<tr><th scope="row">如果无法连接 celikpanel.net</th><td>管理功能最多可继续使用 7 天</td></tr>
+<tr><th scope="row">许可证到期时</th><td>面板的页面会关闭，直到续期；网站、邮件、DNS 和数据库继续运行</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="pricing.html">完整的许可条款</a></p>
+</div>
+</section>
+<section class="part" aria-labelledby="h-release">
+<header><span class="num">6</span><h2 id="h-release">版本与限制</h2><p>已安装的面板只由所有者更新，在面板自己的更新页面上进行。</p></header>
+<div class="split">
+<div>
+<h3>当前版本： <span class="mono">@@CP_RELEASE_VERSION@@</span>，<time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DAY@@</time></h3>
+<p>使用 Ed25519 签名。发布说明列出该版本的提交、在实验环境中测试了什么、没有测试什么，以及已知限制。</p>
+<p>如果更新在替换已安装的版本之后失败，面板会自行恢复上一个版本及其数据库（更新后在面板中所做的更改会丢失）；如果更新在此之前停止，则没有任何改动。更新页面会说明发生的是哪种情况。</p>
+<p><a href="../en/releases.html">发布说明、文件以及如何校验</a> <small class="in-en">（英文）</small></p>
+<p><a href="../en/changelog.html">各版本的变化</a> <small class="in-en">（英文）</small><span class="sep" aria-hidden="true">·</span><a href="../en/problems.html">已知问题以及如何报告问题</a> <small class="in-en">（英文）</small></p>
+</div>
+<div>
+<h3>不包含</h3>
+<ul class="plain">
+<li>Apache 和 Exim：CelikPanel 使用 Nginx 和 Postfix</li>
+<li>在面板中备份整台服务器：系统部分请使用服务器提供商的快照</li>
+<li>从服务器上移除面板</li>
+<li>按账户设定的处理器和内存限额</li>
+<li>amd64 以外的处理器</li>
+</ul>
+</div>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>面向 Linux 服务器的主机控制面板。</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">产品</h2><ul>
+<li><a href="systems.html">系统</a></li>
+<li><a href="technical-details.html">技术细节</a></li>
+<li><a href="download.html">安装</a></li>
+<li><a href="pricing.html">免费</a></li>
+<li><a href="../en/releases.html">版本</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/changelog.html">更新日志</a> <small class="in-en">（英文）</small></li>
+<li><a href="../guide/en/">用户指南</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">账户</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">登录</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=register&amp;lang=en">创建账户</a> <small class="in-en">（英文）</small></li>
+<li><a href="../account/?action=terms&amp;lang=en">条款与数据说明</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">联系我们</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">私下报告安全问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="../en/problems.html">已知问题</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">报告错误</a> <small class="in-en">（英文）</small></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">提出功能建议</a> <small class="in-en">（英文）</small></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

@@ -1,8 +1,11 @@
 // Command site builds the public website of CelikPanel (celikpanel.net).
 //
 // The pages are static HTML generated from Go html/template templates
-// (templates/) and one text catalogue per language (text/en.json,
-// text/tr.json). The stylesheet and the two small scripts (assets/) are
+// (templates/) and one text catalogue per language (text/). Turkish is at the
+// root of the site and every other language in its folder (en/, de/, fr/, cn/,
+// ar/, ru/, es/, pt/). Turkish and English carry the whole site; the other
+// seven carry the home, free, technical details, download and systems pages
+// and link the English page for the rest, saying so. The stylesheet and the two small scripts (assets/) are
 // copied beside them. Nothing is needed at run time: every page reads without
 // JavaScript, makes no outside request and keeps to the portal's strict
 // Content-Security-Policy (no inline script or style).
@@ -22,10 +25,12 @@
 // fails when a template, a catalogue or an asset changed without running
 // `go run ./site` again.
 //
-// Adding a page: add its two output paths to `pages` in site.go, write
+// Adding a page: add its output paths to `pages` in site.go, write
 // templates/<key>.html defining "lead" (the page's statement) and "main"
-// (its numbered parts), add <key>.title and <key>.description (and its text)
-// to both catalogues, give every text that holds a number its source in
+// (its numbered parts), add the generated paths to SITE_OWN_FILES in
+// deploy/promote-download-portal.py, add <key>.title and <key>.description (and its text)
+// to every catalogue whose language has the page (the seven leave out what
+// English and Turkish write alike), give every text that holds a number its source in
 // site/sources.json (a "cite" of path:line and a phrase of that line in
 // "says": the phrase is the proof, the line number is kept current with
 // -fix-sources), link the page from the navigation if it belongs there, then

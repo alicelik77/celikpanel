@@ -134,7 +134,7 @@
 </ol>
 <div>
 {{template "screen" (dict "Name" "copy" "Sizes" "(max-width: 1000px) 94vw, 740px")}}
-<p class="small">{{t "front.copy.where"}} <a href="{{guide "mail"}}#copy">{{t "front.copy.guide"}}</a></p>
+<p class="small">{{t "front.copy.where"}} <a href="{{guide "mail"}}#copy">{{t "front.copy.guide"}}</a>{{english}}</p>
 </div>
 </div>
 </div>
@@ -158,7 +158,7 @@
 <div class="wire" aria-hidden="true"></div>
 <div class="box people"><strong>{{t "front.stops.people"}}</strong><p>{{t "front.stops.people.text"}}</p></div>
 </div>
-<p class="small">{{t "front.stops.waits"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a></p>
+<p class="small">{{t "front.stops.waits"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a>{{english}}</p>
 </div>
 </section>
 
@@ -198,14 +198,14 @@
 <div>
 <h2 id="h-install">{{t "front.install.title"}}</h2>
 <ol class="numbered">
-<li><h3>{{t "front.install.1"}}</h3><p>{{t "front.install.1.text"}} <a href="{{account "register"}}">{{t "footer.register"}}</a></p></li>
+<li><h3>{{t "front.install.1"}}</h3><p>{{t "front.install.1.text"}} <a href="{{account "register"}}">{{t "footer.register"}}</a>{{english}}</p></li>
 <li><h3>{{t "front.install.2"}}</h3><p>{{t "front.install.2.text"}}</p></li>
 <li><h3>{{t "front.install.3"}}</h3><p>{{t "front.install.3.text"}}</p></li>
 </ol>
 </div>
 <div>
 {{template "command" (dict "ID" "home")}}
-<p class="small"><strong>{{t "spec.systems"}}:</strong> {{t "front.install.systems"}} <a href="{{link "systems"}}">{{t "home.install.systems"}}</a></p>
+<p class="small"><strong>{{t "spec.systems"}}{{punct ":"}}</strong>{{t "front.install.systems"}} <a href="{{link "systems"}}">{{t "home.install.systems"}}</a></p>
 </div>
 </div>
 </section>
@@ -215,7 +215,7 @@
 <h2 id="h-ask">{{t "front.ask.title"}}</h2>
 <div>
 {{- range $k := (list "skill" "existing" "updates" "second" "leave" "help")}}
-<details><summary>{{t (print "front.ask." $k)}}</summary><p>{{t (print "front.ask." $k ".a")}}{{if eq $k "help"}} <a href="{{guide ""}}">{{t "footer.guide"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{feedback "bug"}}">{{t "footer.bug"}}</a>{{end}}</p></details>
+<details><summary>{{t (print "front.ask." $k)}}</summary><p>{{t (print "front.ask." $k ".a")}}{{if eq $k "help"}} <a href="{{guide ""}}">{{t "footer.guide"}}</a>{{english}}<span class="sep" aria-hidden="true">·</span><a href="{{feedback "bug"}}">{{t "footer.bug"}}</a>{{english}}{{end}}</p></details>
 {{- end}}
 </div>
 </div>

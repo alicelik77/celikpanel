@@ -18,7 +18,7 @@ import (
 // The portal tree the generator writes into, as the repository holds it.
 const portal = "../download-portal"
 
-func rendered(t *testing.T) (map[string][]byte, map[string]bool) {
+func rendered(t *testing.T) (map[string][]byte, map[string]map[string]bool) {
 	t.Helper()
 	files, used, err := render(false)
 	if err != nil {
@@ -56,8 +56,15 @@ func TestCommittedSiteIsCurrent(t *testing.T) {
 	if err != nil || !bytes.Equal(got, manifest(files)) {
 		t.Errorf("download-portal/%s is not the manifest of the generated files (run `go run ./site`)", manifestName)
 	}
-	// No other page at the top level or in tr/: the builder ships only listed pages.
-	for _, dir := range []string{"", "tr"} {
+	// No other page at the top level or in a language's folder: the builder
+	// ships only listed pages.
+	dirs := []string{"", "tr"}
+	for _, lang := range languages {
+		if folder := languageOf[lang].Folder; folder != "" {
+			dirs = append(dirs, strings.TrimSuffix(folder, "/"))
+		}
+	}
+	for _, dir := range dirs {
 		entries, err := os.ReadDir(filepath.Join(portal, dir))
 		if err != nil {
 			t.Fatal(err)
@@ -73,8 +80,8 @@ func TestCommittedSiteIsCurrent(t *testing.T) {
 	}
 }
 
-// Every page renders in both languages from the same catalogue keys, and
-// every key is used: a text cannot exist in one language only, or linger.
+// Turkish and English have the same keys, and the other seven exactly those
+// their own pages use: a text cannot be missing in a language, or linger.
 func TestCataloguesMatchAndAreUsed(t *testing.T) {
 	_, used := rendered(t)
 	text, err := loadCatalogues()
@@ -86,13 +93,17 @@ func TestCataloguesMatchAndAreUsed(t *testing.T) {
 			if strings.TrimSpace(value) == "" {
 				t.Errorf("%s.json: %q is empty", lang, key)
 			}
-			if !used[key] {
+			if !used[lang][key] && !(lang != full(lang) && sameEverywhere(text, key)) {
 				t.Errorf("%s.json: %q is not used by any page", lang, key)
 			}
-			for _, other := range languages {
-				if _, ok := text[other][key]; !ok {
-					t.Errorf("%q is in %s.json but not in %s.json", key, lang, other)
+			if lang == full(lang) {
+				for _, other := range fullLanguages {
+					if _, ok := text[other][key]; !ok {
+						t.Errorf("%q is in %s.json but not in %s.json", key, lang, other)
+					}
 				}
+			} else if _, ok := text["en"][key]; !ok && key != "common.english" {
+				t.Errorf("%q is in %s.json but not in en.json", key, lang)
 			}
 			if strings.HasSuffix(key, "_html") {
 				rest := allowedMarkup.ReplaceAllString(value, "")
@@ -105,9 +116,131 @@ func TestCataloguesMatchAndAreUsed(t *testing.T) {
 		}
 	}
 	for _, page := range pages {
-		for _, lang := range languages {
+		need := languages
+		if page.Key == "releases" || page.Key == "changelog" || page.Key == "problems" {
+			need = fullLanguages
+		}
+		if len(page.Paths) != len(need) {
+			t.Errorf("page %s exists in %d languages, not in %d", page.Key, len(page.Paths), len(need))
+		}
+		for _, lang := range need {
 			if _, ok := page.Paths[lang]; !ok {
 				t.Errorf("page %s has no %s version", page.Key, lang)
+			}
+		}
+	}
+}
+
+// Every page says its language and direction, its own address, the same page
+// in every language it exists in and English for all others; and its switch
+// names each language in that language, as plain links that need no script.
+func TestLanguagesOfAPage(t *testing.T) {
+	files, _ := rendered(t)
+	for _, page := range pages {
+		for lang, out := range page.Paths {
+			body, own := string(files[out]), languageOf[lang]
+			want := []string{
+				`<html lang="` + own.Tag + `"`,
+				`<link rel="canonical" href="` + address(out) + `">`,
+				`<link rel="alternate" hreflang="x-default" href="` + address(page.Paths["en"]) + `">`,
+			}
+			for other, target := range page.Paths {
+				want = append(want, `<link rel="alternate" hreflang="`+languageOf[other].Tag+`" href="`+address(target)+`">`)
+			}
+			for _, needle := range want {
+				if strings.Count(body, needle) != 1 {
+					t.Errorf("%s: %d times %s", out, strings.Count(body, needle), needle)
+				}
+			}
+			if rtl := strings.Contains(strings.SplitN(body, "\n", 3)[1], `dir="rtl"`); rtl != (lang == "ar") {
+				t.Errorf("%s: right-to-left is %v", out, rtl)
+			}
+			if got := strings.Count(body, " data-set-lang="); got != len(page.Paths) {
+				t.Errorf("%s: the switch lists %d languages, the page has %d", out, got, len(page.Paths))
+			}
+			for other, target := range page.Paths {
+				named := regexp.MustCompile(`<a href="` + regexp.QuoteMeta(view{Path: out}.href(target)) + `"[^>]*>` + languageOf[other].Name + `</a>`)
+				if !named.MatchString(body) {
+					t.Errorf("%s: the switch does not lead to %s", out, target)
+				}
+			}
+		}
+	}
+}
+
+var (
+	translatedCode   = regexp.MustCompile(`<code>.*?</code>`)
+	translatedHost   = regexp.MustCompile(`[a-z0-9-]+(\.[a-z0-9-]+)*\.(net|org|com)(/[a-z/-]*[a-z])?`)
+	translatedNumber = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)*`)
+	decimalComma     = regexp.MustCompile(`([0-9]),([0-9])`)
+	chineseMonth     = regexp.MustCompile(`[0-9]+ 月`)
+	englishMonth     = regexp.MustCompile(`September|October`)
+	productName      = regexp.MustCompile(`CelikPanel|CelikDBManager|Nginx|Postfix|Dovecot|Rspamd|Roundcube|BIND|PowerDNS|MariaDB|PostgreSQL|PHP-FPM|PHP|Node\.js|Python|SFTP|FTP|SSH|Ed25519|SHA-256|Debian|Ubuntu|Arch\b|Redis|Valkey|Memcached|SpamAssassin|Fail2ban|ClamAV|Netdata|WordPress|PrestaShop|Nextcloud|Drupal|Joomla|MediaWiki|OpenDKIM|ESM|LTS|AUR|DNS|SQL|amd64|certbot|Apache|Exim|phpMyAdmin|phpPgAdmin|cpmove|crontab|S3|Outlook|Thunderbird|AlmaLinux|Rocky Linux|RHEL`)
+)
+
+// How each language writes "optional".
+var optionalIn = map[string]*regexp.Regexp{
+	"de": regexp.MustCompile(`(?i)optional`),
+	"fr": regexp.MustCompile(`(?i)facultati(f|ve)`),
+	"cn": regexp.MustCompile(`可选(?:[^择]|$)`),
+	"ar": regexp.MustCompile(`اختياري`),
+	"ru": regexp.MustCompile(`(?i)необязат`),
+	"es": regexp.MustCompile(`(?i)opcional`),
+	"pt": regexp.MustCompile(`(?i)opciona(l|is)`),
+}
+
+// distinct are the different matches in a text, sorted.
+func distinct(found []string) []string {
+	found = slices.Clone(found)
+	sort.Strings(found)
+	return slices.Compact(found)
+}
+
+// What a translation may not change: the inline markup and the commands in it,
+// the release placeholders, the addresses, the numbers, the product names and
+// the word "optional". Each is compared with the English text key by key.
+func TestTranslationsKeepTheFacts(t *testing.T) {
+	text, err := loadCatalogues()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range languages {
+		if lang == full(lang) {
+			continue
+		}
+		for key, value := range text[lang] {
+			english, ok := text["en"][key]
+			if !ok || key == "release.date" {
+				continue // the seven show the release day as a date in digits
+			}
+			own := decimalComma.ReplaceAllString(value, "$1.$2")
+			if lang == "cn" && englishMonth.MatchString(english) {
+				own = chineseMonth.ReplaceAllString(own, "")
+			}
+			numbers := func(s string) []string {
+				found := translatedNumber.FindAllString(s, -1)
+				sort.Strings(found)
+				return found
+			}
+			every := func(re *regexp.Regexp, s string) []string {
+				found := re.FindAllString(s, -1)
+				sort.Strings(found)
+				return found
+			}
+			for what, pair := range map[string][2][]string{
+				"numbers":      {numbers(english), numbers(own)},
+				"markup":       {every(allowedMarkup, english), every(allowedMarkup, value)},
+				"commands":     {every(translatedCode, english), every(translatedCode, value)},
+				"placeholders": {every(placeholder, english), every(placeholder, value)},
+				"addresses":    {distinct(translatedHost.FindAllString(english, -1)), distinct(translatedHost.FindAllString(value, -1))},
+				"names":        {distinct(productName.FindAllString(english, -1)), distinct(productName.FindAllString(value, -1))},
+			} {
+				if !slices.Equal(pair[0], pair[1]) {
+					t.Errorf("%s.json %q: the %s are %q, in English %q", lang, key, what, pair[1], pair[0])
+				}
+			}
+			if optionalWord.MatchString(english) != optionalIn[lang].MatchString(value) {
+				t.Errorf("%s.json %q: English and %s do not both say optional: %q", lang, key, lang, value)
 			}
 		}
 	}
@@ -268,8 +401,19 @@ func TestLinksResolve(t *testing.T) {
 				t.Errorf("%s: %q: %v", name, raw, err)
 				continue
 			}
+			if target.Scheme == "https" && target.Host == "celikpanel.net" {
+				// A page's own address and its versions in other languages.
+				own := strings.TrimPrefix(target.Path, "/")
+				if own == "" || strings.HasSuffix(own, "/") {
+					own += "index.html"
+				}
+				if _, ok := files[own]; !ok {
+					t.Errorf("%s: %q is no page of the site", name, raw)
+				}
+				continue
+			}
 			if target.Scheme == "https" {
-				if target.Host != "celikpanel.net" && target.Host != "github.com" {
+				if target.Host != "github.com" {
 					t.Errorf("%s: links an unexpected host %q", name, target.Host)
 				}
 				if target.Host == "github.com" && strings.HasPrefix(target.Path, "/alicelik77/celikpanel/blob/main/") {
@@ -325,6 +469,9 @@ func TestReleasePlaceholders(t *testing.T) {
 				t.Errorf("%s: unknown placeholder %s", name, found)
 			}
 		}
+		if split := bytes.Count(page, []byte("CP_")) - bytes.Count(page, []byte("@@CP_")); split != 0 {
+			t.Errorf("%s: %d placeholders the builder cannot find", name, split)
+		}
 		if err := signedBlocksWellFormed(page); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -338,7 +485,7 @@ func TestReleasePlaceholders(t *testing.T) {
 			t.Errorf("deploy/build-download-portal.sh does not fill %s", found)
 		}
 	}
-	for _, name := range []string{"releases.html", "tr/surumler.html"} {
+	for _, name := range []string{"en/releases.html", "surumler.html"} {
 		page := string(files[name])
 		for _, want := range []string{phVersion, phSHA256, phCommit, phArchiveURL, signedStart} {
 			if !strings.Contains(page, want) {
@@ -346,7 +493,7 @@ func TestReleasePlaceholders(t *testing.T) {
 			}
 		}
 	}
-	filled := string(fillRelease(files["releases.html"], release{Version: "v1.2.3", Commit: "c", CommitShort: "c", SHA256: "s"}))
+	filled := string(fillRelease(files["en/releases.html"], release{Version: "v1.2.3", Commit: "c", CommitShort: "c", SHA256: "s"}))
 	if placeholder.MatchString(filled) || strings.Contains(filled, "cp:") {
 		t.Error("the preview's substitution leaves a placeholder or marker")
 	}
@@ -409,18 +556,67 @@ func TestRequiredFilesArePresent(t *testing.T) {
 	}
 }
 
-// The old addresses keep working: /systems.html is the English systems page
-// and /technical.html points to the section that took its content.
+// No published address dies: every page the site had in two languages is still
+// there, as a small page that leads to the new address and names it as the
+// real one. The list is written out here, so that a change of `moved` cannot
+// drop one unseen.
 func TestOldAddressesAreKept(t *testing.T) {
 	files, _ := rendered(t)
-	if !bytes.Contains(files["systems.html"], []byte(`<html lang="en" data-page="systems">`)) {
-		t.Error("systems.html is no longer the supported-systems page")
-	}
-	moved := string(files["technical.html"])
-	for _, want := range []string{`href="download.html#how"`, `href="tr/indir.html#nasil"`, `http-equiv="refresh"`} {
-		if !strings.Contains(moved, want) {
-			t.Errorf("technical.html lacks %s", want)
+	for old, target := range map[string]string{
+		"technical-details.html":  "en/technical-details.html",
+		"pricing.html":            "en/pricing.html",
+		"download.html":           "en/download.html",
+		"systems.html":            "en/systems.html",
+		"releases.html":           "en/releases.html",
+		"changelog.html":          "en/changelog.html",
+		"problems.html":           "en/problems.html",
+		"technical.html":          "en/download.html#how",
+		"tr/index.html":           "../",
+		"tr/teknik-bilgiler.html": "../teknik-bilgiler.html",
+		"tr/fiyat.html":           "../fiyat.html",
+		"tr/indir.html":           "../indir.html",
+		"tr/sistemler.html":       "../sistemler.html",
+		"tr/surumler.html":        "../surumler.html",
+		"tr/degisiklikler.html":   "../degisiklikler.html",
+		"tr/sorunlar.html":        "../sorunlar.html",
+	} {
+		page := string(files[old])
+		public := address(strings.SplitN(path.Join(path.Dir(old), target), "#", 2)[0])
+		if target == "../" {
+			public = "https://celikpanel.net/"
 		}
+		for _, want := range []string{
+			`data-to="` + target + `"`,
+			`href="` + target + `"`,
+			`http-equiv="refresh" content="0; url=` + target + `"`,
+			`<link rel="canonical" href="` + public + `">`,
+			"assets/boot.js",
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s lacks %s", old, want)
+			}
+		}
+		if len(page) > 2048 {
+			t.Errorf("%s weighs %d bytes; it only leads on", old, len(page))
+		}
+	}
+	for _, item := range moved {
+		if _, ok := files[item.Path]; !ok {
+			t.Errorf("%s is not written", item.Path)
+		}
+	}
+	// A part of the old page goes along (problems.html#CP-2026-1), and the old
+	// English home's parts, whose address is Turkish now, lead to the English
+	// home.
+	boot := string(files["assets/boot.js"])
+	for _, want := range []string{"data-to", "location.hash", "features|free|install"} {
+		if !strings.Contains(boot, want) {
+			t.Errorf("boot.js does not handle %s", want)
+		}
+	}
+	// No visitor is sent to another language because of the browser's.
+	if strings.Contains(boot, "navigator.language") {
+		t.Error("boot.js reads the browser's language; public.js only offers it")
 	}
 }
 
