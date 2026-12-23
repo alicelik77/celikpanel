@@ -830,8 +830,8 @@ conventions as batch 30.
 
 `scenarios-batch42.mjs` takes the screens of the public website's home page
 (`sitehome`): a domain's Overview, the application catalogue, mailboxes, a
-running mail copy, a site's backups, Security and the Databases page, desktop
-and phone, each cut to its own card. The PNG files go to
+running mail copy, a site's backups and Security, desktop and phone, each cut
+to its own card, with version numbers hidden before the picture is taken. The PNG files go to
 `BROWSER_INSPECT_SITE`; `site/tools/shots.py` makes the site's WebP files from
 them. Some Security cards further down are not answered by the mock and say so;
 they are outside the cut.

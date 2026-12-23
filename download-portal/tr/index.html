@@ -46,7 +46,7 @@
 <h1>Panel dursa da siteleriniz ve postanız çalışır. <span>Sunucu sizin, kontrol sizde.</span></h1>
 </div>
 <div>
-<p class="say">Sitelerinizi, e-postanızı, veritabanlarınızı ve yedeklerinizi kendi sunucunuzda, tarayıcıdan yönetin.</p>
+<p class="say">Sitelerinizi, e-postanızı, veritabanlarınızı ve yedeklerinizi kendi sunucunuzda, tarayıcıdan yönetin. Veritabanı aracı CelikDBManager da içinde.</p>
 <div class="actions">
 <a class="btn light" href="#kurulum">Sunucuma kur</a>
 <a class="btn line" href="#fiyat">Bugün ücretsiz, kart istenmez</a>
@@ -61,7 +61,7 @@
 </div>
 <section class="band who" aria-labelledby="h-who">
 <div class="wrap">
-<p class="shots-note">Bu sayfadaki ekranlar panelin kendisinden alındı; içindeki alan adları ve sayılar örnektir.</p>
+<p class="shots-note">Bu sayfadaki ekranlar panelin kendisinden ve CelikDBManager’dan alındı; içlerindeki alan adları, ürünler ve sayılar örnektir.</p>
 <h2 id="h-who">Kimler için</h2>
 <div class="thirds">
 <div><h3>Kendi siteleriniz</h3><p>Sitenizi, postasını ve veritabanını aynı yerden açarsınız. Ücretsiz sertifikalar kendiliğinden yenilenir, yedekler her gün alınabilir.</p></div>
@@ -87,7 +87,25 @@
 </picture>
 </div>
 </section>
-<section class="band" aria-labelledby="h-mail">
+<section class="band" aria-labelledby="h-data">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-data">CelikDBManager: veritabanı aracınız panelle birlikte ücretsiz</h2>
+<p class="big">MariaDB ve PostgreSQL veritabanlarınızı, bizim geliştirdiğimiz tek bir araçla yönetirsiniz. Panelde Aç’a basın: veritabanınız, parolası yeniden sorulmadan yeni pencerede açılır.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/dbmanager-tr-light-phone.webp" width="780" height="860">
+<img src="../assets/shots/dbmanager-tr-light.webp" srcset="../assets/shots/dbmanager-tr-light.webp 1256w, ../assets/shots/dbmanager-tr-light-2x.webp 2512w" sizes="(max-width: 1320px) 94vw, 1256px" width="1256" height="580" alt="CelikDBManager’da bir mağazanın veritabanı: solda tablolar, sağda ürünler tablosunun satırları; adlar, fiyatlar ve stok sayıları." loading="lazy" decoding="async">
+</picture>
+<div class="thirds under four">
+<div><h3>Satırlarla çalışın</h3><p>Bir tablonun satırlarını sıralayın ve süzün; satır ekleyin, değiştirin, silin.</p></div>
+<div><h3>Tabloları ekranda kurun</h3><p>Yeni tablo açın, sütunlarını ve dizinlerini ekrandan düzenleyin.</p></div>
+<div><h3>Çalışacak SQL’i önce görün</h3><p>Ekranda yaptığınız her değişikliğin SQL’i, çalışmadan önce size gösterilir.</p></div>
+<div><h3>Tabloyu silmeden önce sorar</h3><p>Kendi SQL’inizi de yazabilirsiniz. Bir tabloyu silen ya da koşul koymadan boşaltan komut, siz onaylamadan çalışmaz.</p></div>
+</div>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-mail">
 <div class="wrap">
 <div class="opening">
 <h2 id="h-mail">Alan adınızın postası kendi sunucunuzda</h2>
@@ -103,7 +121,7 @@
 </div>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Sitenizi dünkü hâline döndürün</h2>
@@ -120,7 +138,7 @@
 </picture>
 </div>
 </section>
-<section class="band" aria-labelledby="h-security">
+<section class="band tint" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Her müşteri kendi alanında kalır</h2>
@@ -138,7 +156,7 @@
 </dl>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-copy">
+<section class="band" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Eski sunucunuzdan kopyalayın; orada hiçbir şey silinmez</h2>
 <div class="copying">
@@ -153,19 +171,6 @@
 </picture>
 <p class="small">Posta kopyalama Ubuntu 26.04 ve Debian 13’te çalışır. <a href="../guide/tr/mail.html#copy">Adım adım anlatımı</a></p>
 </div>
-</div>
-</div>
-</section>
-<section class="band" aria-labelledby="h-data">
-<div class="wrap">
-<div class="opening">
-<h2 id="h-data">Veritabanınız tek tıkla açılsın</h2>
-<p class="big">MariaDB ve PostgreSQL aynı listede durur. Aç düğmesi, veritabanını CelikDBManager’da giriş yapılmış olarak açar; bu araç CelikPanel ile birlikte gelir.</p>
-</div>
-<div class="narrower">
-<picture class="shot wide-only">
-<img src="../assets/shots/data-tr-light.webp" srcset="../assets/shots/data-tr-light.webp 912w, ../assets/shots/data-tr-light-2x.webp 1824w" sizes="(max-width: 1000px) 94vw, 912px" width="912" height="453" alt="Veritabanları sayfası: beş veritabanı; sahibi, alan adı, türü, kapladığı yer ve Aç düğmesiyle." loading="lazy" decoding="async">
-</picture>
 </div>
 </div>
 </section>

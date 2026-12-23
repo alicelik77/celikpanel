@@ -377,7 +377,7 @@ The header is sticky, opaque white, with a bottom rule and no backdrop blur. Its
 The home page is read by a person who runs or wants a hosting server, not only by a technician. It says what the product is, shows it, says what it costs and how to install it; tables, measurements and limits in detail live on the Technical details page.
 
 - **Surfaces:** wide flat bands of paper, tint and navy (`--navy`, `--band` in `site/assets/home.css`); navy is for the first screen and the "panel stops" drawing only. Overpass, large statements, no gradient, shadow, icon cards or movement.
-- **Pictures:** parts of the real panel with sample data, never drawn or altered, one light set for both themes. On a phone only the first screen, the applications and the "panel stops" drawing stay; every word stays, above all a limit or "optional".
+- **Pictures:** parts of the real panel and of CelikDBManager with sample data, never drawn or painted over, one light set for both themes. Version numbers are taken out of the open page before the picture is taken, so that a picture does not age with them. On a phone only the first screen, the applications, CelikDBManager and the "panel stops" drawing stay; every word stays, above all a limit or "optional".
 - **Price:** the same words on every page: free today without a card, the first year after 1.0 free for those who started during the beta, then 99 USD per server per year.
 
 ### Product tabs and enlarged viewing
