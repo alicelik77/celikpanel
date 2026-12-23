@@ -897,8 +897,8 @@
     ],
     "spec.systems.v_html": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
-        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
+        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",
@@ -1155,8 +1155,8 @@
     ],
     "systems.table.note": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
-        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
+        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
       },
       {
         "cite": "internal/supportdata/os-releases.json:4",
@@ -1643,8 +1643,8 @@
     ],
     "front.install.systems": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
-        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
+        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",
