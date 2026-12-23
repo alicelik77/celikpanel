@@ -598,6 +598,7 @@ func TestResticEndings(t *testing.T) {
 		{1, "Finished with result: oom-kill", transport.MailEngineCodeMemory},
 		{1, "Finished with result: timeout", transport.MailEngineCodeTimeLimit},
 		{255, "Finished with result: signal", transport.MailEngineCodeInterrupted},
+		{130, "signal interrupt received, cleaning up", transport.MailEngineCodeInterrupted},
 		{3, "", transport.MailEngineCodeCopyChanged},
 		{10, "", transport.MailEngineCodeStoreMissing},
 		{11, "", transport.MailEngineCodeLocked},
@@ -608,6 +609,14 @@ func TestResticEndings(t *testing.T) {
 		f := mailEngineFailureOf(resticEngine{}.create(t.Context(), run))
 		if f.code != one.reason || transport.MailEngineClassOf(f.code) == "" || strings.Contains(f.detail, enginePass) {
 			t.Errorf("%d %q: %s (%s), want %s", one.code, one.stderr, f.code, f.detail, one.reason)
+		}
+	}
+	// A check that was ended says nothing about the store; one that came to its
+	// end and found errors does.
+	for code, reason := range map[int]string{130: transport.MailEngineCodeInterrupted, 1: transport.MailEngineCodeDamaged} {
+		r.says(t, "check", `{"message_type":"summary","num_errors":1}`+"\n", "", code)
+		if f := mailEngineFailureOf(resticEngine{}.check(t.Context(), run, 1, 7)); f == nil || f.code != reason {
+			t.Errorf("check ended with %d: %v, want %s", code, f, reason)
 		}
 	}
 }
@@ -666,6 +675,7 @@ func TestResticComesOnlyFromTheSystem(t *testing.T) {
 	}{
 		"Debian 13":             {"apt", "", "0.18.0-1+b2", true, transport.MailEngineCodeMissing, ""},
 		"installed already":     {"apt", "0.18.1-1", "", false, "", ""},
+		"while it starts":       {"", "", "", false, transport.MailEngineCodeBusy, transport.MailEngineCodeBusy},
 		"another system":        {"pacman", "", "", false, transport.MailEngineCodeUnsupported, transport.MailEngineCodeUnsupported},
 		"an older system":       {"apt", "", "0.14.0-1+b5", true, transport.MailEngineCodeUnsupported, transport.MailEngineCodeUnsupported},
 		"an older one is there": {"apt", "0.14.0-1", "0.18.0-1", true, transport.MailEngineCodeUnsupported, transport.MailEngineCodeUnsupported},

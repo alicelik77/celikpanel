@@ -160,6 +160,9 @@ func (a *Agent) MailEngineStateV1(_ *transport.Empty, resp *transport.MailEngine
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	*resp = mailBackupEngineFor().state(ctx)
+	if resp.Code == transport.MailEngineCodeBusy { // while the server starts: not known, and not "cannot"
+		return errors.New(resp.Detail)
+	}
 	resp.Class = transport.MailEngineClassOf(resp.Code)
 	return nil
 }
@@ -177,6 +180,9 @@ func (a *Agent) MailEngineInstallV1(req *transport.MailEngineInstallRequest, res
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Minute)
 	defer cancel()
 	if err := mailBackupEngineFor().install(ctx); err != nil {
+		if f := mailEngineFailureOf(err); f.code == transport.MailEngineCodeBusy { // while the server starts: the Panel asks again
+			return err
+		}
 		*resp = mailEngineRefusal(err)
 		return nil
 	}

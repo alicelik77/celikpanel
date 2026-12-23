@@ -186,7 +186,11 @@ func (resticEngine) state(ctx context.Context) transport.MailEngineState {
 		return state
 	}
 	need := fmt.Sprintf("%d.%d or later is needed", resticMajor, resticMinor)
-	if resticFamily() != "apt" {
+	switch resticFamily() {
+	case "apt":
+	case "":
+		return refuse(transport.MailEngineCodeBusy, "the system did not say yet that it is ready")
+	default:
 		return refuse(transport.MailEngineCodeUnsupported, "CelikPanel uses restic from the packages of Debian and Ubuntu only")
 	}
 	if version := resticInstalled(ctx); version != "" {
@@ -423,7 +427,7 @@ func resticFailure(err error, stderr, stdout string) error {
 		reason, detail = transport.MailEngineCodeMemory, fmt.Sprintf("restic needed more than the %d MB it may use on this server", resticMemory()>>20)
 	case strings.Contains(stderr, "result: timeout"):
 		reason = transport.MailEngineCodeTimeLimit
-	case strings.Contains(stderr, "result: signal"):
+	case strings.Contains(stderr, "result: signal"), code == 130:
 		reason, detail = transport.MailEngineCodeInterrupted, "it was ended from outside"
 	case code == 3:
 		reason = transport.MailEngineCodeCopyChanged
@@ -633,7 +637,9 @@ func (e resticEngine) sound(ctx context.Context, run mailEngineRun, how ...strin
 		}
 		return nil
 	})})
-	if counted && errorsFound > 0 {
+	// One that was ended before its end counts what it could not read as
+	// errors, too; that says nothing about the store.
+	if counted && errorsFound > 0 && (err == nil || mailEngineFailureOf(err).code == transport.MailEngineCodeFailed) {
 		detail := "restic found errors in the store"
 		if err != nil {
 			detail = mailEngineFailureOf(err).detail
