@@ -218,10 +218,10 @@ for lang in en tr; do
   grep -Fq "account/?action=login&amp;lang=$lang" "$tmp/site/$page" \
     || fail "sign-in link is missing ($lang)"
 done
-# Free, and always free on a server that has it now: no page names a price, and no page offers a purchase
+# Free: no page names a price, and no page offers a purchase
 # or a trial that does not exist.
-grep -Fq 'CelikPanel always stays free on the server you install it on now.' "$tmp/site/pricing.html" || fail "the page about what is free does not say that it always stays free on the server"
-grep -Fq 'Şimdi kurduğunuz sunucuda CelikPanel her zaman ücretsiz kalır.' "$tmp/site/tr/fiyat.html" || fail "the Turkish page about what is free does not say that it always stays free on the server"
+grep -Fq 'CelikPanel is free' "$tmp/site/pricing.html" || fail "the page about what is free does not say that CelikPanel is free"
+grep -Fq 'CelikPanel ücretsiz' "$tmp/site/tr/fiyat.html" || fail "the Turkish page about what is free does not say that CelikPanel is free"
 for page in index.html pricing.html technical-details.html tr/index.html tr/fiyat.html tr/teknik-bilgiler.html; do
   ! grep -Eq '\bUSD\b' "$tmp/site/$page" || fail "page names a price: $page"
 done

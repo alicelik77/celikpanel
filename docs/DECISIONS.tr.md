@@ -908,16 +908,10 @@ ve koşullarını celikpanel.net'ten kaldırttı, çünkü beta sonrasının mod
 Bu değişiklik yalnız herkese açık sayfaları değiştirir: lisans, lisans kodu, üyelik hizmetinin
 metinleri, kurulu paneller ve canlı hizmet değişmez.
 
-**İkinci değişiklik, 23 Aralık 2026 (sahip): sunucuda her zaman ücretsiz.** "Beta süresince ücretsiz"
-sözü, sonra ödeme isteneceği uyarısı gibi okunuyordu.
-
-- **Söz.** CelikPanel, site bunu söylerken kurulduğu sunucuda her zaman ücretsiz kalır. O sunucunun
-  lisansının yıllık yenilemesi de ücretsiz kalır. Site ve üyelik hizmeti bunu koşulsuz söyler, fiyat
-  yazmaz.
-- **Yerini aldığı.** Yukarıdaki, sitenin beta sonrası için söz vermediğini söyleyen cümle. 22 Aralık
-  2026'da söz verilen ücretsiz ilk yılı da kapsar.
-- **Sonraki koşullar.** Başka koşullar yalnız site metnini değiştirdikten sonra kurulan sunuculara
-  uygulanabilir. Bu sözü almış sunucu onu korur.
+**İkinci değişiklik, 23 Aralık 2026 (sahip): site "ücretsiz" der.** "Beta süresince ücretsiz" sözü,
+sonra ödeme isteneceği uyarısı gibi okunuyordu. Site, kılavuz ve üyelik hizmeti CelikPanel'in
+ücretsiz olduğunu söyler, bunu betaya bağlamaz. Fiyat yazmaz, sonraki koşullar için söz vermez;
+lisansın yıllık yenilemesi ücretsizdir.
 
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 

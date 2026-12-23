@@ -212,8 +212,8 @@ func TestPagesCarryWhatTheDeployContractChecks(t *testing.T) {
 		"tr/index.html":     {"Linux sunucular için hosting kontrol paneli", `href="sistemler.html"`, `href="../guide/tr/"`, "root terminalinde", `<code id="cmd-home">`},
 		"download.html":     {`href="systems.html"`, `href="guide/en/"`, "root terminal", `<code id="cmd-download">`, `id="how"`},
 		"tr/indir.html":     {"root terminalinde", `<code id="cmd-download">`, `id="nasil"`},
-		"pricing.html":      {"CelikPanel always stays free on the server you install it on now.", `href="systems.html"`, `href="guide/en/"`},
-		"tr/fiyat.html":     {"Şimdi kurduğunuz sunucuda CelikPanel her zaman ücretsiz kalır."},
+		"pricing.html":      {"CelikPanel is free", `href="systems.html"`, `href="guide/en/"`},
+		"tr/fiyat.html":     {"CelikPanel ücretsiz"},
 		"releases.html":     {`href="systems.html"`, `href="guide/en/"`},
 		"systems.html":      {`Debian 13 <span class="code-name">trixie`, `Debian 12 <span class="code-name">bookworm`, `Ubuntu 24.04 LTS <span class="code-name">noble`, `Ubuntu 26.04 LTS <span class="code-name">resolute`, `Ubuntu 22.04 LTS <span class="code-name">jammy`, "Arch Linux", "sudo pacman -Syu", "archlinux.org/news", "phpPgAdmin", "SpamAssassin", "Valkey", "unattended-upgrades", "Supported operating systems", "How updates work", "is a separate program and not an update", "on every apt system, Ubuntu 26.04 included", `href="guide/en/"`},
 		"tr/sistemler.html": {"Desteklenen işletim sistemleri", "Güncellemeler nasıl işler", "ayrı bir programdır, güncelleme değildir", "sudo pacman -Syu", "Ubuntu 26.04 dahil her apt sisteminde"},
@@ -292,12 +292,12 @@ func TestNoUndecidedTalk(t *testing.T) {
 	}
 }
 
-// Prices and payment, and words that make the reader expect a price later, in
-// either language.
-var moneyTalk = regexp.MustCompile(`(?i)\bUSD\b|\bEUR\b|[0-9]\s*TL\b|[$€₺£]\s*[0-9]|[0-9]\s*[$€₺£]|\bdollars?\b|\bdolar|\bpric(e|es|ed|ing)\b|fiyat|\bstripe\b|\brefund|[iİ]ade|\b30[- ]day (free )?trial|30 günlük deneme|\bfirst year\b|[iİ]lk yıl|\bcharg(e|ed|es|ing)\b|ücretlendirme|ücret alın|(from|when) version 1\.0|1\.0 sürümü(nden| çık)|free (during|while in) (the )?beta|(currently|for now) free|beta (süresince|boyunca) ücretsiz|(şu an|şimdilik) ücretsiz|hidden cost|gizli (ücret|maliyet)`)
+// Prices and payment, words that make the reader expect a price later, and
+// promises without an end, in either language.
+var moneyTalk = regexp.MustCompile(`(?i)\bUSD\b|\bEUR\b|[0-9]\s*TL\b|[$€₺£]\s*[0-9]|[0-9]\s*[$€₺£]|\bdollars?\b|\bdolar|\bpric(e|es|ed|ing)\b|fiyat|\bstripe\b|\brefund|[iİ]ade|\b30[- ]day (free )?trial|30 günlük deneme|\bfirst year\b|[iİ]lk yıl|\bcharg(e|ed|es|ing)\b|ücretlendirme|ücret alın|(from|when) version 1\.0|1\.0 sürümü(nden| çık)|(always|forever) free|always stays free|free forever|(her zaman|sonsuza (dek|kadar)|ömür boyu) ücretsiz|free (during|while in) (the )?beta|(currently|for now) free|beta (süresince|boyunca) ücretsiz|(şu an|şimdilik) ücretsiz|hidden cost|gizli (ücret|maliyet)`)
 
-// The public site names no price. CelikPanel is free, and always stays free on
-// the server it is installed on now (owner, 23 December 2026). The changelog is
+// The public site names no price. It says that CelikPanel is
+// free, and nothing more about it (owner, 23 December 2026). The changelog is
 // history and keeps the words of its releases. The words "free of charge" stay.
 func TestNoMoneyTalk(t *testing.T) {
 	files, _ := rendered(t)
@@ -316,7 +316,7 @@ func TestNoMoneyTalk(t *testing.T) {
 			t.Errorf("%s says %q: the site says that CelikPanel is free, and hints at no price", name, found)
 		}
 	}
-	for _, sample := range []string{"99 USD per server", "$99", "Sunucu başına yılda 99 USD", "Licence and pricing", "Bir sunucu, bir fiyat", "Your first year is still free", "İlk yılınız yine ücretsiz", "Charging starts with version 1.0", "Ücretlendirme 1.0 sürümüyle başlar", "By card, through Stripe", "Free during the beta", "Beta süresince ücretsiz"} {
+	for _, sample := range []string{"99 USD per server", "$99", "Sunucu başına yılda 99 USD", "Licence and pricing", "Bir sunucu, bir fiyat", "Your first year is still free", "İlk yılınız yine ücretsiz", "Charging starts with version 1.0", "Ücretlendirme 1.0 sürümüyle başlar", "By card, through Stripe", "free forever", "her zaman ücretsiz", "Free during the beta", "Beta süresince ücretsiz"} {
 		if !moneyTalk.MatchString(sample) {
 			t.Errorf("the guard misses %q", sample)
 		}
