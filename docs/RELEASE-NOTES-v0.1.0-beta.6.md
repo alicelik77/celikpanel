@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.6.tr.md)
 
+> **Published** on 2026-12-23 (UTC): release commit `5432fb6eb`, GitHub pre-release at 17:16:30Z, download portal at about 17:22Z (public check 27/27).
+
 **Mail is scanned for viruses, and every mail program finds the same folders.**
 Where the mail server and ClamAV are both installed, every message is
 scanned with its attachments; there is nothing to switch on. Every mailbox

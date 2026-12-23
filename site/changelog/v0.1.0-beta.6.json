@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.6",
-  "published": "",
+  "published": "2026-12-23",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.6.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:7",
     "says": "Mail is scanned for viruses, and every mail program finds the same folders."
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Posta sunucusu ile ClamAV’ın birlikte kurulu olduğu her yerde postalar ekleriyle birlikte virüse karşı taranır; açılacak bir ayarı yoktur. Virüslü ileti reddedilir; sunucunun kendisinde oluşturulan düşürülür. Durmuş bir antivirüs postayı durdurmaz. Yeni bir posta sunucusu, belleği 4 GB ya da daha çoksa ClamAV ile birlikte kurulur; ikisi de kurulu olan sunucuda güncelleme onları kendiliğinden bağlar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:27",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:29",
         "says": "every message coming in, going out and between the"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Var olanlar dahil her posta kutusunda Drafts, Sent, Junk ve Trash klasörleri baştan vardır ve posta programlarının bulacağı biçimde işaretlidir. Eskiden oluşmuş çift klasörler birleştirilmez ve silinmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:64",
         "says": "Every mailbox has Drafts, Sent, Junk and Trash from the start,"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "CelikDBManager v0.1.0-beta.6: görünümler, işlevler, yordamlar ve bir tablonun tetikleyicileri ekranlardan oluşturulur ve değiştirilir, PostgreSQL’de somutlaştırılmış bir görünümün satırları okunabilir ve çalıştırmadığınız değişiklikler sorulmadan kaybolmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:75",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:77",
         "says": "Views, functions, procedures and a table's triggers"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Debian 13 ve Ubuntu 26.04’te posta, SpamAssassin’e uğramadan puansız geçiyordu. Artık gerçekten puanlanır: istenmeyen posta sayılan ileti işaretli gelir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:89",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:91",
         "says": "SpamAssassin did not score mail on Debian 13 and Ubuntu 26.04."
       }
     },
@@ -58,7 +58,7 @@
         "tr": "SpamAssassin panelden kurulduktan sonra, paketi bir programı çalışır bıraktığı için sonraki her güncelleme hiçbir şey değişmeden reddediliyordu. Güncelleme artık bu programı kenara ayırır ve sürer."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:99",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:101",
         "says": "An update is no longer blocked by a program a package left running."
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Süre sınırı ya da durdurma bir değişikliğin son anına denk gelince veritabanı aracı, değişiklik yapılmış olabileceği hâlde hiçbir şeyin değişmediğini söyleyebiliyordu. Artık veritabanının yanıtını ya da sonucun bilinmediğini söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:82",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:84",
         "says": "when a time limit or a stop fell into the last moment of a"
       }
     },
@@ -80,7 +80,7 @@
         "tr": "25 MB’tan büyük iletiler ve parolayla korunan arşivlerin içi taranmaz. ClamAV yeniden başladıktan sonraki ilk saniyelerde bir ileti taranmadan geçebilir. Posta kutuları panelin yedeklerine dahil değildir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:159",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:161",
         "says": "Messages over 25 MB pass unscanned"
       }
     }

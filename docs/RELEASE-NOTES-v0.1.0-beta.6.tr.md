@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.6.md)
 
+> **Yayımlandı:** 2026-12-23 (UTC): sürüm commit'i `5432fb6eb`, GitHub ön sürümü 17:16:30Z, indirme sitesi yaklaşık 17:22Z (herkese açık denetim 27/27).
+
 **Postalar virüse karşı taranıyor, her posta programı aynı klasörleri buluyor.**
 Posta sunucusu ile ClamAV'ın birlikte kurulu olduğu yerde her ileti ekleriyle
 birlikte taranır; açılacak bir ayarı yoktur. Her posta kutusunda Drafts,
