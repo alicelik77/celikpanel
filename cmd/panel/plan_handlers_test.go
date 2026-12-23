@@ -93,7 +93,7 @@ func TestPlanHandlerRejectsMalformedAndNegativeLimits(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusBadRequest, recorder.Body.String())
 			}
 			var count int
-			if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM service_plans`).Scan(&count); err != nil {
+			if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM service_plans WHERE name NOT LIKE '` + readyPlanNameHead + `%'`).Scan(&count); err != nil {
 				t.Fatal(err)
 			}
 			if count != 0 {

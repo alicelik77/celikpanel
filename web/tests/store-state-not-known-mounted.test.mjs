@@ -30,6 +30,7 @@ const compile = (text) => ts.transpileModule(text, { compilerOptions: { jsx: ts.
 const source = read('../src/components/StoreCatalog.tsx');
 const icons = /import \{([^}]+)\} from 'lucide-react'/.exec(source)[1].split(',').map((item) => item.trim()).filter((item) => item && !item.startsWith('type '));
 const stub = dataModule(`import React from '${reactURL}';
+ export const planText = (name) => name;
  export const useI18n = () => ({ t: (key, vars = {}) => {
    let text = globalThis.storeCatalog[key] ?? key;
    for (const [name, value] of Object.entries(vars)) text = text.replaceAll('{' + name + '}', String(value));

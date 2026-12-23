@@ -83,7 +83,7 @@ func TestSiteSettingLimitsMigrationSeedsTheOwnersCeilingsAndKeepsOldRows(t *test
 		t.Fatal(err)
 	}
 	var left int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM setting_ceilings`).Scan(&left); err != nil || left != 0 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM setting_ceilings WHERE owner_kind = 'plan' AND owner_id = ?`, planID).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("ceilings left after the plan went: %d %v", left, err)
 	}
 }

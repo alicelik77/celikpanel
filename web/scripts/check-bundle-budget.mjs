@@ -246,7 +246,9 @@ const screenPartBudgets = {
   // an account's rights, the plan editors and previews, the offered layer,
   // the notices (rights.) and the rights refusals. A new part, set with at
   // least 25% headroom from its Turkish file: 14.28 / 4.15 KiB.
-  rights: kib(18, 5.5),
+  // 23 December 2026: 18 -> 19 KiB (gzip 5.5 -> 5.75), the smallest step that holds the names
+  // and the one explanation of the six ready plans (ready.); Turkish 18.55 / 5.53 KiB.
+  rights: kib(19, 5.75),
   // 2026-11-01 (alpha.114, lab run 2): the setup link's DNS-publisher and DKIM
   // waits, split out of "setupLink", which the run-2 wording took over its
   // ceiling (Turkish 13.35 KiB). A new part, set with at least 25% headroom

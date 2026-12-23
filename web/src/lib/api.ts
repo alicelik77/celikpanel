@@ -454,7 +454,7 @@ export interface ServicePlan {
     /** The signed-in account may edit this plan. */
     mine?: boolean;
     /** Its permission and software parts (alpha.117, D-042). */
-    rights?: { all_permissions: boolean; all_software: boolean; permissions: string[]; software: string[] };
+    rights?: { all_permissions: boolean; all_software: boolean; permissions: string[]; software: string[]; ready?: boolean; except?: string[] };
     /** alpha.128: limits of site settings (key -> value), overuse policy and notice levels. */
     ceilings?: Record<string, number>;
     overuse_policy?: string;

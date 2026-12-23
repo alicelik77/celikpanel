@@ -4,6 +4,7 @@ import { useRemote } from '../lib/remote';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import { followOperation, type OperationEnd } from '../lib/confirmAction';
 import { followRequestProgress } from '../lib/requestProgress';
+import { planText } from '../lib/readyPlans';
 import { useWebWords } from '../i18n/webSettings';
 import type { TranslationKey } from '../i18n/en';
 
@@ -85,14 +86,14 @@ export function LogRetentionCard({ domainId }: { domainId: number }) {
                 <h4 className="text-sm font-semibold text-fg">{t('logs.keep.title')}</h4>
             </div>
             <p className="mt-1 text-sm text-fg">
-                {state.keep_days > 0 ? t(`logs.keep.by.${state.source}` as TranslationKey, { n: state.keep_days, plan: state.plan_name ?? '' }) : t('logs.keep.bySystem')}
+                {state.keep_days > 0 ? t(`logs.keep.by.${state.source}` as TranslationKey, { n: state.keep_days, plan: planText(state.plan_name, t) }) : t('logs.keep.bySystem')}
             </p>
             <p className="mt-0.5 text-xs text-fg-muted">{system}</p>
             {state.may_change && (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <select value={scope} onChange={(e) => { setScope(e.target.value as Scope); setDays(null); }} className={`${inputClass} field-md`} aria-label={t('logs.keep.scope')}>
                         <option value="subscription">{t('logs.keep.scope.subscription')}</option>
-                        {state.plan_id ? <option value="plan">{t('logs.keep.scope.plan', { plan: state.plan_name ?? '' })}</option> : null}
+                        {state.plan_id ? <option value="plan">{t('logs.keep.scope.plan', { plan: planText(state.plan_name, t) })}</option> : null}
                         <option value="server">{t('logs.keep.scope.server')}</option>
                     </select>
                     <select value={chosen} onChange={(e) => setDays(Number(e.target.value))} className={`${inputClass} field-md`} aria-label={t('logs.keep.title')}>

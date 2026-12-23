@@ -138,7 +138,10 @@ func (p *Panel) handlePlans(w http.ResponseWriter, r *http.Request) {
 			query += ` WHERE sp.owner_id IS NULL OR sp.owner_id = ?`
 			args = append(args, c.ID)
 		}
-		query += ` ORDER BY sp.owner_id IS NOT NULL, sp.name`
+		// The panel's own ready plans follow the administrator's, by size
+		// (their ids), not by their English names.
+		query += ` ORDER BY sp.owner_id IS NOT NULL, sp.name LIKE '` + readyPlanNameHead + `%',
+			CASE WHEN sp.name LIKE '` + readyPlanNameHead + `%' THEN sp.id ELSE 0 END, sp.name`
 		rows, err := p.db.GetDB().QueryContext(r.Context(), query, args...)
 		if err != nil {
 			writeServerError(w, err)
@@ -453,12 +456,13 @@ func (p *Panel) handlePlanByID(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			before = allOfferedRightsSet()
 		}
-		after := before
-		if pl.Rights != nil {
-			if after, err = pl.Rights.set(); err != nil {
-				writeCodedError(w, http.StatusBadRequest, errCodeRightsUnknownItem, err.Error(), "")
-				return
-			}
+		after, err := planEditRights(pl.Rights, before)
+		if err != nil {
+			writeCodedError(w, http.StatusBadRequest, errCodeRightsUnknownItem, err.Error(), "")
+			return
+		}
+		if after, ok = p.readyPlanFirstSave(r.Context(), w, before, after); !ok {
+			return
 		}
 		if !p.planRightsWithinGrantor(w, r, c, before, after) {
 			return

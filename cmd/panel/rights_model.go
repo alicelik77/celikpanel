@@ -212,7 +212,11 @@ func databaseEngineOffering(engine string) string {
 type rightsSet struct {
 	AllPermissions bool
 	AllSoftware    bool
-	Items          map[string]bool
+	// Ready: the rule of the ready plans, "everything offered except the
+	// closed list" (ready_plans.go). Both flags are false beside it; Items
+	// holds what was given in addition.
+	Ready bool
+	Items map[string]bool
 }
 
 func allOfferedRightsSet() rightsSet {
@@ -228,7 +232,7 @@ func newRightsSet(allPermissions, allSoftware bool, items ...string) rightsSet {
 }
 
 func (s rightsSet) clone() rightsSet {
-	out := rightsSet{AllPermissions: s.AllPermissions, AllSoftware: s.AllSoftware, Items: map[string]bool{}}
+	out := rightsSet{AllPermissions: s.AllPermissions, AllSoftware: s.AllSoftware, Ready: s.Ready, Items: map[string]bool{}}
 	for item := range s.Items {
 		out.Items[item] = true
 	}
@@ -236,12 +240,12 @@ func (s rightsSet) clone() rightsSet {
 }
 
 func (s rightsSet) permits(permission string) bool {
-	return s.AllPermissions || s.Items[permissionItemHead+permission]
+	return s.AllPermissions || s.Items[permissionItemHead+permission] || (s.Ready && !readyRuleClosed(permissionItemHead+permission))
 }
 
 // offers: the exact item, or a whole component that covers its versions.
 func (s rightsSet) offers(offeringID string) bool {
-	if s.AllSoftware || s.Items[offeringID] {
+	if s.AllSoftware || s.Items[offeringID] || (s.Ready && !readyRuleClosed(offeringID)) {
 		return true
 	}
 	if strings.HasPrefix(offeringID, "component:") {
@@ -255,7 +259,7 @@ func (s rightsSet) offers(offeringID string) bool {
 
 // offersAnyVersion: the whole component or at least one of its versions.
 func (s rightsSet) offersAnyVersion(base string) bool {
-	if s.AllSoftware || s.Items[base] {
+	if s.AllSoftware || s.Items[base] || (s.Ready && !readyRuleClosed(base)) {
 		return true
 	}
 	for item := range s.Items {
@@ -302,11 +306,20 @@ type rightsPayload struct {
 	AllSoftware    bool     `json:"all_software"`
 	Permissions    []string `json:"permissions"`
 	Software       []string `json:"software"`
+	// Ready and Except (ready_plans.go): a ready plan nobody has saved yet
+	// gives everything offered except the items of Except. Sent back on an
+	// edit, Ready leaves the rights as they were; Except is read-only.
+	Ready  bool     `json:"ready,omitempty"`
+	Except []string `json:"except,omitempty"`
 }
 
 func (s rightsSet) payload() rightsPayload {
-	return rightsPayload{AllPermissions: s.AllPermissions, AllSoftware: s.AllSoftware,
-		Permissions: s.permissionList(), Software: s.softwareList()}
+	out := rightsPayload{AllPermissions: s.AllPermissions, AllSoftware: s.AllSoftware,
+		Permissions: s.permissionList(), Software: s.softwareList(), Ready: s.Ready}
+	if s.Ready {
+		out.Except = readyRuleClosedList()
+	}
+	return out
 }
 
 var errUnknownRightsItem = errors.New("unknown right")
@@ -315,6 +328,10 @@ var errUnknownRightsItem = errors.New("unknown right")
 // refused; an "all" flag drops the listed items of that part.
 func (pl rightsPayload) set() (rightsSet, error) {
 	s := newRightsSet(pl.AllPermissions, pl.AllSoftware)
+	if pl.Ready {
+		// The rule belongs to the plans the panel came with (planEditRights).
+		return s, fmt.Errorf("%w: \"ready\" is the rule of a ready plan; list the permissions and software instead", errUnknownRightsItem)
+	}
 	if len(pl.Permissions) > 64 || len(pl.Software) > 256 {
 		return s, fmt.Errorf("%w: too many items", errUnknownRightsItem)
 	}
@@ -355,9 +372,9 @@ const (
 // loadRightsSet reads one owner's set; found is false when it has none.
 func loadRightsSet(ctx context.Context, q rowQueryer, ownerKind string, ownerID int) (rightsSet, bool, error) {
 	var setID int
-	var allPermissions, allSoftware int
-	err := q.QueryRowContext(ctx, `SELECT id, all_permissions, all_software FROM rights_sets WHERE owner_kind = ? AND owner_id = ?`,
-		ownerKind, ownerID).Scan(&setID, &allPermissions, &allSoftware)
+	var allPermissions, allSoftware, ready int
+	err := q.QueryRowContext(ctx, `SELECT id, all_permissions, all_software, ready_rule FROM rights_sets WHERE owner_kind = ? AND owner_id = ?`,
+		ownerKind, ownerID).Scan(&setID, &allPermissions, &allSoftware, &ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rightsSet{}, false, nil
 	}
@@ -365,6 +382,7 @@ func loadRightsSet(ctx context.Context, q rowQueryer, ownerKind string, ownerID 
 		return rightsSet{}, false, fmt.Errorf("read rights set: %w", err)
 	}
 	s := newRightsSet(allPermissions == 1, allSoftware == 1)
+	s.Ready = ready == 1
 	rows, err := q.QueryContext(ctx, `SELECT item FROM rights_set_items WHERE set_id = ?`, setID)
 	if err != nil {
 		return rightsSet{}, false, fmt.Errorf("read rights set items: %w", err)
@@ -406,12 +424,12 @@ func saveRightsSet(ctx context.Context, tx rightsTx, ownerKind string, ownerID i
 		return 0
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO rights_sets (owner_kind, owner_id, all_permissions, all_software)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO rights_sets (owner_kind, owner_id, all_permissions, all_software, ready_rule)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(owner_kind, owner_id) DO UPDATE SET
 		  all_permissions = excluded.all_permissions, all_software = excluded.all_software,
-		  updated_at = datetime('now')`,
-		ownerKind, ownerID, boolInt(s.AllPermissions), boolInt(s.AllSoftware)); err != nil {
+		  ready_rule = excluded.ready_rule, updated_at = datetime('now')`,
+		ownerKind, ownerID, boolInt(s.AllPermissions), boolInt(s.AllSoftware), boolInt(s.Ready)); err != nil {
 		return fmt.Errorf("save rights set: %w", err)
 	}
 	var setID int

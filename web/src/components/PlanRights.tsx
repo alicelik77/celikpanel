@@ -10,10 +10,11 @@ import type { ApiError } from '../lib/apiError';
 import { apiErrorActionLabel, refusalText, refusalToast } from '../lib/apiError';
 import { countText, invalidate, lastKnown, mapRemote, useRemote } from '../lib/remote';
 import {
-    NEW_PLAN, RESELLER_PLANS_URL, applyOffers, editedFromResellerPlan, groupSoftware, itemLabel, limitWords, offeredInCatalog, offeredStateOf,
-    permissionGroups, permissionIdsOf, permissionTopicKey, planBody, rightsSummary, selectionOf, sendRights, softwareGroupKey, softwareGroupName,
+    NEW_RESELLER_PLAN, RESELLER_PLANS_URL, applyOffers, editedFromResellerPlan, groupSoftware, itemLabel, limitWords, offeredInCatalog, offeredStateOf,
+    permissionGroups, permissionIdsOf, permissionOf, permissionTopicKey, planBody, rightsSummary, selectionOf, sendRights, softwareGroupKey, softwareGroupName,
     type EditedPlan, type Numbers, type OffersApplied, type PlanKind, type ResellerPlan, type RightsItem, type RightsPreview, type RightsSelection, type RightsView,
 } from '../lib/rights';
+import { plannedName, planText } from '../lib/readyPlans';
 import { RightsPreviewBox, RightsSetEditor } from './RightsSetEditor';
 import { readableRefusal, useGrantorCatalog } from './AccountRights';
 import { confirmAction, followOperation, type OperationReport, type OperationStep } from '../lib/confirmAction';
@@ -239,7 +240,7 @@ export function PlanEditor({ kind, initial, grantor, grantorIsReseller, onClose 
                 <div className={`min-w-0 max-w-md flex-1 ${nameChanged ? `-mx-2 rounded-r px-2 ${changedRowClass}` : ''}`}>
                     <label className="block">
                         <span className="mb-1 block text-xs text-fg-muted">{t('plans.form.name')}{nameChanged && !isNew && <ChangedMark />}</span>
-                        <input id={`${idPrefix}-name`} value={plan.name} onChange={(e) => setPlan({ ...plan, name: e.target.value })} className={`${inputClass} field-md`} autoFocus />
+                        <input id={`${idPrefix}-name`} value={planText(plan.name, t)} onChange={(e) => setPlan({ ...plan, name: plannedName(e.target.value, initial.name, t) })} className={`${inputClass} field-md`} autoFocus />
                     </label>
                 </div>
                 <Button type="button" icon={X} onClick={() => void close()} disabled={busy} data-plan-close="">{t('common.close')}</Button>
@@ -263,6 +264,7 @@ export function PlanEditor({ kind, initial, grantor, grantorIsReseller, onClose 
             {!isNew && !touched && initial.rights?.all_permissions && initial.rights.all_software && (
                 <p className="mt-3 text-xs text-fg-muted">{t('rights.plan.everythingKept')}</p>
             )}
+            {!isNew && initial.rights?.ready && <ReadyPlanNote except={initial.rights.except ?? []} />}
             {shown && <div className="mt-4"><RightsPreviewBox id={`${idPrefix}-preview`} preview={shown.preview} sentence={shown.sentence} /></div>}
             <ErrorBanner className="mt-3" error={readableRefusal(refusal, t)} sentence="plans.saveFailed" />
             {shown ? (
@@ -285,6 +287,22 @@ export function PlanEditor({ kind, initial, grantor, grantorIsReseller, onClose 
                 />
             )}
         </section>
+    );
+}
+
+/** Beside the name of a plan the panel came with, until its first save; under it where the table is narrow. */
+export function ReadyMark() {
+    const { t } = useI18n();
+    return <>{' '}<span className="ml-1 whitespace-nowrap rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-fg-muted" data-ready-plan="">{t('ready.mark')}</span></>;
+}
+
+/** What a ready plan gives until its first save, and what that save does. */
+function ReadyPlanNote({ except }: { except: string[] }) {
+    const { t } = useI18n();
+    // The applications are one phrase of their own; the rest are named.
+    const names = except.filter((item) => permissionOf(item) !== null).map((item) => itemLabel(item, t));
+    return (
+        <p className="mt-3 max-w-[75ch] text-xs text-fg-muted" data-ready-plan-note="">{t('ready.note', { items: names.join(', ') })}</p>
     );
 }
 
@@ -331,7 +349,7 @@ export function ResellerPlansTab() {
     const rows = mapRemote(plans.remote, (value) => value.plans ?? []);
 
     const remove = async (plan: ResellerPlan) => {
-        await confirmAction({ message: t('rights.plan.deleteConfirm', { name: plan.name }), confirmLabel: t('common.delete'), tone: 'danger',
+        await confirmAction({ message: t('rights.plan.deleteConfirm', { name: planText(plan.name, t) }), confirmLabel: t('common.delete'), tone: 'danger',
             action: async () => {
                 setBusy(true);
                 try {
@@ -358,7 +376,7 @@ export function ResellerPlansTab() {
             <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs text-fg-subtle">{countText(mapRemote(rows, (list) => list.length)) === '1' ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: countText(mapRemote(rows, (list) => list.length)) })}</span>
                 {/* Hidden while a plan form is open (owner, 6 Nov 2026). */}
-                {editing === null && <Button variant="primary" icon={Plus} disabled={!known} onClick={() => setEditing({ ...NEW_PLAN, numbers: { ...NEW_PLAN.numbers, max_customers: 10 } })} data-plan-add="">{t('plans.add')}</Button>}
+                {editing === null && <Button variant="primary" icon={Plus} disabled={!known} onClick={() => setEditing({ ...NEW_RESELLER_PLAN })} data-plan-add="">{t('plans.add')}</Button>}
             </div>
             {editing && <PlanEditorGate kind="reseller" initial={editing} grantorIsReseller={false} onClose={() => setEditing(null)} />}
             <RemoteGate remote={rows} checking={t('plans.checking')} failed={t('plans.unknown')} onRetry={() => void plans.retry()} busy={plans.reading} className="py-3">
@@ -384,7 +402,7 @@ export function ResellerPlansTab() {
                             <tbody>
                                 {shown.value.map((plan) => (
                                     <tr key={plan.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                                        <td className="px-4 py-3 text-base font-medium text-fg">{plan.name}</td>
+                                        <td className="px-4 py-3 text-base font-medium text-fg">{planText(plan.name, t)}{plan.rights?.ready && <ReadyMark />}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitWords(plan.max_customers, t)}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitWords(plan.max_domains, t)}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitWords(plan.max_databases, t)}</td>
@@ -396,7 +414,7 @@ export function ResellerPlansTab() {
                                         <td className="px-4 py-3">
                                             <div className="flex items-center justify-end gap-0.5">
                                                 <IconButton disabled={!known || editing !== null} title={t('plans.edit')} onClick={() => setEditing(editedFromResellerPlan(plan))}><Pencil className="h-4 w-4" /></IconButton>
-                                                <IconButton disabled={!known || editing !== null} title={t('limits.plan.copy')} onClick={() => setEditing({ ...editedFromResellerPlan(plan), id: 0, name: t('limits.plan.copyName', { name: plan.name }) })}><Copy className="h-4 w-4" /></IconButton>
+                                                <IconButton disabled={!known || editing !== null} title={t('limits.plan.copy')} onClick={() => setEditing({ ...editedFromResellerPlan(plan), id: 0, name: t('limits.plan.copyName', { name: planText(plan.name, t) }) })}><Copy className="h-4 w-4" /></IconButton>
                                                 <IconButton danger disabled={!known || busy} title={t('users.delete')} onClick={() => void remove(plan)}><Trash2 className="h-4 w-4" /></IconButton>
                                             </div>
                                         </td>

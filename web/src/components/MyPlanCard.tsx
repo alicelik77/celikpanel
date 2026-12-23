@@ -8,6 +8,7 @@ import { MY_SUBSCRIPTION_URL, decodeMyPlan, usagePercent, type MyPlan, type MyPl
 import { overLimitText, stateName } from '../lib/rights';
 import { ResellerPoolNotices } from './RightsNotices';
 import { formatBytes } from '../lib/usage';
+import { planText } from '../lib/readyPlans';
 
 // alpha.128: notices of lowered site limits, a chunk of their own.
 
@@ -124,7 +125,7 @@ function SubscriptionBlock({ sub, interval }: { sub: MyPlanSubscription; interva
         <div className="rounded-lg border border-border p-4" data-my-plan-subscription={sub.id}>
             {/* The state by its name (D-042 P3): Unlimited, Plan: <name>, or Custom. */}
             <p className="text-base font-semibold text-fg" data-my-plan-state={sub.rights ?? ''}>
-                {sub.rights ? stateName(sub.rights, sub.plan?.name, t) : sub.plan ? sub.plan.name : t('myPlan.noPlanName')}
+                {sub.rights ? stateName(sub.rights, sub.plan?.name, t) : sub.plan ? planText(sub.plan.name, t) : t('myPlan.noPlanName')}
             </p>
             {sub.rights && <p className="mt-0.5 text-xs text-fg-subtle">{t(sub.rights === 'unlimited' ? 'rights.my.unlimited' : sub.rights === 'plan' ? 'rights.my.plan' : 'rights.my.custom')}</p>}
             {u.traffic_limited && (

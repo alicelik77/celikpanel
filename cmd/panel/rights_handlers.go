@@ -167,6 +167,13 @@ func applyGrantRevoke(base rightsSet, grant, revoke []string, candidates []strin
 			return out, errUnknownRightsItem
 		}
 	}
+	if out.Ready && len(revoke) > 0 {
+		// A ready plan's rule is one part: both lists are written out.
+		if installedUnknown {
+			return out, errRightsInstalledUnknown
+		}
+		out = out.spelledOut(candidates, nil)
+	}
 	for _, item := range revoke {
 		item = strings.TrimSpace(item)
 		if strings.HasPrefix(item, permissionItemHead) && out.AllPermissions {
@@ -901,11 +908,12 @@ func (p *Panel) writeResellerRightsView(w http.ResponseWriter, r *http.Request, 
 	})
 }
 
-// keepOfferedOptIn: a set that had "every permission" and lost it in a
+// keepOfferedOptIn: a set that had "every permission" (or a ready plan's
+// rule, which closes no opt-in permission) and lost it in a
 // grant/revoke keeps the opt-in permissions the administrator offers
 // (alpha.128), unless they were the ones revoked.
 func keepOfferedOptIn(before, after rightsSet, admin adminOfferLayer, revoke []string) rightsSet {
-	if !before.AllPermissions || after.AllPermissions {
+	if !(before.AllPermissions || before.Ready) || after.AllPermissions || after.Ready {
 		return after
 	}
 	revoked := map[string]bool{}

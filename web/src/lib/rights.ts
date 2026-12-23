@@ -1,6 +1,7 @@
 import type { SiteStoppedItem } from '../i18n/siteLimitsLane';
 import type { TranslationKey } from '../i18n/en';
 import type { ServicePlan } from './api';
+import { planText } from './readyPlans';
 import type { ApiError } from './apiError';
 import { readApiError, refusalText } from './apiError';
 import type { OperationStep } from './confirmAction';
@@ -227,6 +228,9 @@ export type RightsState = 'unlimited' | 'plan' | 'custom';
 export interface RightsPayload {
     all_permissions: boolean;
     all_software: boolean;
+    /** A ready plan nobody has saved yet: everything offered except the items of `except`, worked out by the server when it is read. */
+    ready?: boolean;
+    except?: string[];
     permissions: string[];
     software: string[];
 }
@@ -367,6 +371,7 @@ function decodePayload(raw: unknown): RightsPayload {
         all_software: raw.all_software === true,
         permissions: strings(raw.permissions),
         software: strings(raw.software),
+        ...(raw.ready === true ? { ready: true, except: strings(raw.except) } : {}),
     };
 }
 
@@ -682,7 +687,7 @@ export function itemLabel(item: string, t: T): string {
 /** The state as every screen names it: Unlimited, Plan: <name>, or Custom. */
 export function stateName(state: string, planName: string | undefined, t: T, reseller = false): string {
     if (state === 'unlimited') return t(reseller ? 'rights.state.unlimitedReseller' : 'rights.state.unlimited');
-    if (state === 'plan' || state.startsWith('plan:')) return t('rights.state.plan', { name: planName ?? '' });
+    if (state === 'plan' || state.startsWith('plan:')) return t('rights.state.plan', { name: planText(planName, t) });
     return t('rights.state.custom');
 }
 
@@ -695,10 +700,18 @@ export interface RightsSelection {
 
 /**
  * What a set opens, as a selection over the grantor's catalogue: an "everything
- * offered" part selects every item the grantor may give.
+ * offered" part selects every item the grantor may give, a ready plan's rule
+ * the same without its exceptions.
  */
 export function selectionOf(own: RightsPayload, grantor: RightsView): RightsSelection {
     const grantable = (items: RightsItem[]) => items.filter((item) => item.granted).map((item) => item.id);
+    if (own.ready) {
+        const except = new Set(own.except ?? []);
+        return {
+            permissions: [...new Set([...grantable(grantor.permissions).filter((id) => !except.has(`permission:${id}`)), ...own.permissions])],
+            software: [...new Set([...grantable(grantor.software).filter((id) => !except.has(id)), ...own.software])],
+        };
+    }
     return {
         permissions: own.all_permissions ? grantable(grantor.permissions) : [...own.permissions],
         software: own.all_software ? grantable(grantor.software) : [...own.software],
@@ -855,8 +868,9 @@ export function inUseText(line: InUseLine, t: Say): string {
 
 
 /** A short summary of a set's permission and software parts. */
-export function rightsSummary(rights: { all_permissions: boolean; all_software: boolean; permissions: string[]; software: string[] } | undefined, t: Say): string {
+export function rightsSummary(rights: RightsPayload | undefined, t: Say): string {
     if (!rights) return t('rights.summary.everything');
+    if (rights.ready) return t('ready.summary');
     if (rights.all_permissions && rights.all_software) return t('rights.summary.everything');
     const permissions = rights.all_permissions ? t('rights.summary.allPermissions') : t('rights.summary.permissions', { n: rights.permissions.length });
     const software = rights.all_software ? t('rights.summary.allSoftware') : t('rights.summary.software', { n: rights.software.filter(choosableSoftware).length });
@@ -885,6 +899,14 @@ export const NEW_PLAN: EditedPlan = {
     id: 0,
     name: '',
     numbers: { max_customers: 0, max_domains: 5, max_databases: 10, max_email_accounts: 50, disk_quota_mb: 10240, traffic_quota_mb: 0 },
+    bandwidth: 0,
+};
+
+/** A new reseller plan starts with the numbers of the ready plan "Reseller Standard". */
+export const NEW_RESELLER_PLAN: EditedPlan = {
+    id: 0,
+    name: '',
+    numbers: { max_customers: 25, max_domains: 50, max_databases: 100, max_email_accounts: 250, disk_quota_mb: 102400, traffic_quota_mb: 0 },
     bandwidth: 0,
 };
 

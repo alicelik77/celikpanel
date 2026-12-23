@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { useRefreshEvery, useRemote } from '../lib/remote';
 import { DELETABLE_URL, causeKeys, decodeDeletable, type DeletableEntry } from '../lib/suspension';
+import { planText } from '../lib/readyPlans';
 import { Button, KnownEmpty, RemoteGate } from './ui';
 import { SuspensionDialog, type SuspensionTarget } from './SuspensionDialog';
 
@@ -56,7 +57,7 @@ export function DeletableAccounts() {
                                     <tr key={entry.subscription_id} className="border-b border-border align-top last:border-0 hover:bg-surface-2/60" data-deletable={entry.subscription_id}>
                                         <td className="px-4 py-3">
                                             <div className="text-base font-medium text-fg">{entry.owner}</div>
-                                            <div className="text-xs text-fg-subtle">{entry.subscription_name}</div>
+                                            <div className="text-xs text-fg-subtle">{planText(entry.subscription_name, t)}</div>
                                             {entry.reseller && <div className="text-xs text-fg-subtle">{t('susp.del.reseller', { name: entry.reseller })}</div>}
                                         </td>
                                         <td className="px-4 py-3 text-fg-muted">
@@ -70,7 +71,7 @@ export function DeletableAccounts() {
                                             <Button
                                                 icon={Power}
                                                 disabled={!known}
-                                                onClick={() => setTarget({ kind: 'subscription', id: entry.subscription_id, name: entry.subscription_name })}
+                                                onClick={() => setTarget({ kind: 'subscription', id: entry.subscription_id, name: planText(entry.subscription_name, t) })}
                                             >
                                                 {t('susp.choose.resume')}
                                             </Button>

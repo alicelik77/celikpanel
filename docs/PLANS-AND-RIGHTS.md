@@ -447,6 +447,15 @@ Custom subscriptions do not appear on this screen, because they have left the pl
 ready-made Unlimited plans cannot be deleted or edited: they are fixed rows that follow what is
 offered (P4). To narrow one, the administrator creates a new plan with another name.
 
+**6.5a Ready plans** (23 December 2026). The panel also comes with six ordinary plans, written once
+by migration 089: Starter, Standard and Pro for customers and for resellers. They are edited, renamed
+and deleted like any other; the panel never writes them again. Until its first save, such a plan's
+rights are a rule worked out when they are read (`rights_sets.ready_rule`): everything offered on this
+server except SSH, VPN, proxy sites, Python applications, uploaded programs (and compiling code while
+running) and the AI and automation applications. The first save writes the rights the form showed as an
+ordinary list. The closed list is `cmd/panel/ready_plans.go`; the names shown are
+`web/src/lib/readyPlans.ts`.
+
 **6.6 If a reseller's rights set narrows.** If the administrator removes an item from a reseller's
 rights set, the reseller's plans and customers may keep using that item (P5). But none of them can
 choose that item again. On the reseller's screen, the affected plans and customers are listed.

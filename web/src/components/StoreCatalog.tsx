@@ -31,6 +31,7 @@ import { Link } from '../router';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { Button, Card, inputClass } from './ui';
+import { planText } from '../lib/readyPlans';
 
 export type StoreItemState = 'available' | 'included' | 'coming_soon' | 'unsupported';
 export type StoreEntitlementState = 'included' | 'owned' | 'not_owned' | 'suspended' | 'expired';
@@ -177,7 +178,7 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
                             <ShieldCheck className="h-4 w-4 text-primary" />
                             <span>{t('addons.subscriptionContext')}</span>
                         </div>
-                        <p className="mt-1 truncate text-base font-semibold text-fg">{subscription.name}</p>
+                        <p className="mt-1 truncate text-base font-semibold text-fg">{planText(subscription.name, t)}</p>
                         <p className="truncate text-xs text-fg-muted">{subscription.owner}</p>
                     </div>
                     <p className="max-w-2xl text-sm text-fg-muted">{t('addons.boundaryHint')}</p>
@@ -264,7 +265,7 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
                             <StoreItemCard
                                 key={item.id}
                                 item={item}
-                                subscription={subscription.name}
+                                subscription={planText(subscription.name, t)}
                                 administrator={administrator}
                                 busy={busyItemIDs.has(item.id)}
                                 onAction={() => onAction(item)}

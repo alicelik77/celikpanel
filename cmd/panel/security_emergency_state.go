@@ -358,37 +358,50 @@ func emergencyOfferingSets(ctx context.Context, q sqlQueryer, component, version
 	default:
 		items = append(items, "component:"+component)
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(items)), ",")
-	args := []any{}
-	for _, item := range items {
-		args = append(args, item)
-	}
 	rows, err := q.QueryContext(ctx, `
-		SELECT rs.owner_kind,
+		SELECT rs.owner_kind, rs.owner_id,
 		       COALESCE(CASE rs.owner_kind
 		           WHEN 'plan' THEN (SELECT name FROM service_plans WHERE id = rs.owner_id)
 		           WHEN 'reseller_plan' THEN (SELECT name FROM reseller_plans WHERE id = rs.owner_id)
 		           WHEN 'subscription' THEN (SELECT name FROM subscriptions WHERE id = rs.owner_id)
 		           WHEN 'reseller' THEN (SELECT username FROM users WHERE id = rs.owner_id) END, '#' || rs.owner_id)
 		FROM rights_sets rs
-		WHERE rs.all_software = 1
-		   OR EXISTS (SELECT 1 FROM rights_set_items i WHERE i.set_id = rs.id AND i.item IN (`+placeholders+`))
-		ORDER BY rs.owner_kind, 2`, args...)
+		ORDER BY rs.owner_kind, 3`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	labels := map[string]string{"plan": "Plan", "reseller_plan": "Reseller plan", "subscription": "Custom subscription", "reseller": "Custom reseller"}
-	out := []string{}
+	type owner struct {
+		kind, name string
+		id         int
+	}
+	owners := []owner{}
 	for rows.Next() {
-		var kind, name string
-		if err := rows.Scan(&kind, &name); err != nil {
+		var o owner
+		if err := rows.Scan(&o.kind, &o.id, &o.name); err != nil {
 			return nil, err
 		}
-		out = append(out, labels[kind]+": "+name)
+		owners = append(owners, o)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	rows.Close()
+	// Each set is read by the one reader every gate uses (loadRightsSet), so
+	// "everything offered" and a ready plan's rule count here as there.
+	out := []string{}
+	for _, o := range owners {
+		set, _, err := loadRightsSet(ctx, q, o.kind, o.id)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			if set.offers(item) {
+				out = append(out, labels[o.kind]+": "+o.name)
+				break
+			}
+		}
 	}
 	var unlimited int
 	if err := q.QueryRowContext(ctx, `

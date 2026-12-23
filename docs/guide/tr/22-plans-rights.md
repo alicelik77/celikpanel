@@ -24,6 +24,8 @@ Bir hakkı geri almak çalışanı durdurmaz; yalnız o türden yenisi oluşturu
 
 **Servis planları** ve yönetici için **Bayi planları**: **Plan ekle**, **Plan adı** yazın, bölümleri ayarlayın, **Kaydet**. Bir şeyi geri alan düzenleme, önce planı izleyen hesapları gösterir. **Sınırsız** ve **Sınırsız bayi** yerleşiktir, düzenlenemez.
 
+Panel, kullanabileceğiniz, düzenleyebileceğiniz, adını değiştirebileceğiniz ya da silebileceğiniz altı **hazır plan** ile gelir: müşteriler için **Başlangıç**, **Standart** ve **Pro**; bayiler için **Bayi Başlangıç**, **Bayi Standart** ve **Bayi Pro**. Listede **Hazır** yazdığı sürece plan, sonradan kurduklarınız da içinde olmak üzere sunulan her şeyi verir; SSH, VPN, proxy siteler, Python uygulamaları, hesabın kendi programları ile yapay zekâ ve otomasyon uygulamaları dışında. İlk **Kaydet**, onu gördüğünüz işaretlerle sıradan bir plan yapar. Silinen plan geri gelmez.
+
 Hesap satırındaki **Haklar**, **Sınırsız**, **Bir plan** ya da **Özel** seçeneklerini sunar. Plana bağlı bir hesapta tek bir maddeyi değiştirmek, sorulduktan sonra hesabı **Özel** yapar. **Bitiş tarihi** gelince abonelik askıya alınır.
 
 ## Bayi olarak {#reseller}

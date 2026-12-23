@@ -459,6 +459,15 @@ kullanım engellenir.
 Hazır gelen iki Sınırsız plan silinemez ve düzenlenemez: sunulana kendiliğinden
 uyan sabit satırlardır (P4). Daraltmak için yönetici başka adla yeni bir plan açar.
 
+**6.5a Hazır planlar** (23 Aralık 2026). Panel ayrıca 089 numaralı geçişin bir kez yazdığı altı
+sıradan planla gelir: müşteriler ve bayiler için Başlangıç, Standart ve Pro. Her plan gibi düzenlenir,
+yeniden adlandırılır ve silinir; panel onları bir daha yazmaz. İlk kaydına kadar böyle bir planın
+hakları okunurken hesaplanan bir kuraldır (`rights_sets.ready_rule`): SSH, VPN, proxy siteler, Python
+uygulamaları, yüklenen programlar (ve çalışırken kod derlemeleri) ile yapay zekâ ve otomasyon
+uygulamaları dışında bu sunucuda sunulan her şey. İlk kayıt, formun gösterdiği hakları sıradan bir liste
+olarak yazar. Kapalı liste `cmd/panel/ready_plans.go`, gösterilen adlar `web/src/lib/readyPlans.ts`
+dosyasındadır.
+
 **6.6 Bayi hak seti daralırsa.** Yönetici bir bayinin hak setinden bir kalemi
 kaldırırsa, bayinin planları ve müşterileri o kalemi kullanmayı sürdürebilir
 (İ5). Ama hiçbiri o kalemi yeniden seçemez. Bayinin ekranında, hangi plan ve

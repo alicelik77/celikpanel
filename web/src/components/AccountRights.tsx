@@ -15,6 +15,7 @@ import {
     type NewAccountRights, type Numbers,
     type ResellerRights as ResellerRightsAnswer, type RightsPreview, type RightsSelection, type RightsState, type RightsView,
 } from '../lib/rights';
+import { planChoice, planText } from '../lib/readyPlans';
 import { RightsPreviewBox, RightsSetEditor } from './RightsSetEditor';
 import type { OutsideField } from './PlanLimitsSection';
 // alpha.128: a Custom set's limits of site settings, a chunk of its own.
@@ -47,8 +48,8 @@ export function readableRefusal(error: ApiError | null, t: Say): ApiError | null
 
 /** The sentence above a preview: what this change is, in the owner's words. */
 export function previewSentence(preview: RightsPreview, t: Say, reseller = false): string {
-    if (preview.leaves_plan) return t(reseller ? 'rights.leavesPlanReseller' : 'rights.leavesPlan', { name: preview.from_plan_name ?? '' });
-    if (preview.to.startsWith('plan:')) return t('rights.bindsPlan', { name: preview.to_plan_name ?? '' });
+    if (preview.leaves_plan) return t(reseller ? 'rights.leavesPlanReseller' : 'rights.leavesPlan', { name: planText(preview.from_plan_name, t) });
+    if (preview.to.startsWith('plan:')) return t('rights.bindsPlan', { name: planText(preview.to_plan_name, t) });
     if (preview.to === 'unlimited') return t(reseller ? 'rights.becomesUnlimitedReseller' : 'rights.becomesUnlimited');
     return t('rights.changeCustom');
 }
@@ -160,7 +161,7 @@ export function RightsChangeForm({ target, grantor, plans, grantorIsReseller, on
                     <span className="mb-1 block text-xs text-fg-muted">{t('rights.choice.plan')}</span>
                     <select id={`${idPrefix}-plan`} value={planID} onChange={(e) => setPlanID(Number(e.target.value))} className={`${inputClass} field-md`}>
                         {planID === 0 && <option value={0}>{t('rights.choosePlan')}</option>}
-                        {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+                        {plans.map((plan) => <option key={plan.id} value={plan.id}>{planChoice(plan, t)}</option>)}
                     </select>
                 </label>
             ))}
@@ -338,7 +339,7 @@ function CustomerSubscriptions({ user, list, grantor, isAdmin, onClose, onCreate
                     <span className="mb-1 block text-xs text-fg-muted">{t('rights.subscription')}</span>
                     <select value={chosen} onChange={(e) => setChosen(Number(e.target.value))} className={`${inputClass} field-lg`}>
                         {list.map((entry) => (
-                            <option key={entry.id} value={entry.id}>{`${entry.name} · ${stateName(entry.state, entry.plan_name, t)}`}</option>
+                            <option key={entry.id} value={entry.id}>{`${planText(entry.name, t)} · ${stateName(entry.state, entry.plan_name, t)}`}</option>
                         ))}
                     </select>
                 </label>
@@ -519,7 +520,7 @@ export function NewAccountRightsSection({ role, choice, onChoice, customerPlans,
                     <span className="mb-1 block text-xs text-fg-muted">{t(reseller ? 'rights.choice.resellerPlan' : 'rights.choice.plan')}</span>
                     <select value={choice.planID} onChange={(e) => set({ planID: Number(e.target.value) })} className={`${inputClass} field-md`} data-new-rights-plan="">
                         {choice.planID === 0 && <option value={0}>{t('rights.choosePlan')}</option>}
-                        {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+                        {plans.map((plan) => <option key={plan.id} value={plan.id}>{planChoice(plan, t)}</option>)}
                     </select>
                 </label>
             ))}

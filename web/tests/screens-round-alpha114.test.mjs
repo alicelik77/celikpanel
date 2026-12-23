@@ -114,7 +114,7 @@ test('S7, S20: the administrator\'s own sites card has a plain name and no limit
   assert.doesNotMatch(read('../src/components/UsersPage.tsx'), /'∞'/, 'the pool line says "without a limit" in words');
   // The title function, as the page uses it.
   const title = domains.match(/export function subscriptionTitle[\s\S]*?\n}\n/)[0].replace(/: \{ name: string; owner: string \}/, '').replace(/: string \| undefined/, '').replace(/: \(key: TranslationKey\) => string/, '').replace(/\): string \{/, ') {').replace('export function', 'function');
-  const subscriptionTitle = new Function(`${title}; return subscriptionTitle;`)();
+  const subscriptionTitle = new Function('planText', `${title}; return subscriptionTitle;`)((name) => name);
   const say = (key) => en[key];
   assert.equal(subscriptionTitle({ name: 'Admin Subscription', owner: 'owner' }, 'owner', say), 'Your own sites');
   assert.equal(subscriptionTitle({ name: 'basic', owner: 'cust1' }, 'owner', say), 'basic');

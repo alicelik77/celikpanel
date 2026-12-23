@@ -448,7 +448,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
         with self.assertRaises(p.Refused):
             self.verify(result, 57)
 
-    def test_actual_39_through_88_migrations_add_tables_and_change_no_other_old_row(self):
+    def test_actual_39_through_89_migrations_add_tables_and_change_no_other_old_row(self):
         # alpha.118: 58 application catalog operations, 59 WordPress tools and
         # malware scans, 60 remote backups, 61 service apps; all additive.
         # alpha.119: 62 the first-login tour's state (one table, one trigger),
@@ -500,10 +500,12 @@ class PopulatedDatabaseTests(unittest.TestCase):
         # mail_night_settings and mail_night_copies; no column on an old table.
         # Remote copies of mailboxes (23 December 2026): 88 adds four tables; no
         # column on an old table.
-        self.assertEqual(len(self.sql), 88, 'a migration after 88 needs its own pin before a candidate carries it')
+        # The ready plans (23 December 2026): 89 adds one column to rights_sets
+        # (not an old table) and three rows to the old service_plans.
+        self.assertEqual(len(self.sql), 89, 'a migration after 89 needs its own pin before a candidate carries it')
         counts = {58: 102, 59: 107, 60: 110, 61: 113, 62: 114, 63: 117, 64: 118, 65: 121,
                   66: 123, 67: 129, 68: 134, 69: 135, 70: 136, 71: 137, 72: 140, 73: 140, 74: 141,
-                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148, 83: 148, 84: 149, 85: 149, 86: 150, 87: 152, 88: 156}
+                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148, 83: 148, 84: 149, 85: 149, 86: 150, 87: 152, 88: 156, 89: 156}
         for version, tables in counts.items():
             with self.subTest(version=version):
                 self.setUp()
@@ -514,6 +516,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
                 self.assertEqual(proof['table_count'], tables)
                 self.assertEqual(proof['old_rows_missing_or_changed'], 0)
                 self.assertEqual(proof['tables']['schema_migrations']['added'], version - 38)
+                self.assertEqual(proof['tables']['service_plans']['added'], 3 if version >= 89 else 0)
                 expected_columns = dict(p.added_columns(56))
                 if version >= 64:
                     expected_columns['metrics_samples'] = ('cpu_peak',)
@@ -522,7 +525,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
                 if version >= 72:
                     expected_columns['sessions'] = expected_columns.get('sessions', ()) + ('last_seen_at', 'client_ip', 'user_agent')
                 self.assertEqual(p.added_columns(version), expected_columns)
-        for version in (89, '88', True):
+        for version in (90, '89', True):
             with self.subTest(version=version), self.assertRaises(p.Refused):
                 self.verify(result, version)
 

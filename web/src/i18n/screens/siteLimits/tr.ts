@@ -10,7 +10,7 @@ export const trSiteLimitsScreens: Record<SiteLimitsScreenKey, string> = {
     'limits.key.db.idle_in_transaction_seconds': 'Boşta açık işlemin en uzun süresi, varsayılan, PostgreSQL (saniye)',
     'limits.key.db.temp_file_mb': 'Tek veritabanı oturumunun geçici dosyaları, PostgreSQL; kesin sınır (MB)',
     'limits.unit.percent': '%{n}',
-    'slim.plan.default': 'varsayılan, {value}',
+    'slim.plan.default': 'Boşsa: varsayılan değer, {value}',
 
     'slim.title': 'Bu sitenin programlarının sınırları',
     'slim.intro': 'Bu sitenin program olarak çalıştırdığı her şey bu sınırları paylaşır. Diğer siteler ve sunucu kendi payını korur.',

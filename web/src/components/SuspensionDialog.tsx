@@ -16,6 +16,7 @@ import {
     type SuspensionOperation,
     type SuspensionPreview,
 } from '../lib/suspension';
+import { planText } from '../lib/readyPlans';
 import { showToast } from './Toast';
 import { Button, Dialog, ErrorBanner, RemoteGate, Spinner, inputClass } from './ui';
 
@@ -178,7 +179,7 @@ function SubscriptionBlock({ subscription, choice, busy, onRetry }: {
     return (
         <section className="rounded-lg border border-border p-3" data-suspension-subscription={subscription.subscription_id}>
             <div className="flex flex-wrap items-center gap-2">
-                <h4 className="text-base font-semibold">{subscription.subscription_name}</h4>
+                <h4 className="text-base font-semibold">{planText(subscription.subscription_name, t)}</h4>
                 <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${subscription.status === 'active' ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning'}`}>
                     {t(`susp.status.${subscription.status}` as TranslationKey)}
                 </span>

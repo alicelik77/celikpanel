@@ -125,5 +125,5 @@ test('a notice names a built-in subscription in words, in both languages', () =>
   }
   // The screen and the notification list both word the title from it.
   assert.match(source('components/UsageNotices.tsx'), /const subject = usageNoticeSubject\(notice\);/);
-  assert.match(source('components/UsageNotices.tsx'), /what: subject\.kind === 'name' \? subject\.name : t\(subject\.key, \{ owner: subject\.owner \}\)/);
+  assert.match(source('components/UsageNotices.tsx'), /what: subject\.kind === 'name' \? planText\(subject\.name, t\) : t\(subject\.key, \{ owner: subject\.owner \}\)/);
 });
