@@ -345,7 +345,7 @@ catch_workers_output = yes
 ping.path = /celikpanel-fpm-ping
 php_admin_value[session.save_path] = /var/www/celikpanel/sites/shop.example.com/.php/sessions
 php_admin_value[session.gc_probability] = 1
-`
+` + sitePHPMailComment + sitePHPMailLineWant + "\n"
 
 func perSiteFixtureRequest() transport.SitePoolRequest {
 	return transport.SitePoolRequest{SiteID: 12, Username: "shop_example_com", PHPVersion: "8.4", Operation: transport.SitePoolOperationCreate}

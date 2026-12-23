@@ -224,10 +224,10 @@ func sitePoolFile(request transport.SitePoolRequest, version string, values *poo
 }
 
 // sitePoolChoice is what a pool's text is made of besides its identity: the
-// process-manager values, whether uploads are off and the site's own PHP
-// settings block. The shared form's pool file and a site's own PHP service's
-// configuration (site_php_service.go) take it from the same function, so
-// their pool settings are the same text.
+// process-manager values, whether uploads are off, and the mail line with the
+// site's own PHP settings block. The shared form's pool file and a site's own
+// PHP service's configuration (site_php_service.go) take it from the same
+// function, so their pool settings are the same text.
 type sitePoolChoice struct {
 	values     poolValues
 	uploadsOff bool
@@ -286,7 +286,9 @@ func sitePoolChoose(path string, content []byte, request transport.SitePoolReque
 		server, _ := ReadPHPServerValues(version)
 		return server
 	}, chosen.maxChildren)
-	return sitePoolChoice{values: chosen, uploadsOff: uploadsOff, block: block}
+	// 23 Dec 2026: mail() answers false for a refused message
+	// (site_php_mail.go); the same line in both forms.
+	return sitePoolChoice{values: chosen, uploadsOff: uploadsOff, block: sitePHPMailBlock(version) + block}
 }
 
 func validateSitePoolRequest(request transport.SitePoolRequest) error {

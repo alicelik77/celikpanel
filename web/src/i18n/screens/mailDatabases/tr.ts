@@ -432,7 +432,7 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'pwmail.checking': 'Parolasız posta gönderen siteler denetleniyor…',
     'pwmail.coming.title': 'Parolasız posta bir sonraki CelikPanel sürümünde kapanacak.',
     'pwmail.closed.title': 'Bu sunucuda parolasız posta kapalı.',
-    'pwmail.closed.why': 'Siteler postayı yalnız bir posta kutusunun kullanıcı adı ve parolasıyla gönderir (587 ya da 465 numaralı bağlantı noktasında SMTP). PHP mail() ve bu sunucu üzerinden parolasız gönderim reddedilir; böylece ele geçirilmiş bir site sunucunuzun adıyla istenmeyen posta gönderemez. Sunucunun kendi sistem postası ve posta kutularının "ofis dışında" yanıtları gitmeye devam eder.',
+    'pwmail.closed.why': 'Siteler postayı yalnız bir posta kutusunun kullanıcı adı ve parolasıyla gönderir (587 ya da 465 numaralı bağlantı noktasında SMTP). PHP mail() ve bu sunucu üzerinden parolasız gönderim reddedilir: bunlara dayanan bir iletişim formu, bir posta kutusu üzerinden gönderene kadar hata gösterir. Böylece ele geçirilmiş bir site sunucunuzun adıyla istenmeyen posta gönderemez. Sunucunun kendi sistem postası ve posta kutularının "ofis dışında" yanıtları gitmeye devam eder.',
     'pwmail.closed.none': 'Son {days} günde hiçbir site parolasız posta göndermeyi denemedi.',
     'pwmail.closed.found': 'Şu siteler son {days} günde parolasız posta gönderdi ya da göndermeyi denedi. Parolasız postaları artık reddediliyor. Her biri için bir gönderim posta kutusu oluşturun ve ayarlarını siteye girin (örneğin SMTP eklentisine).',
     'pwmail.open.title': 'Parolasız posta kapanmak üzere: CelikPanel bunu panel bir sonraki başladığında yapar. Bir şey yapmanız gerekmiyor.',

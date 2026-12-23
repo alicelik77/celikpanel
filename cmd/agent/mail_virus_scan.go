@@ -31,10 +31,13 @@ import (
 //     and mail of signed-in senders (587, 465). A virus is refused at the
 //     door (550), so the sending server or the sender's own program says so.
 //     Nobody receives a bounce for a forged sender.
-//   - `local` stands on mail made on this server without SMTP (a site's
-//     mail(), cron). There is no door to refuse it at: Postfix would answer a
-//     refusal with a bounce to whatever sender the script claimed. The message
-//     is dropped, with a line in the mail log that the delivery lookup shows.
+//   - `local` stands on mail made on this server without SMTP, through the
+//     sendmail command: the system's own notices and cron, and a site's
+//     mail() only where the owner lets sites send without a password (D-046
+//     refuses it before it becomes a message). There is no door to refuse a
+//     virus at: Postfix would answer a refusal with a bounce to whatever
+//     sender the script claimed. The message is dropped, with a line in the
+//     mail log that the delivery lookup shows.
 //
 // Mail never stops because of the antivirus. The bridge waits at most ten
 // seconds for it and then lets the message pass; a bridge that is gone is

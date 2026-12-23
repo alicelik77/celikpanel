@@ -440,6 +440,7 @@ func (pm *PHPPoolManager) ReadSitePHPSettings(site transport.SitePHPSettingsSite
 		state.Error = fmt.Sprintf("unknown PHP form %q", site.PHPForm)
 		return state
 	}
+	state.MailLineDue = sitePHPMailDue(state.PoolState, content, site.PHPVersion)
 	state.Own = sitePHPSettingsIn(content)
 	if values, found := poolValuesIn(content); found {
 		state.Processes = values.maxChildren

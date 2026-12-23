@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,9 +37,15 @@ import (
 //     message to another server (a postfix/smtp "to=" line for the same
 //     queue ID): delivery into this server's own mailboxes is what any other
 //     server on the Internet may do, and it stays open.
-//   - Refusals after the change: "User x(N) is not allowed to submit mail"
-//     (sendmail/postdrop, authorized_submit_users) and "Relay access denied"
-//     for a loopback client.
+//   - Refusals after the change: "Relay access denied" for a loopback client,
+//     and a sendmail that ended before it took the message, in either of its
+//     two forms: "User x(N) is not allowed to submit mail"
+//     (authorized_submit_users) or, inside a site's limits, which hide
+//     Postfix's configuration, "open /etc/postfix/main.cf: Permission
+//     denied". sendmail writes one such line and ends, so an attempt is one
+//     line. It runs as the site, which can write any text into the log:
+//     whose attempt it was is therefore the journal's own _UID, never the
+//     line's words.
 //
 // Parolasız posta raporu (sahip kararı, 4 Kas 2026, 1. aşama): yalnız
 // Postfix'in kendi günlük satırları okunur; hiçbir şey değişmez. pickup uid
@@ -61,7 +68,15 @@ var passwordlessJournalArgs = []string{
 	"--since=-" + strconv.Itoa(transport.PasswordlessMailWindowDays) + "d",
 	"--no-pager", "--quiet", "--output=short-iso",
 	"-t", "postfix/pickup", "-t", "postfix/smtpd", "-t", "postfix/qmgr",
-	"-t", "postfix/smtp", "-t", "postfix/sendmail", "-t", "postfix/postdrop",
+	"-t", "postfix/smtp",
+}
+
+// passwordlessRefusalArgs reads the sendmail command's own lines, with the
+// account the journal saw writing each of them.
+var passwordlessRefusalArgs = []string{
+	"--since=-" + strconv.Itoa(transport.PasswordlessMailWindowDays) + "d",
+	"--no-pager", "--quiet", "--output=json", "--output-fields=MESSAGE,_UID",
+	"-t", "postfix/sendmail", "-t", "postfix/postdrop",
 }
 
 var (
@@ -71,7 +86,7 @@ var (
 	passwordlessQmgrFromRe   = regexp.MustCompile(`^` + passwordlessQueueID + `: from=<([^>]*)>`)
 	passwordlessQmgrDoneRe   = regexp.MustCompile(`^` + passwordlessQueueID + `: removed$`)
 	passwordlessSMTPToRe     = regexp.MustCompile(`^` + passwordlessQueueID + `: to=<[^>]*>,.* relay=`)
-	passwordlessSubmitDenyRe = regexp.MustCompile(`fatal: User (\S*)\((\d+)\) is not allowed to submit mail`)
+	passwordlessSubmitDenyRe = regexp.MustCompile(`^fatal: (?:User \S*\(\d+\) is not allowed to submit mail|open \S*/main\.cf: Permission denied)`)
 	passwordlessRelayDenyRe  = regexp.MustCompile(`^NOQUEUE: reject: RCPT from [^\[\s]*\[([^\]]+)\]: .*Relay access denied; from=<([^>]*)>`)
 )
 
@@ -210,19 +225,6 @@ func (s *passwordlessScan) add(line string) {
 				}
 			}
 		}
-	case "postfix/sendmail", "postfix/postdrop":
-		if m := passwordlessSubmitDenyRe.FindStringSubmatch(message); m != nil {
-			uid, err := strconv.Atoi(m[2])
-			if err != nil {
-				return
-			}
-			if entry := s.localFor(uid, at); entry != nil {
-				entry.Refused++
-				if entry.User == "" {
-					entry.User = m[1]
-				}
-			}
-		}
 	case "postfix/smtpd":
 		if m := passwordlessClientRe.FindStringSubmatch(message); m != nil {
 			if !passwordlessLoopbackIP(m[2]) || strings.Contains(m[3], "sasl_username=") {
@@ -256,6 +258,34 @@ func (s *passwordlessScan) add(line string) {
 				pending.external = true
 			}
 		}
+	}
+}
+
+// addRefusal counts one line of passwordlessRefusalArgs.
+func (s *passwordlessScan) addRefusal(line string) {
+	var entry struct {
+		Message any    `json:"MESSAGE"` // not text when it holds unprintable bytes
+		UID     string `json:"_UID"`
+		At      string `json:"__REALTIME_TIMESTAMP"`
+	}
+	if json.Unmarshal([]byte(line), &entry) != nil {
+		return
+	}
+	micros, err := strconv.ParseInt(entry.At, 10, 64)
+	if err != nil {
+		return
+	}
+	at := time.UnixMicro(micros)
+	if s.earliest.IsZero() || at.Before(s.earliest) {
+		s.earliest = at
+	}
+	message, _ := entry.Message.(string)
+	uid, err := strconv.Atoi(entry.UID)
+	if err != nil || !passwordlessSubmitDenyRe.MatchString(message) {
+		return
+	}
+	if sender := s.localFor(uid, at); sender != nil {
+		sender.Refused++
 	}
 }
 
@@ -295,6 +325,10 @@ func (s *passwordlessScan) result() transport.PasswordlessMailReportResponse {
 // scanPasswordlessLog reads lines until EOF or the line bound.
 func scanPasswordlessLog(reader io.Reader) (*passwordlessScan, error) {
 	scan := newPasswordlessScan()
+	return scan, scan.read(reader, scan.add)
+}
+
+func (scan *passwordlessScan) read(reader io.Reader, add func(string)) error {
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 64*1024), 64*1024)
 	lines := 0
@@ -304,12 +338,12 @@ func scanPasswordlessLog(reader io.Reader) (*passwordlessScan, error) {
 			scan.incomplete = true
 			break
 		}
-		scan.add(scanner.Text())
+		add(scanner.Text())
 	}
 	if err := scanner.Err(); err != nil && !errors.Is(err, bufio.ErrTooLong) {
-		return scan, err
+		return err
 	}
-	return scan, nil
+	return nil
 }
 
 // passwordlessSystemUser: root and the mail system's own account keep the
@@ -324,34 +358,53 @@ var passwordlessReadJournal = func(ctx context.Context) (*passwordlessScan, erro
 	if _, err := exec.LookPath("journalctl"); err != nil {
 		return nil, errors.New("journalctl is not available on this server")
 	}
-	cmd := exec.CommandContext(ctx, "journalctl", passwordlessJournalArgs...)
+	scan := newPasswordlessScan()
+	if err := scan.readJournal(ctx, passwordlessJournalArgs, scan.add); err != nil {
+		return nil, err
+	}
+	if ctx.Err() == nil {
+		if err := scan.readJournal(ctx, passwordlessRefusalArgs, scan.addRefusal); err != nil {
+			return nil, err
+		}
+	}
+	return scan, nil
+}
+
+// readJournal passes one journalctl run's lines to add. A run cut by its time
+// or the line bound leaves the scan a lower bound.
+func (scan *passwordlessScan) readJournal(ctx context.Context, args []string, add func(string)) error {
+	cmd := exec.CommandContext(ctx, "journalctl", args...)
 	cmd.WaitDelay = 2 * time.Second
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, left: 4096}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return err
 	}
-	scan, scanErr := scanPasswordlessLog(stdout)
-	if scan.incomplete {
+	cut := scan.incomplete
+	scan.incomplete = false
+	scanErr := scan.read(stdout, add)
+	stopped := scan.incomplete
+	scan.incomplete = cut || stopped
+	if stopped {
 		// Stop journalctl; what was read stays a lower bound.
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
 		scan.incomplete = true
-		return scan, nil
+		return nil
 	}
 	if scanErr != nil {
-		return nil, scanErr
+		return scanErr
 	}
-	if waitErr != nil && !scan.incomplete {
-		return nil, fmt.Errorf("journalctl: %s", boundedNativeDetail(firstNonEmpty(stderr.String(), waitErr.Error())))
+	if waitErr != nil && !stopped {
+		return fmt.Errorf("journalctl: %s", boundedNativeDetail(firstNonEmpty(stderr.String(), waitErr.Error())))
 	}
-	return scan, nil
+	return nil
 }
 
 type limitedWriter struct {
