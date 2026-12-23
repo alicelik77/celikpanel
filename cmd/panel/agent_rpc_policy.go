@@ -26,6 +26,9 @@ const (
 	// Search inside messages: one mailbox is indexed in one call; the Agent
 	// bounds it at six hours.
 	agentRPCMailSearchMailboxTimeout = 6*time.Hour + 5*time.Minute
+	// Nightly copies of mailboxes: one mailbox is copied in one call; the
+	// Agent bounds it at twenty minutes.
+	agentRPCMailNightTimeout = 25 * time.Minute
 )
 
 type agentRPCEffect uint8
@@ -144,6 +147,8 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstalledServiceIDsStrict Agent.ListBackups Agent.ListCronJobs Agent.ListFiles
 		Agent.CheckMailCopyV1 Agent.MailCopyStatusV1
 		Agent.MailSearchStatusV1
+		Agent.MailBackCopiesV1 Agent.MailBackStatusV1 Agent.MailBackMessagesV1 Agent.MailBackRunningV1
+		Agent.MailEngineStateV1 Agent.MailEngineRunStateV1
 		Agent.ListNodeLTS Agent.ListNodeVersions Agent.ListServiceInstances
 		Agent.ListSystemSQLiteDatabases Agent.MailFilterWiringState Agent.MailHealth
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
@@ -261,6 +266,10 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MailRelayApplyV1 Agent.MailSubaddressingV1 Agent.MailSenderListV1
 		Agent.HoldLeftMailFolderV1 Agent.StartMailCopyV1 Agent.StopMailCopyV1
 		Agent.MailSearchPackageV1 Agent.MailSearchApplyV1 Agent.MailSearchMailboxV1 Agent.MailSearchStopV1
+		Agent.MailNightMakeV1 Agent.MailNightFinishV1
+		Agent.MailNightFloorV1 Agent.MailNightThinV1
+		Agent.MailBackLookV1 Agent.MailBackPutV1 Agent.MailBackStopV1
+		Agent.MailEngineInstallV1 Agent.MailEngineRunV1 Agent.MailEngineStopV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityFilesystem, `
 		Agent.ChmodFile Agent.ClearLogs Agent.CreateFileOrDir Agent.DeleteFileOrDir
@@ -503,11 +512,33 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// Search inside messages: the package step installs one package (the
 	// Agent bounds it at 18 minutes); one mailbox is indexed in one call that
 	// answers when it ended (the Agent bounds it at six hours).
-	"Agent.MailSearchStatusV1":           agentRPCQuickReadTimeout,
-	"Agent.MailSearchPackageV1":          agentRPCDeploymentTimeout,
-	"Agent.MailSearchApplyV1":            agentRPCMutationTimeout,
-	"Agent.MailSearchMailboxV1":          agentRPCMailSearchMailboxTimeout,
-	"Agent.MailSearchStopV1":             agentRPCMutationTimeout,
+	"Agent.MailSearchStatusV1":  agentRPCQuickReadTimeout,
+	"Agent.MailSearchPackageV1": agentRPCDeploymentTimeout,
+	"Agent.MailSearchApplyV1":   agentRPCMutationTimeout,
+	"Agent.MailSearchMailboxV1": agentRPCMailSearchMailboxTimeout,
+	"Agent.MailSearchStopV1":    agentRPCMutationTimeout,
+	// Nightly copies: making one links every message of one mailbox; giving
+	// it its name writes the disk out and removes old copies.
+	"Agent.MailNightMakeV1":   agentRPCMailNightTimeout,
+	"Agent.MailNightFinishV1": agentRPCMailNightTimeout,
+	"Agent.MailNightFloorV1":  agentRPCMailNightTimeout,
+	"Agent.MailNightThinV1":   agentRPCMailNightTimeout,
+	// Bringing mail back: starting and stopping answer at once; the list of
+	// copies reads a small file of each (the Agent bounds it at 40 seconds).
+	"Agent.MailBackCopiesV1":   agentRPCStandardReadTimeout,
+	"Agent.MailBackMessagesV1": agentRPCStandardReadTimeout,
+	"Agent.MailBackStatusV1":   agentRPCQuickReadTimeout,
+	"Agent.MailBackRunningV1":  agentRPCQuickReadTimeout,
+	"Agent.MailBackLookV1":     agentRPCMutationTimeout,
+	"Agent.MailBackPutV1":      agentRPCMutationTimeout,
+	"Agent.MailBackStopV1":     agentRPCMutationTimeout,
+	// Remote copies of mailboxes: a run is started and followed, never
+	// waited for; only the installation of the program is one long call.
+	"Agent.MailEngineStateV1":            agentRPCStandardReadTimeout,
+	"Agent.MailEngineRunStateV1":         agentRPCQuickReadTimeout,
+	"Agent.MailEngineInstallV1":          agentRPCDeploymentTimeout,
+	"Agent.MailEngineRunV1":              agentRPCMutationTimeout,
+	"Agent.MailEngineStopV1":             agentRPCMutationTimeout,
 	"Agent.TogglePHPExtension":           agentRPCMutationTimeout,
 	"Agent.UpdateConfig":                 agentRPCMutationTimeout,
 	"Agent.UpdateCronJob":                agentRPCMutationTimeout,

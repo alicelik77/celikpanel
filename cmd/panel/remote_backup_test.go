@@ -35,6 +35,7 @@ type memStore struct {
 	failPut []error // returned by the next Put calls, in order
 	puts    int
 	opened  []bool // one per opening of the store: whether it was guarded
+	tidied  []string
 }
 
 func newMemStore() *memStore { return &memStore{objects: map[string][]byte{}} }

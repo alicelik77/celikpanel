@@ -1068,6 +1068,10 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	step := func(stage string) { p.deletionsRunning.setStep(domainID, stage) }
 	step("mail_tls_cleanup")
 	p.mailMutationMu.Lock()
+	if p.refuseWhileMailBackRuns(w, ctx, domainID, 0) {
+		p.mailMutationMu.Unlock()
+		return
+	}
 	firstDeletionAttempt, err := p.markDomainDeletionPending(ctx, domainID)
 	if err != nil {
 		p.mailMutationMu.Unlock()
@@ -1145,6 +1149,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			DomainID: domainID, Domain: domain.Name, Bytes: keptMail.Bytes, Path: keptMail.Path,
 		})
 	}
+	// 23 Dec 2026: and so do the nightly copies of its mailboxes.
+	kept.MailNights = p.holdMailNights(ctx, r, domainID, domain.Name, 0, "")
 	// The DKIM key CelikPanel made for this domain goes with it; a key or
 	// table line it did not make is kept and named. This never stops the
 	// deletion (domain_dkim_automatic.go).

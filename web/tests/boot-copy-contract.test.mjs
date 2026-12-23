@@ -402,9 +402,10 @@ test('the shell keeps the refusals it can show before any screen loads; the rest
     for (const code of shellErrorCodes) {
       assert.match(shell, new RegExp(`['"]err\.${code}['"]\s*:`), `${locale}: err.${code} must stay in the shell half`);
     }
-    const errors = read(`src/i18n/screens/errors/${locale}.ts`);
+    // The repositories' refusals have a part of their own since 23 December 2026.
+    const errors = read(`src/i18n/screens/errors/${locale}.ts`) + read(`src/i18n/screens/repoErrors/${locale}.ts`);
     for (const code of ['DNS_SETTINGS_REQUIRED', 'SITE_CONFIG_CHANGED', 'REPO_KEY_UNTRUSTED', 'mail_profile_dns_identity_not_ready']) {
-      assert.match(errors, new RegExp(`'err\.${code}'\s*:`), `${locale}: err.${code} belongs to the errors part`);
+      assert.match(errors, new RegExp(`'err\.${code}'\s*:`), `${locale}: err.${code} belongs to the errors parts`);
       assert.doesNotMatch(shell, new RegExp(`['"]err\.${code}['"]\s*:`), `${locale}: err.${code} is still in the shell`);
     }
   }

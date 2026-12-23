@@ -43,6 +43,8 @@ const chapter = {
     ["p","Then:"],
     ["ol",["Switch the domain's DNS (its MX record) to this server. New mail now arrives here.",["After some days, press ",["b","Copy again"],". Only what reached the old server in the meantime is copied: mail this tool copied before is not copied again, and what was deleted there since is deleted here too. Confirm when the window asks. The passwords are asked again, because they are never stored."],"Keep the old account for two more weeks before you close it."]],
     ["p","When a line cannot go on, it says why and who acts. A wrong password or a certificate for other names is yours to correct; a mailbox that is too small needs a larger size; an interrupted copy is started again and goes on from where it was."],
+    ["h",2,"copies","Nightly copies of the mail"],
+    ["p",["Every mailbox is copied each night by itself, and a deleted message can be brought back: see ",["g","mail-backups","nightly","Nightly copies of the mail"],"."]],
   ],
 } as unknown as GuideChapter;
 

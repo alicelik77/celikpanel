@@ -163,6 +163,15 @@ MIGRATIONS = {
     # and its background pass. No column is added to an old table, no old
     # table or row is changed.
     86: 'e0c627f8ef0e0e8afa731af827d0f3a6c6c4378d6426c1294ccf462785fbf150',
+    # Nightly copies of mailboxes (23 December 2026): 87 adds the tables
+    # mail_night_settings (one row) and mail_night_copies with its index. No
+    # column is added to an old table, no old table or row is changed.
+    87: '08eba60f943db4e8aa6e64f38274b2b22a4b2a75cc8496e4a2f4100fcb36cb12',
+    # Remote copies of mailboxes (23 December 2026): 88 adds the tables
+    # mail_remote_plans, mail_remote_stores, mail_remote_copies and
+    # mail_remote_engine (one row). No column is added to an old table, no old
+    # table or row is changed.
+    88: '51a83da93deec68b8415c176fd3e48c7ca0b65ba2392f2a8775c4909ba2dea28',
 }
 # Exact sqlite_schema SQL from the released SQL, including triggers and indexes.
 # Tests reconstruct it from unmodified migration bytes, never a downgraded ledger.
@@ -213,6 +222,8 @@ SCHEMAS = {
     84: '88bc7c669eb9f7ce1514b6c38ba9887a9a7d784026c9584116583d2814915259',
     85: 'd02e5923a83040a4acc31b7fc9725f34113de88dda117d4f35874ca4e8fcf683',
     86: '9c4886243f698fb78a55840b0c22cccd8432df107488756913babea52b5c05e8',
+    87: '0287661ba86be8104eb563d797ab3c1c51c893dee7944e22d7129afa224496f4',
+    88: '6c56c10964cf31f828377929a02c8412f8deeecd585e9a3a364ca266fc3aa52d',
 }
 ADMISSION_SCHEMA = 'celikpanel/lab-populated-database-admission/v1'
 MANIFEST_SCHEMA = 'celikpanel/lab-populated-database-manifest/v1'
@@ -287,6 +298,11 @@ NEW_TABLES_84 = NEW_TABLES_83 | {'mail_copy_runs'}
 NEW_TABLES_85 = NEW_TABLES_84
 # Migration 86 adds mail_search_index (search inside messages).
 NEW_TABLES_86 = NEW_TABLES_85 | {'mail_search_index'}
+# Migration 87 adds mail_night_settings and mail_night_copies (nightly copies
+# of mailboxes).
+NEW_TABLES_87 = NEW_TABLES_86 | {'mail_night_settings', 'mail_night_copies'}
+# Migration 88 adds the four tables of the remote copies of mailboxes.
+NEW_TABLES_88 = NEW_TABLES_87 | {'mail_remote_plans', 'mail_remote_stores', 'mail_remote_copies', 'mail_remote_engine'}
 # Columns a pinned schema added to an old table, left out of the old-row
 # proof and required to be NULL in every old row (52 leaves ends_at NULL even
 # where the unused expires_at is set).
@@ -326,7 +342,7 @@ NEW_TABLES = {42: NEW_TABLES_42, 43: NEW_TABLES_43, 44: NEW_TABLES_44, 45: NEW_T
               75: NEW_TABLES_75, 76: NEW_TABLES_76, 77: NEW_TABLES_77, 78: NEW_TABLES_78,
               79: NEW_TABLES_79, 80: NEW_TABLES_80, 81: NEW_TABLES_81, 82: NEW_TABLES_82,
               83: NEW_TABLES_83, 84: NEW_TABLES_84, 85: NEW_TABLES_85,
-              86: NEW_TABLES_86}
+              86: NEW_TABLES_86, 87: NEW_TABLES_87, 88: NEW_TABLES_88}
 # Migration 57 resets bandwidth_quota_mb of these old tables to 0. The old
 # value is only inside the sealed row digest, so a reset row is accepted only
 # when its digest is reproduced with one of these old values (NULL in 001's

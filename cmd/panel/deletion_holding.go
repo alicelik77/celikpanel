@@ -21,7 +21,9 @@ import (
 // What deletions left, kept 30 days and then removed (alpha.135; owner, 14
 // Nov 2026: "30 gün sakla, sonra sil" for the stored mail of a deleted
 // domain or mailbox, and "Posta ile aynı kural" for a deleted domain's
-// backups on this server; remote backup targets are never touched).
+// backups on this server; remote backup targets are never touched). Since 23
+// Dec 2026 also the nightly copies of a deleted mailbox or domain
+// (mail_nights.go).
 //
 // One holding list, one versioned panel_settings record per item
 // (deletion_hold_v1:<id>; no schema change):
@@ -62,7 +64,7 @@ const (
 	holdingUnknown = "unknown"
 )
 
-var holdingIDPattern = regexp.MustCompile(`^(mail\.(domain|mailbox|left)-[1-9][0-9]{0,17}-[0-9a-f]{16}|backups\.s[1-9][0-9]{0,17}-d[1-9][0-9]{0,17})$`)
+var holdingIDPattern = regexp.MustCompile(`^(mail\.(domain|mailbox|left)-[1-9][0-9]{0,17}-[0-9a-f]{16}|backups\.s[1-9][0-9]{0,17}-d[1-9][0-9]{0,17}|nights\.d[1-9][0-9]{0,17}(-m[1-9][0-9]{0,17})?)$`)
 
 // holdingMu keeps the periodic step and "Delete now" from removing at once.
 var holdingMu sync.Mutex
@@ -117,6 +119,8 @@ func validHoldingRecord(rec holdingRecord) bool {
 		return rec.ID == holdingMailID(rec.Name)
 	case transport.HeldItemBackups:
 		return rec.Name == "" && rec.ID == holdingBackupsID(rec.SubscriptionID, rec.DomainID)
+	case transport.HeldItemMailNights:
+		return rec.Name == "" && rec.SubscriptionID == 0 && rec.ID == holdingNightsID(rec.DomainID, rec.AccountID)
 	}
 	return false
 }
@@ -263,7 +267,15 @@ func (p *Panel) holdingDeletedDomainName(ctx context.Context, domainID int) stri
 // (tests replace them).
 var holdingAgentInventory = func(p *Panel, ctx context.Context) (transport.DeletionHoldingInventoryResponse, error) {
 	var resp transport.DeletionHoldingInventoryResponse
-	err := p.callAgentContext(ctx, "Agent.DeletionHoldingInventoryV1", &transport.DeletionHoldingInventoryRequest{}, &resp)
+	var req transport.DeletionHoldingInventoryRequest
+	domains, accounts, readErr := p.mailNightsLive(ctx)
+	if readErr == nil {
+		req = transport.DeletionHoldingInventoryRequest{MailNights: true, LiveDomainIDs: domains, LiveAccountIDs: accounts}
+	}
+	err := p.callAgentContext(ctx, "Agent.DeletionHoldingInventoryV1", &req, &resp)
+	if readErr != nil {
+		resp.MailNightsError = "the panel's own list of mailboxes could not be read"
+	}
 	return resp, err
 }
 
@@ -301,6 +313,8 @@ func (p *Panel) adoptHeldItems(ctx context.Context) error {
 			rec.ID, rec.Name, rec.DomainID, rec.AccountID = holdingMailID(item.Name), item.Name, item.DomainID, item.AccountID
 		case transport.HeldItemBackups:
 			rec.ID, rec.SubscriptionID, rec.DomainID = holdingBackupsID(item.SubscriptionID, item.DomainID), item.SubscriptionID, item.DomainID
+		case transport.HeldItemMailNights:
+			rec.ID, rec.DomainID, rec.AccountID = holdingNightsID(item.DomainID, item.AccountID), item.DomainID, item.AccountID
 		default:
 			continue
 		}
@@ -341,7 +355,8 @@ func (p *Panel) adoptHeldItems(ctx context.Context) error {
 			continue
 		}
 		if (rec.Kind == transport.HeldItemMail && inventory.MailError != "") ||
-			(rec.Kind == transport.HeldItemBackups && inventory.BackupsError != "") {
+			(rec.Kind == transport.HeldItemBackups && inventory.BackupsError != "") ||
+			(rec.Kind == transport.HeldItemMailNights && inventory.MailNightsError != "") {
 			continue
 		}
 		if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM panel_settings WHERE key = ?`, holdingKeyPrefix+rec.ID); err != nil {
@@ -355,6 +370,8 @@ func (p *Panel) adoptHeldItems(ctx context.Context) error {
 // holdingRemoval is how one removal ended.
 type holdingRemoval struct {
 	Removed bool
+	// Busy: its copies are being used at this moment; asked again in a moment.
+	Busy bool
 	// Failure: why it did not; the record keeps it.
 	Failure *holdingFailure
 }
@@ -373,14 +390,22 @@ func (p *Panel) removeHeldItem(ctx context.Context, r *http.Request, rec holding
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Kind: rec.Kind, Name: rec.Name,
 		SubscriptionID: rec.SubscriptionID, DomainID: rec.DomainID,
 	}
-	if rec.Kind == transport.HeldItemMail {
+	switch rec.Kind {
+	case transport.HeldItemMail:
 		req.SubscriptionID, req.DomainID = 0, 0
+	case transport.HeldItemMailNights:
+		req.AccountID = rec.AccountID
 	}
 	resp, callErr := holdingAgentRemove(p, ctx, req)
 	now := holdingNow().UTC()
 	details := map[string]any{"kind": rec.Kind, "domain": rec.Domain, "mailbox": rec.Mailbox, "bytes": rec.Bytes, "by": "schedule"}
 	if r != nil {
 		details["by"] = "administrator"
+	}
+	if callErr == nil && resp.Busy {
+		// Nothing failed: its copies are being used at this moment. The row
+		// stays as it is and the next look, or the next press, asks again.
+		return holdingRemoval{Busy: true}, nil
 	}
 	var failure *holdingFailure
 	var serverErr rpc.ServerError
@@ -421,6 +446,7 @@ func (p *Panel) removeHeldItem(ctx context.Context, r *http.Request, rec holding
 	}
 	details["outcome"], details["absent"] = "removed", resp.Absent
 	p.holdingAudit(r, "deletion_hold.remove:"+rec.ID, rec, details)
+	p.removeNightsWithMail(ctx, r, rec)
 	return holdingRemoval{Removed: true}, nil
 }
 
@@ -599,6 +625,11 @@ func (p *Panel) handleDeletionHoldingItem(w http.ResponseWriter, r *http.Request
 		outcome, err := p.removeHeldItem(r.Context(), r, rec)
 		if err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if outcome.Busy {
+			writeCodedError(w, http.StatusConflict, "HOLDING_REMOVE_BUSY",
+				"a mailbox is being copied at this moment; nothing was removed, press Delete now again in a moment", "")
 			return
 		}
 		if outcome.Failure != nil {

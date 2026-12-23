@@ -20,12 +20,13 @@ Bunların üzerine şunlar gelir:
 - Hedefteki yedeklerin listesi.
 - Mevcut geri yükleme yolundan geri yükleme.
 
-Hepsi panelin içinde, Go ile yazılmıştır. CelikPanel rclone, restic ya da başka bir dış araç
-çalıştırmaz.
+Burada anlatılan site yedeklerinin hepsi panelin içinde, Go ile yazılmıştır; CelikPanel onlar için
+bir dış araç çalıştırmaz. **Postaların uzak kopyaları** (23 Aralık 2026) bunun dışındadır: onları
+sistemin kendi paketlerindeki `restic` yapar, bkz. [Postaların uzak kopyaları](#postaların-uzak-kopyaları).
 
 **Yapılmayanlar.**
 
-- **Artımlı yedek.** Her uzak kopya tam bir pakettir.
+- **Artımlı site yedeği.** Bir sitenin her uzak kopyası tam bir pakettir.
 - **Panel yeniden başlayınca yarım kalan yüklemeyi kaldığı yerden sürdürmek.** İşlem aynı
   kimlikle yeniden çalışır ve paketi baştan gönderir.
 - **Panel üzerinden başka bir sunucuya ya da başka bir siteye geri yükleme.** Bunun için
@@ -121,8 +122,9 @@ sistemin resmi deposunda vardır: Debian 12/13 ve Ubuntu 22.04/24.04 main ile Ar
   olmadan bu yedekleri kimse açamaz; sunucu kaybolursa CelikPanel de onu geri getiremez.
 - **Panel parola cümlesini mühürlü saklar** (diğer panel kimlik bilgileri gibi, panelin gizli
   anahtarıyla AES-256-GCM). Böylece zamanlanmış yedekleri şifreleyebilir ve geri yüklemede
-  çözebilir. Parola cümlesi bir daha gösterilmez, günlüklere yazılmaz ve hiçbir ekrana
-  gönderilmez.
+  çözebilir. Parola cümlesi günlüklere yazılmaz. Hedefi yöneten kişi onu Posta yedekleri altında,
+  kendi hesabının parolasını (iki adımlı girişte kodu da) yazarak yeniden görebilir; her seferi
+  işlem kaydındadır. Başka bir hesap olarak girildiğinde sorulan, o hesabın kendi parolasıdır.
 - **Bir hedefin parola cümlesi değiştirilemez,** çünkü oradaki yedekler ona bağlıdır. Yeni parola
   cümlesi için yeni bir hedef ekleyin.
 - **Her hedef kısa bir denetim etiketi gösterir,** örneğin `3F2A-91C0`. Aynı etiket her yedeğin
@@ -326,6 +328,45 @@ yedeklerini listeler ve önceki sitenin paketini başka bir sitenin yedeği olar
 
 Bu adımlar `gpg` ve `tar` bulunan her sunucuda çalışır; CelikPanel olsun ya da olmasın.
 
+## Postaların uzak kopyaları
+
+Postalar site yedeklerinde yoktur. Her kutunun sunucuda gecelik kopyaları vardır; bir hedef bunların
+en yenisini günde bir kez, geceden sonra alabilir. Kullanımı ve panelsiz yolu kılavuz anlatır
+(`docs/guide/tr/19-mail-backups.md`, `docs/guide/tr/31-without-panel.md`).
+
+- **Program.** `restic` 0.18 ya da sonrası, yalnız dağıtımın resmî paketlerinden: Debian 13, Ubuntu
+  26.04 ve sonrası. Biri uzak kopyayı açtığında kurulur. Daha eski sistemler nedeniyle birlikte
+  reddedilir. Yerine başka bir program tek bir yerde konabilir (`cmd/agent/mail_engine.go`
+  içindeki `mailBackupEngine`).
+- **Kapalı alanı.** Agent onu kendi dosya sistemi olan geçici bir birim olarak çalıştırır: o tek
+  gecelik kopya (salt okunur), önbelleği ve bir soket. Ağı yoktur. Sokete Panel yanıt verir ve
+  parçaları S3 ya da SFTP hedefine o taşır; hedefin giriş bilgileri `restic`'e hiç verilmez. Parola cümlesini
+  standart girdisinden alır: bir argümanda, ortamda ya da dosyada durmaz.
+- **Her kutuya bir depo**, hedefin klasörü altında:
+  `<sunucu>/mail-<numara>/<alan adı>-d<alan adı no>/box-<ad>-m<kutu no>`, `restic`'in kendi düzeninde.
+  Numara, aynı adlı iki sunucuyu birbirinden ayırır. Çoğaltılmış bir makinenin numarası aynıdır;
+  "Başka bir sunucunun kopyaları" maddesine bakın.
+- **Saklama.** Eski kopyalar, ancak en yenisi orada bulunup depo denetimden geçtikten sonra silinir.
+  Haftada bir kez verinin bir bölümü geri okunur. Yönetici ile alan adı aynı hedefe gönderiyorsa
+  günlük ve haftalık için büyük olan sayı geçerlidir.
+- **Başka bir sunucunun kopyaları.** Bir depoda bu sunucunun göndermediği bir kopya göründüğü sürece
+  oradan hiçbir şey silinmez; bu, Panel'in yazdıklarından ve bu sunucudaki gecelerden anlaşılır.
+  Gönderme sürer; orada bu sunucunun mu devam edeceğini, yeni bir depo mu başlatılacağını yönetici
+  söyler. Panelin veritabanı eski bir günden geri konduğunda da aynısı görülür. "Oradan sil" o zaman
+  yalnız satırı kaldırır; iki hedef aynı depoya çıkıyorsa da öyledir.
+- **Sıra.** Kutular birbiri ardına gider; sıra, en uzun süredir hizmet almayan müşteriye geçer.
+- **Sınırlar.** Beş dakika boyunca tek bir bayt bile ilerlemeyen hedeften vazgeçilir; yavaş olan sürer.
+  Hedefin yanıtı istenen ya da bildirilen uzunlukla, bir liste sayfa sayısıyla sınırlıdır. Bir deponun
+  bu sunucudaki önbelleği en çok 2 GB, kullanılmayanların toplamı en çok 4 GB yer tutar; diskte
+  2 GB'tan az boş yer kalınca iş durur.
+- **Sessiz bir şey yok.** Kaybolan, bozulan, parola cümlesi değişen ya da başka bir kutunun olan bir
+  depo o kutunun uzak kopyasını nedeniyle durdurur; yeni depo yalnız bir düğmeyle başlar. Bir kilit,
+  ancak bu sunucunun bitmiş bir çalışmasından kaldıysa kaldırılır.
+- **Geri getirmek** gecelik kopyalarla aynı yoldan yürür: yalnız eksik olan getirilir, o da
+  ancak diskte yaklaşık 3 GB boş kalıyorsa; böylece hiçbir gecelik kopyanın yerini almaz.
+
+Yapılmayan: postayı bir hedeften panel üzerinden yeni bir sunucuya getirmek. Bunu kılavuzdaki komutlar yapar.
+
 ## Ayarlar
 
 - **S3:**
@@ -358,7 +399,7 @@ Bu adımlar `gpg` ve `tar` bulunan her sunucuda çalışır; CelikPanel olsun ya
 
 Şunlar yapılmadı:
 
-- artımlı ya da tekilleştirilmiş yedek;
+- artımlı ya da tekilleştirilmiş site yedeği;
 - yeniden başlatmadan sonra yüklemeyi kaldığı yerden sürdürme;
 - panel üzerinden yeniden kurulmuş bir sunucuya ya da başka bir siteye geri yükleme;
 - yöneticinin sunulan bir hedefi hangi hesapların göreceğini seçmesi (bugün tüm hesaplar görür);

@@ -25,6 +25,7 @@ import (
 //	POST   /api/v1/remote-backup/destinations            add (runs the connection test first; refuses on failure)
 //	POST   /api/v1/remote-backup/destinations/test       connection test: write, read and delete a small object
 //	PUT    /api/v1/remote-backup/destinations/{id}       change (blank secrets keep the stored ones; the passphrase never changes)
+//	POST   /api/v1/remote-backup/destinations/{id}/passphrase  the passphrase, after the account's password (mail_remote_handlers.go)
 //	DELETE /api/v1/remote-backup/destinations/{id}       remove from the panel (what is stored there is not touched)
 //	GET    /api/v1/remote-backup/policies                administrator: every-site schedules
 //	PUT    /api/v1/remote-backup/policies                administrator: set the every-site schedule of a destination
@@ -281,6 +282,17 @@ func (p *Panel) handleRemoteBackupRoutes(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		p.handleTestRemoteDestination(w, r)
+	case strings.HasPrefix(rest, "destinations/") && strings.HasSuffix(rest, "/passphrase"):
+		if r.Method != http.MethodPost {
+			rejectRouteMethod(w, []string{http.MethodPost})
+			return
+		}
+		id, ok := strictPositiveID(strings.TrimSuffix(strings.TrimPrefix(rest, "destinations/"), "/passphrase"))
+		if !ok {
+			writeClientError(w, http.StatusNotFound, "destination not found")
+			return
+		}
+		p.handleRemotePassphrase(w, r, int64(id))
 	case strings.HasPrefix(rest, "destinations/"):
 		id, ok := strictPositiveID(strings.TrimPrefix(rest, "destinations/"))
 		if !ok {
@@ -720,6 +732,14 @@ func (p *Panel) handleDeleteRemoteDestination(w http.ResponseWriter, r *http.Req
 			"Nothing was changed: an upload or restore with this destination is still waiting or running. Remove it after that finishes.")
 		return
 	}
+	if held, err := p.mailRemoteHoldsDestination(ctx, id); err != nil {
+		writeServerError(w, err)
+		return
+	} else if held {
+		writeRemoteCodedError(w, r, http.StatusConflict, errCodeMailRemoteHoldsPlace,
+			"Nothing was changed: copies of mailboxes are sent to this destination. Turn that off first (Mail backups, Remote copy), then remove the destination.")
+		return
+	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM remote_backup_destinations WHERE id = ?`, id); err != nil {
 		writeServerError(w, err)
 		return
@@ -738,6 +758,9 @@ type remotePolicyBody struct {
 	KeepDaily     int    `json:"keep_daily"`
 	KeepWeekly    int    `json:"keep_weekly"`
 	Enabled       *bool  `json:"enabled,omitempty"`
+	// Mail: the mailboxes go to the same place, kept as many days and weeks
+	// (mail_remote.go). Left out, nothing about mail changes.
+	Mail *bool `json:"mail,omitempty"`
 }
 
 type remotePolicyView struct {
@@ -792,6 +815,11 @@ func (p *Panel) handleSaveRemotePolicy(w http.ResponseWriter, r *http.Request, s
 	if body.Enabled != nil && !*body.Enabled {
 		enabled = 0
 	}
+	mail := body.Mail != nil
+	mailPlan := mailRemoteBody{DestinationID: body.DestinationID, KeepDaily: body.KeepDaily, KeepWeekly: body.KeepWeekly, Enabled: mail && *body.Mail && enabled == 1}
+	if mail && !p.mayPlanMailRemote(w, r, site, mailPlan) {
+		return
+	}
 	db := p.db.GetDB()
 	var res sql.Result
 	if site == nil {
@@ -844,6 +872,12 @@ func (p *Panel) handleSaveRemotePolicy(w http.ResponseWriter, r *http.Request, s
 	}
 	p.audit(r, "backup.remote.schedule:"+body.Frequency, "domain", resource)
 	wakeRemoteBackupWorker()
+	if mail {
+		if err := p.writeMailRemotePlan(r, site, mailPlan); err != nil {
+			writeServerError(w, err)
+			return
+		}
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"saved": true})
 }
 

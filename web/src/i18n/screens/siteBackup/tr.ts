@@ -12,6 +12,7 @@ export const trSiteBackupScreens: Record<SiteBackupScreenKey, string> = {
     'bkc.area.program': 'Program dosyaları ve verisi ({size})',
     'bkc.area.app': '{app} verisi ({size})',
     'bkc.databases': 'Tam yedek ayrıca şu veritabanlarını içerir: {names}',
+    'bkc.notMail': 'Postalar bu yedeğe girmez: posta kutuları her gece kendiliğinden kopyalanır; Posta bölümündeki “Posta yedekleri” sekmesine bakın.',
     'bkc.leftTitle': 'Yedeğe girmeyenler:',
     'bkc.left.cache': 'önbellek ve yarım kalmış derleme klasörleri; bir sonraki yayınlamada yeniden oluşur ({size})',
     'bkc.left.reinstalled': 'hizmet uygulamalarının kurulu program dosyaları; panel bunları yeniden kurar ({size})',

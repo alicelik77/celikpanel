@@ -18,6 +18,8 @@ Alan adının yedekleri **Yedekler** bölümündedir. **Zamanlanmış görevler*
 
 Sonra **Yedek oluştur** düğmesine basın. **Mevcut yedekler** listesinde her yedeğin yanında **Geri yükle**, **İndir** ve **Sil** bulunur. Yedekler bu sunucunun korumalı bir alanında durur ve disk sınırınızdan düşmez.
 
+Postalar bu yedeklere girmez: her posta kutusunun kendi gecelik kopyaları vardır, bakınız [Postaların gecelik kopyaları](guide:mail-backups#nightly).
+
 **Otomatik yedekler** yedeği kendiliğinden alır: **Sıklık** (**Günlük** ya da **Haftalık**), **Ne yedeklensin** ve **Tutulacak kopya** seçip **Aç** düğmesine basın. Bu sayıyı aşan eski kopyalar silinir.
 
 ## Geri yüklemek {#restore}
@@ -57,6 +59,8 @@ mkdir geri && tar -xzf site.cpbak -C geri
 ```
 
 `gpg` parola cümlesini sorar. Sitenin dosyaları `geri/payload/files.tar.gz` içinde, her veritabanının dökümü `geri/payload/databases/` klasöründe olur.
+
+Postaların uzak kopyası [başka komutlarla](guide:without-panel#mail-remote-copies) açılır.
 
 ## Zamanlanmış görevler ve loglar {#cron-logs}
 

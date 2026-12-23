@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -493,7 +494,7 @@ func startSFTP(ctx context.Context, client *ssh.Client, c SFTPConfig) (*sftpStor
 	if err := session.RequestSubsystem("sftp"); err != nil {
 		return fail(newError(KindProvider, op, "the server accepted the sign-in but does not offer SFTP for this account; the server's owner enables the sftp subsystem", err))
 	}
-	conn := &sftpConn{w: w, r: bufio.NewReaderSize(r, 64*1024)}
+	conn := &sftpConn{w: w, r: bufio.NewReaderSize(r, 64*1024), abort: func() { _ = client.Close() }}
 	if err := conn.init(op); err != nil {
 		return fail(err)
 	}
@@ -652,6 +653,8 @@ type sftpConn struct {
 	r      *bufio.Reader
 	nextID uint32
 	broken error
+	hung   atomic.Bool
+	abort  func() // closes the connection, which ends a wait
 	exts   map[string]string
 	wbuf   sftpBuf
 }
@@ -738,14 +741,26 @@ func (c *sftpConn) request(op string, typ byte, fill func(*sftpBuf)) (byte, *sft
 	fill(&b)
 	binary.BigEndian.PutUint32(b, uint32(len(b)-4))
 	c.wbuf = b
-	if _, err := c.w.Write(b); err != nil {
+	// One request is small (sftpChunk), so an answer within stallAfter is all
+	// the progress that is asked for: a slow server goes on, one that hangs
+	// with the connection open does not.
+	if c.abort != nil {
+		watch := time.AfterFunc(stallAfter, func() { c.hung.Store(true); c.abort() })
+		defer watch.Stop()
+	}
+	lost := func(err error) error {
 		c.broken = err
-		return 0, nil, connError(op, err)
+		if c.hung.Load() {
+			return newError(KindNetwork, op, "the SFTP server stopped answering; the result of the last request is unknown", err)
+		}
+		return connError(op, err)
+	}
+	if _, err := c.w.Write(b); err != nil {
+		return 0, nil, lost(err)
 	}
 	rtyp, body, err := c.readPacket()
 	if err != nil {
-		c.broken = err
-		return 0, nil, connError(op, err)
+		return 0, nil, lost(err)
 	}
 	r := &sftpReader{b: body}
 	if rid := r.u32(); r.bad || rid != id {
@@ -1202,6 +1217,7 @@ func (s *sftpStore) Get(ctx context.Context, key string) (io.ReadCloser, error) 
 	}
 	p := s.remote(key)
 	var h string
+	size := int64(-1)
 	err := s.guard(ctx, op, func() error {
 		a, err := s.conn.stat(op, p, true)
 		if err != nil {
@@ -1210,13 +1226,16 @@ func (s *sftpStore) Get(ctx context.Context, key string) (io.ReadCloser, error) 
 		if !a.isRegular() {
 			return newError(KindNotFound, op, p+" is not a file on the SFTP server", nil)
 		}
+		if a.flags&attrSize != 0 {
+			size = int64(a.size)
+		}
 		h, err = s.conn.open(op, p, fxfRead, 0)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	rc := &sftpReadCloser{s: s, ctx: ctx, path: p, h: h}
+	rc := &sftpReadCloser{s: s, ctx: ctx, path: p, h: h, size: size}
 	rc.stop = context.AfterFunc(ctx, s.abort)
 	return rc, nil
 }
@@ -1227,10 +1246,18 @@ type sftpReadCloser struct {
 	stop    func() bool
 	path    string
 	h       string
+	size    int64 // as the server said; -1: it did not
 	off     uint64
 	pending []byte
 	eof     bool
 	closed  bool
+}
+
+func (r *sftpReadCloser) Size() int64 {
+	if r.size < 0 {
+		return -1
+	}
+	return max(0, r.size-int64(r.off))
 }
 
 func (r *sftpReadCloser) Read(p []byte) (int, error) {
@@ -1383,6 +1410,7 @@ func (s *sftpStore) readDirAll(ctx context.Context, op, dir string, scanned *int
 		if eof {
 			return all, nil
 		}
+		*scanned++ // also an empty answer counts: a listing ends
 		for _, e := range batch {
 			if e.name == "." || e.name == ".." {
 				continue

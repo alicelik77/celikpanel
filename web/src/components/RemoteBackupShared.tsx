@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { AlertTriangle, CheckCircle2, HelpCircle, Info, Loader2, Pencil, XCircle, type LucideIcon } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
@@ -18,6 +18,9 @@ import {
 // İki uzak yedek ekranının paylaştığı parçalar: bir işlemin, testin ya da
 // reddin yönlendirmesi (neden, kim, sonraki adım, nasıl sürer), zamanlama
 // düzenleyicisi ve yardım metni.
+
+// "Send the mail there too" (23 Dec 2026), with its own words; loaded with a new schedule only.
+const MailAlong = lazy(() => import('./MailAlong'));
 
 type T = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
@@ -177,6 +180,8 @@ export interface ScheduleBody {
     keep_daily: number;
     keep_weekly: number;
     enabled: boolean;
+    /** The mailboxes go there too (a new schedule); left out, nothing about mail changes. */
+    mail?: boolean;
 }
 
 /** A schedule in one line: how often, what, how many copies are kept. */
@@ -195,6 +200,7 @@ export function ScheduleEditor({
     destinations,
     initial,
     busy,
+    mailOf,
     onSave,
     onCancel,
 }: {
@@ -203,6 +209,8 @@ export function ScheduleEditor({
     /** An existing schedule: its destination is fixed. */
     initial?: RemotePolicy;
     busy: boolean;
+    /** A new schedule: whose mail may go along (a domain, or null for every domain). */
+    mailOf?: number | null;
     onSave: (body: ScheduleBody) => void;
     onCancel: () => void;
 }) {
@@ -213,6 +221,7 @@ export function ScheduleEditor({
     const [keepDaily, setKeepDaily] = useState(String(initial?.keepDaily ?? 7));
     const [keepWeekly, setKeepWeekly] = useState(String(initial?.keepWeekly ?? 4));
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+    const [mail, setMail] = useState<boolean | null>(null);
     const daily = Number(keepDaily);
     const weekly = Number(keepWeekly);
     const problem = keepDaily.trim() === '' || keepWeekly.trim() === '' ? 'rbak.sched.keepNone' : keepCountProblem(daily, weekly);
@@ -224,7 +233,7 @@ export function ScheduleEditor({
             onSubmit={(event) => {
                 event.preventDefault();
                 if (problem || !destinationId) return;
-                onSave({ destination_id: destinationId, frequency, backup_type: backupType, keep_daily: daily, keep_weekly: weekly, enabled });
+                onSave({ destination_id: destinationId, frequency, backup_type: backupType, keep_daily: daily, keep_weekly: weekly, enabled, ...(mail === null ? {} : { mail }) });
             }}
         >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -279,6 +288,11 @@ export function ScheduleEditor({
                     <span className="block text-xs text-fg-subtle">{t('rbak.sched.enabledHint')}</span>
                 </span>
             </label>
+            {mailOf !== undefined && (
+                <Suspense fallback={null}>
+                    <MailAlong domainId={mailOf} destination={destinationId} on={mail} onChange={setMail} disabled={busy} />
+                </Suspense>
+            )}
             {problem && <p id={id('problem')} className="text-xs text-warning" role="note">{t(problem as TranslationKey)}</p>}
             <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" onClick={onCancel} disabled={busy} className="max-sm:min-h-11">{t('rbak.cancel')}</Button>

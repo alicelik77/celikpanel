@@ -3,10 +3,10 @@
 import { DomainMailManager } from '../../DomainMailManager';
 import { SectionParts, type DomainSectionProps } from '../SectionParts';
 
-export function MailSection({ domain, parts, part, go }: DomainSectionProps) {
+export function MailSection({ domain, parts, part, go, canView }: DomainSectionProps) {
     return (
         <SectionParts section="mail" parts={parts} part={part} go={go} render={({ readOnly }) => (
-            <DomainMailManager domainId={domain.id} domainName={domain.domain_name} readOnly={readOnly} />
+            <DomainMailManager domainId={domain.id} domainName={domain.domain_name} readOnly={readOnly} showBackups={canView('backups')} />
         )} />
     );
 }

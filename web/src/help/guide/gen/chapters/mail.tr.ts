@@ -43,6 +43,8 @@ const chapter = {
     ["p","Sonra:"],
     ["ol",["Alan adının DNS'ini (MX kaydını) bu sunucuya çevirin. Yeni postalar artık buraya gelir.",["Birkaç gün sonra ",["b","Yeniden kopyala"]," düğmesine basın. Yalnızca arada eski sunucuya gelenler kopyalanır: bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz, o zamandan beri orada silinenler burada da silinir. Pencere sorduğunda onaylayın. Parolalar saklanmadığı için yeniden sorulur."],"Eski hesabı kapatmadan önce iki hafta daha tutun."]],
     ["p","Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer."],
+    ["h",2,"copies","Postaların gecelik kopyaları"],
+    ["p",["Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız ",["g","mail-backups","nightly","Postaların gecelik kopyaları"],"."]],
   ],
 } as unknown as GuideChapter;
 

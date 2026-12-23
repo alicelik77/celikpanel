@@ -1,13 +1,17 @@
 package transport
 
 // What deletions left, kept 30 days and then removed (alpha.135, owner
-// decision of 14 Nov 2026: "30 gün sakla, sonra sil"). Two kinds of item:
+// decision of 14 Nov 2026: "30 gün sakla, sonra sil"). Three kinds of item:
 //
 //   - "mail": the stored mail of a deleted domain or mailbox, moved aside
 //     into <mail root>/.celikpanel-quarantine/<name>, where <name> is
 //     domain-<domain id>-<16 hex> or mailbox-<account id>-<16 hex>, or
 //     left-<domain id>-<16 hex> for a mailbox folder an earlier release left
 //     in its live domain folder (see LeftMailFolder below);
+//   - "mail_nights" (23 Dec 2026): the nightly copies of a deleted mailbox
+//     (domain id and account id) or of every mailbox of a deleted domain
+//     (account id 0), left where the copies are made
+//     (<mail root>/.celikpanel-mail-nights/d<D>/m<A>);
 //   - "backups": the backups of a deleted domain on this server, left where
 //     the backup store keeps them (<backup root>/subscriptions/<S>/domains/<D>);
 //     domain ids are never reused (AUTOINCREMENT).
@@ -18,8 +22,9 @@ package transport
 // Silmelerden kalanlar: 30 gün saklanır, sonra silinir.
 
 const (
-	HeldItemMail    = "mail"
-	HeldItemBackups = "backups"
+	HeldItemMail       = "mail"
+	HeldItemBackups    = "backups"
+	HeldItemMailNights = "mail_nights"
 )
 
 // HeldItemInfo is one item the Agent found in the two holding places.
@@ -42,15 +47,23 @@ type HeldItemInfo struct {
 }
 
 // DeletionHoldingInventoryRequest asks for what is in the holding places.
-// Read only.
-type DeletionHoldingInventoryRequest struct{}
+// Read only. The live ids are the domains and mailboxes the Panel has: their
+// nightly copies are nobody's leftover, so they are neither listed nor
+// measured. Without MailNights the copies are not looked at.
+type DeletionHoldingInventoryRequest struct {
+	MailNights     bool  `json:"mail_nights,omitempty"`
+	LiveDomainIDs  []int `json:"live_domain_ids,omitempty"`
+	LiveAccountIDs []int `json:"live_account_ids,omitempty"`
+}
 
 type DeletionHoldingInventoryResponse struct {
 	Items []HeldItemInfo `json:"items"`
-	// MailError / BackupsError: that place could not be read (the other
-	// still answers); an empty list from it is then not "nothing there".
-	MailError    string `json:"mail_error,omitempty"`
-	BackupsError string `json:"backups_error,omitempty"`
+	// MailError / BackupsError / MailNightsError: that place could not be
+	// read (the others still answer); an empty list from it is then not
+	// "nothing there".
+	MailError       string `json:"mail_error,omitempty"`
+	BackupsError    string `json:"backups_error,omitempty"`
+	MailNightsError string `json:"mail_nights_error,omitempty"`
 }
 
 // RemoveHeldItemRequest removes exactly one item.
@@ -60,11 +73,16 @@ type RemoveHeldItemRequest struct {
 	Name                string `json:"name,omitempty"`
 	SubscriptionID      int    `json:"subscription_id,omitempty"`
 	DomainID            int    `json:"domain_id,omitempty"`
+	// AccountID: for mail_nights, the mailbox; 0 is the whole domain.
+	AccountID int `json:"account_id,omitempty"`
 }
 
 // RemoveHeldItemResponse: Removed is true when the item is gone (Absent when
 // it was already gone); Error names a verified refusal or failure.
 type RemoveHeldItemResponse struct {
+	// Busy: a mailbox is being copied at this moment, so its copies could not
+	// be touched. Nothing failed; asked again in a moment.
+	Busy    bool   `json:"busy,omitempty"`
 	Removed bool   `json:"removed"`
 	Absent  bool   `json:"absent,omitempty"`
 	Error   string `json:"error,omitempty"`

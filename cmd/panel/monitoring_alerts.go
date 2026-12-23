@@ -112,6 +112,7 @@ var problemSource = map[string]string{
 	"site_down":                  "sites",
 	"site_certificate":           "sites",
 	"mail_queue_deferred":        "mail_queue",
+	"mail_remote":                "mail_remote",
 	// 19 Dec 2026: a read of the mail policy that failed keeps the alert.
 	"mail_delivery_blocked": "mail_policy",
 	// 23 Dec 2026: so does one of the mail virus scan.
@@ -715,6 +716,9 @@ func alertLine(item pendingAlertMail) (string, string) {
 		}
 		return fmt.Sprintf("Webmail cannot send: %s does not hand mail to this server's sending service with encryption and the certificate settings for 127.0.0.1. The server owner writes these two lines in it: %s and %s", item.name, webmailSendingHostLine, webmailSendingOptionsLine),
 			fmt.Sprintf("Web postası gönderemiyor: %s postayı bu sunucunun gönderim hizmetine şifreli ve 127.0.0.1 için sertifika ayarlarıyla vermiyor. Sunucu sahibi içine şu iki satırı yazar: %s ve %s", item.name, webmailSendingHostLine, webmailSendingOptionsLine)
+	case "mail_remote":
+		return fmt.Sprintf("Remote copies of %s mailboxes (%s) are late or cannot be sent. Open Mail backups: it says the reason and the next step. The nightly copies on this server and the mail itself are not affected.", n, subject),
+			fmt.Sprintf("%s posta kutusunun (%s) uzak kopyası gecikti ya da gönderilemiyor. Posta yedekleri sayfasını açın: nedenini ve yapılacak adımı söyler. Bu sunucudaki gecelik kopyalar ve postanın kendisi etkilenmez.", n, subject)
 	case "mail_autoresponder_foreign":
 		// 22 Nov 2026 (B3): item.name is the mailbox.
 		return fmt.Sprintf("The out-of-office reply of %s still answers from an address that is no longer this mailbox's own, and CelikPanel could not change it on the server. Open Monitoring: it says the step; CelikPanel tries again every hour.", item.name),

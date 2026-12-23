@@ -25,7 +25,10 @@ import (
 //     mailbox folder an earlier release left in its live domain folder
 //     (left-<domain id>-<16 hex>; deletion_holding_left.go);
 //   - backups: <backup root>/subscriptions/<S>/domains/<D>, a deleted
-//     domain's backups where the backup store keeps them.
+//     domain's backups where the backup store keeps them;
+//
+// and, since 23 Dec 2026, the nightly copies of deleted mailboxes and domains
+// in their own folder (mail_night.go).
 //
 // The inventory only reads. A removal derives the item's path from its kind
 // and identifier, removes exactly that one folder through an os.Root opened
@@ -64,7 +67,7 @@ const mailDomainQuarantineDirectory = ".celikpanel-quarantine"
 func heldBackupsRoot() string { return filepath.Join(backupBaseDir, "subscriptions") }
 
 // DeletionHoldingInventoryV1 lists what is in the two holding places. Read only.
-func (a *Agent) DeletionHoldingInventoryV1(_ *transport.DeletionHoldingInventoryRequest, resp *transport.DeletionHoldingInventoryResponse) error {
+func (a *Agent) DeletionHoldingInventoryV1(req *transport.DeletionHoldingInventoryRequest, resp *transport.DeletionHoldingInventoryResponse) error {
 	resp.Items = []transport.HeldItemInfo{}
 	mail, err := heldMailInventory()
 	if err != nil {
@@ -76,6 +79,13 @@ func (a *Agent) DeletionHoldingInventoryV1(_ *transport.DeletionHoldingInventory
 		resp.BackupsError = boundedText(err.Error(), 200)
 	}
 	resp.Items = append(resp.Items, backups...)
+	if req != nil && req.MailNights {
+		nights, err := heldMailNights(req.LiveDomainIDs, req.LiveAccountIDs)
+		if err != nil {
+			resp.MailNightsError = boundedText(err.Error(), 200)
+		}
+		resp.Items = append(resp.Items, nights...)
+	}
 	return nil
 }
 
@@ -180,6 +190,19 @@ func (a *Agent) RemoveHeldItemV1(req *transport.RemoveHeldItemRequest, resp *tra
 	}
 	var parent, name string
 	switch req.Kind {
+	case transport.HeldItemMailNights:
+		if req.DomainID < 1 || req.AccountID < 0 || req.SubscriptionID != 0 || req.Name != "" {
+			resp.Error = "not a held item of nightly mail copies"
+			return nil
+		}
+		absent, err := removeHeldMailNights(req.DomainID, req.AccountID)
+		if err != nil {
+			resp.Busy = errors.Is(err, errMailNightBusy)
+			resp.Error = boundedText(err.Error(), 200)
+			return nil
+		}
+		resp.Removed, resp.Absent = true, absent
+		return nil
 	case transport.HeldItemMail:
 		if !heldMailName.MatchString(req.Name) {
 			resp.Error = "not a held mail folder name"

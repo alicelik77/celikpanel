@@ -10,4 +10,6 @@ export const trMailboxSizeScreens: Record<MailboxSizeScreenKey, string> = {
     'err.MAILBOX_SIZE_ABOVE_PLAN': 'Bu barındırma planı en çok {limit} boyutunda posta kutusuna izin veriyor, bu yüzden hiçbir şey değişmedi. {limit} ya da daha küçük bir boyut seçin ya da daha büyük bir plan için sağlayıcınıza veya yöneticiye başvurun.',
     'err.MAILBOX_SIZE_ABOVE_PLAN.no_limit': 'Bu barındırma planı en çok {limit} boyutunda posta kutusuna izin veriyor, bu yüzden sınırı olmayan bir posta kutusu seçilemez ve hiçbir şey değişmedi. {limit} ya da daha küçük bir boyut seçin ya da sağlayıcınıza veya yöneticiye başvurun.',
     'mail.row.copyMail': 'Postasını kopyala…',
+    // 23 Dec 2026: a mailbox or a domain is not deleted while mail comes back into it.
+    'err.MAIL_BACK_ACTIVE': '{address} kutusuna posta geri getiriliyor, bu yüzden hiçbir şey silinmedi. Önce durdurun (alan adının Posta bölümü, Posta yedekleri, Posta geri getir, Durdur) ya da bitmesini bekleyin, sonra silin.',
 };

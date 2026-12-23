@@ -146,6 +146,8 @@ import type { WebmailAutoScreenKey } from './screens/webmailAuto/en';
 import type { MailForwardScreenKey } from './screens/mailForward/en';
 import type { MailboxSizeScreenKey } from './screens/mailboxSize/en';
 import type { MailVirusScreenKey } from './screens/mailVirus/en';
+import type { MailRemoteLinesScreenKey } from './screens/mailRemoteLines/en';
+import type { RepoErrorsScreenKey } from './screens/repoErrors/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -370,6 +372,7 @@ export const en = {
     'nav.dnsPeers': 'DNS and peer servers',
     'nav.security': 'Security',
     'nav.maintenance': 'Maintenance',
+    'nav.mailBackups': 'Mail backups',
     'nav.account': 'My account',
     'nav.help': 'User guide',
     'nav.group.hosting': 'Hosting',
@@ -719,5 +722,7 @@ export type ScreenKey =
     | WebmailAutoScreenKey
     | MailForwardScreenKey
     | MailboxSizeScreenKey
-    | MailVirusScreenKey;
+    | MailVirusScreenKey
+    | MailRemoteLinesScreenKey
+    | RepoErrorsScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey | SetupMailChoiceKey;

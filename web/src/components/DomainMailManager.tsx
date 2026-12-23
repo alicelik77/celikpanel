@@ -47,6 +47,8 @@ interface DomainMailManagerProps {
     domainId: number;
     domainName: string;
     readOnly?: boolean;
+    /** A team member without the backups permission does not get the Mail backups tab. */
+    showBackups?: boolean;
 }
 
 // The decoders of the three reads of this screen. An answer that does not hold
@@ -86,6 +88,10 @@ const MailDeliveryLookup = lazy(() => import('./MailDeliveryLookup'));
 const MailCopySection = lazy(() => import('./MailCopy'));
 // alpha.128 (G25): send only, and the reply unknown addresses get (own chunk).
 const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
+// 23 Dec 2026: the nightly copies of the mailboxes (own chunk, with its copy).
+const DomainMailBackups = lazy(() => import('./DomainMailBackups'));
+const MailBack = lazy(() => import('./MailBack'));
+const MailRemote = lazy(() => import('./MailRemote'));
 // alpha.130: a mailbox's recovery address (own chunk).
 const MailboxRecoveryDialog = lazy(() => import('./MailboxRecoveryDialog'));
 // alpha.138: one mailbox's connection settings, from the Settings tab's own read (own chunk).
@@ -94,10 +100,15 @@ const MailboxConnectionDialog = lazy(() => import('./MailboxConnectionDialog'));
 // mailbox, keeping the mail there too (own chunk).
 const MailForwardingForm = lazy(() => import('./MailForwarding'));
 
-export function DomainMailManager({ domainId, domainName, readOnly = false }: DomainMailManagerProps) {
+export function DomainMailManager({ domainId, domainName, readOnly = false, showBackups = true }: DomainMailManagerProps) {
     const { t, locale } = useI18n();
     const { role } = useAuth();
-    const [activeTab, setActiveTab] = useState<'accounts' | 'forwarding' | 'auth' | 'settings'>('accounts');
+    const [activeTab, setActiveTab] = useState<'accounts' | 'forwarding' | 'auth' | 'settings' | 'backups'>('accounts');
+    // "Bring mail back" is a page of its own: it stands in the place of the tabs.
+    const [backFor, setBackFor] = useState<Array<{ id: number; address: string }> | null>(null);
+    // So is "Remote copy" ('on': with its switch on already, nothing saved).
+    const [remote, setRemote] = useState<'' | 'open' | 'on'>('');
+    useEffect(() => { setBackFor(null); setRemote(''); }, [domainId]);
     // The two lists are read once for the screen, so the number beside each
     // tab is the server's and not a zero for a tab nobody opened yet. Each is
     // being read, could not be read, or known (9 Oct 2026): a failed read used
@@ -565,17 +576,20 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     const passwordInRange = passwordAcceptable(newPassword, 'mailbox');
     const passwordMatches = passwordConfirmation.length > 0 && newPassword === passwordConfirmation;
 
+    if (backFor) return <Suspense fallback={null}><MailBack domainId={domainId} boxes={backFor} onClose={() => setBackFor(null)} /></Suspense>;
+    if (remote) return <Suspense fallback={null}><MailRemote domainId={domainId} readOnly={readOnly} turnOn={remote === 'on'} onClose={() => setRemote('')} /></Suspense>;
     return (
         <div>
             <WebmailAccess domainId={domainId} />
-            {/* The four tabs wrap on a narrow screen: a tab that runs off the
+            {/* The five tabs wrap on a narrow screen: a tab that runs off the
                 edge cannot be reached on a phone.
-                Dört sekme dar ekranda alt satıra geçer. */}
+                Beş sekme dar ekranda alt satıra geçer. */}
             <div className="mb-4 flex flex-wrap items-center gap-x-1 border-b border-border">
                 <Tab active={activeTab === 'accounts'} onClick={() => setActiveTab('accounts')} label={t('mail.tab.accounts')} count={countOf(accountsRead.remote)} />
                 <Tab active={activeTab === 'forwarding'} onClick={() => setActiveTab('forwarding')} label={t('mail.tab.forwarding')} count={countOf(forwardingsRead.remote)} />
                 <Tab active={activeTab === 'auth'} onClick={() => setActiveTab('auth')} label={t('mailauth.tab')} />
                 <Tab active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} label={t('mail.tab.settings')} />
+                {showBackups && <Tab active={activeTab === 'backups'} onClick={() => setActiveTab('backups')} label={t('nav.mailBackups')} />}
             </div>
 
             {activeTab === 'auth' ? (
@@ -588,6 +602,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                     <MailSettingsPanel domainId={domainId} domainName={domainName} readOnly={readOnly} admin={role === 'admin'} />
                     <Suspense fallback={null}><DomainMailOptions domainId={domainId} domainName={domainName} readOnly={readOnly} /></Suspense>
                 </>
+            ) : activeTab === 'backups' ? (
+                <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} onBringBack={setBackFor} onRemote={(turnOn) => setRemote(turnOn ? 'on' : 'open')} /></Suspense>
             ) : (
                 <>
             <div className="mb-3 flex min-h-[2.25rem] items-center justify-between gap-3">

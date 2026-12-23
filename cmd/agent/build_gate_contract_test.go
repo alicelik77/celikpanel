@@ -115,6 +115,77 @@ func protectedBuildGateOperations() []buildGateOperation {
 			}
 			return ""
 		}},
+		// 23 Dec 2026: the nightly copies of mailboxes.
+		{name: "MailNightMakeV1", run: func(expected string) string {
+			var response transport.MailNightMakeResponse
+			if err := agent.MailNightMakeV1(&transport.MailNightMakeRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailNightFinishV1", run: func(expected string) string {
+			var response transport.MailNightFinishResponse
+			if err := agent.MailNightFinishV1(&transport.MailNightFinishRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailNightFloorV1", run: func(expected string) string {
+			var response transport.MailNightFloorResponse
+			if err := agent.MailNightFloorV1(&transport.MailNightFloorRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailNightThinV1", run: func(expected string) string {
+			var response transport.MailNightThinResponse
+			if err := agent.MailNightThinV1(&transport.MailNightThinRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailBackLookV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailBackLookV1(&transport.MailBackLookRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailBackPutV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailBackPutV1(&transport.MailBackPutRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailBackStopV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailBackStopV1(&transport.MailBackStopRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailEngineInstallV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineInstallV1(&transport.MailEngineInstallRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailEngineRunV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineRunV1(&transport.MailEngineRunRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailEngineStopV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineStopV1(&transport.MailEngineStopRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

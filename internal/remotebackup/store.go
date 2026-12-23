@@ -24,6 +24,11 @@ import (
 	"github.com/alicelik/celikpanel/internal/netguard"
 )
 
+// stallAfter is how long a storage may move nothing at all, neither taking nor
+// sending a byte, before the request is broken off (a seam for tests). It
+// bounds no whole transfer: a slow storage that moves goes on.
+var stallAfter = 5 * time.Minute
+
 // Object is one stored object, as a listing reports it.
 type Object struct {
 	Key      string    // relative to the destination's base (prefix or path)

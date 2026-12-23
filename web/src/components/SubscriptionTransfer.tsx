@@ -110,6 +110,7 @@ export function TransferPreviewView({ preview, rotate = true }: { preview: Trans
             <p className="text-fg-muted">
                 {t('transfer.moves', { domains: m.domains, sites: m.sites, mailboxes: m.mailboxes, databases: m.databases, certificates: m.certificates, vpn: m.vpn_devices })}
             </p>
+            {m.mailboxes > 0 && <p className="text-fg-muted" data-transfer-nights="">{t('transfer.nights')}</p>}
             {preview.plan_converted ? (
                 <p className="rounded-md bg-warning/10 p-3" data-transfer-plan-converted="">{t('transfer.planConverted', { plan: preview.rights_from_plan_name ?? '' })}</p>
             ) : (

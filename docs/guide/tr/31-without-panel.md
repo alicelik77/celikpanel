@@ -3,7 +3,7 @@ id: without-panel
 title: Sunucuyu CelikPanel olmadan işletmek
 roles: [admin]
 topics: []
-keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, cron, certbot, lisans, panel dışı]
+keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, cron, certbot, lisans, panel dışı, posta yedeği, doveadm import, restic, unlock]
 ---
 
 CelikPanel sunucuyu sizin adınıza işletir; hizmetlerinizin sahibi değildir. Hizmetler, işletim sisteminin olağan yapılandırma dosyalarıyla çalışan sıradan servisleridir; onlara standart araçlarla kendiniz bakabilirsiniz.
@@ -23,7 +23,7 @@ Panel durduğunda, ulaşılamadığında ya da lisansını beklerken şunlar ça
 
 - panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;
 - açılışta güvenlik duvarı kurallarının geri yüklenmesi;
-- zamanlanmış uzak yedeklerin gönderilmesi.
+- zamanlanmış uzak yedeklerin ve postaların uzak kopyalarının gönderilmesi.
 
 CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin.
 
@@ -76,4 +76,77 @@ Panelin kendisi iki servis olarak çalışır; bunları yeniden başlatmak barı
 
 ```
 sudo systemctl status celikpanel-panel celikpanel-agent
+```
+
+## Postaların gecelik kopyaları {#mail-copies}
+
+Kopyalar postaların yanında duran sıradan klasörlerdir ve panel olmadan da okunur: `/var/mail/vhosts/.celikpanel-mail-nights/d<alan adı>/m<kutu>/<kopya>/`. Her kopyada `mail`, posta sunucusunun tuttuğu biçimiyle kutunun kendisidir; `account.json` adresini ve ayarlarını, `night.json` ne zaman alındığını söyler; `webmail` web postasındaki kişileri ve ayarları tutar. Bunları yalnız root açabilir. Bir kutunun kopyalarını bulmak için:
+
+```
+cd /var/mail/vhosts
+sudo grep -rl --include=account.json '"info@example.com"' .celikpanel-mail-nights
+```
+
+Adındaki sayı daha büyük olan kopya daha yenidir. İletileri kutuya, **Restored** altındaki klasörlere geri getirmek için ikinci bir kopya üzerinde çalışın, çünkü posta sunucusu okuduğu yere yazar; iletilerin boyutu kadar boş yer gerekir:
+
+```
+sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back
+sudo chown -R vmail:vmail back
+sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
+sudo rm -r back
+```
+
+`all` bütün iletileri getirir; yerine `mailbox Sent` yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez. Kopyaların yanındaki `.celikpanel-mail-back` klasörü, yalnız paneldeki bir geri getirme yarıda kesildiyse kalır; iletilerin ikinci adlarını tutar ve silinebilir.
+
+Panelin verileri eski bir duruma döndürüldüyse yeni bir kutu, daha önce başka bir kutunun olan numarayı alabilir. Panel o zaman bu kutu için hiçbir şey kopyalamaz ve öteki kutunun kopyalarının klasörünü yazar. O klasörü başka bir yere koyun; yeni kutunun kopyaları kendiliğinden başlar:
+
+```
+sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34
+```
+
+## Postaların uzak kopyaları {#mail-remote-copies}
+
+[Uzak yerdeki](guide:mail-backups#mail-remote) kopyalar `restic` programının sıradan depolarıdır; her kutunun bir deposu vardır. `restic` 0.14 ya da sonrası (`sudo apt install restic`), uzak yere erişim ve oranın parola cümlesi olan herhangi bir bilgisayarda açılırlar. Bu sunucu gerekmez.
+
+Bir kutunun deposu, uzak yer için verdiğiniz klasörün altındaki `SUNUCU/mail-NUMARA/ALANADI-dNUMARA/box-AD-mNUMARA` klasörüdür. Onu sağlayıcının web sayfasında ya da `sftp` ile bulun; `-2` ile biten bir ad aynı kutunun ikinci deposudur. SFTP sunucusunda:
+
+```
+P='sftp:backup@storage.example.com:/backups/panel.example.com/mail-0a1b2c3d/example.com-d12/box-info-m34'
+```
+
+Sunucu başka bir port kullanıyorsa bunun yerine, klasörden önce iki eğik çizgiyle, `sftp://backup@storage.example.com:2222//backups/…` yazın. S3 uyumlu depolamada, uzak yerin adresi, kovası ve klasörüyle:
+
+```
+read -r -p 'Access key ID: ' AWS_ACCESS_KEY_ID
+read -r -s -p 'Secret: ' AWS_SECRET_ACCESS_KEY
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+P='s3:https://s3.example.com/BUCKET/panel.example.com/mail-0a1b2c3d/example.com-d12/box-info-m34'
+```
+
+Sonra kopyaları listeleyin ve en yenisini getirin. `restic` parola cümlesini sorar:
+
+```
+restic -r "$P" snapshots
+restic -r "$P" restore latest --target mail-back
+```
+
+Daha eski bir kopya için `latest` yerine listedeki ID yazılır. `mail-back` klasöründe gecelik kopyada olanlar bulunur: `mail`, kutunun posta sunucusunun tuttuğu halidir; her ileti ayrı bir dosyadır ve düz metin olarak da açılır. İletileri bir sunucudaki kutuya, **Restored** altındaki klasörlere koymak için:
+
+```
+sudo mv mail-back/mail /var/mail/vhosts/back
+sudo chown -R vmail:vmail /var/mail/vhosts/back
+sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
+sudo rm -r /var/mail/vhosts/back
+```
+
+`restic` yarıda kesilirse kilidi kalabilir; panel o zaman kopyaları başka bir programın kilitlediğini söyler. Panel yalnız kendi kilitlerini kaldırır. Kopyalarla çalışan kimse yoksa ötekini siz kaldırın. `restic`, aynı bilgisayarda bitmiş bir çalışmanın kilidini ve yarım saatten eski her kilidi kaldırır:
+
+```
+restic -r "$P" unlock
+```
+
+Biri kopyalara başka bir parola cümlesi verdiyse panel onları açamaz. Onu bilen kişi kopyalara uzak yerin parola cümlesini yeniden verir; `restic` önce şimdikini, sonra iki kez yenisini sorar:
+
+```
+restic -r "$P" key passwd
 ```

@@ -384,6 +384,7 @@ const READ_KEY_ADDRESSES: Record<ReadKey, readonly RegExp[]> = {
     ],
     mail: [
         /^\/api\/v1\/domains\/\d+\/mail\//,
+        /^\/api\/v1\/mail\/remote(\?|$)/,
         /^\/api\/v1\/dovecot\/stats(\?|$)/,
         DNS_OVERVIEW, DASHBOARD, SUBSCRIPTION_USAGE,
     ],

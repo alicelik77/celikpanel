@@ -104,6 +104,10 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/mail/subaddressing":             gateAdmin,
 	"/api/v1/mail/sender-rules":              gateAdmin,
 	"/api/v1/mail/search":                    gateAdmin,
+	"/api/v1/mail/backups":                   gateAdmin,
+	"/api/v1/mail/backups/keep-newest":       gateAdmin,
+	"/api/v1/mail/remote":                    gateAdmin,
+	"/api/v1/mail/remote/":                   gateAdmin,
 	"/api/v1/mail/outgoing/report":           gateAdmin,
 	"/api/v1/mail/plan-limits":               gateAdmin,
 	"/api/v1/mail-outgoing-notices":          gateTenant, // the caller's own notices
@@ -564,6 +568,19 @@ func TestAlpha114DomainSubroutesFollowTheirTeamCapability(t *testing.T) {
 		{http.MethodDelete, "/api/v1/domains/7/redirects", "site-redirects", core.TeamCapabilityFiles, core.TeamPermissionManage},
 		{http.MethodGet, "/api/v1/domains/7/mail/autoresponder", "mail", core.TeamCapabilityMail, core.TeamPermissionView},
 		{http.MethodPut, "/api/v1/domains/7/mail/autoresponder", "mail", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/backups", "mail-backups", core.TeamCapabilityMail, core.TeamPermissionView},
+		{http.MethodPost, "/api/v1/domains/7/mail/backups", "mail-backups", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/remote", "mail-remote", core.TeamCapabilityMail, core.TeamPermissionView},
+		{http.MethodPut, "/api/v1/domains/7/mail/remote", "mail-remote", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/remote/send", "mail-remote", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/remote/renew", "mail-remote", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/remote/remove", "mail-remote", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore/status", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore/messages", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore/put", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore/stop", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
 	}
 	for _, row := range rows {
 		match, ok := matchDomainSubroute(httptest.NewRequest(row.method, row.path, nil))

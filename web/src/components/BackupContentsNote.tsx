@@ -49,6 +49,7 @@ export function BackupContentsNote({ contents, databaseNames }: {
             )}
             {!value.complete && <p className="text-xs text-warning">{t('bkc.atLeast')}</p>}
             {left.length > 0 && <p className="text-xs text-fg-muted">{t('bkc.leftTitle')} {left.join('; ')}</p>}
+            <p className="text-xs text-fg-muted">{t('bkc.notMail')}</p>
             {(value.program || holdsProgram(value.areas)) && <p className="text-xs text-fg-muted">{t('bkc.secrets')}</p>}
             {apps.length > 0 && <p className="text-xs text-fg-muted">{t('bkc.appsNotRestored', { apps: apps.join(', ') })}</p>}
             {total >= LARGE_BACKUP_BYTES && <p className="text-xs text-warning" role="note">{t('bkc.large', { size })}</p>}

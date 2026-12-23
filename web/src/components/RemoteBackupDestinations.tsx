@@ -747,7 +747,7 @@ function ServerPolicies({ destinations }: { destinations: RemoteDestination[] })
             showToast('success', t('rbak.sched.saved'));
             setEditing(null);
             void policies.retry();
-            invalidate('remoteBackups');
+            invalidate('remoteBackups', 'mail');
         } finally {
             setWorking(null);
         }
@@ -805,7 +805,7 @@ function ServerPolicies({ destinations }: { destinations: RemoteDestination[] })
                         {editing && editing.policy === null ? (
                             <ScheduleEditor idPrefix="rbak-policy-new"
                                 destinations={destinations.filter((d) => !shown.value.some((p) => p.destinationId === d.id))}
-                                busy={working !== null} onSave={(body) => void save(body)} onCancel={() => setEditing(null)} />
+                                busy={working !== null} mailOf={null} onSave={(body) => void save(body)} onCancel={() => setEditing(null)} />
                         ) : destinations.length === 0 ? (
                             <p className="text-sm text-fg-muted">{t('rbak.policies.needServer')}</p>
                         ) : destinations.some((d) => !shown.value.some((p) => p.destinationId === d.id)) && (

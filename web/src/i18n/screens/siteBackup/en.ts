@@ -23,6 +23,7 @@ export const enSiteBackupScreens = {
     'bkc.area.program': 'Program files and data ({size})',
     'bkc.area.app': '{app} data ({size})',
     'bkc.databases': 'A full backup also holds the databases: {names}',
+    'bkc.notMail': 'Mail is not in this backup: the mailboxes are copied every night by themselves, see Mail, “Mail backups”.',
     'bkc.leftTitle': 'Not in the backup:',
     'bkc.left.cache': 'caches and unfinished build folders, made again by the next deploy ({size})',
     'bkc.left.reinstalled': 'the installed program files of service apps, which the panel installs again ({size})',

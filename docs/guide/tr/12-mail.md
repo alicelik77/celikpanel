@@ -96,3 +96,7 @@ Sonra:
 3. Eski hesabı kapatmadan önce iki hafta daha tutun.
 
 Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer.
+
+## Postaların gecelik kopyaları {#copies}
+
+Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız [Postaların gecelik kopyaları](guide:mail-backups#nightly).

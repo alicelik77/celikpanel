@@ -35,7 +35,7 @@ export const enRemoteBackupScreens = {
     'rbak.offered': 'Offered to accounts',
     'rbak.offeredByAdmin': 'The administrator offers these destinations; you can choose them on each site’s page under Advanced → Backups:',
     'rbak.passCheck': 'Passphrase tag {check}',
-    'rbak.passCheckHint': 'A short tag of this destination’s passphrase, so you can tell which passphrase it uses. The passphrase itself is never shown.',
+    'rbak.passCheckHint': 'A short tag of this destination’s passphrase, so you can tell which passphrase it uses.',
     'rbak.fingerprint': 'Server key {fingerprint}',
     'rbak.lastTest.ok': 'Last test passed: {time}',
     'rbak.lastTest.failed': 'Last check did not pass ({time}): {what}',

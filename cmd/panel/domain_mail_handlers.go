@@ -489,11 +489,15 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 	if p.refuseWhileMailCopyActive(w, r.Context(), "email_account_id = ?", id) {
 		return
 	}
+	if p.refuseWhileMailBackRuns(w, r.Context(), domainID, id) {
+		return
+	}
 	var address, passwordHash string
 	var quotaMB int
+	var createdAt sql.NullString
 	err = p.db.GetDB().QueryRowContext(r.Context(),
-		"SELECT address, password_hash, quota_mb FROM email_accounts WHERE id = ? AND domain_id = ?",
-		id, domainID).Scan(&address, &passwordHash, &quotaMB)
+		"SELECT address, password_hash, quota_mb, created_at FROM email_accounts WHERE id = ? AND domain_id = ?",
+		id, domainID).Scan(&address, &passwordHash, &quotaMB, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "account not found", http.StatusNotFound)
 		return
@@ -530,8 +534,8 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		compensationCtx, cancel := mailCompensationContext(r.Context())
 		_, restoreErr := p.db.GetDB().ExecContext(compensationCtx,
-			"INSERT INTO email_accounts (id, domain_id, address, password_hash, quota_mb) VALUES (?, ?, ?, ?, ?)",
-			id, domainID, address, passwordHash, quotaMB)
+			"INSERT INTO email_accounts (id, domain_id, address, password_hash, quota_mb, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+			id, domainID, address, passwordHash, quotaMB, createdAt)
 		if restoreErr == nil && keepCleared {
 			_, restoreErr = p.db.GetDB().ExecContext(compensationCtx,
 				"UPDATE email_forwardings SET keep_in_mailbox = 1 WHERE domain_id = ? AND lower(source) = lower(?)",
@@ -547,9 +551,13 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 	p.requestOutgoingApply()
 	p.requestDomainMailOptionsApply(r.Context())
 	result := map[string]any{"success": true}
+	var domainName string
+	_ = p.db.GetDB().QueryRowContext(r.Context(), `SELECT name FROM domains WHERE id = ?`, domainID).Scan(&domainName)
+	// 23 Dec 2026: and so do its nightly copies.
+	if nights := p.holdMailNights(r.Context(), r, domainID, domainName, id, address); nights != nil {
+		result["held_nights"] = nights
+	}
 	if answer.HeldName != "" {
-		var domainName string
-		_ = p.db.GetDB().QueryRowContext(r.Context(), `SELECT name FROM domains WHERE id = ?`, domainID).Scan(&domainName)
 		result["held"] = p.holdDomainDeletionItem(r.Context(), r, holdingRecord{
 			ID: holdingMailID(answer.HeldName), Kind: transport.HeldItemMail, Name: answer.HeldName,
 			DomainID: domainID, Domain: domainName, AccountID: id, Mailbox: address, Bytes: answer.HeldBytes,

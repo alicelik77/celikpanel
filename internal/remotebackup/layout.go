@@ -80,6 +80,31 @@ func SiteFolder(serverTag, domain string, domainID int) (string, error) {
 	return serverTag + "/sites/" + domain + "-d" + strconv.Itoa(domainID), nil
 }
 
+var (
+	mailServerPattern = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	mailNamePattern   = regexp.MustCompile(`[^a-z0-9._-]`)
+)
+
+// MailFolder is the folder of one mailbox's store on a destination, beside
+// the sites'. serverID keeps two servers of one name apart; n counts the
+// stores of the same mailbox, the first is 1. The numbers make the name
+// unique; the readable part is only for the person who looks there.
+func MailFolder(serverTag, serverID, domain string, domainID int, localPart string, accountID int64, n int) (string, error) {
+	if !serverTagPattern.MatchString(serverTag) || !mailServerPattern.MatchString(serverID) {
+		return "", errors.New("invalid server")
+	}
+	domain = strings.ToLower(domain)
+	if !domainNamePattern.MatchString(domain) || domainID < 1 || accountID < 1 || n < 1 {
+		return "", errors.New("invalid mailbox")
+	}
+	name := mailNamePattern.ReplaceAllString(strings.ToLower(localPart), "_")
+	name = "box-" + name[:min(len(name), 64)] + "-m" + strconv.FormatInt(accountID, 10)
+	if n > 1 {
+		name += "-" + strconv.Itoa(n)
+	}
+	return serverTag + "/mail-" + serverID + "/" + domain + "-d" + strconv.Itoa(domainID) + "/" + name, nil
+}
+
 // ObjectKey is the key of one encrypted backup.
 func ObjectKey(serverTag, domain string, domainID int, group, backupName string) (string, error) {
 	folder, err := SiteFolder(serverTag, domain, domainID)

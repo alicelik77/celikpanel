@@ -18,6 +18,8 @@ Under **Create a new backup**, choose:
 
 Then press **Create backup**. **Existing backups** lists them with **Restore**, **Download** and **Delete**. They are kept in a protected area of this server and do not count against your disk limit.
 
+Mail is not in these backups: every mailbox has nightly copies of its own, see [Nightly copies of the mail](guide:mail-backups#nightly).
+
 **Automatic backups** takes a backup by itself: choose **How often** (**Daily** or **Weekly**), **What to back up** and **Copies to keep**, then **Turn on**. Older copies beyond that number are removed.
 
 ## Restoring {#restore}
@@ -57,6 +59,8 @@ mkdir restore && tar -xzf site.cpbak -C restore
 ```
 
 `gpg` asks for the passphrase. The site's files are then in `restore/payload/files.tar.gz`, and each database dump in `restore/payload/databases/`.
+
+A remote copy of the mail is opened [with other commands](guide:without-panel#mail-remote-copies).
 
 ## Scheduled tasks and logs {#cron-logs}
 

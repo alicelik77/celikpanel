@@ -96,3 +96,7 @@ Then:
 3. Keep the old account for two more weeks before you close it.
 
 When a line cannot go on, it says why and who acts. A wrong password or a certificate for other names is yours to correct; a mailbox that is too small needs a larger size; an interrupted copy is started again and goes on from where it was.
+
+## Nightly copies of the mail {#copies}
+
+Every mailbox is copied each night by itself, and a deleted message can be brought back: see [Nightly copies of the mail](guide:mail-backups#nightly).

@@ -368,7 +368,7 @@ test('the account form: Unlimited is chosen by name; Custom starts from what the
 // ---- menus and tabs ------------------------------------------------------------
 
 test('menus and tabs follow what the server says is closed', async () => {
-  const nav = await import(compileSource('nav.ts', () => dataModule('export const LayoutDashboard = 0, Globe = 0, Database = 0, Server = 0, Users = 0, Settings = 0, DownloadCloud = 0, ScrollText = 0, Package = 0, Shield = 0, Activity = 0, Network = 0, ShieldCheck = 0, Wrench = 0, UserCheck = 0, ServerCog = 0;')));
+  const nav = await import(compileSource('nav.ts', () => dataModule('export const LayoutDashboard = 0, Globe = 0, Database = 0, Server = 0, Users = 0, Settings = 0, DownloadCloud = 0, ScrollText = 0, Package = 0, Shield = 0, Activity = 0, Network = 0, ShieldCheck = 0, Wrench = 0, MailCheck = 0, UserCheck = 0, ServerCog = 0;')));
   const ids = (access) => nav.navItemsForRole('customer', access).map((item) => item.id);
   assert.ok(ids({ accountType: 'account', databases: true }).includes('databases'));
   assert.ok(!ids({ accountType: 'account', databases: false }).includes('databases'));

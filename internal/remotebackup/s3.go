@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/netguard"
@@ -72,6 +73,7 @@ const (
 	s3MaxPartSize     = 256 << 20
 	s3MaxParts        = 9000 // below the protocol's 10000, leaving room for a size estimate error
 	s3MaxListed       = 100000
+	s3MaxPages        = 2000 // of one listing, full or empty
 	emptySHA256       = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
@@ -370,13 +372,22 @@ func (s *s3Store) do(ctx context.Context, op string, r s3Request, retryIntegrity
 		if err != nil {
 			return nil, err
 		}
-		resp, err := s.client.Do(req)
-		if err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			return resp, nil
+		watch := newStallWatch(req)
+		resp, err := s.client.Do(watch.request)
+		watch.rest()
+		if err == nil {
+			resp.Body = &watchedBody{resp.Body, watch}
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				return resp, nil
+			}
+		} else {
+			watch.end()
 		}
 		if refused := addressError(op, s.endpoint.Hostname(), err); refused != nil {
 			// Refused at the dial, before any connection: not retried.
 			return nil, refused
+		} else if err != nil && watch.hung.Load() && ctx.Err() == nil {
+			last = newError(KindNetwork, op, "the storage stopped answering", nil)
 		} else if err != nil {
 			last = classifyTransportError(op, ctx, err)
 		} else {
@@ -394,6 +405,63 @@ func (s *s3Store) do(ctx context.Context, op string, r s3Request, retryIntegrity
 		delay *= 2
 	}
 	return nil, last
+}
+
+// stallWatch breaks a request off when nothing of it moves for stallAfter:
+// neither what is sent nor what comes. A slow storage that moves goes on.
+type stallWatch struct {
+	request *http.Request
+	timer   *time.Timer
+	cancel  context.CancelFunc
+	hung    atomic.Bool
+}
+
+func newStallWatch(req *http.Request) *stallWatch {
+	w := &stallWatch{}
+	ctx, cancel := context.WithCancel(req.Context())
+	w.cancel = cancel
+	w.timer = time.AfterFunc(stallAfter, func() { w.hung.Store(true); cancel() })
+	w.request = req.WithContext(ctx)
+	if get := req.GetBody; get != nil {
+		w.request.Body = &sentBody{req.Body, w}
+		w.request.GetBody = func() (io.ReadCloser, error) {
+			body, err := get()
+			return &sentBody{body, w}, err
+		}
+	}
+	return w
+}
+
+func (w *stallWatch) moved() { w.timer.Reset(stallAfter) }
+
+// rest: nobody waits for the storage now; whoever reads the answer may be slow.
+func (w *stallWatch) rest() { w.timer.Stop() }
+func (w *stallWatch) end()  { w.timer.Stop(); w.cancel() }
+
+type sentBody struct {
+	io.ReadCloser
+	watch *stallWatch
+}
+
+func (b *sentBody) Read(p []byte) (int, error) {
+	b.watch.moved()
+	return b.ReadCloser.Read(p)
+}
+
+type watchedBody struct {
+	io.ReadCloser
+	watch *stallWatch
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	b.watch.moved()
+	defer b.watch.rest()
+	return b.ReadCloser.Read(p)
+}
+
+func (b *watchedBody) Close() error {
+	defer b.watch.end()
+	return b.ReadCloser.Close()
 }
 
 func classifyTransportError(op string, ctx context.Context, err error) error {
@@ -707,10 +775,15 @@ func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &s3Body{rc: resp.Body}, nil
+	return &s3Body{rc: resp.Body, size: resp.ContentLength}, nil
 }
 
-type s3Body struct{ rc io.ReadCloser }
+type s3Body struct {
+	rc   io.ReadCloser
+	size int64 // as the storage announced it; -1: it did not
+}
+
+func (b *s3Body) Size() int64 { return b.size }
 
 func (b *s3Body) Read(p []byte) (int, error) {
 	n, err := b.rc.Read(p)
@@ -744,7 +817,10 @@ func (s *s3Store) List(ctx context.Context, prefix string) ([]Object, error) {
 	}
 	out := []Object{}
 	token := ""
-	for {
+	for pages := 0; ; pages++ {
+		if pages == s3MaxPages {
+			return nil, newError(KindProvider, "list", "the storage's listing does not end", nil)
+		}
 		q := url.Values{"list-type": {"2"}, "max-keys": {"1000"}}
 		if fullPrefix != "" {
 			q.Set("prefix", fullPrefix)
