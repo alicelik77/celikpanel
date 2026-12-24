@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.7.md)
 
+> **Yayımlandı:** 2026-12-24 (UTC): sürüm commit'i `32b965d9b`, GitHub ön sürümü 00:59:28Z, indirme sitesi yaklaşık 01:03Z (herkese açık denetim 27/27).
+
 **Postaların artık kendi yedekleri var.** Her posta kutusu her gece sunucuda
 kendiliğinden kopyalanır ve silinen bir ileti ekrandan geri getirilir.
 İsterseniz şifrelenmiş bir kopya da günde bir kez başka bir yere gider.
