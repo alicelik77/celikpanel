@@ -19,6 +19,7 @@ import { Guidance } from './kit/rows/Guidance';
 import { DELETION_FINISHING_BOUND_MS, domainDeletionBlocksRetry, domainDeletionDetailKey, domainDeletionFinishesByItself, domainDeletionGuideReason, domainDeletionQuiet, domainDeletionReasonAutomatic, domainDeletionReasonKey, readDomainDeletionDKIM, readDomainDeletionOutcome, readDomainDeletionStage, readSavedDomainDeletion, readSavedDomainDeletionWithStage, type DomainDeletionFollowUp } from '../lib/domainDeletionPending';
 import { decodeList, gateOn, invalidate, lastKnown, useRemote } from '../lib/remote';
 import { domainBulkDeleteLists, domainDeleteQuestion, domainDeletionDatabaseFailureText, domainDeletionDatabasesDone, domainDeletionEnd, readDomainDatabasesForDeletion, readDomainDeletionKept, type DomainDeletionKept } from '../lib/domainDeletionQuestion';
+import { subdomainsOf, subdomainsRefusal, subdomainsWindow } from '../lib/domainSubdomains';
 import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
 import { planText } from '../lib/readyPlans';
 import { INFRASTRUCTURE_ZONES_URL, decodeInfrastructureZones, infrastructureZonePath } from '../lib/infrastructureZones';
@@ -45,6 +46,7 @@ interface Domain {
     disk_usage?: number;
     bandwidth?: number;
     parent_id?: number | null;
+    subdomains_keep_dns?: boolean;
     access?: DomainAccess;
     // The vhost's last observed state (D-031), sent to an administrator.
     site_config?: { state: string; adopted_from?: string; kept_by_choice?: boolean; pending_reason?: string; kind?: string };
@@ -296,6 +298,8 @@ export function Domains() {
         if (reason === 'site_step_running') {
             return t(isAdmin ? 'err.DOMAIN_DELETION_FAILED.site_step_running_admin' : 'err.DOMAIN_DELETION_FAILED.site_step_running');
         }
+        if (reason === 'deletion_waits_for_subdomains' && detail) return t('domains.deletionReason.deletion_waits_for_subdomains', { names: detail.split(',').join(', ') });
+        if (reason === 'deletion_waits_for_subdomains') return t('domains.deletionReason.deletion_waits_for_subdomains.hidden');
         const translated = key ? t(key) : '';
         if (!key || translated === key) return t('domains.deletionPending');
         // What the secondary's inspector reported, or which check of this
@@ -444,8 +448,20 @@ export function Domains() {
     // turns on (owner, alpha.132 proposal).
     // Silmenin götürdüğü ve bıraktığı, sunucunun yaptığıdır; veritabanları
     // bir seçimdir (varsayılan tutmak); ad yazılır.
+    // A domain with subdomains: the reason in place of the question, and the
+    // way to them (lib/domainSubdomains.ts).
+    const showSubdomains = (name: string) => setQuery(`.${name}`);
+    const refuseForSubdomains = async (domain: Domain, subdomains: Domain[]) => {
+        if (await confirmAction(subdomainsWindow(t, domain, subdomains))) showSubdomains(domain.domain_name);
+    };
     const handleDelete = async (id: number, name: string) => {
         if (!listCurrent || beingDeleted(id)) return;
+        const own = domains.find((domain) => domain.id === id);
+        const subdomains = subdomainsOf(domains, id);
+        if (own && subdomains.length > 0) {
+            await refuseForSubdomains(own, subdomains);
+            return;
+        }
         // A deletion that started earlier and stopped repeats the choice it
         // was accepted with; its question says it and offers none.
         const accepted = pendingDeletions.find((item) => item.id === id)?.databases;
@@ -469,11 +485,19 @@ export function Domains() {
     // then each is deleted in turn, one step each, each with its own outcome.
     // Toplu silmede tek onay: sayi ve adlar; sonra her biri sirayla, birer adim.
     const handleBulkDelete = async (picked: Domain[]) => {
-        const rows = picked.filter((row) => !beingDeleted(row.id));
+        // A subdomain before its domain: the domain goes only once it has none.
+        const rows = picked.filter((row) => !beingDeleted(row.id)).sort((a, b) => Number(Boolean(b.parent_id)) - Number(Boolean(a.parent_id)));
         if (!listCurrent || rows.length === 0) return;
         if (rows.length === 1) {
             await handleDelete(rows[0].id, rows[0].domain_name);
             return;
+        }
+        for (const row of rows) {
+            const left = subdomainsOf(domains, row.id).filter((item) => !rows.some((other) => other.id === item.id));
+            if (left.length > 0) {
+                await refuseForSubdomains(row, left);
+                return;
+            }
         }
         await confirmAction({
             title: t('domains.bulkDeleteTitle', { n: rows.length }),
@@ -530,7 +554,7 @@ export function Domains() {
     type DeleteResult =
         | { kind: 'done'; note?: string }
         | ({ kind: 'pending'; reason: string; detail?: string; stage: string; databaseText?: string } & Pick<DeletionGuideInput, 'followUp' | 'nextCheckAt'>)
-        | { kind: 'failed'; text: string }
+        | { kind: 'failed'; text: string; subdomains?: { named: boolean } }
         | { kind: 'unknown' };
 
     const deleteResultText = (result: DeleteResult) =>
@@ -800,7 +824,14 @@ export function Domains() {
             report.steps(deletionSteps(name, 'deleted', '', startedAt));
             return deletedEnd(name, result.note);
         }
-        if (result.kind === 'failed') return { state: 'failed', reason: result.text };
+        if (result.kind === 'failed') {
+            return result.subdomains
+                ? {
+                    state: 'blocked', title: t('domains.subdomains.title', { name }), reason: result.text,
+                    ...(result.subdomains.named ? { fix: { label: t('domains.subdomains.show'), run: () => showSubdomains(name) } } : {}),
+                }
+                : { state: 'failed', reason: result.text };
+        }
         // The answer was lost (16 Dec 2026, lab of 15 Dec, item 9): the
         // deletion's saved state is read instead, so the window ends with its
         // real result (deleted, waiting, or what stopped it). Reads only;
@@ -849,6 +880,12 @@ export function Domains() {
                 // next delete (owner feedback 2026-10-31); it is said there, and
                 // in the window that asked, never again in a notice (useRefusal).
                 const apiError = await readApiError(res);
+                const subdomains = subdomainsRefusal(t, name, apiError);
+                if (subdomains) {
+                    setDeleteRefusal(null);
+                    changed();
+                    return { kind: 'failed', text: subdomains.text, subdomains };
+                }
                 setDeleteRefusal(apiError);
                 return { kind: 'failed', text: refusalText(apiError, t, 'domains.deleteFailed') };
             }

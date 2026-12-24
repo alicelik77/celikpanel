@@ -150,6 +150,54 @@ func TestOutgoingRefusalIsRecordedAndRetriedLater(t *testing.T) {
 	}
 }
 
+// 24 Dec 2026: the server is asked when the limiter's installation or removal
+// ends, not at the next five-minute round, also when the row says it already
+// holds the same limits.
+func TestOutgoingLimitsFollowTheLimitersInstallationAndRemovalAtOnce(t *testing.T) {
+	f := newOutgoingFixture(t)
+	f.enable(t)
+	ctx := context.Background()
+	kicked := func() bool {
+		select {
+		case <-f.p.outgoingWorker().kick:
+			return true
+		default:
+			return false
+		}
+	}
+	if _, _, err := f.p.applyOutgoingMail(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []serviceOperation{
+		{Kind: serviceOperationKindInstall, ServiceID: "postfwd"},
+		{Kind: serviceOperationKindInstallTogether, ServiceID: "postfwd", PackageName: "postfix"},
+		{Kind: serviceOperationKindRemoveTogether, ServiceID: "postfix", PackageName: "postfwd,roundcube"},
+	} {
+		before := len(f.applied)
+		f.p.outgoingLimiterChanged(serviceOperationComponents(op)...)
+		if !kicked() {
+			t.Fatalf("%s of %s: the worker was not asked", op.Kind, op.ServiceID)
+		}
+		if _, called, err := f.p.applyOutgoingMail(ctx, false); err != nil || !called || len(f.applied) != before+1 {
+			t.Fatalf("%s of %s: the server was not asked: %v %v", op.Kind, op.ServiceID, called, err)
+		}
+		// Once: the round after it finds the state in force.
+		if _, called, _ := f.p.applyOutgoingMail(ctx, false); called {
+			t.Fatalf("%s of %s: the server was asked twice", op.Kind, op.ServiceID)
+		}
+	}
+	// Another component, and limits that were never turned on, ask nothing.
+	f.p.outgoingLimiterChanged(serviceOperationComponents(serviceOperation{Kind: serviceOperationKindInstall, ServiceID: "nginx"})...)
+	if kicked() {
+		t.Fatal("another component's installation asked the worker")
+	}
+	off := newOutgoingFixture(t)
+	off.p.outgoingLimiterChanged("postfwd")
+	if _, called, err := off.p.applyOutgoingMail(ctx, false); err != nil || called {
+		t.Fatalf("limits that were never on reached the server: %v %v", called, err)
+	}
+}
+
 // Owner direction of 7 Nov 2026 (coordinator): after the update a server
 // sends exactly as before until the administrator turns the limits on.
 func TestAfterTheUpdateNothingReachesTheServerUntilTurnedOn(t *testing.T) {

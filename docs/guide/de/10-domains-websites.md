@@ -3,7 +3,7 @@ id: domains-websites
 title: Domains und Websites
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [Domain, Website, Weiterleitung, Subdomain, PHP-Version, Zertifikat, https, ssl, lets encrypt, Nameserver, statisch, node.js]
+keywords: [Domain, Website, Weiterleitung, Subdomain, PHP-Version, Zertifikat, https, ssl, lets encrypt, Nameserver, statisch, node.js, Virus, clamd, Hochladen]
 ---
 
 Alles, was Sie hosten, gehört zu einer Domain: die Website, ihre Mail, ihre Datenbanken und ihr DNS. Dieses Kapitel behandelt das Hinzufügen einer Domain, ihre Seite, ihre Website-Einstellungen und ihr Zertifikat.
@@ -53,6 +53,17 @@ Eine neue Website beginnt als statische Website. Um PHP auszuführen, gehen Sie 
 ## Programme {#programs}
 
 Der Bereich **Programme** ist vorhanden, wenn Ihr Tarif Programme oder KI-Apps enthält oder wenn auf der Website bereits so etwas läuft. Er enthält **Programme und Python-Apps**, für ein selbst erstelltes Programm oder eine Python-Webanwendung, und **KI und Automatisierung** (siehe [KI- und Automatisierungs-Apps](guide:ai-apps#ai-apps)). Das Programm oder die App bedient die Domain dann über HTTPS; wird es entfernt, erhält die Website ihre frühere Art zurück. Auf einer Domain läuft immer nur eines davon, auf einer Node.js-Website keines; dort zeigt der Bereich also nur, was auf der Website bereits läuft, oder ist nicht vorhanden.
+
+## Hochgeladene Dateien auf Viren prüfen lassen {#program-scan}
+
+Ein Programm, das Dateien von Besuchern annimmt, kann den Virenscanner dieses Servers nach ihnen fragen. Setzen Sie unter dem Programm das Häkchen bei **Dieses Programm darf hochgeladene Dateien auf Viren prüfen lassen** und klicken Sie auf **Speichern**; bei einer Node.js-Website steht das Kästchen unter ihren Umgebungsvariablen. Bis dahin ist es aus. Ein laufendes Programm wird beim Speichern neu gestartet.
+
+Das Programm fragt selbst und entscheidet selbst, was mit einer Datei mit Virus geschieht. Das Panel gibt ihm die Adresse des Scanners in der Variablen `CLAMD_SOCKET`; haben Sie diese Variable selbst gesetzt, bleibt Ihre. Die Adresse spricht das clamd-Protokoll, für das es in den meisten Sprachen eine fertige Bibliothek gibt: `PING`, `VERSION` und `INSTREAM`, mit Dateien bis 25 MB. Ihr Programm sollte auch wissen, was zu tun ist, wenn die Antwort ein Fehler ist, denn der Server hat vielleicht keinen Scanner, oder der Scanner startet gerade.
+
+- Die Erlaubnis gilt für alles, was mit dem Konto der Website läuft: ihr Programm, ihr PHP und ihre geplanten Aufgaben. Andere Websites können sie nicht nutzen.
+- Sie bleibt, wenn Sie das Programm erneut installieren, und verschwindet, wenn die Website gelöscht wird. Das Wiederherstellen einer Sicherung der Website ändert sie nicht; eine neu angelegte Website beginnt ohne sie.
+- Ohne die Erlaubnis weist der Server die Verbindung des Programms ab („permission denied“), und die Datei wird nicht geprüft. Ihr Programm sollte das und jede Antwort, die mit `ERROR` endet, als „nicht geprüft“ behandeln, niemals als „sauber“.
+- Hat der Server keinen Virenscanner, sagt die Seite das. Das Programm funktioniert normal; die Prüfung gilt von selbst, sobald der Administrator ClamAV installiert hat.
 
 ## Zertifikate und HTTPS {#https}
 

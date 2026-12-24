@@ -28,6 +28,7 @@ export const trMailOutgoing: Record<MailOutgoingKey, string> = {
     'mout.state.off': 'Önerilir: giden posta sınırlarını açın; böylece çalınan tek bir posta parolası bu sunucuyu spam engel listelerine sokamaz. Siz açana dek posta eskisi gibi gönderilir.',
     'mout.state.notInstalled': 'Sınırlayıcı (postfwd) kurulu değil, bu yüzden henüz hiçbir şey sınırlanmıyor. Posta eskisi gibi akıyor.',
     'mout.state.install': 'Sınırlayıcıyı kur',
+    'mout.state.applying': 'Sınırlayıcı kuruldu; sunucu sınırları şimdi alıyor. İş bitince bu satır kendiliğinden değişir.',
     'mout.state.owner': '{path} sunucuda değiştirilmiş; CelikPanel onu korur ve sınırları yazmaz. CelikPanel\'in sınırlarını kullanmak için kendi kurallarınızı başka yere taşıyın, dosyayı silin ve yeniden kaydedin.',
     'mout.state.ownerWiring': 'Postfix\'te gönderim için sunucuda elle ayarlanmış başka ileti sonu denetimleri var. CelikPanel onları korur ve sınırı oraya eklemez.',
     'mout.state.failed': 'Sunucu sınırları almadı: {detail} Posta sınırsız akmaya devam ediyor. Nedeni düzeltip yeniden kaydedin; 30 dakika içinde yeniden de denenir.',

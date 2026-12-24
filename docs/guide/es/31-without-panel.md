@@ -3,7 +3,7 @@ id: without-panel
 title: Gestionar el servidor sin CelikPanel
 roles: [admin]
 topics: []
-keywords: [independencia, nativo, systemd, nginx, postfix, bind, powerdns, cron, certbot, licencia, fuera del panel, copia del correo, doveadm import, restic, unlock, desbloquear]
+keywords: [independencia, nativo, systemd, nginx, postfix, bind, powerdns, clamav, virus, clamd, cron, certbot, licencia, fuera del panel, copia del correo, doveadm import, restic, unlock, desbloquear]
 ---
 
 CelikPanel gestiona el servidor por usted; no es el propietario de sus servicios. Son los servicios corrientes del sistema operativo, con sus archivos de configuración habituales, y usted puede ocuparse de ellos con las herramientas estándar.
@@ -42,7 +42,17 @@ El análisis del correo en busca de virus también continúa sin el panel: los s
 sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
 ```
 
-Mientras se analiza el correo, solo root y el grupo `clamav` pueden acceder a ClamAV. Si un programa propio suyo también lo consulta, añada la cuenta de ese programa al grupo y reinicie el programa.
+Mientras se analiza el correo, solo root y el grupo `clamav` pueden acceder a ClamAV. El programa de un sitio web obtiene su acceso en su propia página: marque **Este programa puede hacer analizar los archivos subidos en busca de virus** (consulte [Analizar los archivos subidos en busca de virus](guide:domains-websites#program-scan)). No añada la cuenta de un sitio web al grupo `clamav`: quien está en él puede detener el antivirus o hacerle leer otros archivos.
+
+Ese acceso es un servicio propio, `celikpanel-virus-door`, y funciona sin el panel. Solo deja pasar el análisis de un archivo enviado, y solo para las cuentas que figuran en `/etc/celikpanel-virus-door/list/accounts`, un nombre por línea; un cambio allí vale al momento. Solo root puede leer esa lista; el propio sistema rechaza cualquier otra cuenta. Un programa que se ejecuta fuera del panel obtiene el mismo acceso: añada el nombre de su cuenta en una línea propia y haga que el programa consulte en `/run/celikpanel-virus-door/scan.sock`. El panel solo cambia las líneas que terminan con su nombre y quita el servicio cuando desaparece el último nombre. Para ver cómo está, desactivarlo de forma permanente y volver a activarlo:
+
+```
+sudo systemctl status celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl disable --now celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl enable --now celikpanel-virus-door.path
+```
+
+El panel lo deja desactivado si usted lo desactivó, y lo indica en la página del programa.
 
 La búsqueda dentro de los mensajes es un índice del propio servidor de correo y funciona sin el panel. Mientras está activada, para indexar un buzón o eliminar su índice a mano:
 

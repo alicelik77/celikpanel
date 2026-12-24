@@ -4,7 +4,7 @@ import { useMailOutgoingWords } from '../i18n/mailOutgoing';
 import type { TranslationKey } from '../i18n/en';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import { confirmAction } from '../lib/confirmAction';
-import { lastKnown, refreshRemote, useRemote } from '../lib/remote';
+import { lastKnown, refreshRemote, useRefreshEvery, useRemote } from '../lib/remote';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { useNavigate } from '../router';
 import { AdminInstallLink } from './AdminInstallLink';
@@ -93,7 +93,11 @@ function stateWords(view: AdminView): StateWords {
     if (view.server_unknown) return { tone: 'warn', key: 'mout.state.unknown' };
     if (server && !server.postfix) return { tone: 'warn', key: 'mout.state.noPostfix' };
     if (!view.settings.enabled) return { tone: 'warn', key: 'mout.state.off' };
-    if (code === 'OUTGOING_MAIL_NOT_INSTALLED' || (server && !server.installed)) return { tone: 'bad', key: 'mout.state.notInstalled', install: true };
+    // Whether the limiter is installed is what the server answers now; the last
+    // attempt's code is older. Installed since that attempt: the panel asks the
+    // server again by itself, and the words say so until it answered.
+    if (server ? !server.installed : code === 'OUTGOING_MAIL_NOT_INSTALLED') return { tone: 'bad', key: 'mout.state.notInstalled', install: true };
+    if (code === 'OUTGOING_MAIL_NOT_INSTALLED') return { tone: 'warn', key: 'mout.state.applying' };
     if (view.apply.state === 'applied') return { tone: 'ok', key: 'mout.state.on' };
     switch (code) {
         case 'OUTGOING_MAIL_OWNER_CONFIG':
@@ -110,6 +114,18 @@ function stateWords(view: AdminView): StateWords {
         return { tone: 'bad', key: 'mout.state.failed', vars: { detail: view.apply.detail ?? '' } };
     }
     return { tone: 'warn', key: 'mout.state.pending' };
+}
+
+/** How often the card reads again by itself until the end state stands: soon
+ * while the panel brings the limits to the server, calmly while the limiter is
+ * missing (it may be installed in another window). Reading changes nothing. */
+function readAgainEvery(view: AdminView | undefined): number {
+    if (!view) return 0;
+    switch (stateWords(view).key) {
+        case 'mout.state.applying': case 'mout.state.pending': case 'mout.state.busy': return 5000;
+        case 'mout.state.notInstalled': return 15000;
+    }
+    return 0;
 }
 
 function NumberField({ label, value, onChange, min = 0, max = 1000000, hint, changed, disabled }: {
@@ -130,6 +146,8 @@ export function OutgoingMailSettings() {
     const { t, locale } = useMailOutgoingWords();
     const navigate = useNavigate();
     const read = useRemote(MAIL_OUTGOING_URL, decodeView);
+    const every = readAgainEvery(lastKnown(read.remote)?.value);
+    useRefreshEvery(read, every || 5000, every > 0);
     const say = useSaveWords();
     const draft = useDraft<Settings>(lastKnown(read.remote)?.value.settings);
     const [days, setDays] = useState<1 | 7 | 30>(1);

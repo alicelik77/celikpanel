@@ -19,6 +19,48 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-058 · A site's program asks the virus scanner through a door of its own, never the scanner itself
+
+*2026-12-24 · Owner's direction of 24 December 2026 · schema 91; comes with v0.1.0-beta.10; no installed panel changed*
+
+**The owner's words**: "panelden herkesin yapabileceği bir çözüm olmalı." (there must be a solution anyone can
+use from the panel). Until now a program run by a site could reach the scanner only after a root command.
+
+**Decision.**
+
+1. While mail is scanned, the scanner's own socket is closed to every site, and no site's account ever joins
+   the scanner's group: whoever connects there can stop an older clamd, have it read other files or keep it
+   busy. Where mail is not scanned, the socket is as the scanner's package sets it, and a site can reach it
+   past the door; the switch then says only whom CelikPanel lets through.
+2. Programs get a door instead: a small filter with a socket of its own that passes `PING`, `VERSION` and
+   `INSTREAM` and refuses everything else before the scanner. It limits size, connections, uploads and time,
+   has one scan at a time for an account, and in all scans one file for every two processors at once, at least
+   one and never more than four. When every place is taken, an account that has none gets one from the account
+   that holds most, and a scan goes to the account that scanned least recently. The limits count accounts, not
+   customers: many sites get more turns than one, but cannot hold every place.
+3. Who may pass is told by the kernel (the account of the connecting process), against one list the server's
+   owner can read and edit, `/etc/celikpanel-virus-door/list/accounts`. An account that is not on it is refused
+   by the kernel before it reaches the door. The list and the files that name a program are closed to every
+   site, for they tell who else is on the server. The right belongs to the site's account, because its
+   programs, its PHP and its tasks run with that one account.
+4. The permission is a switch on the program's page, off until somebody turns it on. The site's own customer
+   may; one line in the code makes it the administrator's alone (`virusDoorMayChange`).
+5. The door is a native service with its own program file and list, and goes on without the panel and the
+   Agent (D-022). A missing scanner never keeps a program from starting. A door its owner disabled stays off;
+   a change of CelikPanel's own that was cut short is finished by the next one (D-025).
+6. It belongs to the antivirus role, not to ClamAV (D-056): the scanner's half is `clamAVDoorScanner`; another
+   antivirus brings only that half.
+
+**Not chosen.** Adding the account to the group `clamav`: it opens every command. Scanning by the Agent for
+the program: it would end with the panel. systemd socket activation: without a scanner every question would
+start a service that fails instead of being refused at once.
+
+**Unchanged.** Mail's scanning, clamd's settings and its socket's mode. The panel does not scan a site's
+uploads by itself.
+
+**Not a statement of shipped capability.** The release notes say what a version carries. This entry
+authorizes no live configuration or assistant-side update of an installed panel.
+
 ## D-057 · The panel speaks nine languages before 1.0, from one list and through one script
 
 *2026-12-24 · Owner's decision of 24 December 2026 · the ground, Spanish and German come with v0.1.0-beta.9; no installed panel changed*
@@ -26,8 +68,8 @@ Code decisions live in git; this file is for strategy. Newest first.
 **Decision.**
 
 1. The panel itself speaks the nine languages of its website before version 1.0. Turkish and English
-   are there; Spanish and German come in beta.9, French, Portuguese, Russian and Chinese in beta.10,
-   Arabic, which is written from right to left, in beta.11.
+   are there; Spanish and German come in beta.9. French, Portuguese, Russian, Chinese and Arabic, which
+   is written from right to left, come after beta.10, one at a time.
 2. There is one list of languages: `web/src/i18n/languages.ts`, with the same list for the server in
    `internal/languages`; a test holds the two together. Whatever depends on the language asks it. No
    screen, letter or page names languages of its own.

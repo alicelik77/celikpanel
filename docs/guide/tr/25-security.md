@@ -47,7 +47,7 @@ Posta sunucusu ve ClamAV birlikte kuruluysa her ileti kendiliğinden taranır. P
 - **Bağla**: ClamAV kurulu, ama posta ondan geçmiyor ya da tarama sunucuda elle kapatılmış.
 - **Başlat** ya da **Yeniden başlat**: ClamAV durmuş ya da yanıt vermiyor.
 
-Antivirüs postayı hiçbir zaman durdurmaz: durursa, çökerse ya da kaldırılırsa posta taranmadan, en çok birkaç saniyelik gecikmeyle teslim edilir. ClamAV'ı kaldırdığınızda panel önce postayı ondan ayırır. 25 MB'tan büyük iletiler ve parolalı arşivlerin içi taranmaz.
+Antivirüs postayı hiçbir zaman durdurmaz: durursa, çökerse ya da kaldırılırsa posta taranmadan, hemen ya da en çok dört dakika bekledikten sonra teslim edilir. ClamAV virüs imzalarını yenilerken posta onu bekler; bu genellikle bir dakikadan kısa sürer. ClamAV'ı kaldırdığınızda panel önce postayı ondan ayırır. 25 MB'tan büyük iletiler ve parolalı arşivlerin içi taranmaz.
 
 Belleği 8 GB'tan az olan sunucuda panel, imzalar yenilenirken ClamAV'ın iki kat bellek kullanmasını kapatır; kendiniz bir değer yazdıysanız ona dokunmaz.
 

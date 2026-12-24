@@ -3,7 +3,7 @@ id: domains-websites
 title: Domains and websites
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [domain, website, forwarding, subdomain, php version, certificate, https, ssl, lets encrypt, nameservers, static, node.js]
+keywords: [domain, website, forwarding, subdomain, php version, certificate, https, ssl, lets encrypt, nameservers, static, node.js, virus, clamd, upload]
 ---
 
 Everything you host lives under a domain: the website, its mail, its databases and its DNS. This chapter covers adding a domain, its page, its site settings and its certificate.
@@ -53,6 +53,17 @@ A new website starts as a static site. To run PHP, go to **Site type** in the **
 ## Programs {#programs}
 
 The **Programs** section is there when your plan includes programs or AI apps, or when the site already runs one. It holds **Programs and Python apps**, for a program you built yourself or a Python web app, and **AI & automation** (see [AI and automation apps](guide:ai-apps#ai-apps)). The program or the app then serves the domain over HTTPS; removing it gives the site back the type it had. A domain runs one of them at a time, and a Node.js site neither, so there the section shows only what the site already runs, or is not there.
+
+## Checking uploaded files for viruses {#program-scan}
+
+A program that takes files from visitors can ask this server's virus scanner about them. Tick **This program may have uploaded files checked for viruses** below the program and press **Save**; on a Node.js site the box stands below its environment variables. It is off until you do. A running program is restarted by the save.
+
+The program does the asking itself, and it decides what happens to a file with a virus. The panel gives it the scanner's address in the variable `CLAMD_SOCKET`; if you set that variable yourself, yours stays. The address speaks the clamd protocol, which most languages have a ready library for: `PING`, `VERSION` and `INSTREAM`, with files up to 25 MB. Your program should also know what to do when the answer is an error, because the server may have no scanner or the scanner may be starting.
+
+- The permission counts for everything that runs with the website's account: its program, its PHP and its scheduled tasks. Other websites cannot use it.
+- It stays when you install the program again, and goes when the website is deleted. Restoring a backup of the website does not change it; a website created anew starts with it off.
+- Without the permission the server refuses the program's connection (“permission denied”), and the file is not checked. Let your program treat that, and every answer that ends in `ERROR`, as “not checked”, never as “clean”.
+- If the server has no virus scanner, the page says so. The program works normally; the scan counts by itself once the administrator has installed ClamAV.
 
 ## Certificates and HTTPS {#https}
 

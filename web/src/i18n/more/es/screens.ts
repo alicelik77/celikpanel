@@ -3123,6 +3123,17 @@ export const screens: Record<string, string> = {
     'domain.notInPlan.ask.reseller': 'El permiso “{right}”.', // 18ad6a87
     'domain.notInPlan.then': 'Esta sección se abre aquí. No hay que instalar nada.', // f1204f7d
     'domain.notInPlan.openUsers': 'Abrir Usuarios', // c8c051b2
+    'domains.subdomains.title': '{name} no se puede eliminar ahora', // ae622df0
+    'domains.subdomains.show': 'Mostrar en la lista', // b3f0068c
+    'domains.subdomains.more': '{names} y {n} más', // c9878992
+    'err.DOMAIN_HAS_SUBDOMAINS.dns': 'La dirección de {names} está en el DNS de este dominio; si se elimina {domain}, también deja de funcionar. Elimine primero {names}.', // 85e0ee53
+    'err.DOMAIN_HAS_SUBDOMAINS.dns_many': 'Este dominio tiene {count} subdominios: {names}. Sus direcciones están en el DNS de este dominio; si se elimina {domain}, también dejan de funcionar. Elimínelos primero.', // 5861067c
+    'err.DOMAIN_HAS_SUBDOMAINS.linked': '{names} es un subdominio de este dominio, y {domain} solo se puede eliminar después de él. Elimine primero {names}.', // 4e30c639
+    'err.DOMAIN_HAS_SUBDOMAINS.linked_many': 'Este dominio tiene {count} subdominios: {names}. {domain} solo se puede eliminar después de ellos. Elimínelos primero.', // bdc91b54
+    'err.DOMAIN_HAS_SUBDOMAINS.hidden': 'No se eliminó nada: bajo {domain} hay subdominios de otra cuenta ({count}). Hay que eliminarlos primero; consulte al administrador del servidor.', // 5a34996c
+    'err.PARENT_DOMAIN_UNAVAILABLE': 'No se creó nada: el dominio que está por encima de {domain} se está eliminando o todavía no está listo. Mire su estado en la página Dominios y vuelva a intentarlo.', // 7f209b61
+    'domains.deletionReason.deletion_waits_for_subdomains': 'Esta eliminación se inició, pero no puede terminar mientras el dominio tenga un subdominio: {names}. Elimine primero el subdominio; después, esta eliminación continúa sola. Si el dominio sigue en la lista pasados unos minutos, use “Reintentar esta eliminación”.', // bee9e9bc
+    'domains.deletionReason.deletion_waits_for_subdomains.hidden': 'Esta eliminación se inició, pero no puede terminar mientras el dominio tenga un subdominio de otra cuenta. El administrador del servidor lo elimina primero; después, esta eliminación continúa sola.', // 78b51548
     'emg.title': 'Emergencia de seguridad', // 32dac6af
     'emg.toolsTitle': 'Emergencia de seguridad', // 32dac6af
     'emg.toolsHint': 'Ahora no hay ningún problema. Solo para un fallo de seguridad en {name} que todavía no tenga corrección: puede retirarlo, detenerlo, pasar sus sitios a otra versión y desinstalarlo, paso a paso.', // 5b00f305
@@ -3951,6 +3962,11 @@ export const screens: Record<string, string> = {
     'life.audit.key.backup': 'copia de seguridad', // 54d00d86
     'life.audit.key.rolled_back': 'repuesto', // 840a4599
     'life.audit.key.origins': 'orígenes', // 70110e84
+    'life.audit.key.rights': 'permisos', // 8c659fe8
+    'life.audit.key.rights_added': 'permisos añadidos', // 9ac30e05
+    'life.audit.key.rights_removed': 'permisos quitados', // f5cd2268
+    'life.audit.key.limits_to': 'límites', // 8a46fd6f
+    'life.audit.key.ceilings': 'valores máximos de los ajustes del sitio', // 5d046d84
     'life.audit.key.repository': 'repositorio', // e2885f2b
     'life.audit.key.state': 'estado', // 4ba69735
     'life.audit.key.kept_total': 'paquetes que siguieron vinculados a él', // c37f698f
@@ -9048,7 +9064,7 @@ export const screens: Record<string, string> = {
     'setup.v2.role.mail.help': 'Los buzones y el correo web están en este servidor.', // 0adc9547
     'setup.v2.role.dns': 'DNS (lista del dominio)', // 6d235426
     'setup.v2.role.dns.helpTwo': 'Indica a internet a qué servidor apunta cada nombre. Uno de sus dos servidores es el servidor DNS principal y el otro guarda una copia (servidor DNS secundario). Quite la marca para mantener la lista en su proveedor de DNS externo; en ese caso, aquí no se instala ningún programa DNS.', // bd4eaa29
-    'setup.v2.role.installs': 'Instala:', // 3c3edaba
+    'setup.v2.role.installs': 'Se instalará:', // 3c3edaba
     'setup.v2.role.dnsInstalls': 'el programa DNS que elija en el paso de DNS (BIND o PowerDNS)', // 40ef092e
     'setup.v2.roles.customizeHelp': 'Para elegir cada componente, ver versiones o añadir extras como una caché o Node.js.', // c93f8899
     'setup.v2.roles.customized': '✓ Componentes personalizados.', // 0d1d5830
@@ -9637,6 +9653,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.domain.git.key': 'creó una clave de despliegue para un sitio', // b964dfe7
     'dashboard.audit.action.domain.git.deploy': 'inició un despliegue desde Git de un sitio', // 20b16785
     'dashboard.audit.action.domain.node.env': 'cambió las variables de entorno de un sitio Node.js', // 8924b4af
+    'dashboard.audit.action.domain.program.virus_scan': 'cambió si el programa de un sitio puede consultar el antivirus', // 03e56aef
     'dashboard.audit.action.nginx.directives.offer': 'cambió si se ofrecen las directivas adicionales de nginx', // c4a227de
     'pnow.site_crontab_outside.title': 'Se añadieron tareas programadas fuera de CelikPanel', // 51a8f7f6
     'pnow.site_crontab_outside.body': 'Líneas de los crontabs de estos sitios que no se crearon en CelikPanel: {value} ({domain}). Las añadió un programa del sitio o alguien que trabaja en el servidor, y no se comprobaron para ellas los límites de tareas del sitio. Abra las Tareas programadas de cada sitio: allí están marcadas. El administrador o el propietario del sitio quita las que nadie haya pedido; una línea que el propietario del servidor puso a propósito (como @reboot, MAILTO= o PATH=) la conserva el administrador con Conservar, y deja de aparecer en la lista.', // 906564d6

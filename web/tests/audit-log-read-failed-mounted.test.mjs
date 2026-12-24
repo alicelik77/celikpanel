@@ -32,6 +32,8 @@ const stub = dataModule(`
   export const auditActorName = (name) => name;
   export const auditDetailParts = () => [];
   export const auditResourceText = () => '';
+  export const auditDetailLabel = (key) => key;
+  export const auditDetailWords = () => null;
 `);
 const shared = sharedLayer(stub);
 const { AuditLogPage } = await import(shared.compile('components/AuditLogPage.tsx'));

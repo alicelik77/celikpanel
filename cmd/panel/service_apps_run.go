@@ -178,6 +178,7 @@ func (p *Panel) runServiceAppOperation(ctx context.Context, opID string, input *
 	activateReq := transport.ServiceAppActivateRequest{OperationID: op.ID, Target: in.target(), Version: version,
 		Port: in.Port, AuxPort: in.AuxPort, Limits: limits}
 	if op.Step == "activate" {
+		p.virusDoorBeforeStart(ctx, in.SiteID, transport.VirusDoorProgram{Domain: in.Domain, DomainID: in.DomainID, Unit: serviceapps.UnitName(in.ID) + ".service"})
 		resp, err := native.activate(ctx, activateReq)
 		if err != nil {
 			p.failServiceAppOperation(ctx, op, transport.ServiceAppUnknown, "agent_unreachable", "the server did not answer: "+err.Error())
@@ -320,6 +321,7 @@ func (p *Panel) runServiceAppUninstall(ctx context.Context, native serviceAppNat
 	// R4a: the app is gone; its two ports leave the reach table at the next
 	// sync (site_reach.go).
 	markReachChanged()
+	p.virusDoorAfterChange(ctx, in.SiteID)
 	return p.succeedServiceAppOperation(ctx, op.ID, message)
 }
 

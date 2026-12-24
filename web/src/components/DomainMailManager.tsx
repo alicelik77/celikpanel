@@ -90,6 +90,8 @@ const OutgoingLimitDialog = lazy(() => import('./OutgoingMailboxLimits').then((m
 const MailDeliveryLookup = lazy(() => import('./MailDeliveryLookup'));
 // 20 Dec 2026: copying mail from another server (its own chunk, with its copy).
 const MailCopySection = lazy(() => import('./MailCopy'));
+const MailCopyOpen = lazy(() => import('./MailCopy').then((module) => ({ default: module.MailCopyOpen })));
+const MailCopyHint = lazy(() => import('./MailCopy').then((module) => ({ default: module.MailCopyHint })));
 // alpha.128 (G25): send only, and the reply unknown addresses get (own chunk).
 const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
 // 23 Dec 2026: the nightly copies of the mailboxes (own chunk, with its copy).
@@ -579,6 +581,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     };
 
     const listed = activeTab === 'accounts' ? accountsRead.remote : forwardingsRead.remote;
+    // Copying mail from another server is offered beside "Create an address".
+    const copyOffered = !readOnly && activeTab === 'accounts' && accountsRead.remote.state === 'known';
     const passwordInRange = passwordAcceptable(newPassword, 'mailbox');
     const passwordMatches = passwordConfirmation.length > 0 && newPassword === passwordConfirmation;
 
@@ -621,19 +625,27 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
                 <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} onBringBack={setBackFor} onRemote={(turnOn) => setRemote(turnOn ? 'on' : 'open')} /></Suspense>
             ) : (
                 <>
-            <div className="mb-3 flex min-h-[2.25rem] items-center justify-between gap-3">
+            {/* One row: the count, and under it the copy tool's hint; the actions at
+                the right. On a phone the actions take the width and the hint
+                follows them (24 Dec 2026).
+                Tek satır: sayı, altında kopyalama ipucu; işlemler sağda. */}
+            <div className={copyOffered ? 'mb-3 grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-y-0.5' : 'mb-3 flex min-h-[2.25rem] items-center justify-between gap-3'} data-mail-toolbar="">
                 {/* The total is the server's; while the list is not known
                     there is no total to state.
                     Toplam sunucunundur; liste bilinmezken toplam yoktur. */}
-                <span className="text-xs text-fg-muted">{listed.state === 'known' ? (listed.value.length === 1 ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: listed.value.length })) : ''}</span>
+                <span className={`text-xs text-fg-muted${copyOffered ? ' sm:self-end' : ''}`}>{listed.state === 'known' ? (listed.value.length === 1 ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: listed.value.length })) : ''}</span>
                 {!readOnly && (
-                    <Button variant="primary" icon={Plus} disabled={listed.state !== 'known'} onClick={() => {
-                        if (activeTab === 'forwarding') setForwardStart({ destinations: [] });
-                        setShowForm((s) => !s);
-                    }}>
-                        {activeTab === 'accounts' ? t('mail.addAccount') : t('mail.addForwarder')}
-                    </Button>
+                    <div className={copyOffered ? 'flex flex-col gap-2 max-sm:[&>button]:justify-center sm:row-span-2 sm:flex-row-reverse sm:items-center' : ''}>
+                        <Button variant="primary" icon={Plus} disabled={listed.state !== 'known'} onClick={() => {
+                            if (activeTab === 'forwarding') setForwardStart({ destinations: [] });
+                            setShowForm((s) => !s);
+                        }}>
+                            {activeTab === 'accounts' ? t('mail.addAccount') : t('mail.addForwarder')}
+                        </Button>
+                        {copyOffered && <Suspense fallback={null}><MailCopyOpen onOpen={() => setCopyFor({ accountId: 0, at: Date.now() })} /></Suspense>}
+                    </div>
                 )}
+                {copyOffered && <Suspense fallback={null}><MailCopyHint /></Suspense>}
             </div>
 
             <ErrorBanner className="mb-4" error={refusal?.problem ?? null} sentence={refusal?.sentence} />

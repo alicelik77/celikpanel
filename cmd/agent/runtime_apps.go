@@ -303,7 +303,7 @@ func runtimeAppDropIns(appID int) []string {
 	}
 	out := []string{}
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".conf") {
+		if strings.HasSuffix(e.Name(), ".conf") && e.Name() != virusDoorDropIn {
 			out = append(out, e.Name())
 		}
 	}

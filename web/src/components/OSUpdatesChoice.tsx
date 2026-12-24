@@ -26,15 +26,25 @@ export function originPhrases(covers: readonly string[], t: ReturnType<typeof us
     }));
 }
 
-/** The exact patterns, only behind a disclosure. */
+/**
+ * The exact settings, only behind a disclosure: what each one brings, then the
+ * setting itself. The server names its own distribution and release in them
+ * (24 Dec 2026); one it could not name keeps apt's variables, which nobody can
+ * read, so its words stand alone.
+ */
 export function OriginDetails({ covers }: { covers: readonly string[] }) {
     const { t } = useI18n();
     if (covers.length === 0) return null;
     return (
         <details className="pl-6 text-sm text-fg-muted" data-os-origins-raw="">
             <summary className="cursor-pointer select-none max-sm:min-h-11">{t('life.origin.details')}</summary>
-            <ul className="mt-1 space-y-0.5 break-all font-mono text-xs">
-                {covers.map((pattern) => <li key={pattern}>{pattern}</li>)}
+            <ul className="mt-1 space-y-1 text-xs">
+                {covers.map((pattern) => (
+                    <li key={pattern}>
+                        {originPhrases([pattern], t)[0]}
+                        {!pattern.includes('${') && <span className="block break-all font-mono text-fg-subtle">{pattern}</span>}
+                    </li>
+                ))}
             </ul>
         </details>
     );

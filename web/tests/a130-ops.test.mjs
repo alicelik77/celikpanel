@@ -6,7 +6,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import React from 'react';
+import Renderer from 'react-test-renderer';
 import ts from 'typescript';
+import { compileSource, dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
 
 const load = async (path) => {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -39,6 +42,22 @@ test('each source is said once, security first, and ${distro_id} takes the named
   assert.deepEqual(debian, [{ origin: 'Debian', kind: 'security' }, { origin: 'Debian', kind: 'release' }]);
   const ubuntu = describeOrigins(['${distro_id}:${distro_codename}', '${distro_id}:${distro_codename}-security', 'Ubuntu:noble-security']);
   assert.deepEqual(ubuntu[0], { origin: 'Ubuntu', kind: 'security' });
+});
+
+test('the exact settings are read in words first, and a setting with apt’s own variables is said in words alone (24 Dec 2026)', async () => {
+  const stub = dataModule(`
+    import React from '${reactURL}';
+    const Box = ({ children }) => React.createElement('span', null, children);
+    export const useI18n = () => ({ locale: 'en', t: (key, vars) => vars ? key + '[' + Object.values(vars).join('|') + ']' : key });
+    export const CopyCommand = Box, useNavigate = () => () => {}, showToast = () => {};
+    export const Button = Box, Dialog = Box, KeepWords = Box, LifeLine = Box;
+  `);
+  const { OriginDetails } = await import(sharedLayer(stub).compile('components/OSUpdatesChoice.tsx', {
+    '/ui': stub, '/LifeLine': stub, '/CopyCommand': stub, '/updateOrigins': compileSource('lib/updateOrigins.ts', () => stub),
+  }));
+  const text = JSON.stringify(Renderer.create(React.createElement(OriginDetails, { covers: ['Ubuntu:noble-security', '${distro_id}:${distro_codename}'] })).toJSON());
+  assert.ok(text.includes('life.origin.security[Ubuntu]') && text.includes('Ubuntu:noble-security'));
+  assert.ok(text.includes('life.origin.release[life.origin.distro]') && !text.includes('distro_'), text);
 });
 
 test('the card shows plain sources and keeps the raw patterns behind a disclosure', () => {

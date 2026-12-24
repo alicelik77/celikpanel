@@ -3,7 +3,7 @@ id: domains-websites
 title: Dominios y sitios web
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [dominio, sitio web, reenvío, redirección, subdominio, versión de php, certificado, https, ssl, lets encrypt, servidores de nombres, estático, node.js]
+keywords: [dominio, sitio web, reenvío, redirección, subdominio, versión de php, certificado, https, ssl, lets encrypt, servidores de nombres, estático, node.js, virus, clamd, subir archivos]
 ---
 
 Todo lo que aloja depende de un dominio: el sitio web, su correo, sus bases de datos y su DNS. Este capítulo explica cómo añadir un dominio, su página, los ajustes del sitio y su certificado.
@@ -53,6 +53,17 @@ Un sitio web nuevo empieza como sitio estático. Para ejecutar PHP, vaya a **Tip
 ## Programas {#programs}
 
 La sección **Programas** aparece cuando su plan incluye programas o aplicaciones de IA, o cuando el sitio ya ejecuta uno. Contiene **Programas y aplicaciones Python**, para un programa que usted ha compilado o una aplicación web de Python, y **IA y automatización** (consulte [Aplicaciones de IA y automatización](guide:ai-apps#ai-apps)). El programa o la aplicación atiende entonces el dominio por HTTPS; al quitarlo, el sitio recupera el tipo que tenía. Un dominio ejecuta solo uno a la vez, y un sitio de Node.js no ejecuta ninguno, por lo que allí la sección solo muestra lo que el sitio ya ejecuta, o no aparece.
+
+## Analizar los archivos subidos en busca de virus {#program-scan}
+
+Un programa que recibe archivos de los visitantes puede consultar sobre ellos al antivirus de este servidor. Marque **Este programa puede hacer analizar los archivos subidos en busca de virus** debajo del programa y pulse **Guardar**; en un sitio de Node.js, la casilla está debajo de sus variables de entorno. Está desactivado hasta que usted lo haga. Al guardar, un programa en marcha se reinicia.
+
+El propio programa hace la consulta y decide qué pasa con un archivo con virus. El panel le da la dirección del antivirus en la variable `CLAMD_SOCKET`; si usted mismo puso esa variable, se mantiene la suya. La dirección habla el protocolo de clamd, para el que la mayoría de los lenguajes tienen una biblioteca lista: `PING`, `VERSION` e `INSTREAM`, con archivos de hasta 25 MB. Su programa también debe saber qué hacer cuando la respuesta es un error, porque el servidor puede no tener antivirus o el antivirus puede estar iniciándose.
+
+- El permiso vale para todo lo que se ejecuta con la cuenta del sitio web: su programa, su PHP y sus tareas programadas. Los demás sitios web no pueden usarlo.
+- Se mantiene cuando vuelve a instalar el programa y desaparece cuando se elimina el sitio web. Restaurar una copia de seguridad del sitio web no lo cambia; un sitio web creado de nuevo empieza sin él.
+- Sin el permiso, el servidor rechaza la conexión del programa («permission denied») y el archivo no se analiza. Su programa debe tratar eso, y toda respuesta que termine en `ERROR`, como «no analizado», nunca como «limpio».
+- Si el servidor no tiene antivirus, la página lo indica. El programa funciona con normalidad; el análisis vale por sí solo en cuanto el administrador instala ClamAV.
 
 ## Certificados y HTTPS {#https}
 

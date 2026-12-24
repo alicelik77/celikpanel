@@ -112,22 +112,29 @@ func TestDovecotVirtualDropInEachMailSettingOnce(t *testing.T) {
 	}
 }
 
-// Every mailbox offers the same four folders, marked for mail programs, in
-// both dialects; a server that runs the previous text gets them at the start
-// repair, because that text carries its own digest.
+// Every mailbox offers the same five folders, marked for mail programs, in
+// both dialects; a server that runs a text of an earlier release (without the
+// folders, or without Archive) gets them at the start repair, because that
+// text carries its own digest.
 func TestDovecotVirtualDropInOffersTheStandardFolders(t *testing.T) {
 	for _, modern := range []bool{false, true} {
 		conf := buildDovecotVirtualConfAt(modern, "/var/mail/vhosts")
-		for _, name := range []string{"Drafts", "Sent", "Junk", "Trash"} {
+		for _, name := range []string{"Drafts", "Sent", "Junk", "Trash", "Archive"} {
 			if want := "  mailbox " + name + " {\n    auto = subscribe\n    special_use = \\" + name + "\n  }\n"; strings.Count(conf, want) != 1 {
 				t.Errorf("modern=%v: %s is not offered once:\n%s", modern, name, conf)
 			}
 		}
-		body := dovecotVirtualSettings(modern, "/var/mail/vhosts")
-		sum := sha256.Sum256([]byte(body))
-		previous := dovecotVirtualHeaderStart + hex.EncodeToString(sum[:]) + "\n" + body
-		if got := classifyDovecotVirtualDropIn([]byte(previous), true, nil); got != dovecotVirtualDropInManaged {
-			t.Errorf("modern=%v: the previous release's text is %s", modern, got)
+		settings := dovecotVirtualSettings(modern, "/var/mail/vhosts")
+		archive := "  mailbox Archive {\n    auto = subscribe\n    special_use = \\Archive\n  }\n"
+		for _, body := range []string{settings, settings + strings.Replace(dovecotStandardFolders, archive, "", 1)} {
+			sum := sha256.Sum256([]byte(body))
+			previous := dovecotVirtualHeaderStart + hex.EncodeToString(sum[:]) + "\n" + body
+			if previous == conf {
+				t.Fatalf("modern=%v: the earlier text equals the present one", modern)
+			}
+			if got := classifyDovecotVirtualDropIn([]byte(previous), true, nil); got != dovecotVirtualDropInManaged {
+				t.Errorf("modern=%v: an earlier release's text is %s", modern, got)
+			}
 		}
 	}
 }

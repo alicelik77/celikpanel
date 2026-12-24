@@ -54,6 +54,9 @@ const alpha128LazyParts = {
   // lines on its Components entry are their own chunks with their own mounted tests (dbmanager-*-s3.test.mjs).
   '../dbmanager/DBManagerServerOffer': ['DBManagerServerOffer'],
   './dbmanager/DBManagerEntryLines': ['DBManagerEntryLines'],
+  // 24 Dec 2026: whether a site's program may ask the virus scanner is its own chunk with its own mounted test
+  // (program-virus-scan.test.mjs).
+  './ProgramVirusScan': ['ProgramVirusScan'],
 };
 
 // 13 December 2026: the database card's "Enter current password" window is its own chunk with its own mounted test
@@ -130,6 +133,8 @@ export const domainDeletionQuestionURL = compileSource('lib/domainDeletionQuesti
       : specifier.endsWith('/apiError') ? apiErrorURL
         : unexpected('lib/domainDeletionQuestion.ts')(specifier)
 ));
+// 24 Dec 2026: the window of a domain that has subdomains.
+export const domainSubdomainsURL = compileSource('lib/domainSubdomains.ts', unexpected('lib/domainSubdomains.ts'));
 // 5 Dec 2026: the plain sentences of a site's file-access change list.
 export const fileAccessChangesURL = compileSource('lib/fileAccessChanges.ts', unexpected('lib/fileAccessChanges.ts'));
 export const downloadURL = compileSource('lib/download.ts', (specifier) => (

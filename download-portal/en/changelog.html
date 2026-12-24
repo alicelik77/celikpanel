@@ -52,6 +52,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.10" aria-labelledby="h-v0.1.0-beta.10">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.10">v0.1.0-beta.10</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.10</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">Mail waits for the virus scan while ClamAV renews its signatures. Until now it was delivered unscanned after ten seconds without an answer; now it waits up to four minutes, usually less than one. The antivirus still never stops mail.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A domain that has subdomains is not deleted until they are deleted; the screen names them. Until now the subdomains stopped working and the deletion never ended.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Limits on outgoing mail are optional; those you turned on count as soon as the limiter is installed, not minutes later.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Smaller corrections: the buttons of a domain’s mail page stand in one row, the subject of an alert letter ends with a whole word, and the audit log says a plan’s rights and limits in words.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A website’s program can have the files its visitors upload checked for viruses, on a server with ClamAV. The switch is on the program’s page and off until you turn it on. The program sends the file itself and decides what happens to it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Every mailbox, existing ones included, has an Archive folder, marked so that mail programs find it. No message and no existing folder is changed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The virus switch counts for everything that runs with the website’s account: its program, its PHP and its scheduled tasks. Files up to 25 MB are checked, one at a time for each website.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.10.md">Full release notes of v0.1.0-beta.10</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.9" aria-labelledby="h-v0.1.0-beta.9">
 <header><span class="num">2026-12-24</span><h2 id="h-v0.1.0-beta.9">v0.1.0-beta.9</h2></header>
 <div>

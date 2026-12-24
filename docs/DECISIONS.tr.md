@@ -19,6 +19,48 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-058 · Bir sitenin programı virüs tarayıcısına kendi kapısından sorar, tarayıcının kendisine asla
+
+*2026-12-24 · Sahibin 24 Aralık 2026 yönü · şema 91; v0.1.0-beta.10 ile gelir; kurulu hiçbir panel değişmedi*
+
+**Sahibin sözleri**: "panelden herkesin yapabileceği bir çözüm olmalı." Şimdiye kadar bir sitenin
+çalıştırdığı program tarayıcıya ancak bir root komutundan sonra ulaşabiliyordu.
+
+**Karar.**
+
+1. Posta taranırken tarayıcının kendi soketi bütün sitelere kapalıdır ve hiçbir sitenin hesabı tarayıcının
+   grubuna girmez: oraya bağlanan, eski bir clamd'yi durdurabilir, ona başka dosyaları okutabilir ya da onu
+   meşgul edebilir. Postanın taranmadığı yerde soket, tarayıcının paketi nasıl kurduysa öyledir ve bir site
+   kapıyı kullanmadan da ona ulaşabilir; anahtar orada yalnız CelikPanel'in kimi geçirdiğini söyler.
+2. Programlara bunun yerine bir kapı verilir: kendi soketi olan küçük bir süzgeç. `PING`, `VERSION` ve
+   `INSTREAM` geçer, başka her şey tarayıcıya varmadan reddedilir. Boyut, bağlantı, gönderme ve süre sınırları
+   vardır; bir hesabın aynı anda tek taraması olur, hepsi birlikte her iki işlemci için bir dosya, en az bir ve
+   hiçbir zaman dörtten çok olmamak üzere aynı anda taranır. Bütün yerler doluysa yeri olmayan bir hesap,
+   en çok yer tutan hesaptan bir yer alır; tarama sırası en uzun zamandır taratmamış hesabındır. Sınırlar
+   müşteriyi değil hesabı sayar: çok sitesi olan daha çok sıra alır, ama bütün yerleri tutamaz.
+3. Kimin geçebileceğini çekirdek söyler (bağlanan sürecin hesabı); karşılaştırıldığı tek listeyi sunucunun
+   sahibi okuyup düzenleyebilir: `/etc/celikpanel-virus-door/list/accounts`. Listede olmayan hesabı çekirdek,
+   kapıya varmadan reddeder. Liste ve bir programın adını taşıyan dosyalar bütün sitelere kapalıdır, çünkü
+   sunucuda başka kimlerin olduğunu söylerler. İzin sitenin hesabınındır, çünkü sitenin programları, PHP'si ve
+   görevleri o tek hesapla çalışır.
+4. İzin, programın sayfasında bir anahtardır ve biri açana kadar kapalıdır. Sitenin kendi müşterisi açabilir;
+   koddaki tek satır onu yalnız yöneticinin yapar (`virusDoorMayChange`).
+5. Kapı, kendi program dosyası ve listesi olan yerel bir servistir; panel ve Agent olmadan da sürer (D-022).
+   Tarayıcının olmaması bir programın başlamasını hiçbir zaman engellemez. Sahibinin kapattığı kapı kapalı
+   kalır; CelikPanel'in yarıda kalan kendi değişikliğini bir sonraki tamamlar (D-025).
+6. Kapı ClamAV'ın değil, antivirüs görevinindir (D-056): tarayıcının yarısı `clamAVDoorScanner`'dır; başka
+   bir antivirüs yalnız o yarıyı getirir.
+
+**Seçilmeyenler.** Hesabı `clamav` grubuna eklemek: bütün komutları açar. Taramayı program adına Agent'ın
+yapması: panelle birlikte biterdi. systemd soket etkinleştirmesi: tarayıcı yokken her soru hemen
+reddedilmek yerine başarısız olan bir servis başlatırdı.
+
+**Değişmeyenler.** Postanın taranması, clamd'nin ayarları ve soketinin izinleri. Panel bir siteye yüklenen
+dosyaları kendiliğinden taramaz.
+
+**Yayımlanmış bir yetenek beyanı değildir.** Bir sürümün ne taşıdığını sürüm notları söyler. Bu kayıt
+canlı yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez.
+
 ## D-057 · Panel 1.0'dan önce dokuz dil konuşur; tek listeden ve tek betikle
 
 *2026-12-24 · Sahibin 24 Aralık 2026 kararı · temel, İspanyolca ve Almanca v0.1.0-beta.9 ile gelir; kurulu hiçbir panel değişmedi*
@@ -26,8 +68,8 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 **Karar.**
 
 1. Panelin kendisi 1.0 sürümünden önce, sitesinin dokuz dilini konuşur. Türkçe ve İngilizce vardır;
-   İspanyolca ve Almanca beta.9'da, Fransızca, Portekizce, Rusça ve Çince beta.10'da, sağdan sola
-   yazılan Arapça beta.11'de gelir.
+   İspanyolca ve Almanca beta.9'da gelir. Fransızca, Portekizce, Rusça, Çince ve sağdan sola yazılan
+   Arapça beta.10'dan sonra, birer birer gelir.
 2. Tek bir dil listesi vardır: `web/src/i18n/languages.ts`; sunucunun aynı listesi
    `internal/languages` içindedir ve ikisini bir test bir arada tutar. Dile bağlı her şey bu listeye
    sorar. Hiçbir ekran, mektup ya da sayfa kendi dillerini saymaz.

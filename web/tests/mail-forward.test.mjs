@@ -133,7 +133,7 @@ const managerText = source('components/DomainMailManager.tsx')
   .replaceAll("import('./OutgoingMailboxLimits')", `import('${quiet}')`)
   .replace("import('./MailDeliveryLookup')", `import('${none}')`)
   .replace("import('./DomainMailOptions')", `import('${none}')`)
-  .replace("import('./MailCopy')", `import('${none}')`)
+  .replaceAll("import('./MailCopy')", "import('data:text/javascript,export default () => null; export const MailCopyOpen = () => null; export const MailCopyHint = () => null;')")
   .replace("import('./MailboxRecoveryDialog')", `import('${none}')`)
   .replace("import('./MailForwarding')", `import('${formURL}')`);
 assert.ok(managerText.includes(formURL), 'the form is no longer loaded lazily');

@@ -70,11 +70,12 @@ const dovecotVirtualPreamble = `# CelikPanel rewrites this file only while it is
 # conf.d. Dovecot runs from this file with or without CelikPanel.
 `
 
-// dovecotStandardFolders gives every mailbox the same four folders from its
+// dovecotStandardFolders gives every mailbox the same five folders from its
 // first sign-in, with the marks (RFC 6154) by which a mail program knows
 // them. The distributions only name them: until somebody made them they were
 // not there, so each program made its own in its own language and one mailbox
-// ended up with "Sent" beside "Gönderilmiş Öğeler" (23 Dec 2026). The blocks
+// ended up with "Sent" beside "Gönderilmiş Öğeler" (23 Dec 2026). Archive is
+// there for a program's "archive" button (24 Dec 2026). The blocks
 // add to the distribution's; both dialects read them alike. Dovecot makes a
 // folder on the disk only when it is used.
 const dovecotStandardFolders = `namespace inbox {
@@ -93,6 +94,10 @@ const dovecotStandardFolders = `namespace inbox {
   mailbox Trash {
     auto = subscribe
     special_use = \Trash
+  }
+  mailbox Archive {
+    auto = subscribe
+    special_use = \Archive
   }
 }
 `

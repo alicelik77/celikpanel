@@ -298,6 +298,15 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 		})
 		return
 	}
+	// Whatever stopped it, a deletion of a domain that has subdomains goes on
+	// only once they are gone (domain_subdomains.go).
+	if held, ok, err := p.domainDeletionSubdomainsStatus(r.Context(), currentCaller(r), domainID, snapshot.domain); err != nil {
+		writeServerError(w, err)
+		return
+	} else if ok {
+		encode(held)
+		return
+	}
 	if snapshot.failed {
 		encode(domainDeletionStatusResponse{
 			Status: domainDeletionStatusFailed, Stage: snapshot.failure.Stage,

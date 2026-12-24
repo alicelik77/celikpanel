@@ -132,7 +132,7 @@ const mailManagerText = source('components/DomainMailManager.tsx').replace("impo
   .replace("import('./MailDeliveryLookup')", "import('data:text/javascript,export default () => null')")
   .replace("import('./DomainMailOptions')", "import('data:text/javascript,export default () => null')")
   // 20 Dec 2026: copying mail from another server reads its own address; not under test here.
-  .replace("import('./MailCopy')", "import('data:text/javascript,export default () => null')");
+  .replaceAll("import('./MailCopy')", "import('data:text/javascript,export default () => null; export const MailCopyOpen = () => null; export const MailCopyHint = () => null;')");
 assert.ok(mailManagerText.includes(webmailURL), 'DomainMailManager no longer loads the webmail card lazily');
 const mailManagerCompiled = ts.transpileModule(mailManagerText, {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },

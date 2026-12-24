@@ -13,6 +13,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
+	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -319,7 +320,11 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	remoteConnectionID := ""
 	parentID, parentName, isSubdomain, err := p.resolveParentDomain(ctx, req.SubscriptionID, req.Domain)
 	if err != nil {
-		writeClientError(w, http.StatusConflict, "the parent domain is not available")
+		if errors.Is(err, errParentDomainUnavailable) {
+			writeParentDomainUnavailable(w, req.Domain)
+			return
+		}
+		writeServerError(w, err)
 		return
 	}
 	if isSubdomain {
@@ -423,6 +428,10 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) || errors.Is(err, services.ErrSiteAccountTaken) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))
+			return
+		}
+		if errors.Is(err, repositories.ErrParentDomainUnavailable) {
+			writeParentDomainUnavailable(w, req.Domain)
 			return
 		}
 		// D-053: the folder of an earlier site with this name is still on
