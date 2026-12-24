@@ -113,7 +113,8 @@ func (p *Panel) handleResellerPlans(w http.ResponseWriter, r *http.Request) {
 			SELECT rp.id, rp.name, rp.max_customers, rp.max_domains, rp.max_databases, rp.max_email_accounts, rp.disk_quota_mb,
 			       rp.traffic_quota_mb, (SELECT COUNT(*) FROM reseller_plan_bindings b WHERE b.reseller_plan_id = rp.id),
 			       rp.overselling
-			FROM reseller_plans rp ORDER BY rp.name, rp.id`)
+			FROM reseller_plans rp
+			ORDER BY rp.name LIKE '`+readyPlanNameHead+`%', CASE WHEN rp.name LIKE '`+readyPlanNameHead+`%' THEN rp.id ELSE 0 END, rp.name, rp.id`)
 		if err != nil {
 			writeServerError(w, err)
 			return
@@ -254,12 +255,13 @@ func (p *Panel) handleResellerPlanByID(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		after := plan.Set
-		if pl.Rights != nil {
-			if after, err = pl.Rights.set(); err != nil {
-				writeCodedError(w, http.StatusBadRequest, errCodeRightsUnknownItem, err.Error(), "")
-				return
-			}
+		after, err := planEditRights(pl.Rights, plan.Set)
+		if err != nil {
+			writeCodedError(w, http.StatusBadRequest, errCodeRightsUnknownItem, err.Error(), "")
+			return
+		}
+		if after, ok = p.readyPlanFirstSave(ctx, w, plan.Set, after); !ok {
+			return
 		}
 		if !p.planRightsWithinGrantor(w, r, currentCaller(r), plan.Set, after) {
 			return

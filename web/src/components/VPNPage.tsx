@@ -29,6 +29,7 @@ import { PageHeader } from './PageHeader';
 import { HelpButton } from './HelpDrawer';
 import { confirmAction } from '../lib/confirmAction';
 import { vpnReachShown } from '../lib/vpnReach';
+import { planText } from '../lib/readyPlans';
 
 interface VPNSyncSummary {
     in_sync: boolean;
@@ -798,7 +799,7 @@ function VPNPageBody() {
                                     <option value="">{t('vpn.selectSubscription')}</option>
                                     {subscriptions.map((subscription) => (
                                         <option key={subscription.id} value={subscription.id}>
-                                            {subscription.name}
+                                            {planText(subscription.name, t)}
                                             {subscription.owner ? ` — ${subscription.owner}` : ''}
                                         </option>
                                     ))}
@@ -881,7 +882,7 @@ function VPNPageBody() {
                                             <tr key={peer.id} className="border-b border-border last:border-0">
                                                 <td className="px-4 py-3 font-medium text-fg">{peer.name}</td>
                                                 <td className="px-4 py-3 text-xs text-fg-muted">
-                                                    {peer.subscription ?? '—'}
+                                                    {planText(peer.subscription, t) || '—'}
                                                 </td>
                                                 <td className="px-4 py-3 font-mono text-xs text-fg-muted">{peer.ip}</td>
                                                 <td className="px-4 py-3">

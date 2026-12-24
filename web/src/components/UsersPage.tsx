@@ -10,7 +10,7 @@ import { PageHeader } from './PageHeader';
 import { readApiError, refusalText, refusalToast, type ApiError } from '../lib/apiError';
 import { NEW_PLAN, UNLIMITED_CHOICE, assignablePlans, editedFromCustomerPlan, newAccountRightsBody, newAccountRightsMissing, rightsSummary, sendRights, stateName, type EditedPlan, type NewAccountRights } from '../lib/rights';
 import { AccountRightsPanel, NewAccountRightsSection } from './AccountRights';
-import { BuiltinPlanRow, OfferedItemsTab, PlanEditorGate, ResellerPlansTab } from './PlanRights';
+import { BuiltinPlanRow, OfferedItemsTab, PlanEditorGate, ReadyMark, ResellerPlansTab } from './PlanRights';
 import { AdminRightsNotices } from './RightsNotices';
 import { useNavigate } from '../router';
 import { countText, invalidate, mapRemote, useRemote } from '../lib/remote';
@@ -25,6 +25,7 @@ import { confirmAction } from '../lib/confirmAction';
 import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
+import { planText } from '../lib/readyPlans';
 import { confirmLeaveIfDirty } from './kit/save/leaveGuard';
 import { ManagedUsernameModal } from './ChangeUsernameModal';
 
@@ -552,7 +553,7 @@ function PlansTab({ isAdmin }: { isAdmin: boolean }) {
 
     const remove = async (p: ServicePlan) => {
         await confirmAction({
-            message: t('plans.deleteConfirm', { name: p.name }),
+            message: t('plans.deleteConfirm', { name: planText(p.name, t) }),
             confirmLabel: t('common.delete'),
             tone: 'danger',
             action: async () => {
@@ -624,7 +625,7 @@ function PlansTab({ isAdmin }: { isAdmin: boolean }) {
                             <tbody>
                                 {shown.value.map((p) => (
                                     <tr key={p.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                                        <td className="px-4 py-3 text-base font-medium text-fg">{p.name}</td>
+                                        <td className="px-4 py-3 text-base font-medium text-fg">{planText(p.name, t)}{p.rights?.ready && <ReadyMark />}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitText(p.max_domains, unlimited)}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitText(p.max_databases, unlimited)}</td>
                                         <td className="px-4 py-3 text-fg-muted">{limitText(p.max_email_accounts, unlimited)}</td>
@@ -639,7 +640,7 @@ function PlansTab({ isAdmin }: { isAdmin: boolean }) {
                                                     <Pencil className="h-4 w-4" />
                                                 </RowBtn>}
                                                 {/* alpha.128 (G13): a new plan filled in from this one; accounts stay. */}
-                                                <RowBtn disabled={!plansKnown || editing !== null} title={t('limits.plan.copy')} onClick={() => setEditing({ ...editedFromCustomerPlan(p), id: 0, name: t('limits.plan.copyName', { name: p.name }) })}>
+                                                <RowBtn disabled={!plansKnown || editing !== null} title={t('limits.plan.copy')} onClick={() => setEditing({ ...editedFromCustomerPlan(p), id: 0, name: t('limits.plan.copyName', { name: planText(p.name, t) }) })}>
                                                     <Copy className="h-4 w-4" />
                                                 </RowBtn>
                                                 {p.mine !== false && <RowBtn danger disabled={!plansKnown || saving} title={t('users.delete')} onClick={() => remove(p)}>

@@ -10,6 +10,7 @@ import { newRequestId } from '../lib/requestIdentity';
 import { invalidate, useRemote } from '../lib/remote';
 import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
 import { MY_SUBSCRIPTION_URL, decodeMyPlan } from '../lib/myPlan';
+import { planText } from '../lib/readyPlans';
 import {
     TRANSFER_REQUESTS_URL, decodePreviewAnswer, decodeReceivers, decodeTransferList, readTransferRefusal, rightsItemLabel,
     rowRotationPreview, transferRequestActionURL, transferRequestURL, transferURL,
@@ -30,7 +31,7 @@ type Translate = (key: TranslationKey, vars?: Record<string, string | number>) =
 // The rights state in words: Unlimited, Custom or the plan's name.
 function stateText(state: string, plan: string | undefined, t: Translate): string {
     if (state === 'unlimited') return t('transfer.state.unlimited');
-    if (state.startsWith('plan:')) return t('transfer.state.plan', { plan: plan ?? state });
+    if (state.startsWith('plan:')) return t('transfer.state.plan', { plan: planText(plan, t) || state });
     return t('transfer.state.custom');
 }
 
@@ -106,13 +107,13 @@ export function TransferPreviewView({ preview, rotate = true }: { preview: Trans
     const reseller = preview.to_reseller?.username ?? '';
     return (
         <div className="space-y-3 text-sm text-fg" data-transfer-preview={preview.subscription_id}>
-            <p className="font-medium">{t('transfer.summary', { name: preview.subscription_name, from: preview.from.username, to: preview.to.username })}</p>
+            <p className="font-medium">{t('transfer.summary', { name: planText(preview.subscription_name, t), from: preview.from.username, to: preview.to.username })}</p>
             <p className="text-fg-muted">
                 {t('transfer.moves', { domains: m.domains, sites: m.sites, mailboxes: m.mailboxes, databases: m.databases, certificates: m.certificates, vpn: m.vpn_devices })}
             </p>
             {m.mailboxes > 0 && <p className="text-fg-muted" data-transfer-nights="">{t('transfer.nights')}</p>}
             {preview.plan_converted ? (
-                <p className="rounded-md bg-warning/10 p-3" data-transfer-plan-converted="">{t('transfer.planConverted', { plan: preview.rights_from_plan_name ?? '' })}</p>
+                <p className="rounded-md bg-warning/10 p-3" data-transfer-plan-converted="">{t('transfer.planConverted', { plan: planText(preview.rights_from_plan_name, t) })}</p>
             ) : (
                 <p className="text-fg-muted">{t('transfer.rightsStay', { state: stateText(preview.rights_to, preview.rights_to_plan_name, t) })}</p>
             )}
@@ -242,7 +243,7 @@ export function TransferDialog({ owner, request, onClose }: {
             });
             if (res.ok) {
                 pending.current = null;
-                showToast('success', t('transfer.done', { name: preview.subscription_name, owner: preview.to.username }));
+                showToast('success', t('transfer.done', { name: planText(preview.subscription_name, t), owner: preview.to.username }));
                 refreshAfterTransfer();
                 onClose();
                 return;
@@ -295,7 +296,7 @@ export function TransferDialog({ owner, request, onClose }: {
                 )}
                 <ErrorBanner error={refusal} sentence="transfer.previewUnknown" />
                 {request ? (
-                    <p className="text-sm text-fg">{t('transfer.requests.line', { customer: request.from.username, name: request.subscription_name })}</p>
+                    <p className="text-sm text-fg">{t('transfer.requests.line', { customer: request.from.username, name: planText(request.subscription_name, t) })}</p>
                 ) : (
                     <RemoteGate remote={subs.remote} checking={t('transfer.subscriptionsChecking')} failed={t('transfer.subscriptionsUnknown')} onRetry={() => void subs.retry()} busy={subs.reading}>
                         {() => (owned.length === 0 ? (
@@ -406,10 +407,10 @@ function OutcomeNotices({ rows }: { rows: TransferRow[] }) {
                 <li key={row.id} className="flex flex-wrap items-center gap-3 rounded-md bg-primary/10 p-3 text-sm text-fg" data-transfer-notice={row.id}>
                     <span className="min-w-0 flex-1">
                         {row.to_you
-                            ? t('transfer.received', { name: row.subscription_name, from: row.from.username })
+                            ? t('transfer.received', { name: planText(row.subscription_name, t), from: row.from.username })
                             : row.status === 'completed'
-                                ? t('transfer.decided.completed', { name: row.subscription_name, to: row.to?.username ?? '' })
-                                : t('transfer.decided.rejected', { name: row.subscription_name })}
+                                ? t('transfer.decided.completed', { name: planText(row.subscription_name, t), to: row.to?.username ?? '' })
+                                : t('transfer.decided.rejected', { name: planText(row.subscription_name, t) })}
                         {row.status === 'rejected' && row.decision_reason && <span className="block text-fg-muted">{t('transfer.decided.reason', { reason: row.decision_reason })}</span>}
                         {row.to_you && row.status === 'completed' && <ReceivedCredentials row={row} />}
                     </span>
@@ -477,7 +478,7 @@ export function TransferRequestsList() {
                                     const mine = row.can_decide === true;
                                     return (
                                         <li key={row.id} className="rounded-md border border-border p-3 text-sm" data-transfer-request={row.id}>
-                                            <p className="font-medium text-fg">{t('transfer.requests.line', { customer: row.from.username, name: row.subscription_name })}</p>
+                                            <p className="font-medium text-fg">{t('transfer.requests.line', { customer: row.from.username, name: planText(row.subscription_name, t) })}</p>
                                             {row.requested_to && <p className="text-fg-muted">{t('transfer.requests.to', { name: row.requested_to })}</p>}
                                             {row.note && <p className="text-fg-muted">{t('transfer.requests.note', { note: row.note })}</p>}
                                             {mine ? (
@@ -506,7 +507,7 @@ export function TransferRequestsList() {
                     tone="danger"
                     width="sm"
                     title={t('transfer.requests.rejectConfirm')}
-                    description={t('transfer.requests.line', { customer: rejecting.from.username, name: rejecting.subscription_name })}
+                    description={t('transfer.requests.line', { customer: rejecting.from.username, name: planText(rejecting.subscription_name, t) })}
                     busy={busy}
                     onDismiss={() => setRejecting(null)}
                     actions={
@@ -609,7 +610,7 @@ export function TransferRequestCard() {
                                 const waiting = open(sub.id);
                                 return (
                                     <li key={sub.id} className="rounded-md border border-border p-3 text-sm" data-transfer-ask-subscription={sub.id}>
-                                        <p className="font-medium text-fg">{sub.name}</p>
+                                        <p className="font-medium text-fg">{planText(sub.name, t)}</p>
                                         {waiting ? (
                                             <div className="mt-1 flex flex-wrap items-center gap-3">
                                                 <span className="min-w-0 flex-1 text-fg-muted">{t('transfer.ask.waiting', { date: waiting.created_at })}</span>
@@ -759,7 +760,7 @@ function RotationsInProgress({ rows }: { rows: TransferRow[] }) {
             <ul className="mt-1 space-y-2">
                 {open.map((row) => (
                     <li key={row.id} className="rounded-md border border-border p-3 text-sm">
-                        <p className="font-medium text-fg">{t('transfer.rotation.title', { name: row.subscription_name })}</p>
+                        <p className="font-medium text-fg">{t('transfer.rotation.title', { name: planText(row.subscription_name, t) })}</p>
                         {row.rotation && <RotationProgress row={row} rotation={row.rotation} />}
                     </li>
                 ))}

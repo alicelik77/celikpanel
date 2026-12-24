@@ -24,6 +24,8 @@ On **Users**, the administrator's tab **Offered** marks every permission and ins
 
 **Service plans** and, for the administrator, **Reseller plans**: **Add plan**, give a **Plan name**, set its parts, **Save**. An edit that takes something away first shows the accounts that follow the plan. **Unlimited** and **Unlimited reseller** are built in and cannot be edited.
 
+The panel comes with six **ready plans** you can use, edit, rename or delete: **Starter**, **Standard** and **Pro** for customers, **Reseller Starter**, **Reseller Standard** and **Reseller Pro** for resellers. While the list marks one **Ready**, it gives everything offered, also what you install later, except SSH, VPN, proxy sites, Python applications, the account's own programs and the AI and automation applications. Your first **Save** makes it an ordinary plan with the ticks you see. A deleted one does not come back.
+
 **Rights** on an account row offers **Unlimited**, **A plan** or **Custom**. Changing one item of a plan's account makes it **Custom**, after asking. **End date** suspends the subscription on that day.
 
 ## As a reseller {#reseller}

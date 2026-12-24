@@ -18,7 +18,7 @@ export const enSiteLimitsScreens = {
     'limits.key.db.idle_in_transaction_seconds': 'Default longest idle open transaction, PostgreSQL (seconds)',
     'limits.key.db.temp_file_mb': 'Temporary files of one database session, PostgreSQL; a firm limit (MB)',
     'limits.unit.percent': '{n} %',
-    'slim.plan.default': 'the default, {value}',
+    'slim.plan.default': 'Empty: the default, {value}',
 
     'slim.title': 'Limits of this site’s programs',
     'slim.intro': 'Everything this site runs as a program shares these limits. Other sites and the server keep what is theirs.',

@@ -10,6 +10,7 @@ import { invalidate, useRemote } from '../lib/remote';
 import { useNavigate } from '../router';
 import { sendRights } from '../lib/rights';
 import { USAGE_NOTICES_URL, USAGE_STATUS_URL, decodeUsageNotices, decodeUsageStatus, formatBytes, usageNoticeSubject, usageStatusProblems, type UsageNotice, type UsageStatus } from '../lib/usage';
+import { planText } from '../lib/readyPlans';
 
 // Traffic and disk notices (alpha.118, D-044): what happened, what keeps
 // working, who acts and how it resumes, before anything else. A notice stays
@@ -26,7 +27,7 @@ export function usageNoticeText(notice: UsageNotice, t: Say): { title: string; b
     const b = notice.body;
     const subject = usageNoticeSubject(notice);
     const vars = {
-        what: subject.kind === 'name' ? subject.name : t(subject.key, { owner: subject.owner }),
+        what: subject.kind === 'name' ? planText(subject.name, t) : t(subject.key, { owner: subject.owner }),
         owner: b.owner ?? '',
         reseller: b.reseller ?? '',
         used: formatBytes(b.used_bytes),

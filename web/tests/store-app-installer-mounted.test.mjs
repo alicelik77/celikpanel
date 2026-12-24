@@ -37,6 +37,7 @@ for (const text of [pageSource, catalogSource]) {
 }
 const stub = dataModule(`import React from '${reactURL}';
  const i18n = { locale: 'en', t: (key, vars) => (vars ? key + JSON.stringify(vars) : key) };
+ export const planText = (name) => name;
  export const useI18n = () => i18n;
  export const useAuth = () => ({ role: globalThis.storeRole });
  export const useSearchParams = () => [new URLSearchParams(), () => {}];

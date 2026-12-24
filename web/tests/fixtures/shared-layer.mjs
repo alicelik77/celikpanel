@@ -63,7 +63,7 @@ const lazyPartBodies = {
 
 export function compileSource(path, resolve) {
   let compiled = ts.transpileModule(read(path), { compilerOptions }).outputText
-    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : resolve(specifier)}'`);
+    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : /\/readyPlans(\.ts)?$/.test(specifier) ? readyPlansURL() : resolve(specifier)}'`);
   for (const [specifier, names] of Object.entries(alpha128LazyParts)) {
     const empty = dataModule(names.map((name) => `export const ${name} = () => null;`).join(' '));
     compiled = compiled.split(`import('${specifier}')`).join(`import('${empty}')`);
@@ -73,6 +73,11 @@ export function compileSource(path, resolve) {
   }
   return dataModule(`import React from '${reactURL}';\n${compiled}`);
 }
+
+// 23 Dec 2026: the names of the ready plans, read by every screen that shows a
+// plan or a subscription; always the shipped module (it imports only a type).
+let readyPlans;
+export const readyPlansURL = () => (readyPlans ??= dataModule(ts.transpileModule(read('lib/readyPlans.ts'), { compilerOptions }).outputText));
 
 const unexpected = (file) => (specifier) => {
   throw new Error(`${file} imports ${specifier}, which the shared-layer fixture does not provide`);

@@ -8,6 +8,7 @@ import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, changedRowClass } from './kit/save/SaveBar';
 import { useSaveWords } from './kit/save/words';
 import { gbToMb, mbToGbText } from '../lib/mailboxSize';
+import { planText } from '../lib/readyPlans';
 
 // The mail settings of hosting plans (alpha.128, gap G12): the largest
 // mailbox a plan allows and its outgoing values. Empty is the server's value.
@@ -82,7 +83,7 @@ export function MailPlanLimits() {
                     showToast('error', apiErrorText(await readApiError(res), t));
                     return 'refused';
                 }
-                showToast('success', t('mout.plans.saved', { name: plan.name }));
+                showToast('success', t('mout.plans.saved', { name: planText(plan.name, t) }));
             }
             return 'saved';
         } catch {
@@ -116,12 +117,12 @@ export function MailPlanLimits() {
                                 const rowChanged = FIELDS.some((field) => draft.isChanged(key(plan, field)));
                                 return (
                                     <tr key={plan.id} className={`border-b border-border last:border-0 ${rowChanged ? changedRowClass : ''}`} data-mail-plan={plan.id}>
-                                        <td className="py-2 pl-2 pr-3 font-medium text-fg">{plan.name}{rowChanged && <ChangedMark />}</td>
+                                        <td className="py-2 pl-2 pr-3 font-medium text-fg">{planText(plan.name, t)}{rowChanged && <ChangedMark />}</td>
                                         {FIELDS.map((field) => (
                                             <td key={field} className="py-2 pr-3">
                                                 <input type={field === 'mailbox_size_mb' ? 'text' : 'number'} inputMode={field === 'mailbox_size_mb' ? 'decimal' : undefined}
                                                     min={field === 'mailbox_size_mb' ? undefined : 0} value={values[key(plan, field)] ?? ''} placeholder="—"
-                                                    aria-label={`${plan.name}: ${labels[field]}`} disabled={draft.saving}
+                                                    aria-label={`${planText(plan.name, t)}: ${labels[field]}`} disabled={draft.saving}
                                                     aria-invalid={(field === 'mailbox_size_mb' && sizeInvalid(values[key(plan, field)] ?? '')) || undefined}
                                                     onChange={(event) => draft.set(key(plan, field), event.target.value)}
                                                     className={`${inputClass} py-1 field-xs`} />

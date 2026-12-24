@@ -20,6 +20,7 @@ import { DELETION_FINISHING_BOUND_MS, domainDeletionBlocksRetry, domainDeletionD
 import { decodeList, gateOn, invalidate, lastKnown, useRemote } from '../lib/remote';
 import { domainBulkDeleteLists, domainDeleteQuestion, domainDeletionDatabaseFailureText, domainDeletionDatabasesDone, domainDeletionEnd, readDomainDatabasesForDeletion, readDomainDeletionKept, type DomainDeletionKept } from '../lib/domainDeletionQuestion';
 import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
+import { planText } from '../lib/readyPlans';
 import { INFRASTRUCTURE_ZONES_URL, decodeInfrastructureZones, infrastructureZonePath } from '../lib/infrastructureZones';
 import { dnsBlocker, dnsEngineBlockerText, useHostingCapabilities } from '../lib/hostingCapabilities';
 import type { TranslationKey } from '../i18n/en';
@@ -1256,7 +1257,7 @@ export function Domains() {
 // their own sites, never as "Admin Subscription".
 // Yoneticinin kendi calisma alani ic bir adla saklanir; "Admin Subscription" gorunmez.
 export function subscriptionTitle(s: { name: string; owner: string }, viewer: string | undefined, t: (key: TranslationKey) => string): string {
-    return s.name === 'Admin Subscription' && (!viewer || s.owner === viewer) ? t('quota.ownWorkspace') : s.name;
+    return s.name === 'Admin Subscription' && (!viewer || s.owner === viewer) ? t('quota.ownWorkspace') : planText(s.name, t);
 }
 
 // A compact usage strip: the caller's subscription(s) with measured disk

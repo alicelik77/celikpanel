@@ -329,9 +329,10 @@ func formatMB(bytes int64) string {
 // usageNoticeSubject is a notice's mail subject and body (English and
 // Turkish, plain words: what happened, what keeps working, what to do).
 func usageNoticeMail(kind, audience string, body usageNoticeBody, baseURL string) (string, string) {
-	who := body.Subscription
+	// A subscription made from a ready plan is named by the plan alone.
+	who := strings.TrimPrefix(body.Subscription, readyPlanNameHead)
 	if body.Owner != "" && audience != audienceCustomer {
-		who = body.Subscription + " (" + body.Owner + ")"
+		who += " (" + body.Owner + ")"
 	}
 	used, limit := formatMB(body.UsedBytes), formatMB(body.LimitBytes)
 	var subject, en, tr string

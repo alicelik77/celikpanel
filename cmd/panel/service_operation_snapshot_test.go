@@ -1441,6 +1441,10 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse the ready plans (migration 89).
+        DELETE FROM service_plans;
+        DELETE FROM reseller_plans;
+        ALTER TABLE rights_sets DROP COLUMN ready_rule;
         -- Reverse the remote copies of mailboxes (migration 88).
         DROP TABLE mail_remote_engine;
         DROP TABLE mail_remote_copies;

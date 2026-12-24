@@ -54,7 +54,7 @@ const stubbedComponents = [
   'TransferRowAction', 'TransferRequestsList', 'TransferRequestCard',
   // alpha.117 (D-042): the rights panels and tabs of the Accounts page read
   // their own addresses; the Accounts list and the plans list are under test.
-  'AccountRightsPanel', 'NewAccountRightsSection', 'BuiltinPlanRow', 'OfferedItemsTab', 'PlanEditorGate', 'ResellerPlansTab', 'AdminRightsNotices',
+  'AccountRightsPanel', 'NewAccountRightsSection', 'BuiltinPlanRow', 'ReadyMark', 'OfferedItemsTab', 'PlanEditorGate', 'ResellerPlansTab', 'AdminRightsNotices',
   // alpha.120: the security emergency on the component pages reads its own address.
   'SecurityEmergencySection',
   // alpha.126: Monitoring's "Problems now" reads its own address

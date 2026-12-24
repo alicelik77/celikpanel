@@ -12,6 +12,7 @@ import { startVisibleReads } from '../lib/visibleReads';
 import { useAuth } from '../auth/AuthContext';
 import { StoreCatalogAdmin } from './StoreCatalogAdmin';
 import { confirmAction } from '../lib/confirmAction';
+import { planText } from '../lib/readyPlans';
 // alpha.118: offering AI and automation apps, fetched with the catalogue tab.
 const AdminServiceApps = lazy(() => import('./AdminServiceApps').then((module) => ({ default: module.AdminServiceApps })));
 // alpha.119: offering uploaded programs, fetched with the catalogue tab too.
@@ -497,7 +498,7 @@ export function AddonsPage() {
                             >
                                 {subscriptions.map((subscription) => (
                                     <option key={subscription.id} value={subscription.id}>
-                                        {subscription.name} — {subscription.owner}
+                                        {planText(subscription.name, t)} — {subscription.owner}
                                     </option>
                                 ))}
                             </select>

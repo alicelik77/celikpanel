@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../i18n/en';
+import { planText } from './readyPlans.ts';
 
 // Words for limits of site settings (alpha.128): a value with its unit and
 // the level that set a limit. Shared by the site's PHP screen and the plan
@@ -19,7 +20,7 @@ export function whoText(t: Say, setBy?: string, name?: string): string {
     switch (setBy) {
         case 'server': return t('limits.who.server');
         case 'reseller': return name ? t('limits.who.resellerNamed', { name }) : t('limits.who.reseller');
-        case 'plan': return name ? t('limits.who.planNamed', { name }) : t('limits.who.plan');
+        case 'plan': return name ? t('limits.who.planNamed', { name: planText(name, t) }) : t('limits.who.plan');
         case 'subscription': return t('limits.who.subscription');
     }
     return '';
