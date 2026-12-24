@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../lib/dateFormat';
 import { auditActionParts, auditActionText, auditActorName, auditDetailParts, auditResourceText } from '../lib/auditAction';
-import type { TranslationKey } from '../i18n/en';
+import { auditDetailLabel, auditDetailWords } from '../lib/auditDetails';
 import { useRemote, decodeListIn } from '../lib/remote';
 import { KnownEmpty, RemoteGate } from './ui';
 import { PageHeader } from './PageHeader';
@@ -122,11 +122,7 @@ function ServerAuditLog() {
                                             {about || (e.details ? null : '—')}
                                             {e.details && (
                                                 <div className="mt-0.5 text-xs text-fg-subtle" data-audit-details="">
-                                                    {auditDetailParts(e.details, (key) => {
-                                                        const name = `life.audit.key.${key}` as TranslationKey;
-                                                        const said = t(name);
-                                                        return said === name ? key : said;
-                                                    }).join(' · ')}
+                                                    {auditDetailParts(e.details, auditDetailLabel(t), auditDetailWords(t)).join(' · ')}
                                                 </div>
                                             )}
                                         </td>

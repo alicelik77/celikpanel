@@ -3962,6 +3962,11 @@ export const screens: Record<string, string> = {
     'life.audit.key.backup': 'copia de seguridad', // 54d00d86
     'life.audit.key.rolled_back': 'repuesto', // 840a4599
     'life.audit.key.origins': 'orígenes', // 70110e84
+    'life.audit.key.rights': 'permisos', // 8c659fe8
+    'life.audit.key.rights_added': 'permisos añadidos', // 9ac30e05
+    'life.audit.key.rights_removed': 'permisos quitados', // f5cd2268
+    'life.audit.key.limits_to': 'límites', // 8a46fd6f
+    'life.audit.key.ceilings': 'valores máximos de los ajustes del sitio', // 5d046d84
     'life.audit.key.repository': 'repositorio', // e2885f2b
     'life.audit.key.state': 'estado', // 4ba69735
     'life.audit.key.kept_total': 'paquetes que siguieron vinculados a él', // c37f698f
@@ -9059,7 +9064,7 @@ export const screens: Record<string, string> = {
     'setup.v2.role.mail.help': 'Los buzones y el correo web están en este servidor.', // 0adc9547
     'setup.v2.role.dns': 'DNS (lista del dominio)', // 6d235426
     'setup.v2.role.dns.helpTwo': 'Indica a internet a qué servidor apunta cada nombre. Uno de sus dos servidores es el servidor DNS principal y el otro guarda una copia (servidor DNS secundario). Quite la marca para mantener la lista en su proveedor de DNS externo; en ese caso, aquí no se instala ningún programa DNS.', // bd4eaa29
-    'setup.v2.role.installs': 'Instala:', // 3c3edaba
+    'setup.v2.role.installs': 'Se instalará:', // 3c3edaba
     'setup.v2.role.dnsInstalls': 'el programa DNS que elija en el paso de DNS (BIND o PowerDNS)', // 40ef092e
     'setup.v2.roles.customizeHelp': 'Para elegir cada componente, ver versiones o añadir extras como una caché o Node.js.', // c93f8899
     'setup.v2.roles.customized': '✓ Componentes personalizados.', // 0d1d5830

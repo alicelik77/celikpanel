@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
@@ -1003,6 +1004,27 @@ func alertWords(item pendingAlertMail) languages.Words {
 	}
 }
 
+// A subject longer than this ends after a whole word; the letter says it all.
+const alertSubjectLetters = 160
+
+func shortSubject(subject string) string {
+	letters := []rune(subject)
+	if len(letters) <= alertSubjectLetters {
+		return subject
+	}
+	cut := alertSubjectLetters - 3
+	end := cut
+	for end > 0 && !unicode.IsSpace(letters[end]) {
+		end--
+	}
+	if end == 0 {
+		end = cut // one word that long: between two of its letters
+	}
+	return strings.TrimRightFunc(string(letters[:end]), func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune(",;:.(-–—", r)
+	}) + "..."
+}
+
 // alertMailText is the alerts' email in one language, or in English and Turkish
 // for a reader whose language is not known ("").
 func alertMailText(language string, items []pendingAlertMail, host, baseURL string) (string, string) {
@@ -1011,19 +1033,11 @@ func alertMailText(language string, items []pendingAlertMail, host, baseURL stri
 	case language != "" && len(items) > 1:
 		subject = languages.Text(language, "alert.mail.subjectMany", "n", strconv.Itoa(len(items)), "host", host)
 	case language != "":
-		// Cut between two letters, never inside one.
-		line := []rune(languages.Text(language, "alert.mail.subject", "host", host, "alert", strings.TrimSuffix(alertWords(items[0]).Of(language), ".")))
-		if len(line) > 160 {
-			line = append(line[:157], []rune("...")...)
-		}
-		subject = string(line)
+		subject = shortSubject(languages.Text(language, "alert.mail.subject", "host", host, "alert", strings.TrimSuffix(alertWords(items[0]).Of(language), ".")))
 	case len(items) > 1:
 		subject = fmt.Sprintf("CelikPanel: %d alerts on %s / %d uyarı", len(items), host, len(items))
 	default:
-		subject = "CelikPanel alert on " + host + " / uyarı: " + strings.TrimSuffix(alertWords(items[0])["en"], ".")
-		if len(subject) > 160 {
-			subject = subject[:157] + "..."
-		}
+		subject = shortSubject("CelikPanel alert on " + host + " / uyarı: " + strings.TrimSuffix(alertWords(items[0])["en"], "."))
 	}
 	return subject, inReaderLanguage(language, "\n\n", func(language string) string {
 		var b strings.Builder

@@ -366,6 +366,10 @@ func usageNoticeMail(language, kind, audience string, body usageNoticeBody, base
 	default:
 		return "", ""
 	}
+	act := "usage.act." + usageNoticeActor(audience, body)
+	if kind == noticeDiskSuspended {
+		act = "usage.actSuspended." + usageNoticeActor(audience, body)
+	}
 	subject := letterSubject(language, who, func(language string) string {
 		return languages.Text(language, key+"subject", "percent", fmt.Sprint(usagePercent(body.UsedBytes, body.LimitBytes)))
 	})
@@ -375,8 +379,23 @@ func usageNoticeMail(language, kind, audience string, body usageNoticeBody, base
 			cause = "usage.traffic100.pool"
 		}
 		return languages.Text(language, key+text, "who", who, "used", formatMB(body.UsedBytes), "limit", formatMB(body.LimitBytes),
-			"cause", languages.Text(language, cause), "date", body.SuspendOn)
+			"cause", languages.Text(language, cause), "date", body.SuspendOn, "act", languages.Text(language, act))
 	}) + "\n\n" + baseURL
+}
+
+// usageNoticeActor: who gives more room, as this reader is told (24 Dec 2026).
+// A customer asks the provider. A reseller is the provider of the customers:
+// for them the reseller raises the limit, but for a subscription of the
+// reseller's own (its owner has no reseller above), and for the shared
+// traffic pool, that is the server's administrator.
+func usageNoticeActor(audience string, body usageNoticeBody) string {
+	switch {
+	case audience == audienceCustomer:
+		return "customer"
+	case audience == audienceReseller && (body.Reseller == "" || body.Cause == trafficCausePool):
+		return "reseller"
+	}
+	return "raise"
 }
 
 // usageNoticeNeedsAction (alpha.128, G18): is this recipient the one who

@@ -161,6 +161,27 @@ func unattendedCoverage(lists map[string][]string) []string {
 	return out
 }
 
+// namedCoverage puts this server's distribution and release where the settings
+// hold apt's own variables, as unattended-upgrades itself reads them:
+// "${distro_id}:${distro_codename}-security" is "Ubuntu:noble-security" (24 Dec
+// 2026). A variable whose value is not known stays; the page says it in words.
+func namedCoverage(covers []string, id, codename string) []string {
+	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu"}[id]
+	var pairs []string
+	if name != "" {
+		pairs = append(pairs, "${distro_id}", name)
+	}
+	if codename != "" {
+		pairs = append(pairs, "${distro_codename}", codename)
+	}
+	fill := strings.NewReplacer(pairs...)
+	out := make([]string, 0, len(covers))
+	for _, value := range covers {
+		out = append(out, fill.Replace(value))
+	}
+	return out
+}
+
 // osUpdatesAutoConfig reads, changing nothing, the state of the choice's file
 // and its surroundings. scalars is apt-config's answer (nil when unreadable).
 func osUpdatesAutoConfig(ctx context.Context, systemctl string, scalars map[string]string, lists map[string][]string) *transport.OSUpdatesAutoConfig {
@@ -200,7 +221,7 @@ func osUpdatesAutoConfig(ctx context.Context, systemctl string, scalars map[stri
 	if systemctl != "" {
 		config.TimerState = aptTimersState(ctx, systemctl)
 	}
-	config.Covers = unattendedCoverage(lists)
+	config.Covers = namedCoverage(unattendedCoverage(lists), osDistributionID(), osCodename())
 	return config
 }
 

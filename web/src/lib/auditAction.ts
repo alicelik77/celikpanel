@@ -102,6 +102,21 @@ export function auditResourceText(type: string | undefined, id: number | undefin
     return id !== undefined && id > 0 ? `${label} #${id}` : label;
 }
 
+function labelled(key: string, value: unknown, label: (key: string) => string, words: (key: string, value: unknown) => string | null): string {
+    const say = (item: unknown): string => {
+        const said = words(key, item);
+        if (said !== null) return said;
+        if (item === true || item === null || item === undefined) return '';
+        if (Array.isArray(item)) return item.map(say).filter(Boolean).join(', ');
+        if (typeof item !== 'object') return String(item);
+        return Object.entries(item as Record<string, unknown>)
+            .filter(([, inner]) => inner !== null && inner !== undefined && inner !== '' && inner !== false && !(Array.isArray(inner) && inner.length === 0))
+            .map(([name, inner]) => labelled(name, inner, label, words)).join(', ');
+    };
+    const text = say(value);
+    return text ? `${label(key)}: ${text}` : label(key);
+}
+
 // Who did it. The Panel writes the reserved name "system" for an action that
 // has no signed-in user (cmd/panel/audit.go); that one name is said in the
 // interface language, every other name is shown exactly as the user typed it.
@@ -113,15 +128,18 @@ export function auditResourceText(type: string | undefined, id: number | undefin
 // "label: value" parts in the order they were written; empty and false values
 // are left out, true says the label alone.
 // Bir denetim satırının ayrıntıları, kısa "etiket: değer" parçaları olarak.
-export function auditDetailParts(details: unknown, label: (key: string) => string): string[] {
+//
+// A value that holds more values (a plan's rights, its limits) is said part by
+// part, "label: value, label: value"; `words` says the values the page has its
+// own words for (lib/auditDetails.ts).
+export function auditDetailParts(details: unknown, label: (key: string) => string, words: (key: string, value: unknown) => string | null = () => null): string[] {
     if (!details || typeof details !== 'object' || Array.isArray(details)) return [];
     const parts: string[] = [];
     for (const [key, value] of Object.entries(details as Record<string, unknown>)) {
         if (value === null || value === undefined || value === '' || value === false) continue;
         if (Array.isArray(value) && value.length === 0) continue;
         if (key === 'from' || key === 'to' || key === 'operation' || key === 'code' || key === 'confirmed_sha256' || key === 'name' || key === 'pin_path' || key === 'owner_files' || key === 'by' || key === 'path' || key === 'from_type' || key === 'to_type' || key === 'reason' || key === 'effective' || key === 'installed_packages' || key === 'component') continue;
-        const text = value === true ? '' : Array.isArray(value) ? value.join(', ') : String(value);
-        parts.push(text ? `${label(key)}: ${text}` : label(key));
+        parts.push(labelled(key, value, label, words));
     }
     const record = details as Record<string, unknown>;
     if (typeof record.from === 'string' || typeof record.to === 'string') {

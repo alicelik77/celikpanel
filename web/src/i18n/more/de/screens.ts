@@ -3962,6 +3962,11 @@ export const screens: Record<string, string> = {
     'life.audit.key.backup': 'Sicherung', // 54d00d86
     'life.audit.key.rolled_back': 'zurückgelegt', // 840a4599
     'life.audit.key.origins': 'Quellen', // 70110e84
+    'life.audit.key.rights': 'Rechte', // 8c659fe8
+    'life.audit.key.rights_added': 'hinzugefügte Rechte', // 9ac30e05
+    'life.audit.key.rights_removed': 'entfernte Rechte', // f5cd2268
+    'life.audit.key.limits_to': 'Limits', // 8a46fd6f
+    'life.audit.key.ceilings': 'Höchstwerte der Website-Einstellungen', // 5d046d84
     'life.audit.key.repository': 'Paketquelle', // e2885f2b
     'life.audit.key.state': 'Zustand', // 4ba69735
     'life.audit.key.kept_total': 'weiterhin an die Paketquelle gebundene Pakete', // c37f698f
@@ -9059,7 +9064,7 @@ export const screens: Record<string, string> = {
     'setup.v2.role.mail.help': 'Postfächer und Webmail liegen auf diesem Server.', // 0adc9547
     'setup.v2.role.dns': 'DNS (Domainliste)', // 6d235426
     'setup.v2.role.dns.helpTwo': 'Teilt dem Internet mit, auf welchen Server jeder Name zeigt. Einer Ihrer beiden Server ist der Haupt-DNS-Server, der andere hält eine Kopie (sekundärer DNS-Server). Entfernen Sie das Häkchen, um die Liste bei Ihrem externen DNS-Anbieter zu belassen; dann wird hier kein DNS-Programm installiert.', // bd4eaa29
-    'setup.v2.role.installs': 'Installiert:', // 3c3edaba
+    'setup.v2.role.installs': 'Wird installiert:', // 3c3edaba
     'setup.v2.role.dnsInstalls': 'das DNS-Programm, das Sie im DNS-Schritt wählen (BIND oder PowerDNS)', // 40ef092e
     'setup.v2.roles.customizeHelp': 'Um jede Komponente einzeln zu wählen, Versionen zu sehen oder Extras wie einen Cache oder Node.js hinzuzufügen.', // c93f8899
     'setup.v2.roles.customized': '✓ Komponenten angepasst.', // 0d1d5830
