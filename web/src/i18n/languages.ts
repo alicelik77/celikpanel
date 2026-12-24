@@ -16,8 +16,8 @@
 export const languages = [
     { code: 'tr', name: 'Türkçe', tag: 'tr-TR', dir: 'ltr', ready: true, loading: 'Yükleniyor…', reload: 'CelikPanel’i yeniden yükle' },
     { code: 'en', name: 'English', tag: 'en-US', dir: 'ltr', ready: true, loading: 'Loading…', reload: 'Reload CelikPanel' },
-    { code: 'es', name: 'Español', tag: 'es', dir: 'ltr', ready: false, loading: 'Cargando…', reload: 'Volver a cargar CelikPanel' },
-    { code: 'de', name: 'Deutsch', tag: 'de', dir: 'ltr', ready: false, loading: 'Wird geladen…', reload: 'CelikPanel neu laden' },
+    { code: 'es', name: 'Español', tag: 'es', dir: 'ltr', ready: true, loading: 'Cargando…', reload: 'Volver a cargar CelikPanel' },
+    { code: 'de', name: 'Deutsch', tag: 'de', dir: 'ltr', ready: true, loading: 'Wird geladen…', reload: 'CelikPanel neu laden' },
     { code: 'fr', name: 'Français', tag: 'fr', dir: 'ltr', ready: false, loading: 'Chargement…', reload: 'Recharger CelikPanel' },
     { code: 'pt', name: 'Português', tag: 'pt', dir: 'ltr', ready: false, loading: 'Carregando…', reload: 'Recarregar o CelikPanel' },
     { code: 'ru', name: 'Русский', tag: 'ru', dir: 'ltr', ready: false, loading: 'Загрузка…', reload: 'Перезагрузить CelikPanel' },

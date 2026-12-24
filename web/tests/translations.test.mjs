@@ -103,9 +103,9 @@ test('the panel and the guide go out and come back, every sentence', async () =>
     assert.match(chapter(), /\*\*»» Retry\*\*/);
     assert.deepEqual(await gaps('qx', { at, sentences }), []);
 
-    // (The check asks the list of languages, so the invented one takes Spanish's place.)
-    renameSync(join(at, 'docs/guide/qx'), join(at, 'docs/guide/es'));
-    assert.deepEqual(guideLocales(join(at, 'docs/guide')), ['en', 'tr', 'es']);
+    // (The check asks the list of languages, so the invented one takes the place of French, which has no guide yet.)
+    renameSync(join(at, 'docs/guide/qx'), join(at, 'docs/guide/fr'));
+    assert.deepEqual(guideLocales(join(at, 'docs/guide')), ['en', 'tr', 'es', 'de', 'fr']);
     assert.deepEqual(readGuide(join(at, 'docs/guide')).errors, []);
 
     // A sentence whose English changes is asked again; the old translation stays until then.
@@ -147,6 +147,7 @@ test('a wrong translation is refused, and told why', () => {
     assert.equal(said('Up to 1,234 files of 1.5 GB', 'Hasta 1.234 archivos de 1,5 GB'), '', 'a number may be written the language’s way');
     assert.equal(said('Two of 5 sites', 'Dos de cinco sitios', 'es', true), '', 'ok accepts a number written as a word');
     // The root of a site or a zone is not the account.
+    assert.equal(said('{size}/mo', '{size}/mes'), '', 'a size and a word, not a path');
     assert.equal(said('Document root', 'Carpeta pública'), '');
     assert.equal(said('@ for root', '@ para el dominio mismo'), '');
     assert.match(said('The document root is not owned by root', 'La carpeta pública no pertenece al administrador'), /names that stay as they are: root/);
