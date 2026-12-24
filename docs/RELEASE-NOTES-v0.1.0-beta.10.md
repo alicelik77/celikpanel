@@ -3,9 +3,10 @@
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.10.tr.md)
 
 **This is a correction release, with one new switch.** A domain that has
-subdomains is not deleted until they are, limits on outgoing mail count as soon
-as their limiter is installed, and every mailbox has an Archive folder. New: a
-website's program may have the files it receives checked for viruses.
+subdomains is not deleted until they are, mail waits for the virus scan while
+ClamAV renews its signatures, limits on outgoing mail that you turned on count
+as soon as their limiter is installed, and every mailbox has an Archive folder.
+New: a website's program may have the files it receives checked for viruses.
 The panel's database layout changes (schema 90 to 91). **Only the owner updates
 installed panels, from the panel's own update screen.**
 
@@ -56,14 +57,15 @@ For a program that takes files from visitors, on a server with ClamAV:
   at once, the subdomains are deleted first. A deletion like that begun with an
   earlier version says what it waits for, and goes on by itself once the
   subdomain is deleted.
-- **Limits on outgoing mail count as soon as the limiter is installed,** not
-  minutes later. Until then the page says that the limits are being applied,
+- **Limits on outgoing mail that you turned on count as soon as the limiter is
+  installed,** not minutes later. Until then the page says that the limits are being applied,
   and it changes by itself.
 - **Mail waits for the virus scan while ClamAV renews its signatures.** Until
   now mail was delivered unscanned after ten seconds without an answer, and a
   renewal can take longer than that, as can a large attachment. Now it waits up
-  to four minutes, though usually less than one. The antivirus still never stops mail: after that time, or when
-  ClamAV is stopped, mail is delivered unscanned.
+  to four minutes, though usually less than one. The antivirus still never
+  stops mail: after that time, or when ClamAV is stopped, mail is delivered
+  unscanned.
 - **Every mailbox has an Archive folder,** beside Drafts, Sent, Junk and Trash
   and marked for its purpose, so that a mail program's archive button can use
   it. Existing mailboxes get it after the update. No message and no existing
@@ -126,6 +128,11 @@ server taken before the update.
   Node.js app that still runs outside the website's own limits.
 - **A website's backup does not hold the switch.** Restoring one leaves it as
   it stands.
+- **While ClamAV renews its signatures,** sending a message can take longer, and
+  a mail program that waits less than that may say that sending failed.
+- **On a slow or very busy server** adding or deleting a domain can end with
+  "internal error" when the server's DNS did not answer the check in time.
+  Look at the list of domains and try again.
 - **An archive folder of another name,** made earlier by a mail program, is
   neither merged nor deleted.
 - **A Dovecot settings file of the panel's that you changed by hand** stays as
@@ -144,4 +151,18 @@ settings are recognised and brought to the new ones.
 
 ## Checked on real systems
 
-- CHECK-SENTENCES-HERE
+Ubuntu 26.04, one server with two processors:
+
+- An update from beta.9 to a build of this version, started on the update
+  screen: mail, website and DNS were asked once a second and answered every
+  time; accounts, mailboxes and messages were the same afterwards. Its last
+  corrections were then installed the same way.
+- While ClamAV renewed its signatures and four websites had large files scanned,
+  all 27 mails with a test virus were refused and all 27 clean mails arrived
+  once. Mail waited up to 77 seconds.
+- With ClamAV stopped or removed, mail arrived within seconds, unscanned.
+- A program allowed to use the virus scanner got its answers, also with the
+  panel stopped; one without permission was refused.
+- A domain with a subdomain was not deleted and nothing on the server changed;
+  after the subdomain was deleted, the domain could be deleted. After a restart
+  of the server everything came back.

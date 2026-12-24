@@ -3,10 +3,10 @@
 [English](RELEASE-NOTES-v0.1.0-beta.10.md)
 
 **Bu bir düzeltme sürümüdür; yanında tek bir yeni anahtar var.** Alt alan adı
-olan bir alan adı onlar silinmeden silinmez, giden posta sınırları sınırlayıcı
-kurulur kurulmaz geçerli olur ve her posta kutusunda bir Arşiv (Archive)
-klasörü vardır. Yeni olan: bir sitenin programı, aldığı dosyaları virüse karşı
-taratabilir. Panelin veritabanı düzeni değişir (şema 90'dan 91'e). **Kurulu
+olan bir alan adı onlar silinmeden silinmez, ClamAV imzalarını yenilerken posta
+virüs taramasını bekler, açtığınız giden posta sınırları sınırlayıcı kurulur
+kurulmaz geçerli olur ve her posta kutusunda bir Arşiv (Archive) klasörü vardır.
+Yeni olan: bir sitenin programı, aldığı dosyaları virüse karşı taratabilir. Panelin veritabanı düzeni değişir (şema 90'dan 91'e). **Kurulu
 panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## beta.9 gibi kurulur
@@ -56,15 +56,14 @@ Ziyaretçilerden dosya alan bir program için, ClamAV kurulu bir sunucuda:
   adını birlikte seçerseniz önce alt alan adları silinir. Önceki bir sürümde
   böyle başlamış bir silme işlemi neyi beklediğini söyler ve alt alan adı
   silinince kendiliğinden sürer.
-- **Giden posta sınırları, sınırlayıcı kurulur kurulmaz geçerli olur;**
+- **Açtığınız giden posta sınırları, sınırlayıcı kurulur kurulmaz geçerli olur;**
   dakikalar sonra değil. O ana kadar sayfa, sınırların uygulanmakta olduğunu
   söyler ve kendiliğinden değişir.
 - **ClamAV imzalarını yenilerken posta virüs taramasını bekler.** Şimdiye kadar
   posta, on saniye yanıt gelmezse taranmadan teslim ediliyordu; oysa yenileme de
   büyük bir ek de bundan uzun sürebilir. Artık en çok dört dakika bekler;
-  çoğu zaman bir dakikadan azdır.
-  Antivirüs postayı yine hiçbir zaman durdurmaz: bu sürenin sonunda ya da ClamAV
-  durmuşsa posta taranmadan teslim edilir.
+  çoğu zaman bir dakikadan azdır. Antivirüs postayı yine hiçbir zaman durdurmaz:
+  bu sürenin sonunda ya da ClamAV durmuşsa posta taranmadan teslim edilir.
 - **Her posta kutusunda bir Archive (Arşiv) klasörü vardır;** Drafts, Sent, Junk
   ve Trash'in yanında durur ve amacına göre işaretlidir, böylece posta
   programlarının arşivle düğmesi onu kullanabilir. Var olan posta kutularına
@@ -128,6 +127,11 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
   dışında çalışan bir Node.js uygulamasında da görünmez.
 - **Bir sitenin yedeği anahtarı içermez.** Yedeği geri yüklemek onu olduğu gibi
   bırakır.
+- **ClamAV imzalarını yenilerken** bir iletiyi göndermek daha uzun sürebilir; bu
+  kadar beklemeyen bir posta programı gönderilemedi diyebilir.
+- **Yavaş ya da çok yoğun bir sunucuda** alan adı eklemek ya da silmek, sunucunun
+  DNS denetimi zamanında yanıt vermezse "iç hata" ile bitebilir. Alan adları
+  listesine bakıp yeniden deneyin.
 - **Bir posta programının önceden başka bir adla açtığı arşiv klasörü**
   birleştirilmez ve silinmez.
 - **Panelin elle değiştirdiğiniz Dovecot ayar dosyası** yazdığınız gibi kalır ve
@@ -146,4 +150,19 @@ yenisine getirildiğini denetler.
 
 ## Gerçek sistemlerde denenenler
 
-- CHECK-SENTENCES-HERE
+Ubuntu 26.04, iki işlemcili bir sunucu:
+
+- Güncelleme ekranından beta.9'dan bu sürümün bir derlemesine geçildi: posta, web
+  sitesi ve DNS saniyede bir soruldu, her seferinde yanıt verdi; hesaplar, posta
+  kutuları ve iletiler sonra da aynıydı. Son düzeltmeler ardından aynı yolla
+  kuruldu.
+- ClamAV imzalarını yenilerken dört web sitesi büyük dosyalar taratıyordu: deneme
+  virüsü taşıyan 27 iletinin hepsi reddedildi, 27 temiz iletinin hepsi birer kez
+  ulaştı. Posta en çok 77 saniye bekledi.
+- ClamAV durdurulduğunda ya da kaldırıldığında posta saniyeler içinde, taranmadan
+  ulaştı.
+- Virüs tarayıcısını kullanmasına izin verilen program, panel dururken de yanıt
+  aldı; izni olmayan reddedildi.
+- Alt alan adı olan alan adı silinmedi ve sunucuda hiçbir şey değişmedi; alt alan
+  adı silindikten sonra alan adı silinebildi. Sunucu yeniden başlatıldıktan sonra
+  her şey geri geldi.
