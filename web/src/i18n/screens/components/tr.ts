@@ -307,7 +307,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.installPreview.next.other': 'Sonraki adım: Tekrar dene’ye basın. Yinelenirse kurulumun kendisi hiçbir şeyi değiştirmeden durur ve paket yöneticisinin iletisini gösterir.',
     'services.installPreview.nothingElse': 'Onayınızı gerektiren başka bir şey yok: paket yöneticisi yalnız bu bileşenin ihtiyaç duyduklarını getirir; hiçbiri başka bir PHP, Apache, başka bir bileşen ya da veritabanı sunucusu değildir.',
     // alpha.109 (sahip: “birkaç paketle hiç anlaşılmıyor”): gruplu liste, her satırda bir paket.
-    'services.installPreview.heading': 'Bu kurulum şunları da yapacak:',
+    'services.installPreview.heading': 'Bu kurulum, {selected} yanında şunları da yapacak:',
     'services.installPreview.selectedUnknown': 'seçtiğiniz sürüm',
     'services.installPreview.replacedTitle': 'Değiştirilecek paketler',
     'services.installPreview.replaced': '{distroOf} sürümü ({from}) yerine {repo} deposunun sürümü ({to}) kurulacak.',
