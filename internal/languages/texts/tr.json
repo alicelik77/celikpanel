@@ -1,0 +1,18 @@
+{
+  "account.reset.subject": "CelikPanel parolanızı sıfırlayın",
+  "account.reset.body": "{host} üzerindeki {user} CelikPanel hesabı için parola sıfırlama istendi.\n\nYeni parolanızı belirlemek için bu bağlantıyı 30 dakika içinde açın:\n{link}\n\nBağlantı yalnız bir kez çalışır. Bunu siz istemediyseniz bu iletiyi yok sayın; parolanız değişmez.\nBağlantının süresi dolduysa giriş sayfasından yenisini isteyin.",
+  "account.invitation.subject": "CelikPanel hesabınız hazır",
+  "account.invitation.body": "{inviter}, {host} üzerinde sizin için bir CelikPanel hesabı açtı.\nKullanıcı adınız: {user}\n\nParolanızı belirleyip başlamak için bu bağlantıyı 7 gün içinde açın:\n{link}\n\nBağlantı yalnız bir kez çalışır. Parolanızı yalnız siz belirlersiniz; başka kimse bilmez.\nBu iletiyi beklemiyorsanız yok sayın.",
+  "account.verify.subject": "CelikPanel e-posta adresinizi onaylayın",
+  "account.verify.body": "Bu adresin {host} üzerindeki {user} CelikPanel hesabına ait olduğunu onaylayın.\n\nOnaylamak için bu bağlantıyı 24 saat içinde açın:\n{link}\n\nOnaydan sonra parolanızı unutursanız e-postayla sıfırlayabilirsiniz.\nBunu siz istemediyseniz bu iletiyi yok sayın.",
+  "account.emailChanged.subject": "CelikPanel e-posta adresiniz değişti",
+  "account.emailChanged.body": "{host} üzerindeki {user} CelikPanel hesabının e-posta adresi değiştirildi.\n\nBunu siz yaptıysanız bir şey yapmanız gerekmez.\nSiz yapmadıysanız hemen oturum açıp parolanızı değiştirin ya da hizmet sağlayıcınızdan yardım isteyin.",
+  "mailbox.confirm.subject": "Kurtarma adresi olarak onaylayın: {mailbox}",
+  "mailbox.confirm.body": "{host} sunucusundaki {mailbox} posta kutusunu yöneten kişi, bu adresi kutunun kurtarma adresi olarak girdi.\nOnaylarsanız, posta kutusunun parolası unutulduğunda sıfırlama bağlantısı bu adrese gelir. Bu bağlantıyı alan, kutunun parolasını değiştirebilir.\n\nOnaylamak için bu bağlantıyı 24 saat içinde açın:\n{link}\n\nBağlantı yalnız bir kez çalışır. Bu posta kutusunu tanımıyorsanız bu iletiyi yok sayın; hiçbir şey değişmez.",
+  "mailbox.reset.subject": "Posta kutusu parolasını sıfırlayın: {mailbox}",
+  "mailbox.reset.body": "{host} sunucusundaki {mailbox} posta kutusu için parola sıfırlama istendi. Bu adres, kutunun onaylı kurtarma adresidir.\n\nYeni parolayı belirlemek için bu bağlantıyı 30 dakika içinde açın:\n{link}\n\nBağlantı yalnız bir kez çalışır. Bunu siz istemediyseniz bu iletiyi yok sayın; parola değişmez.\nBağlantının süresi dolduysa yenisini isteyin: {page}",
+  "mailbox.activated.subject": "Posta kutunuzun kurtarma adresi etkin",
+  "mailbox.activated.body": "{host} sunucusundaki {mailbox} posta kutusunun artık bir kurtarma adresi var: {address}\nParolanızı unutursanız sıfırlama bağlantısını bu adrese isteyebilirsiniz: {page}\n\nBu adresi siz ya da posta kutunuzu yöneten kişi girmediyse, hizmet sağlayıcınızdan adresi kaldırmasını isteyin.",
+  "mailbox.wasReset.subject": "Posta kutunuzun parolası sıfırlandı",
+  "mailbox.wasReset.body": "{host} sunucusundaki {mailbox} posta kutusunun parolası, kurtarma adresine ({address}) gönderilen bağlantıyla değiştirildi.\nAçık olan posta programı oturumları kapatıldı; programlar yeni parolayı ister.\n\nBunu siz yaptıysanız bir şey yapmanız gerekmez. Siz yapmadıysanız hemen hizmet sağlayıcınıza başvurun."
+}

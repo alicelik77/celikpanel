@@ -1,0 +1,18 @@
+{
+  "account.reset.subject": "Reset your CelikPanel password",
+  "account.reset.body": "Someone asked to reset the password of the CelikPanel account {user} on {host}.\n\nTo choose a new password, open this link within 30 minutes:\n{link}\n\nThe link works once. If you did not ask for this, ignore this message; your password stays the same.\nIf the link has expired, ask for a new one on the sign-in page.",
+  "account.invitation.subject": "Your CelikPanel account is ready",
+  "account.invitation.body": "{inviter} created a CelikPanel account for you on {host}.\nYour user name: {user}\n\nTo choose your password and start, open this link within 7 days:\n{link}\n\nThe link works once. Only you choose your password; nobody else knows it.\nIf you did not expect this message, ignore it.",
+  "account.verify.subject": "Confirm your email address for CelikPanel",
+  "account.verify.body": "Confirm that this address belongs to the CelikPanel account {user} on {host}.\n\nTo confirm it, open this link within 24 hours:\n{link}\n\nOnce it is confirmed, you can reset your password by email if you forget it.\nIf you did not ask for this, ignore this message.",
+  "account.emailChanged.subject": "Your CelikPanel email address was changed",
+  "account.emailChanged.body": "The email address of the CelikPanel account {user} on {host} was changed.\n\nIf you did this, there is nothing to do.\nIf you did not, sign in now and change your password, or ask your provider for help.",
+  "mailbox.confirm.subject": "Confirm as recovery address: {mailbox}",
+  "mailbox.confirm.body": "Whoever manages the mailbox {mailbox} on {host} entered this address as its recovery address.\nIf you confirm, a reset link is sent here when the mailbox's password is forgotten. Whoever receives that link can change the mailbox's password.\n\nTo confirm, open this link within 24 hours:\n{link}\n\nThe link works once. If you do not know this mailbox, ignore this message; nothing changes.",
+  "mailbox.reset.subject": "Reset the mailbox password: {mailbox}",
+  "mailbox.reset.body": "Someone asked to reset the password of the mailbox {mailbox} on {host}. This address is the mailbox's confirmed recovery address.\n\nTo choose a new password, open this link within 30 minutes:\n{link}\n\nThe link works once. If you did not ask for this, ignore this message; the password stays the same.\nIf the link has expired, ask for a new one: {page}",
+  "mailbox.activated.subject": "Your mailbox has a recovery address",
+  "mailbox.activated.body": "The mailbox {mailbox} on {host} now has a recovery address: {address}\nIf you forget your password, you can have a reset link sent there: {page}\n\nIf neither you nor whoever manages your mailbox set this address, ask your provider to remove it.",
+  "mailbox.wasReset.subject": "Your mailbox password was reset",
+  "mailbox.wasReset.body": "The password of the mailbox {mailbox} on {host} was changed with a link sent to its recovery address ({address}).\nMail programs that were signed in were disconnected; they ask for the new password.\n\nIf you did this, there is nothing to do. If you did not, contact your provider now."
+}

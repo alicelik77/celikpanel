@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -163,7 +164,11 @@ func dbmPassLanguage(pass dbmPass, r *http.Request) string {
 	if pass.language == "en" || pass.language == "tr" {
 		return pass.language
 	}
-	return accountMailLang(r.Header.Get("Accept-Language"))
+	// The tool speaks English and Turkish only.
+	if languages.Offered(r.Header.Get("Accept-Language")) == "tr" {
+		return "tr"
+	}
+	return "en"
 }
 
 // dbmSet is a browser's set of windows, named by the door's cookie.

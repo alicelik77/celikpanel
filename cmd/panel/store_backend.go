@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 const storeScanFreshness = 15 * time.Minute
@@ -539,8 +540,9 @@ func parseStoreQuery(r *http.Request) (int, string, error) {
 	if locale == "" {
 		locale = "en"
 	}
-	if locale != "en" && locale != "tr" {
-		return 0, "", errors.New("locale must be en or tr")
+	// The Store's own words are in English and Turkish; another offered language reads the English ones.
+	if languages.Offered(locale) != locale {
+		return 0, "", errors.New("locale must be a language the panel offers")
 	}
 	subscriptionID := 0
 	if raw := r.URL.Query().Get("subscription_id"); raw != "" {
