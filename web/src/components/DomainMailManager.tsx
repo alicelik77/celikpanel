@@ -50,6 +50,9 @@ interface DomainMailManagerProps {
     readOnly?: boolean;
     /** A team member without the backups permission does not get the Mail backups tab. */
     showBackups?: boolean;
+    /** The job of "Bring mail back" the address names, and where a new one is written. */
+    backJob?: string;
+    onBackJob?: (job: string) => void;
 }
 
 // The decoders of the three reads of this screen. An answer that does not hold
@@ -101,15 +104,17 @@ const MailboxConnectionDialog = lazy(() => import('./MailboxConnectionDialog'));
 // mailbox, keeping the mail there too (own chunk).
 const MailForwardingForm = lazy(() => import('./MailForwarding'));
 
-export function DomainMailManager({ domainId, domainName, readOnly = false, showBackups = true }: DomainMailManagerProps) {
+export function DomainMailManager({ domainId, domainName, readOnly = false, showBackups = true, backJob = '', onBackJob }: DomainMailManagerProps) {
     const { t, locale } = useI18n();
     const { role } = useAuth();
     const [activeTab, setActiveTab] = useState<'accounts' | 'forwarding' | 'auth' | 'settings' | 'backups'>('accounts');
     // "Bring mail back" is a page of its own: it stands in the place of the tabs.
     const [backFor, setBackFor] = useState<Array<{ id: number; address: string }> | null>(null);
+    // Opened by the address: its job is shown again after a reload.
+    const [backAgain, setBackAgain] = useState(false);
     // So is "Remote copy" ('on': with its switch on already, nothing saved).
     const [remote, setRemote] = useState<'' | 'open' | 'on'>('');
-    useEffect(() => { setBackFor(null); setRemote(''); }, [domainId]);
+    useEffect(() => { setBackFor(null); setBackAgain(backJob !== ''); setRemote(''); }, [domainId]);
     // The two lists are read once for the screen, so the number beside each
     // tab is the server's and not a zero for a tab nobody opened yet. Each is
     // being read, could not be read, or known (9 Oct 2026): a failed read used
@@ -577,7 +582,16 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     const passwordInRange = passwordAcceptable(newPassword, 'mailbox');
     const passwordMatches = passwordConfirmation.length > 0 && newPassword === passwordConfirmation;
 
-    if (backFor) return <Suspense fallback={null}><MailBack domainId={domainId} boxes={backFor} onClose={() => setBackFor(null)} /></Suspense>;
+    if (backFor || (backAgain && showBackups)) {
+        const known = accountsRead.remote.state === 'known' ? accountsRead.remote.value : null;
+        return (
+            <Suspense fallback={null}>
+                <MailBack domainId={domainId} boxes={backFor ?? known?.map(({ id, address }) => ({ id, address })) ?? []} startJob={backFor ? '' : backJob}
+                    onJob={(job) => { onBackJob?.(job); if (!job && !backFor && !known) setBackAgain(false); }}
+                    onClose={() => { setBackFor(null); setBackAgain(false); onBackJob?.(''); setActiveTab('backups'); }} />
+            </Suspense>
+        );
+    }
     if (remote) return <Suspense fallback={null}><MailRemote domainId={domainId} readOnly={readOnly} turnOn={remote === 'on'} onClose={() => setRemote('')} /></Suspense>;
     return (
         <div>

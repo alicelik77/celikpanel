@@ -227,3 +227,105 @@ test('the copies of a remote place are chosen by the place, brought here first, 
     assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.next.remote_passphrase']));
   });
 });
+
+// The domain's mail section with its shipped page and router address; the
+// tabs' own screens are stand-ins.
+const icons = [...readFileSync(new URL('../src/components/DomainMailManager.tsx', import.meta.url), 'utf8').matchAll(/import\s*\{([^}]+)\}\s*from 'lucide-react'/g)].flatMap((match) => match[1].split(',').map((name) => name.trim()));
+const parts = dataModule(`
+  import React from '${reactURL}';
+  ${[...new Set([...icons, 'AlertTriangle', 'ShieldAlert', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'MailCheck', 'MailSearch', 'Square', 'Undo2', 'ArrowLeft', 'ChevronDown', 'ChevronRight'])].map((name) => `export const ${name} = () => null;`).join('\n')}
+  export const OutgoingNotice = () => null; export const OutgoingRowLine = () => null; export const OutgoingPausedRow = () => null; export const OutgoingLimitDialog = () => null;
+  export const useI18n = () => globalThis.backWords;
+  export const useAuth = () => ({ role: 'customer' });
+  export const useNavigate = () => () => true;
+  export const showToast = () => {};
+  export const Link = () => null; export const MailAuthPanel = () => null; export const MailSettingsPanel = () => null; export const rblSentence = () => null;
+  export const MailAutoresponderDialog = () => null; export const runBulk = async () => ({ done: [], refused: [], unknown: null, notStarted: [] });
+  export const SectionParts = (props) => props.render({ readOnly: false });
+  export const useLocation = () => { const [, again] = React.useState(0); globalThis.backAddress.moved = () => again((n) => n + 1); return { pathname: '/domains/example.test', search: globalThis.backAddress.search, hash: '' }; };
+  export const replaceCurrentRouterURL = (to) => { globalThis.backAddress.search = new URL(to, 'https://panel.test').search; globalThis.backAddress.moved(); return true; };
+  export default () => null;
+`);
+const nights = dataModule(`import React from '${reactURL}'; export default (props) => React.createElement('button', { 'data-open-back': '', onClick: () => props.onBringBack([{ id: 7, address: 'info@example.test' }]) });`);
+const sectionsURL = compileSource('components/domain/sections.ts', () => parts);
+const section = sharedLayer(parts);
+let managerURL = section.compile('components/DomainMailManager.tsx');
+{
+  let text = Buffer.from(managerURL.split('base64,')[1], 'base64').toString('utf8');
+  text = text.replace(/import\('\.\/(\w+)'\)/g, (_, name) => `import('${name === 'MailBack' ? shared.compile('components/MailBack.tsx', { '/i18n/mailBack': stub, '/lib/mailBack': libURL, '/MailNightsParts': stub }) : name === 'DomainMailBackups' ? nights : parts}')`);
+  managerURL = dataModule(text);
+}
+const { MailSection } = await import(section.compile('components/domain/sections/MailSection.tsx', { '/DomainMailManager': managerURL, '/sections': sectionsURL, '/SectionParts': parts, '/router': parts }));
+const { withPlace } = await import(sectionsURL);
+
+test('what came back is still shown after a reload, until another is started or it is left behind', async () => {
+  const kept = { fetch: globalThis.fetch, window: globalThis.window, document: globalThis.document };
+  const calls = [];
+  let status = job({ state: 'done', done: 2, total: 2, parts: [part({ chosen: 2, restored: 2 })] });
+  globalThis.backTest = { toasts: [] };
+  globalThis.backAddress = { search: '?section=mail' };
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, innerWidth: 1200, innerHeight: 800 };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, body: {} };
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url).split('/mail/')[1];
+    calls.push(`${options.method || 'GET'} ${path}`);
+    if (path === 'accounts') return Response.json({ accounts: [{ id: 7, address: 'info@example.test', quota_mb: 1024 }] });
+    if (path === 'forwardings') return Response.json({ forwardings: [] });
+    if (path.startsWith('restore/status')) return Response.json(status);
+    if (path === 'restore' && options.method === 'POST') return Response.json({ job: ID, accepted: true });
+    if (path.startsWith('restore')) return Response.json(copies);
+    return Response.json({ error: 'not in this test' }, { status: 404 });
+  };
+  let tree;
+  const wait = async () => { for (let i = 0; i < 12; i++) await settled(); };
+  const open = async (domain = 301, canView = () => true) => {
+    if (tree) await act(async () => tree.unmount());
+    await act(async () => {
+      tree = Renderer.create(React.createElement(React.Suspense, { fallback: null }, React.createElement(MailSection, { domain: { id: domain, domain_name: 'example.test' }, parts: [], part: null, go() {}, canView })), { createNodeMock: () => ({ focus() {} }) });
+      await wait();
+    });
+  };
+  const click = (find) => act(async () => { find().props.onClick(); await wait(); });
+  try {
+    await open();
+    assert.equal(marked(tree, 'data-mail-back').length, 0);
+    await click(() => buttonNamed(tree, 'nav.mailBackups'));
+    await click(() => marked(tree, 'data-open-back')[0]);
+    await click(() => marked(tree, 'data-mail-back-look').find((node) => node.type === 'button'));
+    assert.match(words(tree.toJSON()), /Messages brought back: 2|2 messages/);
+    assert.equal(globalThis.backAddress.search, `?section=mail&mailback=${ID}`);
+    const posts = () => calls.filter((call) => call.startsWith('POST')).length;
+    assert.equal(posts(), 1);
+    // The reload: the page is made anew from the address, and starts nothing.
+    await open();
+    assert.equal(marked(tree, 'data-mail-back-end').length > 0, true, words(tree.toJSON()));
+    assert.equal(posts(), 1);
+    // Who may not see the backups gets the mailboxes and asks for nothing.
+    calls.length = 0;
+    await open(302, () => false);
+    assert.ok(marked(tree, 'data-mail-back').length === 0 && !calls.some((call) => call.includes('restore')), `${calls}`);
+    // The server says it does not know the job (another person's): no result.
+    status = { known: false, parts: [] };
+    await open(303);
+    assert.equal(marked(tree, 'data-mail-back-end').length, 0);
+    // Another one: the address is free again and the choice is there.
+    await click(() => buttonNamed(tree, say('mback.again')));
+    assert.equal(globalThis.backAddress.search, '?section=mail');
+    assert.equal(marked(tree, 'data-mail-back-look').length > 0, true);
+    await click(() => buttonNamed(tree, say('mback.back')));
+    assert.equal(marked(tree, 'data-mail-back').length, 0);
+    // An address somebody made up is not asked for.
+    globalThis.backAddress.search = '?section=mail&mailback=../../x';
+    await open(304);
+    assert.equal(marked(tree, 'data-mail-back').length, 0);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    Object.assign(globalThis, kept);
+    delete globalThis.backTest;
+    delete globalThis.backAddress;
+  }
+  // Going to another section leaves it behind; staying does not.
+  const at = new URLSearchParams(`section=mail&mailback=${ID}`);
+  assert.equal(withPlace(at, { section: 'mail' }).get('mailback'), ID);
+  assert.equal(withPlace(at, { section: 'files' }).get('mailback'), null);
+});

@@ -386,10 +386,16 @@ function Choose({ domainId, boxes, mailbox, onMailbox, onJob }: {
     );
 }
 
-export function MailBack({ domainId, boxes, onClose }: { domainId: number; boxes: Array<{ id: number; address: string }>; onClose: () => void }) {
+export function MailBack({ domainId, boxes, startJob = '', onJob, onClose }: {
+    domainId: number; boxes: Array<{ id: number; address: string }>;
+    /** A job to show at once, and where the shown one is written down. */
+    startJob?: string; onJob?: (job: string) => void; onClose: () => void;
+}) {
     const { t } = useMailBackWords();
-    const [mailbox, setMailbox] = useState(boxes[0]?.id ?? 0);
-    const [job, setJob] = useState('');
+    const [picked, setMailbox] = useState<number | null>(null);
+    const mailbox = picked ?? boxes[0]?.id ?? 0;
+    const [job, setShown] = useState(startJob);
+    const setJob = (next: string) => { setShown(next); onJob?.(next); };
     const heading = useRef<HTMLHeadingElement>(null);
     useEffect(() => heading.current?.focus(), []);
     return (
