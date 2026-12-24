@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.9.tr.md)
 
+> **Published** on 2026-12-24 (UTC): release commit `b60e7f5f5`, GitHub pre-release at 14:09:48Z, download portal at about 14:13Z (public check 27/27).
+
 **The panel now also speaks Spanish and German:** its screens, its guide and
 the letters it writes about an account. You choose the language in a small
 menu. The window that covers the page during an update now stays until the

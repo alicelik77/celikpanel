@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.9.md)
 
+> **Yayımlandı:** 2026-12-24 (UTC): sürüm commit'i `b60e7f5f5`, GitHub ön sürümü 14:09:48Z, indirme sitesi yaklaşık 14:13Z (herkese açık denetim 27/27).
+
 **Panel artık İspanyolca ve Almanca da konuşuyor:** ekranları, kılavuzu ve bir
 hesap hakkında yazdığı mektuplar. Dili küçük bir menüden seçersiniz. Güncelleme
 sırasında sayfayı kaplayan pencere de artık güncelleme bitene kadar kalır.
