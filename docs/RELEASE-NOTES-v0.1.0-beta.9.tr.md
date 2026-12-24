@@ -44,6 +44,7 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
 - **Dili saklanmamış bir hesaba** bu mektuplar önceki gibi İngilizce ve Türkçe
   birlikte gider. Ek bir adrese giden mektuplar da öyledir; çünkü panel orada
   kimin okuduğunu bilmez.
+- **Unutulan parola için gelen mektup,** istendiği giriş sayfasının dilindedir.
 
 ### Yeni bir sitenin karşılama sayfası
 
@@ -122,4 +123,19 @@ Karşılama sayfasına gerçek bir tarayıcıda İngilizce ve Türkçe bakıldı
 
 ## Gerçek sistemlerde denenenler
 
-- CHECK-SENTENCES-HERE
+- Yalnız Ubuntu 26.04; bu sürüm Debian'da denenmedi.
+- beta.8'den güncelleme panelin kendi güncelleme ekranından başlatıldı; posta,
+  siteler, web postası ve DNS yanıt vermeyi sürdürdü; planlar, hesaplar ve posta
+  kutuları sonrasında aynıydı.
+- Bir sonraki güncellemenin penceresi, sekme arka plandayken sonuna kadar kaldı,
+  sayfa yenilenince geri geldi ve "güncellendi" ile bitti.
+- Bir müşteri paneli İspanyolca, bir bayi Almanca, yönetici Türkçe kullandı; her
+  seçim çıkıştan sonra ve başka bir tarayıcıda korundu.
+- Parola, sınır, durdurulan posta kutusu ve uyarı mektupları teslim edildi,
+  İspanyolca ve Almanca okundu; hiç giriş yapmamış müşteri sınır ve durdurulan
+  kutu mektuplarını İngilizce ve Türkçe aldı.
+- Yeni ve boş bir sitenin sayfası ziyaretçinin tarayıcısına göre İspanyolca,
+  Almanca, Türkçe ya da İngilizce göründü; beta.8'de açılmış sitenin sayfası
+  değişmedi.
+- Almanca yapılan ilk kurulum çalışan bir sunucuyla bitti; güncellenen sunucunun
+  tamamı yeniden başlatılınca bütün hizmetler geri geldi.

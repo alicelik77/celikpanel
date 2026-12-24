@@ -46,6 +46,8 @@ screen.**
 - **For an account without a kept language** these letters stay in English and
   Turkish together, as before. So do letters to an extra address, because the
   panel does not know who reads it there.
+- **The letter for a forgotten password** comes in the language of the sign-in
+  page it was asked for on.
 
 ### The welcome page of a new website
 
@@ -123,4 +125,19 @@ too. The welcome page was looked at in a real browser in English and Turkish.
 
 ## Checked on real systems
 
-- CHECK-SENTENCES-HERE
+- Ubuntu 26.04 only; this release was not tried on Debian.
+- The update from beta.8 was started on the panel's own update screen; mail,
+  websites, webmail and DNS kept answering, and plans, accounts and mailboxes
+  were the same afterwards.
+- The window of the next update stayed until the end with the tab in the
+  background, came back after the page was reloaded, and ended in "updated".
+- A customer used the panel in Spanish, a reseller in German and the
+  administrator in Turkish; each choice was kept after signing out and in
+  another browser.
+- Password, limit, stopped mailbox and alert letters were delivered and read in
+  Spanish and German; a customer who had never signed in got the limit and
+  stopped mailbox letters in English and Turkish.
+- The page of a new, empty site appeared in Spanish, German, Turkish or English
+  by the visitor's browser; the page of a site made under beta.8 did not change.
+- A first setup done in German ended in a working server; after a restart of the
+  whole updated server every service came back.

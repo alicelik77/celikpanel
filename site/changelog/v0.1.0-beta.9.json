@@ -36,7 +36,7 @@
         "tr": "Yeni, içi boş bir sitenin karşılama sayfası, ziyaretçinin tarayıcısının diline uyar. Var olan sayfalar olduğu gibi kalır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:52",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:54",
         "says": "**The page a new, still empty website shows**"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Güncelleme sırasında sayfayı kaplayan pencere güncelleme bitene kadar, en çok altı dakika kalır. Bu, beta.9’dan başlatılan güncellemeler için geçerlidir; beta.9’a güncellerken, iki dakika sonra kaybolabilen eski pencere görünür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:58",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:60",
         "says": "**The window during an update stays until the update has ended,**"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Birbiriyle çelişen ya da bir düğmenin veya sayfanın adını yanlış söyleyen İngilizce ve Türkçe cümleler, ekranlarda ve kılavuzda düzeltildi."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:64",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:66",
         "says": "**English and Turkish sentences that contradicted each other**"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "İspanyolca ve Almanca metinleri, ana dili bu diller olan biri okumadı. CelikDBManager, komut satırı araçları ve askıdaki bir sitede ziyaretçilerin gördüğü sayfalar yalnız İngilizce ve Türkçedir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:99",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:101",
         "says": "**The Spanish and German texts were not read by a native speaker.**"
       }
     }
