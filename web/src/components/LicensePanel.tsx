@@ -118,7 +118,7 @@ export function LicensePanel({ locked = false, onContinue }: { locked?: boolean;
         {error && <div role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger"><p>{error}</p>{errorDetail && <details className="mt-1 text-xs text-fg-muted"><summary className="cursor-pointer">{t('common.technicalDetails')}</summary><code className="break-words">{errorDetail}</code></details>}</div>}
         {status ? <div className="mb-6 space-y-2 text-sm" role="status">
             {!unavailable && (!setup || (!status.can_provision && status.state !== 'missing' && status.state !== 'expired')) && <p className="font-semibold">{t(`license.state.${status.state as Exclude<LicenseStatus['state'], 'status_unavailable'>}`)}</p>}
-            {status.expires_at && <p>{t('license.expires')}: {new Date(status.expires_at * 1000).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US')}</p>}
+            {status.expires_at && <p>{t('license.expires')}: {new Date(status.expires_at * 1000).toLocaleString(locale)}</p>}
             {status.state === 'active' && vars.since && <p className="text-fg-muted">{t('license.lastCheck', vars)}</p>}
             {!status.can_provision && !unavailable && <p className="max-w-prose text-fg-muted">{t('license.restricted')}</p>}
             {setup && status.can_provision && <p>{t('license.setupSuccess')}</p>}

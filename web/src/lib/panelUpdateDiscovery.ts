@@ -358,7 +358,7 @@ export function snoozeUpdateNotice(version: string, now: number): void {
 export function relativeAge(moment: number, now: number, locale: string, justNow: string): string {
     const elapsed = Math.max(0, now - moment);
     if (elapsed < 60_000) return justNow;
-    const format = new Intl.RelativeTimeFormat(locale === 'tr' ? 'tr-TR' : 'en-US', { numeric: 'auto' });
+    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
     const minutes = Math.floor(elapsed / 60_000);
     if (minutes < 60) return format.format(-minutes, 'minute');
     const hours = Math.floor(minutes / 60);
@@ -368,10 +368,9 @@ export function relativeAge(moment: number, now: number, locale: string, justNow
 
 /** The clock time of a moment, with the weekday when it is not today. */
 export function clockTime(moment: number, now: number, locale: string): string {
-    const tag = locale === 'tr' ? 'tr-TR' : 'en-US';
     const date = new Date(moment);
     const sameDay = date.toDateString() === new Date(now).toDateString();
-    return date.toLocaleString(tag, sameDay
+    return date.toLocaleString(locale, sameDay
         ? { hour: '2-digit', minute: '2-digit' }
         : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }

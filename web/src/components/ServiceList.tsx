@@ -5178,7 +5178,7 @@ function UninstallServiceDialog({
     // ...and only on the package manager's checked answer: a busy or unknown simulation keeps Confirm closed, as in the setup.
     const factsMissing = factsFirst && (impact.read.state !== 'known' || impact.read.impact.simulation?.state !== 'checked');
     // Slice S3: what turning the database tool off does, in the entry's own words.
-    const note = service.dbmanager?.removal_note?.[locale];
+    const note = service.dbmanager?.removal_note?.[locale === 'tr' ? 'tr' : 'en'];
     const removalNote = typeof note === 'string' ? note : '';
     // alpha.118: the engine's own web admin tools, offered ticked; the owner may keep them.
     // Motorun kendi web yönetim araçları işaretli sunulur; sahip tutabilir.

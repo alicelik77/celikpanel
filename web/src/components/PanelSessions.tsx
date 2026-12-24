@@ -103,7 +103,7 @@ export function sessionTime(value: string | undefined, locale: string | undefine
     if (!value) return '';
     const parsed = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? `${value.replace(' ', 'T')}Z` : value);
     if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    return parsed.toLocaleString(locale === 'en' ? 'en-GB' : locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function SessionRow({ session, showOwner, onEnd, canEnd }: { session: PanelSession; showOwner: boolean; onEnd: (session: PanelSession) => void; canEnd: boolean }) {

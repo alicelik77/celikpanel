@@ -45,7 +45,7 @@ test('S24: every setup step kind has text in both languages, in the catalogue th
 });
 
 test('S1: the roles question reads "this server" in lower case in English; Turkish keeps the capital', () => {
-  assert.match(steps, /const titleServer = locale === 'en' \? server\.charAt\(0\)\.toLowerCase\(\) \+ server\.slice\(1\) : server;/);
+  assert.match(steps, /const titleServer = locale !== 'tr' && locale !== 'de' \? server\.charAt\(0\)\.toLowerCase\(\) \+ server\.slice\(1\) : server;/);
   assert.match(steps, /t\('setup\.v2\.roles\.title', \{ server: titleServer \}\)/);
   assert.equal(en['setup.v2.roles.title'].replace('{server}', 'this server (x)'), 'What will this server (x) do?');
 });

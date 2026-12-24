@@ -103,7 +103,7 @@ export function lineKindWords(t: Say, line: CoverageLine): string {
 }
 
 /** The line's sentence: by which certificate until when, or the reason. */
-export function lineWords(t: Say, locale: 'tr' | 'en', line: CoverageLine): string {
+export function lineWords(t: Say, locale: string, line: CoverageLine): string {
     if (line.state === 'protected' && line.by && line.until) {
         return t(`certcover.by.${line.by}` as TranslationKey, { date: formatDate(new Date(line.until), locale) });
     }
@@ -133,7 +133,7 @@ export function lineNextWords(t: Say, line: CoverageLine, serverIp: string): str
  * The mail screen's sentence under the server name: the same line, said as
  * "A trusted certificate protects this name (…, until …)" or its reason.
  */
-export function mailHostWords(t: Say, locale: 'tr' | 'en', line: CoverageLine | null): string {
+export function mailHostWords(t: Say, locale: string, line: CoverageLine | null): string {
     if (!line || line.state === 'unknown') return t('certcover.mailHost.unknown');
     if (line.state === 'protected' && line.by && line.until && line.by !== 'webmail_certificate') {
         return t(`certcover.mailHost.protected.${line.by}` as TranslationKey, { date: formatDate(new Date(line.until), locale) });

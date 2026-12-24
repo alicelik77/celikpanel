@@ -60,6 +60,10 @@ const screenKeys = keysOf(screensEn);
 // Tarayıcının, herhangi bir sayfa paketi getirilmeden önce çalıştırdığı
 // modüller.
 const eagerModules = [
+  // The list of languages and the readers of texts (24 Dec 2026).
+  'src/i18n/languages.ts',
+  'src/i18n/fill.ts',
+  'src/i18n/routeWords.ts',
   'src/main.tsx',
   'src/App.tsx',
   // 19 Dec 2026: lazyNamed and the start-up indicator, shared with the signed-in part (no copy).

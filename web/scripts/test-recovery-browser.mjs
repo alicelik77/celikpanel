@@ -74,7 +74,7 @@ try {
     const waits = [];
     for (const [lang, width, heading] of [['en', 1440, 'The panel is restarting'], ['tr', 390, 'Panel yeniden başlıyor']]) {
         await metrics(width);
-        await evaluate(`document.getElementById('lang-${lang}').click()`);
+        await evaluate(`(e=>{e.value='${lang}';e.dispatchEvent(new Event('change'))})(document.getElementById('language'))`);
         const wait = await evaluate(`({heading:document.querySelector('#page h1').textContent, moving:getComputedStyle(document.querySelector('#waiting .spinner')).animationName, shownControls:[...document.querySelectorAll('#page button, #page pre, #page code')].filter(e=>e.getClientRects().length>0).length, text:document.getElementById('page').innerText, overflow:document.documentElement.scrollWidth>innerWidth})`);
         assert.equal(wait.heading, heading); assert.equal(wait.moving, 'offline-wait'); assert.equal(wait.shownControls, 0);
         assert.doesNotMatch(wait.text, /sudo|ssh|journalctl|FORGED/i); assert.equal(wait.overflow, false);
@@ -87,7 +87,7 @@ try {
     const checks = [];
     for (const [lang, width] of [['en',1440], ['tr',390]]) {
         await metrics(width);
-        await evaluate(`document.getElementById('lang-${lang}').click()`);
+        await evaluate(`(e=>{e.value='${lang}';e.dispatchEvent(new Event('change'))})(document.getElementById('language'))`);
         await until(() => evaluate('!document.getElementById("check").disabled'), 'Offline read did not settle');
         const result = await evaluate(`({lang:document.documentElement.lang, reference:document.getElementById('operation-id').textContent, overflow:document.documentElement.scrollWidth>innerWidth, forged:document.body.textContent.includes('FORGED RESULT'), answeringHidden:document.getElementById('answering').hidden, storage:JSON.stringify({...localStorage}), view:document.getElementById('view-command').textContent, viewHelp:document.querySelector('[data-copy=viewHelp]').textContent, text:document.querySelector('#page h1').textContent, scripts:[...document.scripts].map(s=>s.src), cacheEntries:await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))})`);
         assert.equal(result.lang, lang); assert.equal(result.reference, id); assert.equal(result.overflow, false); assert.equal(result.forged, false); assert.equal(result.answeringHidden, true);

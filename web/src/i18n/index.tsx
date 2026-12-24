@@ -1,9 +1,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { TranslationKey } from './en';
+import { fill } from './fill.ts';
+import { firstLocale, languageOf, type Locale } from './languages.ts';
+import { keepRouteWords } from './routeWords.ts';
 
-// A small, dependency-free i18n layer. Two primary locales (tr, en) ship
-// complete; adding another is just another catalog. Strings never live in
-// components — they come from a key here (see docs/CONVENTIONS.md).
+// A small, dependency-free i18n layer. The languages are listed in
+// ./languages.ts. English and Turkish are written by hand, in parts; every
+// other language's files are written by scripts/translations.mjs and listed in
+// ./more. Strings never live in components — they come from a key here (see
+// docs/CONVENTIONS.md).
 //
 // The catalogue arrives in two parts, and the order matters (register R-060).
 // The SHELL part is the copy the application cannot draw a first screen
@@ -20,8 +25,8 @@ import type { TranslationKey } from './en';
 // waits for the screen part the same way it already waits for its own bundle,
 // so there is no window in which a key can render as its own name.
 //
-// Küçük, bağımlılıksız bir i18n katmanı. İki öncelikli yerel ayar (tr, en)
-// eksiksiz gelir; başka bir dil eklemek yalnızca yeni bir katalogdur.
+// Küçük, bağımlılıksız bir i18n katmanı. Diller ./languages.ts içindedir;
+// İngilizce ve Türkçe elle, ötekiler scripts/translations.mjs ile yazılır.
 // Metinler bileşenlerde yaşamaz — buradaki bir anahtardan gelir
 // (bkz. docs/CONVENTIONS.md).
 //
@@ -32,19 +37,13 @@ import type { TranslationKey } from './en';
 // formundan önce değil, o ekranların yanında getirilir. Bir ekran yarı yüklü
 // katalogla çizilmez: sayfa içeriği, kendi paketini beklediği gibi ekran
 // parçasını da bekler.
-export type Locale = 'tr' | 'en';
+export type { Locale };
 type Catalog = Partial<Record<TranslationKey, string>>;
 
 const STORAGE_KEY = 'celikpanel.lang';
-const bootstrapLabels: Record<Locale, { loading: string; reload: string }> = {
-    en: { loading: 'Loading…', reload: 'Reload CelikPanel' },
-    tr: { loading: 'Yükleniyor…', reload: 'CelikPanel’i yeniden yükle' },
-};
 
 function detectLocale(): Locale {
-    const stored = readStoredLocale();
-    if (stored === 'tr' || stored === 'en') return stored;
-    return navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+    return firstLocale(readStoredLocale(), navigator.language);
 }
 
 function readStoredLocale(): string | null {
@@ -75,15 +74,26 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
+// A language that is neither English nor Turkish: its files are named in ./more,
+// fetched only when such a language is chosen.
+async function moreLanguage(locale: Exclude<Locale, 'en' | 'tr'>) {
+    const language = (await import('./more')).moreLanguages[locale];
+    if (!language) throw new Error(`no catalogue for ${locale}`);
+    return language;
+}
+
 async function loadShell(locale: Locale): Promise<Catalog> {
     // The screen-part list is fetched beside the shell; loadScreens awaits the
     // same fetch (and reports its failure) once the shell is in.
     // Ekran parçası listesi kabukla birlikte getirilir.
-    void screenPartList();
+    if (locale === 'en' || locale === 'tr') void screenPartList();
     if (locale === 'tr') {
         return (await import('./tr')).tr;
     }
-    return (await import('./en')).en;
+    if (locale === 'en') {
+        return (await import('./en')).en;
+    }
+    return (await (await moreLanguage(locale)).shell()).shell;
 }
 
 // The screen parts (one directory per group of screens under ./screens) and
@@ -112,6 +122,12 @@ function screenPartList(): Promise<typeof import('./screenParts')> {
 }
 
 async function loadScreens(locale: Locale): Promise<Catalog> {
+    if (locale !== 'en' && locale !== 'tr') {
+        const language = await moreLanguage(locale);
+        const [{ screens }, { routes }] = await Promise.all([language.screens(), language.routes()]);
+        keepRouteWords(locale, routes);
+        return screens;
+    }
     const { screenParts } = await screenPartList();
     const loaded = await Promise.all(screenParts[locale].map((load) => load()));
     return Object.assign({}, ...loaded.map((part) => Object.values(part)[0] as Catalog));
@@ -129,7 +145,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const [loadFailed, setLoadFailed] = useState(false);
     const [screensFailed, setScreensFailed] = useState(false);
     const activeLocale = loaded?.locale;
-    const boot = bootstrapLabels[targetLocale];
+    const boot = languageOf(targetLocale);
 
     useEffect(() => {
         if (activeLocale === targetLocale) return;
@@ -205,21 +221,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         if (typeof document === 'undefined' || !document.documentElement) return;
         document.documentElement.lang = drawnLocale;
+        document.documentElement.dir = languageOf(drawnLocale).dir;
     }, [drawnLocale]);
 
     const setLocale = (l: Locale) => {
         setTargetLocale(l);
     };
 
-    const t = (key: TranslationKey, vars?: Record<string, string | number>) => {
-        let text = loaded?.catalog[key] ?? key;
-        if (vars) {
-            for (const [name, value] of Object.entries(vars)) {
-                text = text.replace(new RegExp(`\\{${name}\\}`, 'g'), String(value));
-            }
-        }
-        return text;
-    };
+    const t = (key: TranslationKey, vars?: Record<string, string | number>) => fill(loaded?.catalog[key] ?? key, vars, loaded?.locale);
 
     if (!loaded) {
         if (loadFailed) {

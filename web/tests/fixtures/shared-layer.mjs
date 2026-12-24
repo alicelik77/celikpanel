@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { kitTable } from './kit.mjs';
+import { languageModule } from './languages.mjs';
 
 // The shared remote-state layer, compiled from source for a mounted test:
 // lib/remote.ts, lib/hostingCapabilities.ts, lib/apiError.ts and the REAL
@@ -63,7 +64,7 @@ const lazyPartBodies = {
 
 export function compileSource(path, resolve) {
   let compiled = ts.transpileModule(read(path), { compilerOptions }).outputText
-    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : /\/readyPlans(\.ts)?$/.test(specifier) ? readyPlansURL() : resolve(specifier)}'`);
+    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : /\/readyPlans(\.ts)?$/.test(specifier) ? readyPlansURL() : languageModule(specifier) ?? resolve(specifier)}'`);
   for (const [specifier, names] of Object.entries(alpha128LazyParts)) {
     const empty = dataModule(names.map((name) => `export const ${name} = () => null;`).join(' '));
     compiled = compiled.split(`import('${specifier}')`).join(`import('${empty}')`);

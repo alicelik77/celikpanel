@@ -1,15 +1,14 @@
 import { enDomainOps, type DomainOpsKey } from './domainOps/en';
 import { trDomainOps } from './domainOps/tr';
 import { useI18n } from './index';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy (alpha.128, like ./monitoringAlerts.ts): the domain
 // health strip and the action log. Changing language still reads the same
 // I18nProvider locale; the shell catalogue does not grow.
 // Sayfaya bağlı metin: dil değişince aynı I18nProvider yerel ayarı okunur.
 export function domainOpsTranslation(locale: string | undefined, key: DomainOpsKey, values?: Record<string, string | number>): string {
-    let value: string = (locale === 'tr' ? trDomainOps : enDomainOps)[key] ?? enDomainOps[key] ?? key;
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('domainOps', locale ?? 'en', key, values, enDomainOps, trDomainOps) ?? key;
 }
 
 export function isDomainOpsKey(key: string): key is DomainOpsKey {

@@ -39,10 +39,9 @@ export function HelpButton({ serviceId, kind, name }: { serviceId: string; kind?
         if (!open) return;
         let current = true;
         setHelp({ state: 'loading' });
-        import('../help/serviceHelp').then(
-            (module) => {
+        import('../help/serviceHelp').then((module) => module.serviceHelpIn(serviceId, kind ?? 'service', locale)).then(
+            (found) => {
                 if (!current) return;
-                const found = module.getServiceHelp(serviceId, kind ?? 'service', locale);
                 setHelp(found ? { state: 'known', help: found } : { state: 'unknown' });
             },
             () => {

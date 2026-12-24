@@ -163,10 +163,9 @@ export function systemUpdateTrackingText(tracking: SystemUpdateTracking, lastMes
 // its zone, in the interface language (as the update card's other times).
 // Guncelleme ekranlarindaki saat tarayicinin yerel saatidir ve dilimiyle yazilir.
 export function systemUpdateClockTime(at: number, locale: string): string {
-    const tag = locale === 'tr' ? 'tr-TR' : 'en-US';
     try {
-        return new Date(at).toLocaleTimeString(tag, { timeZoneName: 'short' });
+        return new Date(at).toLocaleTimeString(locale, { timeZoneName: 'short' });
     } catch {
-        return new Date(at).toLocaleTimeString(tag);
+        return new Date(at).toLocaleTimeString(locale);
     }
 }

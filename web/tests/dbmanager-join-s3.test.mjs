@@ -6,6 +6,7 @@ import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
+import { languageModule } from './fixtures/languages.mjs';
 import { readApiError } from '../src/lib/apiError.ts';
 import { enDbManager } from '../src/i18n/dbManager/en.ts';
 import { trDbManager } from '../src/i18n/dbManager/tr.ts';
@@ -36,7 +37,7 @@ const guidanceURL = dataURL(compile(read('../src/lib/componentOperationGuidance.
 const stateURL = dataURL(compile(read('../src/lib/dbManagerState.ts')));
 const enURL = dataURL(compile(read('../src/i18n/dbManager/en.ts')));
 const trURL = dataURL(compile(read('../src/i18n/dbManager/tr.ts')));
-const wordsURL = dataURL(compile(read('../src/i18n/dbManager.ts')).replace(/from ['"]\.\/dbManager\/(en|tr)['"]/g, (_, half) => `from '${half === 'en' ? enURL : trURL}'`));
+const wordsURL = dataURL(compile(read('../src/i18n/dbManager.ts')).replace(/from ['"]\.\/dbManager\/(en|tr)['"]/g, (_, half) => `from '${half === 'en' ? enURL : trURL}'`).replace("from './routeWords.ts'", `from '${languageModule('./routeWords.ts')}'`));
 const stubURL = dataURL(`import React from '${reactURL}';
 export const useI18n = () => ({ t: (key, vars = {}) => key + (Object.keys(vars).length ? ' ' + JSON.stringify(vars) : ''), locale: globalThis.overlayLocale });
 export const Button = (props) => React.createElement('button', props);

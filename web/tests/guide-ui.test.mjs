@@ -198,7 +198,9 @@ test('the guide part is registered like every screen part and budgeted', () => {
 
 test('the guide arrives as an index, then the opened chapter; nothing is fetched twice', async () => {
     const load = read('../src/help/guide/load.ts');
-    assert.match(load, /'customer\.tr': \(\) => import\('\.\/gen\/customer\.tr'\)/);
+    assert.match(read('../src/help/guide/gen/loaders.ts'), /'customer\.tr': \(\) => import\('\.\/customer\.tr'\)/);
+    // A language whose chapters are not written yet reads the English guide.
+    assert.match(load, /guideIndexes\[`\$\{role\}\.\$\{locale\}`\] \?\? guideIndexes\[`\$\{role\}\.en`\]/);
     assert.match(load, /cached\(`chapter:\$\{locale\}:\$\{entry\.id\}`, \(\) => entry\.load\(\)/);
     assert.match(load, /found\.catch\(\(\) => cache\.delete\(key\)\)/);
     for (const view of ['GuideDrawer', 'GuidePage']) {

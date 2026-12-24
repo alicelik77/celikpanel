@@ -7,8 +7,11 @@
 // Kılavuzun verisi: rol ve dil başına küçük bir dizin, bölüm ve dil başına
 // bir parça; bölümler roller arasında paylaşılır.
 
+import type { Locale } from '../../i18n/languages';
+
 export type GuideRole = 'admin' | 'reseller' | 'customer';
-export type GuideLocale = 'en' | 'tr';
+// A language whose chapters are not written yet reads the English guide (load.ts).
+export type GuideLocale = Locale;
 
 /** Inline text: a plain string, or a run of strings and marks. */
 export type GuideInline = string | Array<string | GuideMark>;

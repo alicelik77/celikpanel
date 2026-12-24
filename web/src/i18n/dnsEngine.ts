@@ -1,3 +1,5 @@
+import { routeWord } from './routeWords.ts';
+
 // DNS engine copy is route-scoped so the sizeable safety and impact text does not
 // become part of the panel's critical boot bundle. English defines the closed key
 // set; Turkish must provide every exact key at compile time.
@@ -431,16 +433,9 @@ export const dnsEngineTr: Record<DNSEngineCopyKey, string> = {
 };
 
 export function dnsEngineText(
-    locale: 'en' | 'tr',
+    locale: string,
     key: DNSEngineCopyKey,
     vars?: Record<string, string | number>,
 ): string {
-    const catalog: Record<DNSEngineCopyKey, string> = locale === 'tr' ? dnsEngineTr : dnsEngineEn;
-    let text = catalog[key];
-    if (vars) {
-        for (const [name, value] of Object.entries(vars)) {
-            text = text.split(`{${name}}`).join(String(value));
-        }
-    }
-    return text;
+    return routeWord('dnsEngine', locale, key, vars, dnsEngineEn, dnsEngineTr) ?? key;
 }

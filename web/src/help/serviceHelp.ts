@@ -17,6 +17,8 @@
 // durur ki bir düzeltme tek dili güncelleyip öbürünü sessizce unutamasın.
 // Her bileşenin her zaman yardımı vardır: özel kayıt ya da türünün geneli.
 
+import type { Locale } from '../i18n/languages';
+
 export interface HelpContent {
     /** What is this component, in 2-3 plain sentences. */
     what: string;
@@ -951,4 +953,39 @@ export function getServiceHelp(serviceId: string, kind: string, locale: string):
     const entry = SERVICE_HELP[serviceId] ?? GENERIC_HELP[kind] ?? GENERIC_HELP['service'];
     if (!entry) return null;
     return locale === 'tr' ? entry.tr : entry.en;
+}
+
+/**
+ * Every English help text under a name of its own (`bind.tips.0`), as
+ * scripts/translations.mjs hands them out and as another language's file holds
+ * them (src/i18n/more/<language>/help.ts).
+ */
+export function helpTexts(locale: 'en' | 'tr'): Record<string, string> {
+    const texts: Record<string, string> = {};
+    for (const [group, entries] of [['', SERVICE_HELP], ['generic.', GENERIC_HELP]] as const) {
+        for (const [id, entry] of Object.entries(entries)) eachText(entry[locale], `${group}${id}`, (name, text) => { texts[name] = text; return text; });
+    }
+    return texts;
+}
+
+/** The help of a component in the reader's language; another language's texts are fetched here. */
+export async function serviceHelpIn(serviceId: string, kind: string, locale: Locale): Promise<HelpContent | null> {
+    if (locale === 'en' || locale === 'tr') return getServiceHelp(serviceId, kind, locale);
+    const texts = await (await import('../i18n/more')).moreLanguages[locale]?.help();
+    return translatedHelp(serviceId, kind, texts?.help ?? {});
+}
+
+/** The help of a component in a language whose texts are `texts`; a missing text stays English. */
+export function translatedHelp(serviceId: string, kind: string, texts: Record<string, string>): HelpContent | null {
+    const id = SERVICE_HELP[serviceId] ? serviceId : `generic.${GENERIC_HELP[kind] ? kind : 'service'}`;
+    const entry = getServiceHelp(serviceId, kind, 'en');
+    return entry && eachText(entry, id, (name, text) => texts[name] ?? text);
+}
+
+function eachText(help: HelpContent, id: string, take: (name: string, text: string) => string): HelpContent {
+    return {
+        what: take(`${id}.what`, help.what),
+        tips: help.tips.map((tip, i) => take(`${id}.tips.${i}`, tip)),
+        troubleshoot: help.troubleshoot.map((row, i) => ({ symptom: take(`${id}.symptom.${i}`, row.symptom), fix: take(`${id}.fix.${i}`, row.fix) })),
+    };
 }

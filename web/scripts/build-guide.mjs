@@ -1,10 +1,15 @@
 // The user guide's build (alpha.119). It reads docs/guide/{en,tr}/NN-slug.md,
 // refuses anything outside the format of docs/guide/FORMAT.md, and writes:
-//   - web/src/help/guide/gen/<role>.<locale>.ts: six lazy chunks, one per role
-//     and language, each with its chapters, topics and search index;
+//   - web/src/help/guide/gen/<role>.<locale>.ts: lazy chunks, one per role
+//     and language, each with its chapters, topics and search index, and
+//     gen/loaders.ts, which names them;
 //   - download-portal/guide/: the same chapters as static pages for
 //     celikpanel.net, and manifest.sha256, the reviewed list the portal build
 //     copies and checks.
+// English and Turkish are written by hand. Another language's chapters are
+// written by scripts/translations.mjs into docs/guide/<language>/; once that
+// folder is there, it is held to the same rules. celikpanel.net gets its pages
+// when the page's own words (PORTAL below) exist in the language too.
 // No dependency: the parser below accepts only the documented subset.
 //
 //   node scripts/build-guide.mjs          write the generated files
@@ -17,9 +22,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fold, wordsOf } from '../src/help/guide/search.ts';
+import { languages } from '../src/i18n/languages.ts';
 
 export const ROLES = ['admin', 'reseller', 'customer'];
 export const LOCALES = ['en', 'tr'];
+/** English, Turkish and every other language whose chapters are there. */
+export function guideLocales(guideDir) {
+    return [...LOCALES, ...languages.map(({ code }) => code).filter((code) => !LOCALES.includes(code) && existsSync(join(guideDir, code)))];
+}
 const FIELDS = ['id', 'title', 'roles', 'topics', 'keywords'];
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ANCHOR = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -430,7 +440,7 @@ function linkMark(target, label, state, n) {
 export function readGuide(guideDir) {
     const errors = [];
     const locales = {};
-    for (const locale of LOCALES) {
+    for (const locale of guideLocales(guideDir)) {
         const dir = join(guideDir, locale);
         locales[locale] = [];
         if (!existsSync(dir)) {
@@ -451,8 +461,8 @@ export function readGuide(guideDir) {
             locales[locale].push({ ...chapter, file, order: match[1], name });
         }
     }
-    for (const locale of LOCALES) checkLocale(locales[locale], errors);
-    checkParity(locales, errors);
+    for (const locale of Object.keys(locales)) checkLocale(locales[locale], errors);
+    for (const locale of Object.keys(locales).slice(1)) checkParity(locales, 'en', locale, errors);
     return { locales, errors };
 }
 
@@ -485,8 +495,7 @@ function checkLocale(chapters, errors) {
     }
 }
 
-function checkParity(locales, errors) {
-    const [first, second] = LOCALES;
+function checkParity(locales, first, second, errors) {
     const a = new Map(locales[first].map((chapter) => [chapter.name, chapter]));
     const b = new Map(locales[second].map((chapter) => [chapter.name, chapter]));
     for (const name of a.keys()) if (!b.has(name)) errors.push(`${first}/${name}: has no ${second}/${name}`);
@@ -624,6 +633,15 @@ export default guide;
 `;
 }
 
+function loadersSource(locales) {
+    return `${GENERATED('*')}import type { GuideIndex } from '../types';
+
+export const guideIndexes: Record<string, () => Promise<{ default: GuideIndex }>> = {
+${ROLES.flatMap((role) => locales.map((locale) => `    '${role}.${locale}': () => import('./${role}.${locale}'),`)).join('\n')}
+};
+`;
+}
+
 function chapterSource(chapter, locale) {
     const blocks = chapter.blocks.map((block) => `    ${JSON.stringify(block)},`).join('\n');
     return `${GENERATED(locale)}import type { GuideChapter } from '../../types';
@@ -751,7 +769,7 @@ function firstParagraph(chapter) {
 
 function portalPages(locales) {
     const files = {};
-    for (const locale of LOCALES) {
+    for (const locale of Object.keys(locales).filter((code) => PORTAL[code])) {
         const words = PORTAL[locale];
         const chapters = locales[locale];
         files[`${locale}/index.html`] = page(words, {
@@ -813,7 +831,7 @@ export function buildGuide({ repoRoot }) {
     const guideDir = join(repoRoot, 'docs', 'guide');
     const { locales, errors } = readGuide(guideDir);
     const notes = [];
-    for (const locale of LOCALES) {
+    for (const locale of Object.keys(locales)) {
         const claimed = new Set(locales[locale].flatMap((chapter) => chapter.topics.map((t) => t.topic)));
         for (const { topic, file } of sourceTopics(join(repoRoot, 'web', 'src'))) {
             if (!claimed.has(topic)) errors.push(`web/src/${file}: topic "${topic}" is claimed by no ${locale} chapter`);
@@ -825,7 +843,8 @@ export function buildGuide({ repoRoot }) {
     }
     const files = new Map();
     if (errors.length > 0) return { files, errors: [...new Set(errors)], notes };
-    for (const locale of LOCALES) {
+    files.set('web/src/help/guide/gen/loaders.ts', loadersSource(Object.keys(locales)));
+    for (const locale of Object.keys(locales)) {
         for (const role of ROLES) {
             files.set(`web/src/help/guide/gen/${role}.${locale}.ts`, indexSource(indexFor(locales[locale], role, locale)));
         }

@@ -756,7 +756,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
 // Görevin son çalışması, sonraki çalışması ve yazdığı son satırlar.
 function TaskRunLine({ run, locale, admin }: { run: TaskRun; locale: string; admin: boolean }) {
     const { t } = useI18n();
-    const time = run.started_at ? formatDateTime(run.started_at, locale as 'en' | 'tr') : '';
+    const time = run.started_at ? formatDateTime(run.started_at, locale) : '';
     const seconds = run.seconds !== undefined ? (run.seconds < 10 ? run.seconds.toFixed(1) : String(Math.round(run.seconds))) : '0';
     const said = run.state === 'never' ? t('stasks.run.never')
         : run.state === 'running' ? t('stasks.run.running', { time })
@@ -769,7 +769,7 @@ function TaskRunLine({ run, locale, admin }: { run: TaskRun; locale: string; adm
         <div className="mt-2 text-xs text-fg-muted" data-cron-run={run.state}>
             <p className={run.state === 'failed' ? 'text-danger' : run.state === 'skipped' ? 'text-warning' : undefined}>
                 {said}
-                {run.next_at && <> {t('stasks.next', { time: formatDateTime(run.next_at, locale as 'en' | 'tr') })}</>}
+                {run.next_at && <> {t('stasks.next', { time: formatDateTime(run.next_at, locale) })}</>}
             </p>
             {(run.output ?? []).length > 0 && (
                 <details className="mt-1">

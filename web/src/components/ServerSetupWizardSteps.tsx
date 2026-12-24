@@ -173,8 +173,8 @@ export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, c
     onMailServerRemoved?: (removed: boolean) => void;
 }) {
     const { t, locale } = useSetupWizardI18n();
-    // The name sits mid-sentence in English ("What will this server (x) do?"); Turkish starts the sentence with it.
-    const titleServer = locale === 'en' ? server.charAt(0).toLowerCase() + server.slice(1) : server;
+    // The name sits mid-sentence ("What will this server (x) do?"); Turkish starts the sentence with it, German writes it with a capital.
+    const titleServer = locale !== 'tr' && locale !== 'de' ? server.charAt(0).toLowerCase() + server.slice(1) : server;
     const installs = (role: 'web' | 'mail') => catalog ? [...setupComponentClosure(setupRolePreset(role, catalog), catalog)].map(id => componentName(catalog.components.find(row => row.id === id) ?? id, t)).join(', ') : '…';
     const cards: { role: keyof SetupRoles; title: TranslationKey; help: TranslationKey; brings: string }[] = [
         { role: 'web', title: 'setup.v2.role.web', help: 'setup.v2.role.web.help', brings: installs('web') },

@@ -303,7 +303,7 @@ function elapsedText(
     });
 }
 
-function operationTimestamp(value: string, locale: 'en' | 'tr'): string {
+function operationTimestamp(value: string, locale: string): string {
     return formatDateTime(new Date(value), locale, {});
 }
 
