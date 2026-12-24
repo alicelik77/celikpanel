@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/enginebridge"
+	"github.com/alicelik/celikpanel/internal/netguard"
 	"github.com/alicelik/celikpanel/internal/remotebackup"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -130,6 +132,86 @@ func TestMailRemoteChecksAfterABrokenConnection(t *testing.T) {
 	f.steps()
 	if box := f.box(t, "mailboxes", addressOne); box["state"] != "current" || box["newest_at"] == nil || !slices.Contains(f.works(), "send 9931") {
 		t.Fatalf("it was not sent again: %v", box)
+	}
+}
+
+// remoteLine is one connection to the place: it is dead once the place lost
+// its power, also after the place is back.
+type remoteLine struct {
+	*memStore
+	dead *atomic.Bool
+}
+
+func (l remoteLine) broke() error {
+	if l.dead.Load() {
+		return remoteBroken()
+	}
+	return nil
+}
+
+func (l remoteLine) Put(ctx context.Context, key string, r io.Reader) (remotebackup.PutResult, error) {
+	if err := l.broke(); err != nil {
+		return remotebackup.PutResult{}, err
+	}
+	return l.memStore.Put(ctx, key, r)
+}
+
+func (l remoteLine) List(ctx context.Context, prefix string) ([]remotebackup.Object, error) {
+	if err := l.broke(); err != nil {
+		return nil, err
+	}
+	return l.memStore.List(ctx, prefix)
+}
+
+func (l remoteLine) Delete(ctx context.Context, key string) error {
+	if err := l.broke(); err != nil {
+		return err
+	}
+	return l.memStore.Delete(ctx, key)
+}
+
+// The place loses its power during a send and comes back: the send goes on
+// over a new connection, and so does the check after it, at once. A place
+// that stays away is said as before.
+func TestMailRemoteChecksOverANewConnection(t *testing.T) {
+	f := startedMailRemote(t)
+	f.exec(t, `UPDATE mail_remote_stores SET retired = 1 WHERE account_id = ?`, nightBoxTwo)
+	var lines []*atomic.Bool
+	gone := false
+	openRemoteBackupStore = func(context.Context, string, remoteDestinationConfig, remoteDestinationSecret, string, *netguard.Guard) (remotebackup.Store, error) {
+		if gone {
+			return nil, remoteBroken()
+		}
+		lines = append(lines, &atomic.Bool{})
+		return remoteLine{f.store, lines[len(lines)-1]}, nil
+	}
+	ask, stays := f.asking(t), false
+	f.before = func(work transport.MailEngineRunRequest) {
+		if work.Work != transport.MailEngineSend || work.Mailbox.AccountID != nightBoxOne {
+			return
+		}
+		put := func() int {
+			return ask(context.Background(), http.MethodPost, "data/"+remoteCopyID("x"), "x")
+		}
+		// Every run takes a lock and takes it back at its end.
+		ask(context.Background(), http.MethodPost, "locks/"+remoteCopyID("mine"), "mine")
+		for _, line := range lines {
+			line.Store(true)
+		}
+		if put(); put() != http.StatusOK {
+			t.Error("the send did not go on over a new connection")
+		}
+		ask(context.Background(), http.MethodDelete, "locks/"+remoteCopyID("mine"), "")
+		gone = stays
+	}
+	f.nextDay()
+	if box := f.box(t, "mailboxes", addressOne); box["state"] != "current" || box["newest_at"] != mailNightStamp(f.now) {
+		t.Fatalf("after the place was back: %v", box)
+	}
+	stays = true
+	f.nextDay()
+	if box := f.box(t, "mailboxes", addressOne); box["state"] != "problem" || box["code"] != "REMOTE_UNREACHABLE" || box["kept"] == true {
+		t.Fatalf("a place that stays away: %v", box)
 	}
 }
 
