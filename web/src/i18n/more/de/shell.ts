@@ -288,7 +288,7 @@ export const shell: Record<string, string> = {
     'common.itemsTotalOne': '1 Eintrag', // d1ecad4a
     'common.itemsTotal': '{n} Einträge', // 9d073515
     'common.remove': 'Entfernen', // c3812fc4
-    'common.home': 'Startseite', // 3a786953
+    'common.home': 'Übersicht', // 3a786953
     'services.notChecked': 'Noch nicht geprüft', // 881d23f6
     'common.copy': 'Kopieren', // e21f935f
     'nav.vpn': 'VPN', // 2762a067

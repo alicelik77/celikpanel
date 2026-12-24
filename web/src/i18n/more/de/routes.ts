@@ -1955,7 +1955,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pacc.idle': 'Nach dieser Zeit ohne Nutzung abmelden', // 511e25c9
         'pacc.idleHint': 'Tippen, Klicken und Änderungen zählen als Nutzung; Seiten, die sich von selbst aktualisieren, nicht.', // 95543c31
         'pacc.minutes': '{n} Minuten', // 9a36ae74
-        'pacc.hours': '{n} Stunden', // e2f49aad
+        'pacc.hours': '{n} {n|one=Stunde|other=Stunden}', // e2f49aad
         'pacc.list': 'Adressen der Administratoren', // ebd0d844
         'pacc.listHint': 'Eine IP-Adresse oder ein Netzwerk pro Zeile (zum Beispiel 203.0.113.7 oder 203.0.113.0/24). Leer: Administratoren dürfen sich von überall anmelden.', // c27c8eed
         'pacc.yourAddress': 'Ihre jetzige Adresse: {address}', // 21dd5837

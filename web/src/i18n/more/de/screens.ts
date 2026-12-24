@@ -2966,7 +2966,7 @@ export const screens: Record<string, string> = {
     'dnsov.mail.confirmBody': 'Der MX-Eintrag nennt jetzt {old}; danach nennt er {host}. Server, die den alten Eintrag gelesen haben, können ihn noch bis zu {ttl} lang verwenden (seine TTL); danach kommt neue Mail für {domain} auf {server} an und nicht mehr auf Ihrem alten Mailserver. Erstellen Sie zuerst die Postfächer auf {server}: Mail an eine Adresse ohne Postfach wird abgelehnt. Mail, die schon auf dem alten Server liegt, bleibt dort.', // f4fec025
     'dnsov.ttl.seconds': '{n} Sekunden', // 996a4adc
     'dnsov.ttl.minutes': '{n} Minuten', // 9a36ae74
-    'dnsov.ttl.hours': '{n} Stunden', // e2f49aad
+    'dnsov.ttl.hours': '{n} {n|one=Stunde|other=Stunden}', // e2f49aad
     'dnsov.ttl.oneHour': 'eine Stunde', // beac0887
     'dnsov.ttl.oneMinute': 'eine Minute', // de2701f4
     'dnsov.mail.savedNotPublished': 'Der MX-Eintrag ist in der Liste gespeichert und nennt {host}, konnte aber noch nicht auf dem DNS-Server veröffentlicht werden. Öffnen Sie unten „Erweitert“, um den Zustand des DNS-Programms zu sehen; der gespeicherte Eintrag wird mit der nächsten Veröffentlichung veröffentlicht.', // f9225ac3
