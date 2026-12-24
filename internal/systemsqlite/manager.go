@@ -26,6 +26,7 @@ const (
 	defaultCleanupInterval  = 30 * time.Second
 	defaultMaxSnapshotBytes = int64(2 << 30)
 	defaultFreeSpaceFloor   = int64(512 << 20)
+	snapshotSpareBytes      = int64(64 << 20)
 	snapshotDirectoryPrefix = "celikpanel-system-sqlite-"
 	maxForeignKeyViolations = 10_000
 	maxIntegrityMessage     = 512
@@ -285,9 +286,6 @@ func (manager *Manager) CreateSnapshot(
 	if err := manager.ensureSnapshotStorage(); err != nil {
 		return SnapshotInfo{}, errors.New("private snapshot storage is not available")
 	}
-	if err := manager.ensureSnapshotCapacity(); err != nil {
-		return SnapshotInfo{}, err
-	}
 
 	source, err := openManagedSource(definition.Path, false)
 	if err != nil {
@@ -296,6 +294,10 @@ func (manager *Manager) CreateSnapshot(
 	defer source.close()
 	if source.info.Size() > manager.maxSnapshotBytes {
 		return SnapshotInfo{}, errors.New("managed database exceeds the snapshot size limit")
+	}
+	limits := manager.snapshotLimits(definition.Path, source.info.Size())
+	if err := manager.ensureSnapshotCapacity(limits.MaxBytes); err != nil {
+		return SnapshotInfo{}, err
 	}
 
 	directory, err = os.MkdirTemp(manager.snapshotRoot, snapshotDirectoryPrefix)
@@ -316,10 +318,7 @@ func (manager *Manager) CreateSnapshot(
 			ctx,
 			definition,
 			targetFile,
-			SnapshotLimits{
-				MaxBytes:       manager.maxSnapshotBytes,
-				FreeSpaceFloor: manager.freeSpaceFloor,
-			},
+			limits,
 		)
 		closeErr := targetFile.Close()
 		if operationErr != nil {
@@ -743,13 +742,31 @@ func (manager *Manager) releaseSnapshotSlot() {
 	manager.mu.Unlock()
 }
 
-func (manager *Manager) ensureSnapshotCapacity() error {
+// snapshotLimits bounds a copy by the size the database has now, with room for
+// what is written meanwhile. The isolated worker makes its copy in /tmp first,
+// often a small piece of memory: only what this database needs is asked for
+// there. The disk the snapshot stays on keeps its own floor
+// (ensureSnapshotCapacity).
+//
+// snapshotLimits, kopyayı veritabanının şu andaki boyutuyla sınırlar; geçici
+// alandan yalnız bu veritabanının gerektirdiği kadar yer istenir.
+func (manager *Manager) snapshotLimits(path string, size int64) SnapshotLimits {
+	if wal, err := os.Lstat(path + "-wal"); err == nil {
+		size += wal.Size()
+	}
+	return SnapshotLimits{
+		MaxBytes:       min(2*size+snapshotSpareBytes, manager.maxSnapshotBytes),
+		FreeSpaceFloor: min(snapshotSpareBytes, manager.freeSpaceFloor),
+	}
+}
+
+func (manager *Manager) ensureSnapshotCapacity(maxBytes int64) error {
 	available, err := manager.availableBytes(manager.snapshotRoot)
 	if err != nil || available < 0 {
 		return errors.New("private snapshot storage capacity could not be verified")
 	}
 	required, ok := snapshotRequiredBytes(1, SnapshotLimits{
-		MaxBytes: manager.maxSnapshotBytes, FreeSpaceFloor: manager.freeSpaceFloor,
+		MaxBytes: maxBytes, FreeSpaceFloor: manager.freeSpaceFloor,
 	})
 	if !ok {
 		return errors.New("private snapshot storage capacity limits are invalid")
