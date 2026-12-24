@@ -901,8 +901,8 @@
     ],
     "spec.systems.v_html": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:208",
-        "says": "- On Ubuntu 26.04 a server was updated from beta.7 to this version from its"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:130",
+        "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",
@@ -1159,8 +1159,8 @@
     ],
     "systems.table.note": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:208",
-        "says": "- On Ubuntu 26.04 a server was updated from beta.7 to this version from its"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:130",
+        "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {
         "cite": "internal/supportdata/os-releases.json:4",
@@ -1659,8 +1659,8 @@
     ],
     "front.install.systems": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:208",
-        "says": "- On Ubuntu 26.04 a server was updated from beta.7 to this version from its"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:130",
+        "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",
