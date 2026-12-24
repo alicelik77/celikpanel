@@ -45,6 +45,26 @@ screen.**
 - **An SPF record that leaves out the IPv6 address** is named too, with the
   new value.
 
+### The mail records' buttons change only their own record
+
+- **"Add to DNS" for SPF could replace other TXT records.** Until beta.7 this
+  button on a domain's mail page overwrote every TXT record at the domain's
+  own name, a website or mail provider's verification record too. **If you
+  ever pressed it, look in the domain's DNS records whether a verification
+  record is missing,** and add it again; its value is on the page of the
+  service that asked for it.
+- **Now the buttons change only the record they are for.** An SPF record of
+  yours is completed: what it allows and how it ends stay, and only this
+  server's missing addresses are added. A new DMARC policy keeps the rest of
+  the record, for example your report address. A different DKIM record of
+  yours stays.
+- **The card shows the present and the new value** before you press. It no
+  longer calls an SPF record missing or wrong when it already covers this
+  server.
+- **Where the panel cannot do it safely,** for example with two SPF records at
+  one name, it changes nothing and says why, who acts, and what this server
+  needs.
+
 ### Ready plans
 
 - **Six plans come with the panel:** Starter, Standard and Pro for customers,
@@ -90,14 +110,19 @@ screen.**
   away by itself.
 - **When only the clearing of older copies fails,** the page says that the
   newest copy was sent and names the clearing by itself.
+- **The check after a broken connection** opens a new one. Until now it could go
+  over the broken one, fail, and wait ten minutes although the place was back.
 - **"Send now"** also sends a newer night's copy right after the last send.
 
-### Two more corrections
+### More corrections
 
 - **The result of bringing mail back** is still on the page after you reload
   it.
-- **"Download snapshot" of the system databases** no longer refuses a small
-  database on a server with a small `/tmp`.
+- **The mail backup page left open while the panel restarts,** for example
+  during an update, reads again by itself.
+- **"Download snapshot" of the system databases** no longer refuses to make the
+  snapshot of a small database on a server with a small `/tmp`. The file itself
+  still does not reach the browser; see "Known limits".
 
 ## What the update does by itself
 
@@ -146,6 +171,12 @@ server taken before the update.
 - **When the check of an IPv6 address gets no answer,** the short health line
   above a domain can still say that its mail is complete; "Deliverability
   health" says that the address could not be looked up.
+- **The file of "Download snapshot" of a system database is still refused** by
+  the panel's own sign-in check, after the snapshot was made. The databases are
+  not touched, and "Check integrity" and "Optimize" work.
+- **An SPF record that cannot be worked out** (a part that depends on the sender
+  or the recipient, or a DNS question without an answer) is left as it is and
+  is not called wrong.
 - **With a second DNS server,** that server's own names still get only their
   IPv4 record.
 - **A ready plan you changed without renaming it** loses the mark "Ready" but
@@ -169,8 +200,27 @@ form were tried with automated tests, and their pages were looked at in a real
 browser with sample data. The corrections of the remote copy were also tried
 with the real `restic`: an empty settings file, a wrong passphrase, a lost copy
 and a lock that came back were told apart and handled as written above. The
-storage there was a stand-in, not a real provider.
+storage there was a stand-in, not a real provider. The mail records' buttons
+were tried with automated tests, and their cards were looked at in a real
+browser with sample data; they were not pressed on a real server.
 
 ## Checked on real systems
 
-CHECK-SENTENCES-HERE
+- On Ubuntu 26.04 a server was updated from beta.7 to this version from its
+  own update screen. Mail, websites, webmail and DNS kept answering, and
+  plans, accounts and mailboxes were the same afterwards.
+- A customer put on a ready plan before PHP was installed could use PHP as
+  soon as it was added. An edited plan stayed edited and a deleted one stayed
+  deleted after a restart of the panel.
+- The mail server's missing IPv6 record was added once, about three minutes
+  after the start. Removed by hand, it did not come back after a restart of
+  the panel.
+- The other place lost its power in the middle of a send. The page said so
+  within a minute, sending went on by itself, and the newest copy could then
+  be restored completely from there.
+- After a restart of the whole server all services came back by themselves and
+  the next night was planned.
+- These were tried before the corrections of the mail records' buttons, of the
+  check after a broken connection and of the mail backup page left open; those
+  three were not tried on a real system.
+- Not tried with this version: Debian 13 and a real S3 provider.

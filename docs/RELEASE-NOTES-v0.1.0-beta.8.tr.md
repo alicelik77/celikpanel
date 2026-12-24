@@ -43,6 +43,25 @@ günceller.**
 - **IPv6 adresini içermeyen bir SPF kaydı** da yeni değeriyle birlikte
   gösterilir.
 
+### Posta kayıtlarının düğmeleri yalnız kendi kaydını değiştirir
+
+- **SPF için "DNS'e ekle" başka TXT kayıtlarını silebiliyordu.** Alan adının
+  posta sayfasındaki bu düğme beta.7'ye kadar, alan adının kendi adındaki
+  bütün TXT kayıtlarının üzerine yazıyordu; bir site ya da posta
+  sağlayıcısının doğrulama kaydı da buna dahildi. **Bu düğmeye bastıysanız
+  alan adının DNS kayıtlarında bir doğrulama kaydının eksik olup olmadığına
+  bakın** ve eksikse yeniden ekleyin; değeri, onu isteyen hizmetin
+  sayfasındadır.
+- **Artık her düğme yalnız kendi kaydını değiştirir.** Sizin SPF kaydınız
+  tamamlanır: izin verdikleri ve bitişi kalır, yalnız bu sunucunun eksik
+  adresleri eklenir. Yeni bir DMARC politikası kaydın geri kalanını, örneğin
+  rapor adresinizi korur. Sizin farklı bir DKIM kaydınız olduğu gibi kalır.
+- **Kart, düğmeye basmadan önce şu anki ve yeni değeri gösterir.** Bu sunucuyu
+  zaten kapsayan bir SPF kaydına artık eksik ya da yanlış demez.
+- **Panelin güvenle yapamadığı yerde,** örneğin bir adda iki SPF kaydı varsa,
+  hiçbir şey değişmez; kart nedenini, kimin ne yapacağını ve bu sunucuya neyin
+  gerektiğini söyler.
+
 ### Hazır planlar
 
 - **Panelle altı plan gelir:** müşteriler için Başlangıç, Standart ve Pro;
@@ -87,14 +106,20 @@ günceller.**
   kilit kendiliğinden kalkar.
 - **Yalnız eski kopyalar temizlenemiyorsa** sayfa en yeni kopyanın
   gönderildiğini söyler, temizliği ayrıca yazar.
+- **Kopan bir bağlantıdan sonraki denetim** artık yeni bir bağlantı açar. Şimdiye
+  kadar kopan bağlantıyı kullanıp başarısız olabiliyordu; yer geri geldiği hâlde
+  on dakika bekleniyordu.
 - **"Şimdi gönder",** son göndermenin hemen ardından da daha yeni bir gecenin
   kopyasını gönderir.
 
-### İki düzeltme daha
+### Başka düzeltmeler
 
 - **Geri getirilen postanın sonucu,** sayfayı yenileyince de yerinde durur.
+- **Panel yeniden başlarken,** örneğin bir güncellemede, açık bırakılan posta
+  yedekleri sayfası kendiliğinden yeniden okur.
 - **Sistem veritabanlarındaki "Anlık görüntüyü indir",** `/tmp` alanı küçük bir
-  sunucuda küçük bir veritabanını artık reddetmez.
+  sunucuda küçük bir veritabanının anlık görüntüsünü almayı artık reddetmez.
+  Dosyanın kendisi yine tarayıcıya ulaşmaz; "Bilinen sınırlar"a bakın.
 
 ## Güncelleme kendiliğinden ne yapar
 
@@ -144,6 +169,12 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
 - **Bir IPv6 adresinin denetimi yanıt alamazsa** alan adının üstündeki kısa
   sağlık satırı postayı yine de tam gösterebilir; "Teslim edilebilirlik sağlığı"
   adresin sorgulanamadığını söyler.
+- **Bir sistem veritabanının "Anlık görüntüyü indir" dosyasını,** anlık görüntü
+  alındıktan sonra panelin kendi oturum denetimi hâlâ reddeder. Veritabanlarına
+  dokunulmaz; "Bütünlüğü denetle" ve "Optimize et" çalışır.
+- **Sonucu hesaplanamayan bir SPF kaydı** (gönderene ya da alıcıya bağlı bir
+  bölüm ya da yanıtsız kalan bir DNS sorusu) olduğu gibi bırakılır ve ona yanlış
+  denmez.
 - **İkinci bir DNS sunucusu varsa** o sunucunun kendi adlarına yine yalnız IPv4
   kaydı yazılır.
 - **Adını değiştirmeden düzenlediğiniz bir hazır plan** "Hazır" işaretini
@@ -167,8 +198,26 @@ testlerle denendi; sayfalarına örnek verilerle gerçek bir tarayıcıda bakıl
 Uzak kopyanın düzeltmeleri gerçek `restic` programıyla da denendi: boş bir ayar
 dosyası, yanlış bir parola cümlesi, kaybolmuş bir kopya ve geri gelen bir kilit
 birbirinden ayırt edildi ve yukarıda yazıldığı gibi işlendi. Oradaki depo
-gerçek bir sağlayıcı değil, bir benzeriydi.
+gerçek bir sağlayıcı değil, bir benzeriydi. Posta kayıtlarının düğmeleri
+otomatik testlerle denendi, kartlarına örnek verilerle gerçek bir tarayıcıda
+bakıldı; gerçek bir sunucuda basılmadılar.
 
 ## Gerçek sistemlerde denenenler
 
-CHECK-SENTENCES-HERE
+- Ubuntu 26.04'te bir sunucu, kendi güncelleme ekranından beta.7'den bu sürüme
+  güncellendi. Posta, siteler, web postası ve DNS yanıt vermeyi sürdürdü;
+  planlar, hesaplar ve posta kutuları sonrasında aynıydı.
+- PHP kurulmadan önce hazır bir plana konan müşteri, PHP eklenir eklenmez onu
+  kullanabildi. Panel yeniden başlatıldıktan sonra düzenlenen plan
+  düzenlenmiş, silinen plan silinmiş kaldı.
+- Posta sunucusunun eksik IPv6 kaydı, açılıştan yaklaşık üç dakika sonra bir
+  kez eklendi. Elle silinince, panel yeniden başlatıldığında geri gelmedi.
+- Gönderme sürerken uzak yerin elektriği kesildi. Sayfa bunu bir dakika içinde
+  söyledi, gönderme kendiliğinden sürdü ve en yeni kopya oradan eksiksiz geri
+  yüklenebildi.
+- Sunucunun tamamı yeniden başlatıldıktan sonra bütün hizmetler kendiliğinden
+  geri geldi ve sıradaki gece planlandı.
+- Bunlar; posta kayıtlarının düğmelerindeki, kopan bağlantıdan sonraki
+  denetimdeki ve açık bırakılan posta yedekleri sayfasındaki düzeltmelerden
+  önce denendi. O üçü gerçek bir sistemde denenmedi.
+- Bu sürümle denenmeyenler: Debian 13 ve gerçek bir S3 sağlayıcısı.
