@@ -321,7 +321,7 @@ func (p *Panel) runServiceAppUninstall(ctx context.Context, native serviceAppNat
 	// R4a: the app is gone; its two ports leave the reach table at the next
 	// sync (site_reach.go).
 	markReachChanged()
-	p.virusDoorAfterRemoval(ctx, in.SiteID)
+	p.virusDoorAfterChange(ctx, in.SiteID)
 	return p.succeedServiceAppOperation(ctx, op.ID, message)
 }
 

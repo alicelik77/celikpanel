@@ -62,6 +62,7 @@ The program does the asking itself, and it decides what happens to a file with a
 
 - The permission counts for everything that runs with the website's account: its program, its PHP and its scheduled tasks. Other websites cannot use it.
 - It stays when you install the program again, and goes when the website is deleted. Restoring a backup of the website does not change it; a website created anew starts with it off.
+- Without the permission the server refuses the program's connection (“permission denied”), and the file is not checked. Let your program treat that, and every answer that ends in `ERROR`, as “not checked”, never as “clean”.
 - If the server has no virus scanner, the page says so. The program works normally; the scan counts by itself once the administrator has installed ClamAV.
 
 ## Certificates and HTTPS {#https}

@@ -28,18 +28,26 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 
 **Karar.**
 
-1. Tarayıcının kendi soketi kapalı kalır ve hiçbir sitenin hesabı tarayıcının grubuna girmez: oraya bağlanan,
-   eski bir clamd'yi durdurabilir, ona başka dosyaları okutabilir ya da onu meşgul edebilir.
+1. Posta taranırken tarayıcının kendi soketi bütün sitelere kapalıdır ve hiçbir sitenin hesabı tarayıcının
+   grubuna girmez: oraya bağlanan, eski bir clamd'yi durdurabilir, ona başka dosyaları okutabilir ya da onu
+   meşgul edebilir. Postanın taranmadığı yerde soket, tarayıcının paketi nasıl kurduysa öyledir ve bir site
+   kapıyı kullanmadan da ona ulaşabilir; anahtar orada yalnız CelikPanel'in kimi geçirdiğini söyler.
 2. Programlara bunun yerine bir kapı verilir: kendi soketi olan küçük bir süzgeç. `PING`, `VERSION` ve
-   `INSTREAM` geçer, başka her şey tarayıcıya varmadan reddedilir. Boyut, bağlantı ve süre sınırları vardır;
-   bir hesabın aynı anda tek taraması olur. Böylece hiçbir site ötekinin ya da postanın taramasını durduramaz.
+   `INSTREAM` geçer, başka her şey tarayıcıya varmadan reddedilir. Boyut, bağlantı, gönderme ve süre sınırları
+   vardır; bir hesabın aynı anda tek taraması olur, hepsi birlikte her iki işlemci için bir dosya, en az bir ve
+   hiçbir zaman dörtten çok olmamak üzere aynı anda taranır. Bütün yerler doluysa yeri olmayan bir hesap,
+   en çok yer tutan hesaptan bir yer alır; tarama sırası en uzun zamandır taratmamış hesabındır. Sınırlar
+   müşteriyi değil hesabı sayar: çok sitesi olan daha çok sıra alır, ama bütün yerleri tutamaz.
 3. Kimin geçebileceğini çekirdek söyler (bağlanan sürecin hesabı); karşılaştırıldığı tek listeyi sunucunun
-   sahibi okuyup düzenleyebilir. İzin sitenin hesabınındır, çünkü sitenin programları, PHP'si ve görevleri o
-   tek hesapla çalışır.
+   sahibi okuyup düzenleyebilir: `/etc/celikpanel-virus-door/list/accounts`. Listede olmayan hesabı çekirdek,
+   kapıya varmadan reddeder. Liste ve bir programın adını taşıyan dosyalar bütün sitelere kapalıdır, çünkü
+   sunucuda başka kimlerin olduğunu söylerler. İzin sitenin hesabınındır, çünkü sitenin programları, PHP'si ve
+   görevleri o tek hesapla çalışır.
 4. İzin, programın sayfasında bir anahtardır ve biri açana kadar kapalıdır. Sitenin kendi müşterisi açabilir;
    koddaki tek satır onu yalnız yöneticinin yapar (`virusDoorMayChange`).
 5. Kapı, kendi program dosyası ve listesi olan yerel bir servistir; panel ve Agent olmadan da sürer (D-022).
-   Tarayıcının olmaması bir programın başlamasını hiçbir zaman engellemez.
+   Tarayıcının olmaması bir programın başlamasını hiçbir zaman engellemez. Sahibinin kapattığı kapı kapalı
+   kalır; CelikPanel'in yarıda kalan kendi değişikliğini bir sonraki tamamlar (D-025).
 6. Kapı ClamAV'ın değil, antivirüs görevinindir (D-056): tarayıcının yarısı `clamAVDoorScanner`'dır; başka
    bir antivirüs yalnız o yarıyı getirir.
 

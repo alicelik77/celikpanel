@@ -1,12 +1,15 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,15 +37,22 @@ import (
 //     /usr/lib/celikpanel-virus-door, for the reason of the sandbox's helpers:
 //     it stays when CelikPanel goes. The folder is its own, for the helpers'
 //     folder is closed to the account the door runs with;
-//   - /etc/celikpanel-virus-door/accounts is the list of accounts that may
-//     pass, for the server's owner to read and edit. CelikPanel writes and
-//     removes only the lines with its mark;
+//   - /etc/celikpanel-virus-door/list/accounts is the list of accounts that
+//     may pass, for the server's owner to read and edit. CelikPanel writes and
+//     removes only the lines with its mark. A site's account must not learn
+//     who the others are, so only root enters the outer folder; the service
+//     is given the inner one, read-only, and a list that was replaced counts
+//     as one that was edited;
 //   - a drop-in of each program's unit gives it the variable with the socket's
 //     path. The unit's own environment file and a later drop-in of the owner's
 //     count over it, so a value set by hand stays without being looked for.
+//     Only root reads it, for the unit's name tells whose program it is.
 //
 // Everything is there only while a program may pass. A door its owner switched
 // off (systemctl disable) stays off, with its files, until they enable it.
+// That it was them is told by a record of its own in the Agent's ledger: it is
+// written after CelikPanel's enabling succeeded and removed before CelikPanel
+// disables, so a change that was cut short anywhere is finished by the next.
 //
 // A site's account is the measure: its programs, its PHP and its tasks run
 // with one account, and the kernel tells accounts apart, not programs.
@@ -61,6 +71,10 @@ const (
 	virusDoorDropIn = "10-" + virusDoorName + ".conf"
 	// virusDoorMark ends the lines of the list that are CelikPanel's.
 	virusDoorMark = "# CelikPanel"
+	// virusDoorEnabled is the kind of the ledger's record, under the .path
+	// unit's file: CelikPanel enabled the door, and the digest says with which
+	// program and units it runs.
+	virusDoorEnabled = "virus-door-enabled"
 )
 
 var (
@@ -70,7 +84,14 @@ var (
 	virusDoorRun     = runMailTLSCommand
 	// virusDoorOpenWait is how long a start waits for the door's first answer.
 	virusDoorOpenWait = 5 * time.Second
-	virusDoorUnits    = regexp.MustCompile(`^(celiksvc|celikrt|celikapp)-[1-9][0-9]*\.service$`)
+	// virusDoorListWait is how long the open door needs to read a new list:
+	// a program that starts at once is let in.
+	virusDoorListWait = 2 * virusdoor.DefaultLimits().Recheck
+	// virusDoorReloadOwed: systemd was not told of a change yet;
+	// virusDoorReloaded: it was told since the Agent's start, so nothing is
+	// left from a change that the Agent's end cut short.
+	virusDoorReloadOwed, virusDoorReloaded bool
+	virusDoorUnits                         = regexp.MustCompile(`^(celiksvc|celikrt|celikapp)-[1-9][0-9]*\.service$`)
 )
 
 // virusDoorScanner is what the door needs to know of an antivirus.
@@ -94,7 +115,8 @@ func virusDoorMode() bool {
 	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == virusDoorProgram
 }
 
-func virusDoorAccountsPath() string { return virusDoorConfDir + "/accounts" }
+func virusDoorListDir() string      { return virusDoorConfDir + "/list" }
+func virusDoorAccountsPath() string { return virusDoorListDir() + "/accounts" }
 func virusDoorProgramPath() string  { return filepath.Join(virusDoorProgDir, virusDoorProgram) }
 
 // virusDoorUnitFiles are the two units. The door needs no right but the
@@ -113,7 +135,10 @@ ConditionPathExists=`+s.socket+`
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=`+virusDoorProgramPath()+` --socket=`+virusDoorSocket+` --scanner=`+s.socket+` --accounts=`+virusDoorAccountsPath()+`
+ExecStart=`+virusDoorProgramPath()+` --socket=`+virusDoorSocket+` --scanner=`+s.socket+` --accounts=`+virusDoorConfDir+`/accounts
+# Only root enters `+virusDoorConfDir+` on the server; in its place the door
+# has the folder with the list, and nothing else of it.
+BindReadOnlyPaths=`+virusDoorListDir()+`:`+virusDoorConfDir+`
 Restart=always
 RestartSec=5
 # An account that exists only while the door runs. The group is the scanner's
@@ -176,7 +201,7 @@ WantedBy=multi-user.target
 }
 
 func virusDoorDropInFile(dir, unit string, s virusDoorScanner) mailVirusFile {
-	return mailVirusFile{path: filepath.Join(dir, unit+".d", virusDoorDropIn), header: virusDoorHeader, body: `# Tells the program where it may ask the virus scanner. The program's own
+	return mailVirusFile{path: filepath.Join(dir, unit+".d", virusDoorDropIn), header: virusDoorHeader, closed: true, body: `# Tells the program where it may ask the virus scanner. The program's own
 # environment and a drop-in of yours that sorts after this one count over it.
 [Service]
 Environment=` + s.variable + `=` + virusDoorSocket + `
@@ -194,7 +219,7 @@ func virusDoorList(current string, names []string) string {
 	}
 	var kept []string
 	for _, line := range strings.Split(strings.TrimRight(current, "\n"), "\n") {
-		if virusdoor.AccountOnLine(line) == "" || !strings.HasSuffix(strings.TrimSpace(line), virusDoorMark) {
+		if !virusDoorOurs(line) {
 			kept = append(kept, line)
 		}
 	}
@@ -204,17 +229,45 @@ func virusDoorList(current string, names []string) string {
 	return strings.Join(kept, "\n") + "\n"
 }
 
-// makeVirusDoorDir makes a folder the door's own account may enter, whatever
-// the Agent's umask. One that is there is its owner's and stays as it is.
-func makeVirusDoorDir(dir string) error {
-	switch err := os.Mkdir(dir, 0o755); {
+// virusDoorOurs says whether a line of the list names an account and is
+// CelikPanel's.
+func virusDoorOurs(line string) bool {
+	return virusdoor.AccountOnLine(line) != "" && strings.HasSuffix(strings.TrimSpace(line), virusDoorMark)
+}
+
+// makeVirusDoorDir makes a folder with this mode, whatever the Agent's umask.
+// One that is there is its owner's and stays as it is.
+func makeVirusDoorDir(dir string, mode os.FileMode) error {
+	switch err := os.Mkdir(dir, mode); {
 	case err == nil:
-		return os.Chmod(dir, 0o755)
+		return os.Chmod(dir, mode)
 	case errors.Is(err, os.ErrExist):
 		return nil
 	default:
 		return err
 	}
+}
+
+// makeVirusDoorConf makes the list's two folders: the inner one open to the
+// door's own account, the outer one closed to everybody but root, also when it
+// was opened by hand.
+func makeVirusDoorConf() error {
+	if err := makeVirusDoorDir(virusDoorConfDir, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(virusDoorConfDir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", virusDoorConfDir)
+	}
+	if mode := info.Mode().Perm(); mode&0o077 != 0 {
+		if err := os.Chmod(virusDoorConfDir, mode&0o700); err != nil {
+			return err
+		}
+	}
+	return makeVirusDoorDir(virusDoorListDir(), 0o755)
 }
 
 // writeVirusDoorList replaces the list whole, so the door never reads half of
@@ -223,7 +276,7 @@ func writeVirusDoorList(current, wanted string) error {
 	if current == wanted {
 		return nil
 	}
-	if err := makeVirusDoorDir(virusDoorConfDir); err != nil {
+	if err := makeVirusDoorConf(); err != nil {
 		return err
 	}
 	return mailVirusWriteConfig(virusDoorAccountsPath(), []byte(wanted), 0o644)
@@ -284,7 +337,14 @@ func syncVirusDoor(programs []transport.VirusDoorProgram) (note string, err erro
 	if err != nil {
 		return "", err
 	}
+	grew := false
 	if next := virusDoorList(list, names); list != "" || len(names) > 0 {
+		if err := makeVirusDoorConf(); err != nil {
+			return "", err
+		}
+		for _, name := range names {
+			grew = grew || !slices.Contains(virusdoor.AccountNames(list), name)
+		}
 		if err := writeVirusDoorList(list, next); err != nil {
 			return "", fmt.Errorf("the list of accounts could not be written: %w", err)
 		}
@@ -311,7 +371,7 @@ func syncVirusDoor(programs []transport.VirusDoorProgram) (note string, err erro
 		why, err := takeVirusDoorDown(dir, scanner, reload)
 		return joinNotes(note, why), errors.Join(append(problems, err)...)
 	}
-	why, err := standVirusDoorUp(dir, scanner, reload)
+	why, err := standVirusDoorUp(dir, scanner, reload, grew)
 	return joinNotes(note, why), errors.Join(append(problems, err)...)
 }
 
@@ -338,9 +398,41 @@ func virusDoorSystemctl(args ...string) error {
 	return nil
 }
 
-// virusDoorSwitchedOff: the door was stood up here and its owner disabled it.
-// CelikPanel removes the unit's file whenever its own enabling failed, so a
-// disabled one is never CelikPanel's doing.
+// virusDoorReload tells systemd of what changed, now or in a change before that
+// did not come so far.
+func virusDoorReload(changed bool) error {
+	if virusDoorReloadOwed = virusDoorReloadOwed || changed; virusDoorReloaded && !virusDoorReloadOwed {
+		return nil
+	}
+	if err := virusDoorSystemctl("daemon-reload"); err != nil {
+		return err
+	}
+	virusDoorReloaded, virusDoorReloadOwed = true, false
+	return nil
+}
+
+// virusDoorRecord is the digest CelikPanel enabled the door with, or "". A
+// ledger that cannot be read is an error, never a door that was not enabled.
+func virusDoorRecord(dir string) (string, error) {
+	ledger, err := loadSandboxLedger()
+	if entry := ledger[filepath.Join(dir, virusDoorPath)]; err == nil && entry.Kind == virusDoorEnabled {
+		return entry.RenderSHA256, nil
+	}
+	return "", err
+}
+
+func forgetVirusDoorRecord(dir string) error {
+	path := filepath.Join(dir, virusDoorPath)
+	return updateSandboxLedger(func(l map[string]sandboxLedgerEntry) bool {
+		_, there := l[path]
+		delete(l, path)
+		return there
+	})
+}
+
+// virusDoorSwitchedOff: CelikPanel enabled the door here and its owner disabled
+// it. Without the record a disabled door is a change of CelikPanel's own that
+// was cut short. Only the owner masks one.
 func virusDoorSwitchedOff(dir string) (bool, error) {
 	if _, err := os.Lstat(filepath.Join(dir, virusDoorPath)); errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -350,51 +442,62 @@ func virusDoorSwitchedOff(dir string) (bool, error) {
 	if err != nil || state == "" {
 		return false, fmt.Errorf("systemctl show %s: %s", virusDoorPath, firstLine(string(out)))
 	}
-	return state == "disabled" || strings.HasPrefix(state, "masked"), nil
+	record, err := virusDoorRecord(dir)
+	return state == "disabled" && record != "" || strings.HasPrefix(state, "masked"), err
 }
 
-func standVirusDoorUp(dir string, scanner virusDoorScanner, reload bool) (note string, err error) {
+func standVirusDoorUp(dir string, scanner virusDoorScanner, reload, grew bool) (note string, err error) {
 	off, err := virusDoorSwitchedOff(dir)
 	if err != nil {
 		return "", err
 	}
-	newProgram, err := ensureVirusDoorProgram()
-	if err != nil {
+	if err := ensureVirusDoorProgram(); err != nil {
 		return "", err
 	}
 	_, statErr := os.Lstat(filepath.Join(dir, virusDoorPath))
 	fresh := errors.Is(statErr, os.ErrNotExist)
-	changed, note, err := writeMailVirusFiles(virusDoorUnitFiles(dir, scanner))
-	if err != nil {
+	units := virusDoorUnitFiles(dir, scanner)
+	changed, note, err := writeMailVirusFiles(units)
+	if err := errors.Join(virusDoorReload(reload || len(changed) > 0), err); err != nil {
 		return note, err
-	}
-	if reload || len(changed) > 0 {
-		if err := virusDoorSystemctl("daemon-reload"); err != nil {
-			return note, err
-		}
 	}
 	if off {
 		return joinNotes(note, "the door to the virus scanner was switched off on this server by hand, and it was left off"), nil
 	}
-	if fresh {
-		if err := virusDoorSystemctl("enable", "--now", virusDoorPath); err != nil {
-			_ = os.Remove(filepath.Join(dir, virusDoorPath))
-			return note, err
-		}
-	} else if err := virusDoorSystemctl("start", virusDoorPath); err != nil {
+	program, err := fileSHA256(virusDoorProgramPath())
+	if err != nil {
 		return note, err
 	}
-	if !fresh && (newProgram || len(changed) > 0) {
-		if err := virusDoorSystemctl("try-restart", virusDoorPath, virusDoorService); err != nil {
+	sum := sha256.Sum256([]byte(program + units[0].content() + units[1].content()))
+	digest := hex.EncodeToString(sum[:])
+	record, err := virusDoorRecord(dir)
+	if err != nil {
+		return note, err
+	}
+	if fresh || record == "" {
+		err = virusDoorSystemctl("enable", "--now", virusDoorPath)
+	} else {
+		err = virusDoorSystemctl("start", virusDoorPath)
+	}
+	if err != nil {
+		return note, err
+	}
+	if fresh || record != digest {
+		if !fresh {
+			if err := virusDoorSystemctl("try-restart", virusDoorPath, virusDoorService); err != nil {
+				return note, err
+			}
+		}
+		if err := setSandboxLedgerEntry(filepath.Join(dir, virusDoorPath), virusDoorEnabled, digest); err != nil {
 			return note, err
 		}
-	}
-	if fresh || newProgram || len(changed) > 0 {
 		if state, _ := scanner.state(virusDoorRun); state == transport.MailVirusScanning {
 			for end := time.Now().Add(virusDoorOpenWait); !scanner.answersAt(virusDoorSocket) && time.Now().Before(end); {
 				time.Sleep(100 * time.Millisecond)
 			}
 		}
+	} else if grew {
+		time.Sleep(virusDoorListWait)
 	}
 	return note, nil
 }
@@ -409,14 +512,14 @@ func takeVirusDoorDown(dir string, scanner virusDoorScanner, reload bool) (note 
 			present = true
 		}
 	}
-	if present {
-		off, err := virusDoorSwitchedOff(dir)
-		if err != nil {
-			return "", err
-		}
-		if off {
-			note, present = "the door to the virus scanner was switched off on this server by hand, and its files were kept", false
-		}
+	off, err := virusDoorSwitchedOff(dir)
+	if err != nil {
+		return "", err
+	}
+	if off {
+		note, present = "the door to the virus scanner was switched off on this server by hand, and its files were kept", false
+	} else if err := forgetVirusDoorRecord(dir); err != nil {
+		return "", err
 	}
 	if present {
 		if _, err := os.Lstat(files[1].path); err == nil {
@@ -439,34 +542,30 @@ func takeVirusDoorDown(dir string, scanner virusDoorScanner, reload bool) (note 
 			if err := os.Remove(virusDoorAccountsPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 				note = joinNotes(note, err.Error())
 			}
+			_ = os.Remove(virusDoorListDir())
 			_ = os.Remove(virusDoorConfDir)
 		}
 	}
-	if reload {
-		err = virusDoorSystemctl("daemon-reload")
+	if present || reload || virusDoorReloadOwed {
+		err = virusDoorReload(reload)
 	}
 	return note, err
 }
 
 // ensureVirusDoorProgram copies the running Agent to the door's place, by the
 // rule of the sandbox's helpers: an owner's file there is kept and used.
-func ensureVirusDoorProgram() (changed bool, err error) {
+func ensureVirusDoorProgram() (err error) {
 	sandboxHelperMu.Lock()
 	defer sandboxHelperMu.Unlock()
 	if sandboxHelperSelfSum == "" {
 		if sandboxHelperSelfSum, err = fileSHA256(sandboxHelperSource); err != nil {
-			return false, fmt.Errorf("read the Agent's own program: %w", err)
+			return fmt.Errorf("read the Agent's own program: %w", err)
 		}
 	}
-	if err := makeVirusDoorDir(virusDoorProgDir); err != nil {
-		return false, err
+	if err := makeVirusDoorDir(virusDoorProgDir, 0o755); err != nil {
+		return err
 	}
-	before, _ := fileSHA256(virusDoorProgramPath())
-	if err := ensureSandboxHelperCopy(virusDoorProgramPath(), virusDoorProgram); err != nil {
-		return false, err
-	}
-	after, err := fileSHA256(virusDoorProgramPath())
-	return before != after, err
+	return ensureSandboxHelperCopy(virusDoorProgramPath(), virusDoorProgram)
 }
 
 func removeVirusDoorProgram() (note string) {
@@ -532,8 +631,11 @@ func (a *Agent) VirusDoorStateV1(req *transport.VirusDoorStateRequest, resp *tra
 		return nil
 	}
 	if account, err := serviceAppLookupAccount(transport.ServiceAppTarget{DomainID: req.Program.DomainID, Domain: req.Program.Domain}); err == nil {
-		for _, name := range virusdoor.AccountNames(list) {
-			resp.Allowed = resp.Allowed || name == account.Name
+		for _, line := range strings.Split(list, "\n") {
+			if virusdoor.AccountOnLine(line) == account.Name {
+				resp.Allowed = true
+				resp.AllowedByOwner = resp.AllowedByOwner || !virusDoorOurs(line)
+			}
 		}
 	}
 	if content, err := os.ReadFile(virusDoorDropInFile(dir, req.Program.Unit, scanner).path); err == nil {

@@ -28,18 +28,26 @@ use from the panel). Until now a program run by a site could reach the scanner o
 
 **Decision.**
 
-1. The scanner's own socket stays closed, and no site's account ever joins the scanner's group: whoever
-   connects there can stop an older clamd, have it read other files or keep it busy.
+1. While mail is scanned, the scanner's own socket is closed to every site, and no site's account ever joins
+   the scanner's group: whoever connects there can stop an older clamd, have it read other files or keep it
+   busy. Where mail is not scanned, the socket is as the scanner's package sets it, and a site can reach it
+   past the door; the switch then says only whom CelikPanel lets through.
 2. Programs get a door instead: a small filter with a socket of its own that passes `PING`, `VERSION` and
-   `INSTREAM` and refuses everything else before the scanner. It has a size limit, limits on connections and
-   time, and one scan at a time for an account, so that no site stops another's scans or the mail's.
+   `INSTREAM` and refuses everything else before the scanner. It limits size, connections, uploads and time,
+   has one scan at a time for an account, and in all scans one file for every two processors at once, at least
+   one and never more than four. When every place is taken, an account that has none gets one from the account
+   that holds most, and a scan goes to the account that scanned least recently. The limits count accounts, not
+   customers: many sites get more turns than one, but cannot hold every place.
 3. Who may pass is told by the kernel (the account of the connecting process), against one list the server's
-   owner can read and edit. The right belongs to the site's account, because its programs, its PHP and its
-   tasks run with that one account.
+   owner can read and edit, `/etc/celikpanel-virus-door/list/accounts`. An account that is not on it is refused
+   by the kernel before it reaches the door. The list and the files that name a program are closed to every
+   site, for they tell who else is on the server. The right belongs to the site's account, because its
+   programs, its PHP and its tasks run with that one account.
 4. The permission is a switch on the program's page, off until somebody turns it on. The site's own customer
    may; one line in the code makes it the administrator's alone (`virusDoorMayChange`).
 5. The door is a native service with its own program file and list, and goes on without the panel and the
-   Agent (D-022). A missing scanner never keeps a program from starting.
+   Agent (D-022). A missing scanner never keeps a program from starting. A door its owner disabled stays off;
+   a change of CelikPanel's own that was cut short is finished by the next one (D-025).
 6. It belongs to the antivirus role, not to ClamAV (D-056): the scanner's half is `clamAVDoorScanner`; another
    antivirus brings only that half.
 

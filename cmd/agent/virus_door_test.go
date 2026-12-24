@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,12 +24,19 @@ type doorHost struct {
 	active           bool
 	environment      string
 	fail             string
-	commands         []string
+	// dies: the Agent ends at the command that would fail.
+	dies bool
+	// told: systemd was reloaded.
+	told     bool
+	commands []string
 }
 
 func (h *doorHost) run(name string, args ...string) ([]byte, error) {
 	line := name + " " + strings.Join(args, " ")
-	if h.fail != "" && strings.Contains(line, h.fail) {
+	if h.fail != "" && args[0] == h.fail {
+		if h.dies {
+			panic("the Agent ends")
+		}
 		return []byte("refused\n"), errors.New("exit status 1")
 	}
 	if args[0] == "show" {
@@ -43,6 +51,8 @@ func (h *doorHost) run(name string, args ...string) ([]byte, error) {
 		h.enabled, h.active = "enabled", true
 	case "disable":
 		h.enabled, h.active = "disabled", false
+	case "daemon-reload":
+		h.told = true
 	}
 	return nil, nil
 }
@@ -56,14 +66,15 @@ func newDoorHost(t *testing.T) *doorHost {
 		t.Fatal(err)
 	}
 	dir, conf, prog := appUnitDirOverride, virusDoorConfDir, virusDoorProgDir
-	run, wait, here := virusDoorRun, virusDoorOpenWait, virusDoorScannerHere
+	run, wait, listWait, here := virusDoorRun, virusDoorOpenWait, virusDoorListWait, virusDoorScannerHere
 	lookup, write, from, sum := serviceAppLookupAccount, mailVirusWriteConfig, sandboxHelperSource, sandboxHelperSelfSum
 	t.Cleanup(func() {
 		appUnitDirOverride, virusDoorConfDir, virusDoorProgDir = dir, conf, prog
-		virusDoorRun, virusDoorOpenWait, virusDoorScannerHere = run, wait, here
+		virusDoorRun, virusDoorOpenWait, virusDoorListWait, virusDoorScannerHere = run, wait, listWait, here
 		serviceAppLookupAccount, mailVirusWriteConfig, sandboxHelperSource, sandboxHelperSelfSum = lookup, write, from, sum
 	})
-	appUnitDirOverride, virusDoorRun, virusDoorOpenWait = h.dir, h.run, 0
+	appUnitDirOverride, virusDoorRun, virusDoorOpenWait, virusDoorListWait = h.dir, h.run, 0, 0
+	virusDoorReloadOwed, virusDoorReloaded = false, false
 	virusDoorConfDir, virusDoorProgDir = filepath.Join(t.TempDir(), "door"), filepath.Join(t.TempDir(), "program")
 	mailVirusWriteConfig, sandboxHelperSource, sandboxHelperSelfSum = os.WriteFile, source, ""
 	virusDoorScannerHere = func() virusDoorScanner {
@@ -139,16 +150,26 @@ func TestVirusDoorFollowsThePrograms(t *testing.T) {
 	if copied, _ := os.ReadFile(virusDoorProgramPath()); string(copied) != "agent binary" {
 		t.Fatalf("the door's program: %q", copied)
 	}
-	// The door runs as an account of its own: it must be able to enter both
-	// folders and run the program, whatever the Agent's umask.
-	for _, path := range []string{virusDoorConfDir, virusDoorProgDir, virusDoorProgramPath()} {
-		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o755 {
+	// The door runs as an account of its own: it must be able to read the
+	// inner folder and run the program, whatever the Agent's umask.
+	// What names a site is closed to every other account.
+	for path, mode := range map[string]os.FileMode{
+		virusDoorConfDir: 0o700, virusDoorListDir(): 0o755, virusDoorProgDir: 0o755, virusDoorProgramPath(): 0o755,
+		h.dropIn(doorShop): 0o600, filepath.Dir(h.dropIn(doorShop)): 0o700,
+	} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
 			t.Fatalf("%s: %v %v", path, info, err)
 		}
+	}
+	if err := os.Chmod(virusDoorConfDir, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	// Nothing to change: nothing is written, reloaded or restarted.
 	if h.must(doorShop, doorBlog); !slices.Equal(h.commands, []string{"systemctl start " + virusDoorPath}) {
 		t.Fatalf("a second sync ran %q", h.commands)
+	}
+	if info, err := os.Stat(virusDoorConfDir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("an opened folder stayed open: %v %v", info, err)
 	}
 	h.must(doorBlog)
 	if exists(h.dropIn(doorShop)) || exists(filepath.Dir(h.dropIn(doorShop))) || !exists(h.dropIn(doorBlog)) {
@@ -257,6 +278,139 @@ func TestVirusDoorHalfFinishedIsFinished(t *testing.T) {
 	}
 }
 
+// again is a new start of the Agent: what it only knew itself is gone.
+func (h *doorHost) again() {
+	h.fail, virusDoorReloadOwed, virusDoorReloaded = "", false, false
+}
+
+func (h *doorHost) died() {
+	h.t.Helper()
+	if recover() == nil {
+		h.t.Fatal("the Agent did not end where the test wanted")
+	}
+}
+
+// A change that was cut short at any step, by a refusal or by the end of the
+// Agent, is finished by the next one, and nobody is said to have done it by
+// hand.
+func TestVirusDoorCutShortAnywhere(t *testing.T) {
+	path := func(h *doorHost) string { return filepath.Join(h.dir, virusDoorPath) }
+	up := []string{"daemon-reload", "enable"}
+	down := []string{"disable", "stop", "daemon-reload"}
+	for _, ends := range []bool{false, true} {
+		for _, first := range []struct {
+			switchOn bool
+			steps    []string
+		}{{true, up}, {false, down}} {
+			for _, step := range first.steps {
+				for _, then := range []bool{true, false} {
+					name := fmt.Sprintf("on=%v %s ends=%v then on=%v", first.switchOn, step, ends, then)
+					t.Run(name, func(t *testing.T) {
+						h := newDoorHost(t)
+						h.enabled = "disabled"
+						var programs []transport.VirusDoorProgram
+						if first.switchOn {
+							programs = append(programs, doorShop)
+						} else {
+							h.must(doorShop)
+						}
+						h.fail, h.dies, h.told = step, ends, h.told && step != "daemon-reload"
+						if ends {
+							func() { defer h.died(); _, _ = h.sync(programs...) }()
+						} else if _, err := h.sync(programs...); err == nil {
+							t.Fatal("the failure was not reported")
+						}
+						h.dies = false
+						h.fail = ""
+						if ends {
+							h.again()
+						}
+						if !then {
+							if note := h.must(); note != "" || h.active || exists(path(h)) || exists(virusDoorConfDir) || exists(virusDoorProgDir) {
+								t.Fatalf("not taken down: %q %q", note, h.commands)
+							}
+							return
+						}
+						if note := h.must(doorShop); note != "" || !h.active || h.enabled != "enabled" || !h.told {
+							t.Fatalf("not stood up: %q %q", note, h.commands)
+						}
+						// From here on it is the owner's to switch off.
+						h.enabled, h.active = "disabled", false
+						if note := h.must(doorShop); h.active || !strings.Contains(note, "by hand") {
+							t.Fatalf("the owner's wish: %q", note)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// The owner's own .path file is kept and used. CelikPanel's disabling is not
+// the owner's.
+func TestVirusDoorWithTheOwnersPathUnit(t *testing.T) {
+	h := newDoorHost(t)
+	h.must(doorShop)
+	path := filepath.Join(h.dir, virusDoorPath)
+	content, _ := os.ReadFile(path)
+	edited := string(content) + "# mine\n"
+	if err := os.WriteFile(path, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if note := h.must(); h.active || !strings.Contains(note, path) || strings.Contains(note, "by hand") {
+		t.Fatalf("%q", note)
+	}
+	h.must(doorShop)
+	if kept, _ := os.ReadFile(path); !h.active || string(kept) != edited {
+		t.Fatalf("active %v, %q", h.active, kept)
+	}
+	// Its file removed by hand: a door like the first.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	h.enabled, h.active = "disabled", false
+	if note := h.must(doorShop); note != "" || !h.active {
+		t.Fatalf("%q", note)
+	}
+}
+
+// A record that cannot be read is not a door that nobody switched off.
+func TestVirusDoorWithAnUnreadableRecord(t *testing.T) {
+	h := newDoorHost(t)
+	h.must(doorShop)
+	h.enabled, h.active = "disabled", false
+	if err := os.WriteFile(sandboxLedgerPath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.sync(doorShop); err == nil || h.active {
+		t.Fatalf("%v, active %v", err, h.active)
+	}
+}
+
+// An account on a line of the owner's is told apart: no switch takes it away.
+func TestVirusDoorTellsTheOwnersLine(t *testing.T) {
+	h := newDoorHost(t)
+	read := func() (state transport.VirusDoorState) {
+		t.Helper()
+		if err := (&Agent{}).VirusDoorStateV1(&transport.VirusDoorStateRequest{Program: doorShop}, &state); err != nil || state.Error != "" {
+			t.Fatalf("%v %+v", err, state)
+		}
+		return state
+	}
+	h.must(doorShop)
+	if state := read(); !state.Allowed || state.AllowedByOwner {
+		t.Fatalf("CelikPanel's line: %+v", state)
+	}
+	list, _ := readVirusDoorList()
+	if err := os.WriteFile(virusDoorAccountsPath(), []byte("shop_example_test # by me\n"+list), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.must()
+	if state := read(); !state.Allowed || !state.AllowedByOwner || state.Given {
+		t.Fatalf("the owner's line: %+v", state)
+	}
+}
+
 // An account being deleted, and a new site with its name, are off the list.
 func TestVirusDoorForgetsTheAccount(t *testing.T) {
 	h := newDoorHost(t)
@@ -322,7 +476,7 @@ func TestVirusDoorUnitHasTheLeastRights(t *testing.T) {
 	files := virusDoorUnitFiles("/etc/systemd/system", clamAVDoorScanner())
 	for _, line := range []string{"DynamicUser=yes", "SupplementaryGroups=clamav", "CapabilityBoundingSet=", "NoNewPrivileges=yes",
 		"PrivateNetwork=yes", "RestrictAddressFamilies=AF_UNIX", "ProtectSystem=strict", "MemoryMax=96M", "Restart=always",
-		"ConditionPathExists=/run/clamav/clamd.ctl"} {
+		"ConditionPathExists=/run/clamav/clamd.ctl", "BindReadOnlyPaths=/etc/celikpanel-virus-door/list:/etc/celikpanel-virus-door"} {
 		if !strings.Contains(files[0].body, "\n"+line+"\n") {
 			t.Errorf("the service lacks %s", line)
 		}

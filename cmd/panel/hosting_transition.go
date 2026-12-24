@@ -505,6 +505,9 @@ func (p *Panel) transitionHostingWithPolicy(
 		}
 		return 0, undoCreatedPool(err)
 	}
+	if target.ProjectType == "node" {
+		p.virusDoorAfterChange(ctx, target.SiteID)
+	}
 
 	if err := p.applyVhostForDomain(ctx, domainID); err != nil {
 		return 0, undoCreatedPool(p.compensateHostingFailure(err, previous, target, true))
@@ -679,7 +682,7 @@ func (p *Panel) removeHostingApp(ctx context.Context, siteID int) error {
 	if response.Error != "" {
 		return fmt.Errorf("remove application unit rejected: %s", response.Error)
 	}
-	p.virusDoorAfterRemoval(ctx, siteID)
+	p.virusDoorAfterChange(ctx, siteID)
 	return nil
 }
 

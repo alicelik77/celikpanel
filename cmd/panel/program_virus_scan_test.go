@@ -20,10 +20,14 @@ import (
 // doorAgent is the server's side of the switch: it does what the last sync
 // named.
 type doorAgent struct {
-	mu       sync.Mutex
-	syncs    [][]string
-	allowed  map[string]bool
-	own      bool
+	mu      sync.Mutex
+	syncs   [][]string
+	allowed map[string]bool
+	own     bool
+	// byOwner: the account stands on a line of the server's owner.
+	byOwner bool
+	// asked runs before a question for the state is answered.
+	asked    func()
 	refusal  string
 	silent   bool
 	restarts []string
@@ -55,12 +59,15 @@ func useDoorAgent(t *testing.T) *doorAgent {
 		return transport.VirusDoorSyncResponse{Error: d.refusal}, nil
 	}
 	virusDoorStateCall = func(_ *Panel, _ context.Context, p transport.VirusDoorProgram) (transport.VirusDoorState, error) {
+		if d.asked != nil {
+			d.asked()
+		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		if d.silent {
 			return transport.VirusDoorState{}, errors.New("no answer")
 		}
-		return transport.VirusDoorState{Socket: "/run/door.sock", Variable: "CLAMD_SOCKET", Allowed: d.allowed[p.Unit], Given: d.allowed[p.Unit],
+		return transport.VirusDoorState{Socket: "/run/door.sock", Variable: "CLAMD_SOCKET", Allowed: d.allowed[p.Unit] || d.byOwner, AllowedByOwner: d.byOwner, Given: d.allowed[p.Unit],
 			OwnVariable: d.own, Door: transport.VirusDoorOpen, Scanner: transport.MailVirusScanning, Program: "ClamAV"}, nil
 	}
 	virusDoorRestart = func(_ *Panel, _ context.Context, p siteProgram) (bool, error) {
@@ -221,6 +228,78 @@ func TestProgramVirusScanFollowsTheProgram(t *testing.T) {
 	}
 	if view := f.programScan(t); view.Program || !view.Allowed {
 		t.Fatalf("%+v", view)
+	}
+}
+
+// Another site's sync between this save's record and its question would hide
+// that the program runs without the variable.
+func TestProgramVirusScanAsksBeforeItSaves(t *testing.T) {
+	f := newServiceAppFixture(t)
+	d := useDoorAgent(t)
+	unit := f.node(t)
+	d.asked = func() {
+		if err := f.panel.syncVirusDoor(context.Background(), nil); err != nil {
+			t.Error(err)
+		}
+	}
+	wantStatus(t, f.as(t, 9703, http.MethodPut, programScanPath, `{"allowed":true}`), http.StatusOK, "")
+	if !slices.Equal(d.restarts, []string{unit}) {
+		t.Fatalf("restarted %q", d.restarts)
+	}
+}
+
+// An account the server's owner listed by hand passes whatever is saved: the
+// answer says so, and not that the choice counts.
+func TestProgramVirusScanAllowedByTheOwner(t *testing.T) {
+	f := newServiceAppFixture(t)
+	d := useDoorAgent(t)
+	f.node(t)
+	d.byOwner = true
+	wantStatus(t, f.as(t, 9703, http.MethodPut, programScanPath, `{"allowed":true}`), http.StatusOK, "")
+	rec := f.as(t, 9703, http.MethodPut, programScanPath, `{"allowed":false}`)
+	var view programVirusScanView
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK || view.Applied || !view.AllowedByOwner {
+		t.Fatalf("%d %v %+v", rec.Code, err, view)
+	}
+}
+
+// A program that is starting passes only while its site's switch is on when
+// the server is told, not when the start asked.
+func TestVirusDoorStartingWithoutARecord(t *testing.T) {
+	f := newServiceAppFixture(t)
+	d := useDoorAgent(t)
+	program := transport.VirusDoorProgram{Domain: "x.example.test", DomainID: 9902, Unit: nodesite.UnitName(9940)}
+	if err := f.panel.syncVirusDoor(context.Background(), &program); err != nil || len(d.last()) != 0 {
+		t.Fatalf("switched off meanwhile: %v %q", err, d.last())
+	}
+	f.exec(t, `INSERT INTO program_virus_scan (site_id) VALUES (9940)`)
+	if err := f.panel.syncVirusDoor(context.Background(), &program); err != nil || !slices.Equal(d.last(), []string{program.Unit}) {
+		t.Fatalf("%v %q", err, d.last())
+	}
+}
+
+// Another site's sync while a site becomes a Node.js site takes its right, for
+// the record does not name the app yet; it has it again afterwards.
+func TestVirusDoorFollowsANodeSitesRecord(t *testing.T) {
+	panel, domainID := newDomainAliasFixture(t)
+	resetHostingTestState(t, panel, domainID, "static")
+	d := useDoorAgent(t)
+	siteID := hostingTestState(t, panel, domainID).SiteID
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO program_virus_scan (site_id) VALUES (?)`, siteID); err != nil {
+		t.Fatal(err)
+	}
+	attachHostingTestAgent(t, panel, &hostingTestAgent{applyApp: func(req *transport.AppApplyRequest, resp *transport.AppApplyResponse) error {
+		if !slices.Equal(d.last(), []string{nodesite.UnitName(siteID)}) {
+			t.Errorf("before the start: %q", d.last())
+		}
+		resp.Unit = appUnitNameForHostingTest(req.SiteID)
+		return panel.syncVirusDoor(context.Background(), nil)
+	}})
+	if _, err := panel.transitionHosting(context.Background(), domainID, nodeHostingRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(d.last(), []string{nodesite.UnitName(siteID)}) {
+		t.Fatalf("afterwards: %q", d.last())
 	}
 }
 

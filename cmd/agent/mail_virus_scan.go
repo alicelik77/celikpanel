@@ -83,6 +83,8 @@ type mailVirusFile struct {
 	path   string
 	body   string
 	header string
+	// closed: only root may read it, and a folder made for it.
+	closed bool
 }
 
 func (f mailVirusFile) head() string {
@@ -515,17 +517,20 @@ func writeMailVirusFiles(files []mailVirusFile) (changed []string, note string, 
 		case readErr != nil && !errors.Is(readErr, os.ErrNotExist):
 			return changed, joinNotes(notes...), fmt.Errorf("read %s: %w", file.path, readErr)
 		}
-		dir := filepath.Dir(file.path)
-		if err := os.Mkdir(dir, 0o755); err == nil {
+		dir, dirMode, fileMode := filepath.Dir(file.path), os.FileMode(0o755), os.FileMode(0o644)
+		if file.closed {
+			dirMode, fileMode = 0o700, 0o600
+		}
+		if err := os.Mkdir(dir, dirMode); err == nil {
 			// The Agent's own umask would close it to the bridge's account.
-			err = os.Chmod(dir, 0o755)
+			err = os.Chmod(dir, dirMode)
 			if err != nil {
 				return changed, joinNotes(notes...), err
 			}
 		} else if !errors.Is(err, os.ErrExist) {
 			return changed, joinNotes(notes...), err
 		}
-		if err := mailVirusWriteConfig(file.path, []byte(file.content()), 0o644); err != nil {
+		if err := mailVirusWriteConfig(file.path, []byte(file.content()), fileMode); err != nil {
 			return changed, joinNotes(notes...), fmt.Errorf("write %s: %w", file.path, err)
 		}
 		changed = append(changed, file.path)

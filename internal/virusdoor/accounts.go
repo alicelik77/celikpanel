@@ -25,28 +25,38 @@ type accountList struct {
 	uids   map[uint32]bool
 }
 
-// allowed says whether the kernel's account number may pass now. A list or an
-// account file that cannot be read lets nobody pass.
+// allowed says whether the kernel's account number may pass now.
 func (a *accountList) allowed(uid uint32) bool {
 	if uid == 0 {
 		// Root reaches the scanner without the door too; the panel's own
 		// question whether the door answers comes from root.
 		return true
 	}
+	return a.now()[uid]
+}
+
+// now are the numbers that may pass now; the map is never changed afterwards.
+// A list or an account file that cannot be read lets nobody pass, and is read
+// again at the next question.
+func (a *accountList) now() map[uint32]bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	list, listErr := os.Stat(a.list)
 	passwd, passwdErr := os.Stat(a.passwd)
 	if listErr != nil || passwdErr != nil {
 		a.uids, a.seen = nil, [2]os.FileInfo{}
-		return false
+		return nil
 	}
 	// A file written within the clock's step of its last read could look the
 	// same, so a young reading is not kept.
 	if a.uids == nil || !sameFile(a.seen[0], list) || !sameFile(a.seen[1], passwd) || a.seenAt.Sub(newest(list, passwd)) < time.Second {
-		a.uids, a.seen, a.seenAt = readAccounts(a.list, a.passwd), [2]os.FileInfo{list, passwd}, time.Now()
+		uids, err := readAccounts(a.list, a.passwd)
+		if err != nil {
+			uids = nil
+		}
+		a.uids, a.seen, a.seenAt = uids, [2]os.FileInfo{list, passwd}, time.Now()
 	}
-	return a.uids[uid]
+	return a.uids
 }
 
 func newest(a, b os.FileInfo) time.Time {
@@ -60,15 +70,18 @@ func sameFile(a, b os.FileInfo) bool {
 	return a != nil && os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) && a.Size() == b.Size()
 }
 
-func readAccounts(list, passwd string) map[uint32]bool {
+// readFile is replaced in tests by one that fails.
+var readFile = os.ReadFile
+
+func readAccounts(list, passwd string) (map[uint32]bool, error) {
 	uids := map[uint32]bool{}
-	names, err := os.ReadFile(list)
+	names, err := readFile(list)
 	if err != nil {
-		return uids
+		return nil, err
 	}
-	accounts, err := os.ReadFile(passwd)
+	accounts, err := readFile(passwd)
 	if err != nil {
-		return uids
+		return nil, err
 	}
 	wanted := map[string]bool{}
 	for _, name := range AccountNames(string(names)) {
@@ -85,7 +98,7 @@ func readAccounts(list, passwd string) map[uint32]bool {
 			uids[uint32(uid)] = true
 		}
 	}
-	return uids
+	return uids, nil
 }
 
 // AccountNames are the names of a list, in its order.
