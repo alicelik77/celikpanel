@@ -409,7 +409,7 @@ const KINDS = [
     [/<h[1-6]\b/g, 'heading'], [/<th\b/g, 'column of a table'], [/<option\b/g, 'choice in a list'], [/<label\b|label=/g, 'name of a field'],
     [/<[Bb]utton\b|confirmLabel|onClick/g, 'button'], [/placeholder=/g, 'example inside a field'], [/title[=:]/g, 'title'], [/<StateLabel|StatusDot|state[=:]|status[=:]/g, 'state'], [/<Link\b|<a\b/g, 'link'],
 ];
-const KEY_KINDS = [[/title|heading/i, 'heading'], [/state|status/i, 'state'], [/button|action|\.(save|open|add|remove|delete|cancel|confirm|start|stop)$/i, 'button'], [/\.tab/i, 'tab'], [/label|field/i, 'name of a field'], [/column|\.col/i, 'column of a table']];
+const KEY_KINDS = [[/audit\.action\./, 'entry of the activity log, after the name of who did it'], [/title|heading/i, 'heading'], [/state|status/i, 'state'], [/button$|\.(save|open|add|remove|delete|cancel|confirm|start|stop)$/i, 'button'], [/\.tab/i, 'tab'], [/label|field/i, 'name of a field'], [/column|\.col/i, 'column of a table']];
 
 function placeFinder(at) {
     const sources = [];
