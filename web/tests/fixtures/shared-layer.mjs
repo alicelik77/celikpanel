@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { kitTable } from './kit.mjs';
+import { languageModule } from './languages.mjs';
 
 // The shared remote-state layer, compiled from source for a mounted test:
 // lib/remote.ts, lib/hostingCapabilities.ts, lib/apiError.ts and the REAL
@@ -63,7 +64,7 @@ const lazyPartBodies = {
 
 export function compileSource(path, resolve) {
   let compiled = ts.transpileModule(read(path), { compilerOptions }).outputText
-    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : /\/readyPlans(\.ts)?$/.test(specifier) ? readyPlansURL() : resolve(specifier)}'`);
+    .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : /\/readyPlans(\.ts)?$/.test(specifier) ? readyPlansURL() : /\/serverWords(\.ts)?$/.test(specifier) ? serverWordsURL() : languageModule(specifier) ?? resolve(specifier)}'`);
   for (const [specifier, names] of Object.entries(alpha128LazyParts)) {
     const empty = dataModule(names.map((name) => `export const ${name} = () => null;`).join(' '));
     compiled = compiled.split(`import('${specifier}')`).join(`import('${empty}')`);
@@ -78,6 +79,11 @@ export function compileSource(path, resolve) {
 // plan or a subscription; always the shipped module (it imports only a type).
 let readyPlans;
 export const readyPlansURL = () => (readyPlans ??= dataModule(ts.transpileModule(read('lib/readyPlans.ts'), { compilerOptions }).outputText));
+
+// 24 Dec 2026: a sentence the server sends in every language of the panel,
+// read by every screen that shows one; always the shipped module (no import).
+let serverWords;
+export const serverWordsURL = () => (serverWords ??= dataModule(ts.transpileModule(read('lib/serverWords.ts'), { compilerOptions }).outputText));
 
 const unexpected = (file) => (specifier) => {
   throw new Error(`${file} imports ${specifier}, which the shared-layer fixture does not provide`);

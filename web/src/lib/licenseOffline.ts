@@ -82,7 +82,7 @@ export function licenseCheckGuidance(facts: LicenseCheckFacts): LicenseGuidance 
 
 /** {until}: end of the offline window; {since}: the last successful check. */
 export function licenseCheckVars(facts: LicenseCheckFacts, locale: string): Record<string, string> {
-    const format = (at: number) => new Date(at).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const format = (at: number) => new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
     const vars: Record<string, string> = {};
     if (facts.offline_for_seconds !== undefined) vars.until = format(facts.receivedAt + facts.offline_for_seconds * 1000);
     if (facts.verified_seconds_ago !== undefined) vars.since = format(facts.receivedAt - facts.verified_seconds_ago * 1000);

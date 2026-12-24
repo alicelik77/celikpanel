@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 const storeScanFreshness = 15 * time.Minute
@@ -357,6 +358,18 @@ func localizedStoreText(value storeLocalizedText, locale string) string {
 	return value.EN
 }
 
+// offeringText is an offering's name or description (part) in the reader's
+// language. The database keeps it in English and Turkish, and the
+// administrator may have written another: a further language has its own text
+// only while the English one is still what CelikPanel came with.
+func offeringText(offering storeOffering, part string, value storeLocalizedText, locale string) string {
+	key := "store.offer." + offering.ID + "." + part
+	if locale != "en" && locale != "tr" && value.EN == languages.Text("en", key) {
+		return languages.Text(locale, key)
+	}
+	return localizedStoreText(value, locale)
+}
+
 // localizedStoreReason says a blocker code in the requested language. The
 // Store reads only the stored component record (it never asks the Agent); the
 // three component_state_* sentences say what CelikPanel does under D-032: the
@@ -369,25 +382,10 @@ func localizedStoreText(value storeLocalizedText, locale string) string {
 // D-032 gereği CelikPanel'in ne yaptığını söyler. Mağaza sayfası aynı koşullu
 // denetimi kendisi ister ve kendiliğinden yeniden okur.
 func localizedStoreReason(code, locale string) string {
-	reasons := map[string]storeLocalizedText{
-		"admin_required":              {EN: "Only the server administrator can change Store entitlements.", TR: "Mağaza haklarını yalnız sunucu yöneticisi değiştirebilir."},
-		"subscription_required":       {EN: "Choose a subscription to manage this offering.", TR: "Bu teklifi yönetmek için bir abonelik seçin."},
-		"coming_soon":                 {EN: "This offering is not available yet.", TR: "Bu teklif henüz kullanıma açık değil."},
-		"retired":                     {EN: "This offering has been retired.", TR: "Bu teklif kullanımdan kaldırıldı."},
-		"component_state_unavailable": {EN: "CelikPanel has no usable record of this server's components yet. It checks them by itself while an administrator has the Store, the Dashboard, the Components page or a component's page open, and the Store's list updates by itself.", TR: "CelikPanel'de bu sunucunun bileşenlerine ait kullanılabilir bir kayıt henüz yok. Bir yönetici Mağaza, Panel, Bileşenler sayfası ya da bir bileşenin sayfası açıkken bileşenleri kendiliğinden denetler; Mağaza'nın listesi kendiliğinden güncellenir."},
-		"component_state_stale":       {EN: "The record of this server's components is older than 15 minutes. CelikPanel checks them again by itself while an administrator has the Store, the Dashboard, the Components page or a component's page open, and the Store's list updates by itself.", TR: "Bu sunucunun bileşenlerine ait kayıt 15 dakikadan eski. CelikPanel, bir yönetici Mağaza, Panel, Bileşenler sayfası ya da bir bileşenin sayfası açıkken bileşenleri kendiliğinden yeniden denetler; Mağaza'nın listesi kendiliğinden güncellenir."},
-		"component_state_invalid":     {EN: "The stored record of this server's components could not be read. CelikPanel checks them again by itself while an administrator has the Store, the Dashboard, the Components page or a component's page open, and the Store's list updates by itself.", TR: "Bu sunucunun bileşenleri için saklanan kayıt okunamadı. CelikPanel, bir yönetici Mağaza, Panel, Bileşenler sayfası ya da bir bileşenin sayfası açıkken bileşenleri kendiliğinden yeniden denetler; Mağaza'nın listesi kendiliğinden güncellenir."},
-		"component_state_unknown":     {EN: "The required component state is unknown.", TR: "Gerekli bileşen durumu bilinmiyor."},
-		"unknown_component":           {EN: "This offering references an unknown component.", TR: "Bu teklif bilinmeyen bir bileşene başvuruyor."},
-		"platform_unsupported":        {EN: "A required component is unsupported on this platform.", TR: "Gerekli bir bileşen bu platformda desteklenmiyor."},
-		"component_install_blocked":   {EN: "A required component is blocked by dependencies or conflicts.", TR: "Gerekli bir bileşen bağımlılıklar veya çakışmalar nedeniyle engelli."},
-		"components_not_installed":    {EN: "Install all required components before granting this entitlement.", TR: "Bu hakkı vermeden önce gerekli tüm bileşenleri kurun."},
-		"components_not_running":      {EN: "Start or repair all required components before granting this entitlement.", TR: "Bu hakkı vermeden önce gerekli tüm bileşenleri başlatın veya onarın."},
+	if code == "" {
+		return ""
 	}
-	if text, ok := reasons[code]; ok {
-		return localizedStoreText(text, locale)
-	}
-	return ""
+	return languages.Text(locale, "store.reason."+code)
 }
 
 func (p *Panel) entitlementState(ctx context.Context, subscriptionID int, offering storeOffering, now time.Time) (string, error) {
@@ -513,8 +511,8 @@ func (p *Panel) buildStoreItem(ctx context.Context, offering storeOffering, subs
 	}
 	item := storeItemResponse{
 		ID: offering.ID, Kind: offering.Kind, Category: offering.Category, Vendor: offering.Vendor,
-		Name:        localizedStoreText(offering.Metadata.Name, locale),
-		Description: localizedStoreText(offering.Metadata.Description, locale),
+		Name:        offeringText(offering, "name", offering.Metadata.Name, locale),
+		Description: offeringText(offering, "description", offering.Metadata.Description, locale),
 		Metadata:    offering.Metadata, ReleaseState: offering.ReleaseState,
 		PlatformState: platformState, EntitlementState: entitlementState, RuntimeState: runtimeState,
 		PrimaryAction: action, BlockerReason: blocker, ComponentIDs: componentIDs,
@@ -539,8 +537,8 @@ func parseStoreQuery(r *http.Request) (int, string, error) {
 	if locale == "" {
 		locale = "en"
 	}
-	if locale != "en" && locale != "tr" {
-		return 0, "", errors.New("locale must be en or tr")
+	if languages.Offered(locale) != locale {
+		return 0, "", errors.New("locale must be a language the panel offers")
 	}
 	subscriptionID := 0
 	if raw := r.URL.Query().Get("subscription_id"); raw != "" {

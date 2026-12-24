@@ -25,8 +25,6 @@ export const enEmergencyScreens = {
     'emg.area.openOne': 'Emergency open',
     'emg.area.unknown': 'Whether an emergency is open could not be read. Open the component’s page to see it.',
     'emg.area.go': 'Open {name}’s emergency steps',
-    'emg.open': 'Open the security emergency steps',
-    'emg.close': 'Hide',
     'emg.version': 'Version',
     'emg.reason': 'Reason (for example the CVE number); customers are told it',
     'emg.recommended': 'Recommended alternative for customers (optional)',
@@ -85,7 +83,6 @@ export const enEmergencyScreens = {
     'emg.confirm.password': 'Your password',
     'emg.confirm.keepWithdrawn': 'Keep it withdrawn from new choices',
     'emg.confirm.submit': 'Confirm',
-    'emg.confirm.started': 'Accepted. The steps continue on their own; this screen follows them.',
     'emg.confirm.lost': 'The answer did not arrive, so whether the step started is not known. This screen reads the emergency again; do not press twice.',
 
     // The notice customers and resellers see.

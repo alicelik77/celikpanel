@@ -785,7 +785,7 @@ function UserMenu({ access }: { access: NavAccessContext }) {
                         </Link>
                     )}
                     <div className="p-2 sm:hidden">
-                        <LanguageSwitcher />
+                        <LanguageSwitcher inline />
                     </div>
                     {!hasAccountPage && (
                         <button

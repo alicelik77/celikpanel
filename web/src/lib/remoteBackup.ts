@@ -1,3 +1,4 @@
+import { fixed } from './decimal.ts';
 // Remote backups (alpha.118, W4): what the screens read from the Panel and the
 // few decisions they make themselves. The server enforces every rule; these
 // helpers only decide what a screen shows or offers (D-024, D-042).
@@ -419,9 +420,9 @@ export function serverTime(value: string): Date | null {
 
 export function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (bytes < 1024 * 1024) return `${fixed(bytes / 1024, 1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${fixed(bytes / (1024 * 1024), 1)} MB`;
+    return `${fixed(bytes / (1024 * 1024 * 1024), 2)} GB`;
 }
 
 /** The one-line command that opens a remote copy without CelikPanel. */

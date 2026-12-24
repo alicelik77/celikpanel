@@ -13,7 +13,6 @@ export const enSSHPassword = {
     'sshpw.on': 'Password sign-in is on. Anyone who guesses or steals a password can sign in over SSH.',
     'sshpw.off': 'Password sign-in is off. Only keys can sign in over SSH.',
     'sshpw.partly': 'Password sign-in is partly on: {method} still asks for a password.',
-    'sshpw.method.password': 'password sign-in',
     'sshpw.method.kbd': 'keyboard-interactive sign-in',
     'sshpw.unknown': 'Whether passwords can sign in is not known: {detail}. Nothing was changed.',
     'sshpw.unsupported': 'This server has no OpenSSH server CelikPanel can read, so there is nothing to show here.',

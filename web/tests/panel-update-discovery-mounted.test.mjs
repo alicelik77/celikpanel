@@ -19,6 +19,7 @@ import test from 'node:test';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
+import { languageModule } from './fixtures/languages.mjs';
 import { remoteURL } from './fixtures/shared-layer.mjs';
 import { en } from '../src/i18n/en.ts';
 import { tr } from '../src/i18n/tr.ts';
@@ -39,7 +40,7 @@ function compileURL(relativePath, imports = {}) {
         compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
     return moduleURL(compiled.replace(/from ['"]([^'"]+)['"]/g, (_match, path) => {
-        const target = path === 'react' ? reactURL : path === 'react/jsx-runtime' ? jsxRuntimeURL : imports[path];
+        const target = path === 'react' ? reactURL : path === 'react/jsx-runtime' ? jsxRuntimeURL : imports[path] ?? languageModule(path);
         assert.ok(target, `unmapped import in ${relativePath}: ${path}`);
         return `from '${target}'`;
     }));

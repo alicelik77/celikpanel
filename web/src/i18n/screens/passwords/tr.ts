@@ -23,7 +23,6 @@ export const trPasswordsScreens: Record<PasswordsScreenKey, string> = {
     'pw.need.needs_upper': 'bir büyük harf',
     'pw.need.needs_lower': 'bir küçük harf',
     'pw.need.needs_special': 'bir özel karakter (örneğin - _ . !)',
-    'pw.mismatch': 'İki parola aynı değil.',
     'err.PASSWORD_WEAK': 'Parola kurala uymuyor. Hiçbir şey değiştirilmedi.',
     'err.PASSWORD_WEAK.invalid_text': 'Parola satır sonu, sekme gibi denetim karakterleri içeremez. Hiçbir şey değiştirilmedi.',
     'err.PASSWORD_WEAK.too_short': 'Parola en az {min} karakter olmalı. Hiçbir şey değiştirilmedi.',

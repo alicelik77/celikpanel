@@ -14,6 +14,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/appcatalog"
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -104,8 +105,10 @@ type appCatalogEntryView struct {
 	Risk        string   `json:"risk"`
 	// TR is the Turkish description, check and risk note (alpha.130); the
 	// English fields above stay as they were.
-	TR        appCatalogTextView `json:"tr"`
-	AdminUser string             `json:"admin_user,omitempty"`
+	TR appCatalogTextView `json:"tr"`
+	// Texts are the same three in the panel's further languages, by language.
+	Texts     map[string]appCatalogTextView `json:"texts,omitempty"`
+	AdminUser string                        `json:"admin_user,omitempty"`
 	// Offered: the administrator offers it on this server.
 	Offered bool `json:"offered"`
 	// Legacy fields of the WordPress-only catalog (alpha.117 and earlier).
@@ -122,13 +125,24 @@ type appCatalogTextView struct {
 }
 
 func catalogEntryView(app appcatalog.App, offered bool) appCatalogEntryView {
+	in := func(language string) appCatalogTextView {
+		texts := app.Texts(language)
+		return appCatalogTextView{Description: texts.Summary, Checked: texts.Checked, Risk: texts.Risk}
+	}
+	further := map[string]appCatalogTextView{}
+	for _, language := range languages.All {
+		if language.Ready && language.Code != "en" && language.Code != "tr" {
+			further[language.Code] = in(language.Code)
+		}
+	}
+	english := in("en")
 	return appCatalogEntryView{
 		ID: app.ID, Kind: app.Kind, OfferingID: appcatalog.OfferingID(app.ID), Name: app.Name,
-		Version: app.Version, License: app.License, Homepage: app.Homepage, Description: app.Summary,
-		Source: app.Archive.URL, Pinned: app.Archive.SHA256 != "", Checked: app.Archive.Upstream,
+		Version: app.Version, License: app.License, Homepage: app.Homepage, Description: english.Description,
+		Source: app.Archive.URL, Pinned: app.Archive.SHA256 != "", Checked: english.Checked,
 		PHP: app.PHPRange(), Extensions: append([]string{}, app.Extensions...),
-		Databases: append([]string{}, app.Databases...), DiskMB: app.MinDiskMB, Risk: app.Risk,
-		TR:        appCatalogTextView{Description: app.TR.Summary, Checked: app.TR.Upstream, Risk: app.TR.Risk},
+		Databases: append([]string{}, app.Databases...), DiskMB: app.MinDiskMB, Risk: english.Risk,
+		TR: in("tr"), Texts: further,
 		AdminUser: app.AdminUser, Offered: offered,
 		Icon: app.ID, RequiresDB: len(app.Databases) > 0, RequiresPHP: true,
 	}

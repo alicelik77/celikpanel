@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import ts from 'typescript';
+import { languages } from '../src/i18n/languages.ts';
 
 const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
 const walk = (dir) => readdirSync(dir).flatMap((name) => {
@@ -41,7 +42,8 @@ test('the formatter has no imports, so a boot file can take it for almost nothin
 test('localeTag maps the interface language', () => {
   assert.equal(localeTag('tr'), 'tr-TR');
   assert.equal(localeTag('en'), 'en-US');
-  assert.equal(localeTag('de'), 'en-US');
+  for (const { code, tag } of languages) assert.equal(localeTag(code), tag);
+  assert.equal(localeTag(''), 'en-US');
 });
 
 test('the same moment reads Turkish in the Turkish interface and English in the English one', () => {

@@ -34,7 +34,6 @@ export const enMailCopy = {
     'mcopy.newPasswordWhy': 'The old password does not meet this server\'s password rule, so the new mailbox gets this password. The old one is used only to read the old server.',
     'mcopy.check': 'Check',
     'mcopy.checking': 'Checking…',
-    'mcopy.checkAgain': 'Check again',
     'mcopy.checkFirst': 'Check the mailboxes first: only the ones that pass and fit are copied.',
     'mcopy.result.ok': 'Signed in. At the old server: {folders} folders, {messages} messages, {size}.',
     'mcopy.result.fits': 'Fits in this mailbox ({free} of room).',

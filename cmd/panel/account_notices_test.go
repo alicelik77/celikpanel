@@ -136,29 +136,29 @@ func TestExpiryWordsSayWhatHappensWhoActsAndHowItResumes(t *testing.T) {
 	body := map[string]any{"subscription": "shop", "owner": "ayse", "reseller": "acme", "ends_at": "2027-01-31 00:00:00"}
 	customer := accountNoticeWordsFor(noticeExpirySoon, audienceCustomer, body)
 	for _, want := range []string{"2027-01-31 00:00 UTC", "Nothing is deleted", "your provider (acme)", "moved later"} {
-		if !strings.Contains(customer.TextEN, want) {
-			t.Fatalf("customer text lacks %q: %s", want, customer.TextEN)
+		if !strings.Contains(customer.Text["en"], want) {
+			t.Fatalf("customer text lacks %q: %s", want, customer.Text["en"])
 		}
 	}
 	for _, want := range []string{"Hiçbir şey silinmez", "sağlayıcınız (acme)"} {
-		if !strings.Contains(customer.TextTR, want) {
-			t.Fatalf("customer Turkish lacks %q: %s", want, customer.TextTR)
+		if !strings.Contains(customer.Text["tr"], want) {
+			t.Fatalf("customer Turkish lacks %q: %s", want, customer.Text["tr"])
 		}
 	}
 	reseller := accountNoticeWordsFor(noticeExpiryToday, audienceReseller, body)
-	if !strings.Contains(reseller.TextEN, "Who acts: you") || !strings.Contains(reseller.TitleEN, "within a day") || !strings.Contains(reseller.TitleEN, "(ayse)") {
+	if !strings.Contains(reseller.Text["en"], "Who acts: you") || !strings.Contains(reseller.Title["en"], "within a day") || !strings.Contains(reseller.Title["en"], "(ayse)") {
 		t.Fatalf("reseller words %+v", reseller)
 	}
 	admin := accountNoticeWordsFor(noticeExpirySoon, audienceAdministrator, body)
-	if !strings.HasPrefix(admin.TextEN, "For your information") {
+	if !strings.HasPrefix(admin.Text["en"], "For your information") {
 		t.Fatalf("administrator words %+v", admin)
 	}
 	ownReseller := accountNoticeWordsFor(noticeExpirySoon, audienceReseller, map[string]any{"subscription": "pool", "owner": "acme", "ends_at": "2027-01-31 00:00:00", "owner_is_reseller": true})
-	if !strings.Contains(ownReseller.TextEN, "the administrator of this server") || !strings.Contains(ownReseller.TextEN, "customers are suspended too") {
+	if !strings.Contains(ownReseller.Text["en"], "the administrator of this server") || !strings.Contains(ownReseller.Text["en"], "customers are suspended too") {
 		t.Fatalf("reseller's own subscription words %+v", ownReseller)
 	}
 	unknown := accountNoticeWordsFor("some_future_kind", audienceCustomer, nil)
-	if unknown.TitleEN == "" || unknown.TitleTR == "" || unknown.TextEN == "" {
+	if unknown.Title["en"] == "" || unknown.Title["tr"] == "" || unknown.Text["en"] == "" {
 		t.Fatalf("no safe default: %+v", unknown)
 	}
 }

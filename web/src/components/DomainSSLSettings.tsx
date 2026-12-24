@@ -1729,11 +1729,11 @@ function activeHSTSRetirement(end: Date | null, nowMs: number): Date | null {
     return end && end.getTime() > nowMs ? end : null;
 }
 
-function formatHSTSRetirementDate(retireAfter: Date, locale: 'tr' | 'en'): string {
+function formatHSTSRetirementDate(retireAfter: Date, locale: string): string {
     return formatDateTime(retireAfter, locale, { dateStyle: 'medium', timeStyle: 'medium' });
 }
 
-function formatHSTSRemaining(retireAfter: Date, nowMs: number, locale: 'tr' | 'en'): string {
+function formatHSTSRemaining(retireAfter: Date, nowMs: number, locale: string): string {
     return formatHSTSRemainingSeconds((retireAfter.getTime() - nowMs) / 1_000, locale);
 }
 

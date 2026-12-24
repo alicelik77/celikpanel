@@ -88,7 +88,7 @@ func TestDBManagerPrepareOfANinthSubscriptionIsBusy(t *testing.T) {
 			t.Fatalf("%s: not a passing wait", code)
 		}
 	}
-	if dbmWords[dbmCodeBusy] == dbmWords[dbmCodeBusyOthers] {
+	if sameWords(dbmWords[dbmCodeBusy], dbmWords[dbmCodeBusyOthers]) {
 		t.Fatal("the two busy answers say the same")
 	}
 }
@@ -374,20 +374,20 @@ func TestDBManagerNotReachableWordsFollowTheReader(t *testing.T) {
 func TestDBManagerWordsNameNoPageNotBuilt(t *testing.T) {
 	codes := []dbmCode{dbmCodeNotReachable, dbmCodePanelToolDisagree, dbmCodeDidNotStart, dbmCodeControlRefused}
 	for code, words := range dbmEnterWords {
-		if words == dbmCannotOpenNow {
+		if sameWords(words, dbmCannotOpenNow) {
 			codes = append(codes, code)
 		}
 	}
 	for _, code := range codes {
 		for _, admin := range []bool{false, true} {
 			words := dbmWordsAs(code, 0, admin)
-			if strings.Contains(words[0], "Services") || strings.Contains(words[1], "Hizmetler") {
+			if strings.Contains(words["en"], "Services") || strings.Contains(words["tr"], "Hizmetler") {
 				t.Fatalf("%s (admin %v) names the Services page", code, admin)
 			}
-			if strings.Contains(words[0], "celikpanel-dbmanager") != admin || strings.Contains(words[1], "celikpanel-dbmanager") != admin {
+			if strings.Contains(words["en"], "celikpanel-dbmanager") != admin || strings.Contains(words["tr"], "celikpanel-dbmanager") != admin {
 				t.Fatalf("%s (admin %v): unit names", code, admin)
 			}
-			if !admin && (!strings.Contains(words[0], "administrator") || !strings.Contains(words[1], "yönetici")) {
+			if !admin && (!strings.Contains(words["en"], "administrator") || !strings.Contains(words["tr"], "yönetici")) {
 				t.Fatalf("%s: who acts is not said", code)
 			}
 		}
@@ -474,7 +474,7 @@ func TestDBManagerRemovalThatFailsSaysBeingChanged(t *testing.T) {
 		t.Fatalf("after a failed removal: %d %s", status, code)
 	}
 	words := dbmWordsFor(dbmCodeToolChanging, 0)
-	if !strings.Contains(words[0], "being changed") && !strings.Contains(words[0], "is changing") || !strings.Contains(words[1], "değiştiriyor") {
+	if !strings.Contains(words["en"], "being changed") && !strings.Contains(words["en"], "is changing") || !strings.Contains(words["tr"], "değiştiriyor") {
 		t.Fatalf("words: %q", words)
 	}
 	// The tool stays: the next Open opens.

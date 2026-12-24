@@ -30,7 +30,6 @@ export const enComponentPagesScreens = {
     'component.phpTool.cause.check_unreadable': 'PHP-FPM {version} could not open CelikPanel’s check file (HTTP {status}); Check again puts the file back with permissions PHP-FPM can read',
     'component.phpTool.cause.asset_unreadable': 'its page answered, but its stylesheet did not arrive as a stylesheet (HTTP {status}), so it would open without its layout',
     'component.phpTool.cause.said': ' (the server said: {detail})',
-    'svc.coreService': 'Core service',
     'svc.notInstalled': 'Not installed',
     'svc.notInstalledHint': '{name} is not installed on this server.',
     // The list's notCheckedHint speaks about "the components below"; this page
@@ -49,7 +48,6 @@ export const enComponentPagesScreens = {
     'svc.actionFailed': 'The action could not be completed.',
     'svc.install': 'Install {name}',
     'svc.installing': 'Installing… this can take a minute',
-    'svc.installed': '{name} installed and started.',
 
     'postfix.tab.queue': 'Mail queue',
     'postfix.tab.logs': 'Mail logs',
@@ -126,7 +124,6 @@ export const enComponentPagesScreens = {
     'mariadb.tip.logs': 'Check the error logs if the service fails to start.',
 
     'vsftpd.configTitle': 'FTP configuration',
-    'vsftpd.configSoon': 'In-panel FTP configuration is coming soon.',
 
     'component.overview': 'Overview',
     'component.kind': 'Kind',

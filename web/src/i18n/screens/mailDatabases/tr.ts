@@ -271,7 +271,6 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'mailauth.status.served': 'Bu sunucunun DNS’i yayımlıyor',
     'mailauth.status.missing': 'Eksik',
     'mailauth.status.no_key': 'Henüz anahtar yok',
-    'mailauth.recommended': 'Önerilen kayıt',
     'mailauth.recordName': 'Kayıt adı',
     'mailauth.apply': 'DNS\'e ekle',
     'mailauth.applied': 'Kayıt DNS zone\'una eklendi.',

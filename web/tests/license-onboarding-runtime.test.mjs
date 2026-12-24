@@ -602,7 +602,7 @@ test('set17 D1: an answer from the Panel is applied during the restart; a known 
  } finally { await endRestart(); clock.restore(); await cleanup(); }
 });
 
-// The update's navigation lock (2 minutes from its start) is released for good
+// The update's navigation lock is released for good
 // once the update tracking is paused; App pauses it while the gate raises its
 // observation recovery (publishSystemUpdateAuthentication). The harness wires
 // the gate to the real lease the way App and the provider do.
@@ -620,9 +620,9 @@ test('set17 D1: the update navigation lock survives the restart and is still hel
  const lease = [];
  function Harness() {
   const [recovering, setRecovering] = React.useState(false);
-  // The restart keeps the lock as the provider wires it (set17b F1).
-  const restart = restartSignal.systemUpdateNavigationRestart(restartSignal.useSystemUpdateRestart(), 'a'.repeat(32), lab.startedAt);
-  const state = useSystemUpdateNavigationLease('a'.repeat(32), lab.startedAt, !recovering, restart, runtime);
+  // The lock lasts as the provider wires it: while the server's last word is that the update is active.
+  const activity = restartSignal.useSystemUpdateRestart() ? 'known' : 'none';
+  const state = useSystemUpdateNavigationLease('a'.repeat(32), lab.startedAt, !recovering, activity, runtime);
   lease.push(state.blocked);
   return lab.element(LicenseOnboarding, { onRecoveryChange: value => { lab.recoveries.push(value); setRecovering(value); } });
  }
@@ -640,9 +640,11 @@ test('set17 D1: the update navigation lock survives the restart and is still hel
   await clock.advance(5000);
   assert.equal(lease.at(-1), true, 'after reconnection the lock is the one held before the outage');
   assert.ok(!lease.includes(false), 'it was never released on the way');
-  // Its own 2-minute bound still ends it (T-20 s + 120 s).
-  await clock.advance(10000);
-  assert.equal(lease.at(-1), false, 'the bounded lease ends by itself as before');
+  // It ends with the update.
+  await clock.advance(60000);
+  assert.equal(lease.at(-1), true, 'T+175 s: the update is still running');
+  await endRestart();
+  assert.equal(lease.at(-1), false, 'the update ended: the lock goes');
  } finally { await endRestart(); clock.restore(); await cleanup(); }
 });
 

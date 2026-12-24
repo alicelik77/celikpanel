@@ -64,7 +64,9 @@ import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
 import { confirmAction } from '../lib/confirmAction';
 import { answerBody, decodePHPToolMoveFailure, phpToolForService, readPHPTools, PHP_TOOL_SERVICE_ID, type PHPToolMoveFailure, type PHPToolsInfo, phpToolCauseText } from '../lib/phpTools';
 import { storageArea } from '../lib/browserStorage';
+import { decodeServerWords, wordsIn } from '../lib/serverWords';
 import { decodeMailServerRemoval, decodeSetupMailRemovalPreview, mailQueueSentence, mailServerVars, type MailServerRemoval, type SetupMailRemovalPreview } from '../lib/mailServerRemoval';
+import { fixed } from '../lib/decimal.ts';
 
 // One installed copy of a runtime (B3b): php8.3-fpm is an instance, a Node
 // tree under /opt/celikpanel/runtimes is an instance. `unit` empty means the
@@ -111,7 +113,7 @@ export interface ManagedService {
     /** Sunucunun hangi soruyu yanıtladığı: systemd unit'i, paket ya da uygulama dosyaları. */
     installed_evidence?: 'systemd_unit' | 'package' | 'application_files' | 'carried';
     /** Slice S3: the database tool's own block (its lines are DBManagerEntryLines'). */
-    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null; can_turn_on?: unknown; can_turn_off?: unknown };
+    dbmanager?: { removal_note?: unknown; can_turn_on?: unknown; can_turn_off?: unknown };
     conflict_with?: string;
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
@@ -3330,7 +3332,7 @@ function ActionIcon({
 // Local until B4 unifies the 5+ copies across the app. / B4 uygulamadaki 5+
 // kopyayı tekleştirene dek yerel.
 function fmtBytes(n: number): string {
-    if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+    if (n >= 1024 * 1024 * 1024) return `${fixed(n / (1024 * 1024 * 1024), 1)} GB`;
     if (n >= 1024 * 1024) return `${Math.round(n / (1024 * 1024))} MB`;
     return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
@@ -5178,8 +5180,8 @@ function UninstallServiceDialog({
     // ...and only on the package manager's checked answer: a busy or unknown simulation keeps Confirm closed, as in the setup.
     const factsMissing = factsFirst && (impact.read.state !== 'known' || impact.read.impact.simulation?.state !== 'checked');
     // Slice S3: what turning the database tool off does, in the entry's own words.
-    const note = service.dbmanager?.removal_note?.[locale];
-    const removalNote = typeof note === 'string' ? note : '';
+    const note = decodeServerWords(service.dbmanager?.removal_note);
+    const removalNote = note ? wordsIn(note, locale) : '';
     // alpha.118: the engine's own web admin tools, offered ticked; the owner may keep them.
     // Motorun kendi web yönetim araçları işaretli sunulur; sahip tutabilir.
     const plan = impact.read.state === 'known' ? impact.read.impact.plan : null;

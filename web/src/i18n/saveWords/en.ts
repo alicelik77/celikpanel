@@ -1,0 +1,36 @@
+// The words of the shared saving parts (components/kit/save); ./tr.ts is the Turkish half.
+// Ortak kaydetme parçalarının sözleri; Türkçe yarısı ./tr.ts.
+export const enSaveWords = {
+    pendingOne: '1 change not saved. Nothing changes until you press Save.',
+    pending: '{n} changes not saved. Nothing changes until you press Save.',
+    pendingSome: 'Changes not saved. Nothing changes until you press Save.',
+    save: 'Save',
+    saving: 'Saving…',
+    savingNow: 'Your changes are being saved.',
+    discard: 'Discard',
+    changed: 'Changed',
+    changedFrom: 'Changed: {from} → {to}',
+    on: 'on',
+    off: 'off',
+    moved: 'This was changed on the server while you were editing; it is now {value}. Save writes your choice over it.',
+    takeServer: 'Use the server’s value',
+    stale: 'Save is off until the settings have been read again.',
+    unknown: 'The connection dropped before the answer arrived, so it is not known whether this was saved. Nothing was sent a second time and your changes are still here. Check the current settings before saving again.',
+    leaveTitle: 'Leave without saving?',
+    leaveLostOne: '1 change on this page that was not saved',
+    leaveLost: '{n} changes on this page that were not saved',
+    leaveLostSome: 'The changes on this page that were not saved',
+    leaveKept: 'Everything on the server stays as it was; nothing is saved.',
+    leave: 'Leave without saving',
+    stay: 'Stay on this page',
+    partTitle: 'Close without saving?',
+    partLostOne: 'This part has 1 unsaved change',
+    partLost: 'This part has {n} unsaved changes',
+    partLostSome: 'This part has unsaved changes',
+    partClose: 'Close without saving',
+    partStay: 'Keep it open',
+    lostMark: 'Lost:',
+    keptMark: 'Stays:',
+} as const;
+
+export type SaveWord = keyof typeof enSaveWords;

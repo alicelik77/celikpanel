@@ -18,6 +18,7 @@ import {
 import { planChoice, planText } from '../lib/readyPlans';
 import { RightsPreviewBox, RightsSetEditor } from './RightsSetEditor';
 import type { OutsideField } from './PlanLimitsSection';
+import { fixed } from '../lib/decimal.ts';
 // alpha.128: a Custom set's limits of site settings, a chunk of its own.
 const CustomLimitsSection = lazy(() => import('./PlanLimitsSection').then((module) => ({ default: module.CustomLimitsSection })));
 
@@ -217,7 +218,7 @@ export function RightsChangeForm({ target, grantor, plans, grantorIsReseller, on
 /** Bytes in a sentence: MB below one GB, GB with one decimal above (alpha.118). */
 function usedBytes(bytes: number): string {
     const mb = bytes / (1024 * 1024);
-    return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+    return mb >= 1024 ? `${fixed(mb / 1024, 1)} GB` : `${Math.round(mb)} MB`;
 }
 
 /** The current state in one line: its name and its numbers. */

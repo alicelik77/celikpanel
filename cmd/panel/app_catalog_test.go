@@ -443,10 +443,11 @@ func TestCatalogServesTurkishTextsBesideEnglish(t *testing.T) {
 		if !ok {
 			t.Fatalf("unknown entry %q", view.ID)
 		}
-		if view.Description != app.Summary || view.Checked != app.Archive.Upstream || view.Risk != app.Risk {
+		en, tr := app.Texts("en"), app.Texts("tr")
+		if view.Description != en.Summary || view.Checked != en.Checked || view.Risk != en.Risk {
 			t.Fatalf("%s: the English fields changed", view.ID)
 		}
-		if view.TR.Description != app.TR.Summary || view.TR.Checked != app.TR.Upstream || view.TR.Risk != app.TR.Risk || view.TR.Risk == "" {
+		if view.TR.Description != tr.Summary || view.TR.Checked != tr.Checked || view.TR.Risk != tr.Risk || view.TR.Risk == "" {
 			t.Fatalf("%s: Turkish texts not served: %+v", view.ID, view.TR)
 		}
 	}

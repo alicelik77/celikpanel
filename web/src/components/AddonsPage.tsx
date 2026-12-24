@@ -199,7 +199,7 @@ export function AddonsPage() {
         try {
             const query = new URLSearchParams({
                 subscription_id: String(subscriptionID),
-                locale: locale === 'tr' ? 'tr' : 'en',
+                locale,
             });
             const response = await fetch(`/api/v1/store?${query.toString()}`, { cache: 'no-store', signal });
             if (!response.ok) throw await readApiError(response);

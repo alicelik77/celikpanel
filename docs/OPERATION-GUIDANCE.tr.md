@@ -8136,7 +8136,32 @@ başarısız (WSL konuğu `CelikPanel-S2-Debian`). Agent yeniden koşulmadı.
     `AUTH_STATUS_UNAVAILABLE` yanıtı oturumu yine hemen işaretler. Yerel
     çalıştırmada ya da kurulu sunucuda ölçülmedi.
 
-17. **Güncellemenin kendi yeniden başlamasında gezinme kilidi** (set17b F1;
+17. **Güncellemenin kendi yeniden başlamasında gezinme kilidi.**
+
+    *24 Aralık 2026'da değişti; bugün geçerli olan budur.* Gerçek bir güncellemede
+    sahip, panel hâlâ yeniden başlarken kilit penceresinin T+2:36'da gitmiş
+    olduğunu gördü. Aşağıdaki kural kilidi yalnız ilk iki dakika içinde görülen
+    kayıp bir okumada uzatıyor, yanıtlanan ilk okumada bitiriyordu. Bu yüzden
+    kilit; yeniden başlaması iki dakikadan sonra başlayan, ilk kayıp okuması bundan
+    geç gelen (okumalar en çok 15 saniye, gizli sekmede bir dakika ya da daha çok
+    arayladır) ya da paneli iki yeniden başlama arasında bir kez yanıt veren
+    güncellemenin ortasında gidiyordu. Artık kilit, güncellemenin sürdüğü bilindiği
+    sürece kalır: sunucunun bunu ilk söylemesinden (başlatma kabul edildi ya da
+    okuma sırada ya da çalışıyor dedi) sonucuna kadar, başarıda ardından gelen
+    yeniden yüklemeye kadar ve en çok başlangıçtan altı dakika. Aradaki kayıp ya da
+    okunamayan bir okuma kilidi bitirmez. Sunucunun hiç yanıt vermediği
+    güncellemede iki dakika geçerlidir; "bulunamadı" yanıtı, iki dakikadan sonra
+    okunan hata ve giriş ekranı kilidi bırakır. Ortasında yeniden yüklenen sayfa,
+    bu tarayıcı güncellemenin sürdüğünü okumuşsa kilitli başlar. Bırakılan kilit
+    geri gelmez. Kilit satırı: "İki dakika sonra kendiliğinden açılır;
+    güncellemenin sürdüğü biliniyorsa güncelleme bitince, en geç başlangıçtan altı
+    dakika sonra açılır." Testler: `tests/update-window-stays-mounted.test.mjs`
+    (gerçek sağlayıcı: gizli sekme, iki dakikadan sonra yeniden başlama, hiç yanıt
+    yok, ortada yeniden yükleme) ve
+    `tests/system-update-navigation-lease-mounted.test.mjs`. Kurulu sunucuda
+    ölçülmedi.
+
+    15 Ekim 2026 tarihli kayıt, o günkü hâliyle (set17b F1;
     `deploy/e2e/release-recovery/evidence/set17b-20261015/README.md` içinde
     "F1", ekran görüntüsü
     `debian13/upd86-good-a/browser/page/state-06-viewport.png`; o kayıt

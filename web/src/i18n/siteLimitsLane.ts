@@ -3,16 +3,14 @@ import { enSiteLimitsLane, type SiteLimitsLaneKey } from './siteLimitsLane/en.ts
 import { trSiteLimitsLane } from './siteLimitsLane/tr.ts';
 import type { TranslationKey } from './en';
 import { unitText } from '../lib/settingLimits.ts';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy of the site limits lane (alpha.149, like ./panelSessions.ts):
 // its keys are resolved here first, every other key by the screen catalogue.
 // Changing language still reads the same I18nProvider locale.
 // Sayfaya bağlı metin: önce buradaki anahtarlar, diğerleri ekran kataloğundan.
 export function siteLimitsLaneTranslation(locale: string | undefined, key: string, values?: Record<string, string | number>): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enSiteLimitsLane)) return null;
-    let value: string = (locale === 'tr' ? trSiteLimitsLane : enSiteLimitsLane)[key as SiteLimitsLaneKey];
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('siteLimitsLane', locale, key, values, enSiteLimitsLane, trSiteLimitsLane);
 }
 
 type Values = Record<string, string | number>;

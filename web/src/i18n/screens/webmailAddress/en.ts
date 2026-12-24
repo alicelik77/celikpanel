@@ -31,7 +31,6 @@ export const enWebmailAddressScreens = {
     'life.addr.notManaged': 'The web server has a configuration for this name that CelikPanel did not write or that was changed by hand. CelikPanel leaves it as it is. Who acts: the server owner, on the server.',
     'life.addr.change': 'Change address…',
     'life.addr.remove': 'Remove address…',
-    'life.addr.setAgain': 'Set up again',
     'life.addr.hostLabel': 'Host name for webmail',
     'life.addr.hostHint': 'A plain host name, for example mail.example.com. Without https:// and without a path.',
     'life.addr.check': 'Check',

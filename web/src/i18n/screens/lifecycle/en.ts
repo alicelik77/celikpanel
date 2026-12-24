@@ -40,8 +40,6 @@ export const enLifecycleScreens = {
     'life.repo.state.unknown': 'Whether this repository is confined to its component is not known: this server’s Agent does not report it.',
     'life.repo.reason.lists_unreadable': 'It could not be confined because apt has not downloaded its package list yet. The server administrator runs sudo apt-get update, then presses Confine again.',
     'life.repo.reason.write_failed': 'It could not be confined: the rule file could not be written ({detail}). Nothing was changed. Press Confine to try again.',
-    'life.repo.confine': 'Confine',
-    'life.repo.confining': 'Confining…',
     'life.repo.confineFailed': 'The repository could not be confined. Nothing was changed. Try again; the card says why when it is known.',
     'life.repo.kept': 'Installed from this repository and still following it, so they keep getting its updates ({count}): {names}.',
     'life.repo.keptMore': '{names} and {more} more',

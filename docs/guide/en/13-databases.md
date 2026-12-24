@@ -17,7 +17,7 @@ The quickest way is from the domain itself. Open the domain, then its **Database
 3. Choose a **Password**.
 4. Press **Create database**.
 
-A user with the same name and `_user` at the end, here `example_com_shop_user`, is created with full access. Your application connects to `localhost` with that name, user and password.
+A user with the same name and `_user` at the end, here `magaza_celikpanel_net_shop_user`, is created with full access. Your application connects to `localhost` with that name, user and password.
 
 ## The Databases page {#databases-page}
 

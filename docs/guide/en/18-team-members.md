@@ -28,7 +28,7 @@ Access is given per area: **Files**, **Databases**, **Mail**, **DNS**, **SSL**, 
 - **Domain access** adds access for one domain only.
 - **All view**, **All manage** and **Clear** set every area at once.
 
-Permissions add up: the strongest one given counts. A member who can only view sees the pages with a "View-only access" note and cannot change anything.
+Permissions add up: the strongest one given counts. A member who can only view sees the pages with the note "You can only view this" and cannot change anything.
 
 Some parts are never open to team members: the domain's **Overview**, **FTP, SFTP and SSH**, **Applications**, **AI & automation**, **Programs**, the malware scan, WordPress tools and remote backup destinations. A team member sees only the sections of a domain that were opened for them.
 

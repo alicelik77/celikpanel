@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from './index';
+import { fill } from './fill.ts';
+import { languageOf, type Locale } from './languages.ts';
+import { keptRouteWords } from './routeWords.ts';
 import type { DbLimitsWordKey } from './dbLimitsWords/en';
 
 // The database limits' words (alpha.149, review of PR #370 finding 18) load
@@ -13,11 +16,18 @@ import type { DbLimitsWordKey } from './dbLimitsWords/en';
 type Words = Record<DbLimitsWordKey, string>;
 type Values = Record<string, string | number>;
 
-const loaded: Partial<Record<'en' | 'tr', Words>> = {};
-const loading: Partial<Record<'en' | 'tr', Promise<Words>>> = {};
+const loaded: Partial<Record<Locale, Words>> = {};
+const loading: Partial<Record<Locale, Promise<Words>>> = {};
 
-function localeOf(locale: string | undefined): 'en' | 'tr' {
-    return locale === 'tr' ? 'tr' : 'en';
+function localeOf(locale: string | undefined): Locale {
+    return languageOf(locale).code;
+}
+
+// The other languages' words of this catalogue came with their screen copy.
+async function wordsOf(language: Locale): Promise<Words> {
+    if (language === 'tr') return (await import('./dbLimitsWords/tr')).trDbLimitsWords;
+    const { enDbLimitsWords } = await import('./dbLimitsWords/en');
+    return { ...enDbLimitsWords, ...keptRouteWords('dbLimitsWords', language) };
 }
 
 /** Fetches the words of a language once. */
@@ -27,10 +37,7 @@ export function loadDbLimitsWords(locale: string | undefined): Promise<Words> {
     if (ready) return Promise.resolve(ready);
     const pending = loading[language];
     if (pending) return pending;
-    const started = (language === 'tr'
-        ? import('./dbLimitsWords/tr').then((module) => module.trDbLimitsWords)
-        : import('./dbLimitsWords/en').then((module) => module.enDbLimitsWords)
-    ).then((words) => {
+    const started = wordsOf(language).then((words) => {
         loaded[language] = words;
         return words;
     }, (error: unknown) => {
@@ -42,10 +49,8 @@ export function loadDbLimitsWords(locale: string | undefined): Promise<Words> {
 }
 
 /** Puts the values into a text. */
-export function dbLimitsText(words: Words, key: DbLimitsWordKey, values?: Values): string {
-    let value: string = words[key] ?? key;
-    for (const [name, replacement] of Object.entries(values ?? {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+export function dbLimitsText(words: Words, key: DbLimitsWordKey, values?: Values, locale?: string): string {
+    return fill(words[key] ?? key, values, locale);
 }
 
 export type DbLimitsSay = (key: DbLimitsWordKey, values?: Values) => string;
@@ -71,6 +76,6 @@ export function useDbLimitsWords(wanted: boolean): { ready: boolean; say: DbLimi
     const current = words && words === loaded[language] ? words : loaded[language];
     return {
         ready: !!current,
-        say: (key, values) => (current ? dbLimitsText(current, key, values) : key),
+        say: (key, values) => (current ? dbLimitsText(current, key, values, language) : key),
     };
 }

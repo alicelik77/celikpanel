@@ -2,15 +2,13 @@ import { useI18n } from './index';
 import type { TranslationKey } from './en';
 import { enMailboxRecovery, type MailboxRecoveryKey } from './mailboxRecovery/en';
 import { trMailboxRecovery } from './mailboxRecovery/tr';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy (alpha.130, like ./panelSessions.ts): mailbox recovery.
 // It is bundled with the screens that use it, never with the boot.
 // Sayfaya bağlı metin: önyükleme paketine girmez.
 export function mailboxRecoveryTranslation(locale: string | undefined, key: string, values?: Record<string, string | number>): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enMailboxRecovery)) return null;
-    let value: string = (locale === 'tr' ? trMailboxRecovery : enMailboxRecovery)[key as MailboxRecoveryKey];
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('mailboxRecovery', locale, key, values, enMailboxRecovery, trMailboxRecovery);
 }
 
 export type MailboxRecoveryWordKey = TranslationKey | MailboxRecoveryKey;
@@ -30,7 +28,7 @@ export function mailboxRecoveryTime(value: string | undefined, locale: string | 
     if (!value) return '';
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    return parsed.toLocaleString(locale === 'en' ? 'en-GB' : locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export type { MailboxRecoveryKey };

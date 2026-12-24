@@ -1,3 +1,5 @@
+import { routeWord } from './routeWords.ts';
+
 // DNS engine copy is route-scoped so the sizeable safety and impact text does not
 // become part of the panel's critical boot bundle. English defines the closed key
 // set; Turkish must provide every exact key at compile time.
@@ -95,8 +97,6 @@ export const dnsEngineEn = {
     'dnsEngine.identity.stageInvalid': 'The server did not confirm that the DNS identity was staged. Nothing was assumed; refresh before retrying.',
     'dnsEngine.identity.stageDraft': 'This draft is not serving DNS. Save it first, then review and explicitly start the DNS server installation below.',
     'dnsEngine.identity.reviewLocked': 'Save the exact DNS identity plan above before reviewing a DNS server installation or reconfiguration.',
-    'dnsEngine.identity.bindTitle': 'BIND DNS identity',
-    'dnsEngine.identity.bindDescription': 'BIND is active. Review the two nameserver names, then publish them from the final confirmation step.',
     'dnsEngine.identity.bindReady': 'Managed BIND is ready',
     'dnsEngine.identity.bindPairedUnsupported': 'Establish the paired identity first. Once paired, each server may use BIND or PowerDNS independently.',
     'dnsEngine.identity.pairedTitle': 'Verified paired identity',
@@ -188,7 +188,6 @@ export const dnsEngineEn = {
     'dnsEngine.switchAppliedNeedsRefresh': 'The DNS change applied, but follow-up is incomplete. Verify or refresh DNS state before continuing.',
     'dnsEngine.switchPartialUnverified': 'The operation was partial and no DNS change was proven. Verify DNS state before continuing.',
     'dnsEngine.switchAmbiguous': 'The connection ended before the result was known. Verify current DNS state before continuing.',
-    'dnsEngine.switchAccepted': 'DNS operation accepted; the panel will verify it.',
     'dnsEngine.switchCompleted': 'DNS change completed and was verified.',
     'dnsEngine.operation.title': 'DNS operation',
     'dnsEngine.operation.status.running': 'The server is applying this change.',
@@ -308,8 +307,6 @@ export const dnsEngineTr: Record<DNSEngineCopyKey, string> = {
     'dnsEngine.identity.stageInvalid': 'Sunucu DNS kimliğinin hazırlandığını doğrulamadı. Varsayım yapılmadı; yeniden denemeden önce sayfayı yenileyin.',
     'dnsEngine.identity.stageDraft': 'Bu taslak henüz DNS yayınlamıyor. Önce kaydedin, ardından aşağıdaki DNS sunucusu kurulumunu inceleyip açıkça başlatın.',
     'dnsEngine.identity.reviewLocked': 'DNS sunucusu kurulumunu veya yeniden yapılandırmasını incelemeden önce yukarıdaki kesin DNS kimlik planını kaydedin.',
-    'dnsEngine.identity.bindTitle': 'BIND DNS kimliği',
-    'dnsEngine.identity.bindDescription': 'BIND etkin. İki ad sunucusu adını inceleyin ve son onay adımından yayınlayın.',
     'dnsEngine.identity.bindReady': 'Yönetilen BIND hazır',
     'dnsEngine.identity.bindPairedUnsupported': 'Önce eş kimliğini kurun. Eşleme tamamlandıktan sonra her sunucu BIND veya PowerDNS kullanabilir.',
     'dnsEngine.identity.pairedTitle': 'Doğrulanmış eş kimliği',
@@ -363,7 +360,7 @@ export const dnsEngineTr: Record<DNSEngineCopyKey, string> = {
     'dnsEngine.blocker.portConflict': 'Başka bir işlem TCP veya UDP 53 numaralı portu kullanıyor.',
     'dnsEngine.blocker.sourceDegraded': 'Etkin DNS sunucusu bozuk durumda; değiştirmeden önce düzeltin.',
     'dnsEngine.blocker.targetUnavailable': 'Hedef DNS sunucusu bu işletim sisteminde kullanılamıyor.',
-    'dnsEngine.blocker.pdnsPrimarySwitchPaused': 'PowerDNS birincil geçişi henüz hazır değil. DNS’i açık bırakın; BIND seçin. Destek gelince planı yeniden deneyin.',
+    'dnsEngine.blocker.pdnsPrimarySwitchPaused': 'Bir DNS çiftinde PowerDNS’in ana sunucu olması, onun kendi katalog ve geri alma desteği tamamlanana kadar kapalı. Çalışan DNS sunucusunu açık bırakın; başka bir DNS programını ya da kurulum planını inceleyin.',
     'dnsEngine.blocker.bindSourcePdnsSwitchUnsupported': 'Çalışan BIND sunucusunu PowerDNS’e çevirmek bu sürümde desteklenmiyor: yarıda kesilen bir geçişin agent’tan bağımsız kurtarma yolu yok. BIND hizmet vermeye devam ediyor; hiçbir şey değiştirilmedi. PowerDNS istiyorsanız henüz DNS motoru olmayan bir sunucuya kurun ya da bu geçişi destekleyen bir sürümü bekleyin.',
     'dnsEngine.blocker.pdnsUntestedSystem': 'PowerDNS bu sunucunun sisteminde denenmedi; bu yüzden burada kurulmuyor. Şu anki DNS sunucusu yanıt vermeye devam ediyor; hiçbir şey değiştirilmedi. Bu sistemde DNS için BIND kullanın.',
     'dnsEngine.blocker.pdnsArchSetupOnly': 'Arch Linux’ta PowerDNS yalnız henüz DNS yazılımı olmayan bir sunucuya, ana ya da yedek DNS sunucusu olarak kurulur (sunucu kurulumunun yaptığı gibi). Var olan bir DNS sunucusunu PowerDNS’e çevirmek, PowerDNS’i yeniden kurmak ya da yeniden ayarlamak bu sürümde Arch Linux’ta sunulmuyor. Şu anki DNS sunucusu yanıt vermeye devam ediyor; hiçbir şey değiştirilmedi. Bu değişiklik için BIND ya da bir Debian 13 sunucusu kullanın.',
@@ -401,7 +398,6 @@ export const dnsEngineTr: Record<DNSEngineCopyKey, string> = {
     'dnsEngine.switchAppliedNeedsRefresh': 'DNS sunucusu değişikliği uygulandı ancak takip işlemi tamamlanmadı. Devam etmeden önce güncel DNS durumunu doğrulayın; kullanılamıyorsa Durumu yenile düğmesini kullanın.',
     'dnsEngine.switchPartialUnverified': 'İşlem yalnızca kısmen tamamlandı ancak bir DNS sunucusu değişikliği kanıtlanmadı. Devam etmeden önce güncel DNS durumunu doğrulayın.',
     'dnsEngine.switchAmbiguous': 'Yanıt kesildi ve sonuç bilinmiyor. Devam etmeden önce güncel DNS durumunu doğrulayın.',
-    'dnsEngine.switchAccepted': 'DNS sunucusu işlemi kabul edildi. Durumu panel tarafından doğrulanacak.',
     'dnsEngine.switchCompleted': 'DNS sunucusu değişikliği tamamlandı ve son durumu doğrulandı.',
     'dnsEngine.operation.title': 'DNS işlemi',
     'dnsEngine.operation.status.running': 'Sunucu bu değişikliği uyguluyor.',
@@ -437,16 +433,9 @@ export const dnsEngineTr: Record<DNSEngineCopyKey, string> = {
 };
 
 export function dnsEngineText(
-    locale: 'en' | 'tr',
+    locale: string,
     key: DNSEngineCopyKey,
     vars?: Record<string, string | number>,
 ): string {
-    const catalog: Record<DNSEngineCopyKey, string> = locale === 'tr' ? dnsEngineTr : dnsEngineEn;
-    let text = catalog[key];
-    if (vars) {
-        for (const [name, value] of Object.entries(vars)) {
-            text = text.split(`{${name}}`).join(String(value));
-        }
-    }
-    return text;
+    return routeWord('dnsEngine', locale, key, vars, dnsEngineEn, dnsEngineTr) ?? key;
 }

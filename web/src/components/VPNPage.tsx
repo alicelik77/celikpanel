@@ -30,6 +30,7 @@ import { HelpButton } from './HelpDrawer';
 import { confirmAction } from '../lib/confirmAction';
 import { vpnReachShown } from '../lib/vpnReach';
 import { planText } from '../lib/readyPlans';
+import { fixed } from '../lib/decimal.ts';
 
 interface VPNSyncSummary {
     in_sync: boolean;
@@ -112,9 +113,9 @@ function asApiError(error: unknown): ApiError {
 
 function fmtBytes(value: number): string {
     if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-    if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (value < 1024 * 1024) return `${fixed(value / 1024, 1)} KB`;
+    if (value < 1024 * 1024 * 1024) return `${fixed(value / (1024 * 1024), 1)} MB`;
+    return `${fixed(value / (1024 * 1024 * 1024), 2)} GB`;
 }
 
 async function apiJSON<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {

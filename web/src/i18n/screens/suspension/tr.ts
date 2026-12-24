@@ -11,7 +11,7 @@ export const trSuspensionScreens: Record<SuspensionScreenKey, string> = {
 
     // Pencere.
     'susp.title': '{name} hizmetleri',
-    'susp.intro': 'Askıya almak aboneliğin tüm hizmetlerini kapatır: siteleri “Bu site askıya alındı” gösterir; posta, veritabanları, VPN, zamanlanmış görevler ve dosya erişimi durur. Hiçbir şey silinmez. Askıdaki abonelik bundan sonra Silinebilir listesinde görünür; silmek elle yapılan bir adım olarak kalır.',
+    'susp.intro': 'Askıya almak aboneliğin tüm hizmetlerini kapatır: siteleri “Bu site askıya alınmıştır” gösterir; posta, veritabanları, VPN, zamanlanmış görevler ve dosya erişimi durur. Hiçbir şey silinmez. Askıdaki abonelik bundan sonra Silinebilir listesinde görünür; silmek elle yapılan bir adım olarak kalır.',
     'susp.checking': 'Askıya almanın neyi değiştireceği okunuyor…',
     'susp.unknown': 'Askı durumu sunucudan okunamadı; bu yüzden bir seçenek sunulmuyor. Bu, hiçbir şeyin askıda olmadığı anlamına gelmez. Hiçbir şey değiştirilmedi. Yeniden deneyin.',
     'susp.resellerScope': 'Bu bir bayi: askıya almak tüm müşterilerinin aboneliklerini de askıya alır. Bayiyi yeniden açmak yalnız onun yüzünden askıya alınanları açar; kendi başına askıya alınmış müşteri askıda kalır.',

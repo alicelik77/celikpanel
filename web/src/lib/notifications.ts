@@ -6,6 +6,7 @@
 // Alıcıya göre bildirimler: kişinin kendi bildirimleri tek listede, e-posta
 // seçimi ve yöneticinin sunucu geneli ayarları. Sözleşme dışı yanıt bilinmeyendir.
 
+import { decodeServerWords, type ServerWords } from './serverWords';
 import { decodeUsageNotices, type UsageNotice } from './usage';
 
 export const NOTIFICATIONS_URL = '/api/v1/notifications';
@@ -18,7 +19,8 @@ export const usageNoticeSeenURL = (id: number) => `/api/v1/usage-notices/${id}/s
 export const siteLimitNoticeSeenURL = (id: number) => `/api/v1/rights/notices/${id}/acknowledge`;
 export const mailOutgoingNoticeSeenURL = (id: number) => `/api/v1/mail-outgoing-notices/${id}/seen`;
 
-export interface AccountNoticeWords { title_en: string; text_en: string; title_tr: string; text_tr: string }
+/** title_<language> and text_<language>, for every language the server's texts have. */
+export interface AccountNoticeWords { title: ServerWords; text: ServerWords }
 
 interface ItemBase {
     id: number;
@@ -58,6 +60,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
+const wordsNamed = (words: Record<string, unknown>, name: string): ServerWords | null =>
+    decodeServerWords(Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith(name)).map(([key, value]) => [key.slice(name.length), value])));
+
 /** Only a local panel path is ever followed. */
 export function localFixPath(raw: unknown): string {
     const path = text(raw);
@@ -74,10 +79,10 @@ export function decodeNotifications(raw: unknown): NotificationsReport {
             fix_path: localFixPath(entry.fix_path), created_at: text(entry.created_at),
         };
         if ((entry.source === 'account' || entry.source === 'mail_outgoing') && isRecord(entry.words)) {
-            const w = entry.words;
-            const words = { title_en: text(w.title_en), text_en: text(w.text_en), title_tr: text(w.title_tr), text_tr: text(w.text_tr) };
-            if (!words.title_en || !words.title_tr) return [];
-            return [{ ...base, source: entry.source, words }];
+            const title = wordsNamed(entry.words, 'title_');
+            const body = wordsNamed(entry.words, 'text_');
+            if (!title || !body) return [];
+            return [{ ...base, source: entry.source, words: { title, text: body } }];
         }
         if (entry.source === 'site_limit' && isRecord(entry.clamp)) {
             const c = entry.clamp;

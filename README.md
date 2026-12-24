@@ -54,7 +54,7 @@ The privilege split is deliberate: the web-facing Panel never runs as root. Only
 
 ## Status — v0.1.0 beta
 
-> **Beta: in daily use on our own servers.** It installs on the systems listed on the [systems page](https://celikpanel.net/en/systems.html). Try it with your own workload before you depend on it, and keep backups of your data. The known limits of this release are in its [release notes](docs/RELEASE-NOTES-v0.1.0-beta.8.md).
+> **Beta: in daily use on our own servers.** It installs on the systems listed on the [systems page](https://celikpanel.net/en/systems.html). Try it with your own workload before you depend on it, and keep backups of your data. The known limits of this release are in its [release notes](docs/RELEASE-NOTES-v0.1.0-beta.9.md).
 
 **Working today** (functional, being hardened): domain & site management · PHP version selection and FPM pools · SSL (Let's Encrypt + custom certificates) · authoritative DNS (independently selected PowerDNS or BIND on each node, with previewed and recoverable standalone or paired switching) · e-mail accounts and forwarding · database management with multi-server support (MariaDB/PostgreSQL) · file manager · backup/restore · cron jobs · log viewer · service control for 14 services.
 
@@ -154,7 +154,7 @@ curl --fail --show-error --location --proto '=https' --tlsv1.2 https://celikpane
 sh /tmp/celikpanel-get.sh
 
 # Or require the exact version pinned by the downloaded bootstrap
-sh /tmp/celikpanel-get.sh --version v0.1.0-beta.8
+sh /tmp/celikpanel-get.sh --version v0.1.0-beta.9
 ```
 
 If the terminal disconnects during first setup, run the same installation
@@ -247,8 +247,8 @@ environment; the public verification key is tracked and pinned by the product.
 workflow:
 
 ```bash
-make dist-sign VERSION=v0.1.0-beta.8 SIGNING_KEY=<full-key-fingerprint>
-gpg --verify dist/celikpanel-v0.1.0-beta.8.tar.gz.asc dist/celikpanel-v0.1.0-beta.8.tar.gz
+make dist-sign VERSION=v0.1.0-beta.9 SIGNING_KEY=<full-key-fingerprint>
+gpg --verify dist/celikpanel-v0.1.0-beta.9.tar.gz.asc dist/celikpanel-v0.1.0-beta.9.tar.gz
 ```
 
 That optional `.asc` file is not one of the six canonical public assets, does

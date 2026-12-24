@@ -43,7 +43,7 @@ test('part 6: one tool at a time in a browser is said beside the Open buttons, a
   assert.match(card, /\{bothInstalled && <p [^>]*data-dbtools-one-at-a-time="">\{say\('dbtd\.oneAtATime'\)\}<\/p>\}/);
   assert.match(words('i18n/dbToolsDoor/en.ts')['dbtd.oneAtATime'], /^One tool at a time in a browser: opening phpMyAdmin closes an open phpPgAdmin window, and the other way round\.$/);
   assert.match(words('i18n/dbToolsDoor/tr.ts')['dbtd.oneAtATime'], /^Bir tarayıcıda aynı anda tek araç açık olur: phpMyAdmin’i açmak açık bir phpPgAdmin penceresini kapatır, tersi de öyle\.$/);
-  const door = readFileSync(new URL('../../cmd/panel/dbtool_gate.go', import.meta.url), 'utf8');
-  assert.match(door, /because the other database tool was opened in this browser; one tool at a time is open in a browser/);
-  assert.match(door, /öteki veritabanı aracı açıldığı için bu pencere kapatıldı; bir tarayıcıda aynı anda tek araç açık olur/);
+  const door = (language) => readFileSync(new URL(`../../internal/languages/texts/${language}.json`, import.meta.url), 'utf8');
+  assert.match(door('en'), /because the other database tool was opened in this browser; one tool at a time is open in a browser/);
+  assert.match(door('tr'), /öteki veritabanı aracı açıldığı için bu pencere kapatıldı; bir tarayıcıda aynı anda tek araç açık olur/);
 });

@@ -13,7 +13,8 @@ const compile = path => ts.transpileModule(readFileSync(new URL(path, import.met
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
-const operations = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`)));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
+const operations = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`)));
 
 const id = c => c.repeat(32);
 const steps = [

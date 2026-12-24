@@ -47,7 +47,6 @@ export const enRefusalsScreens = {
     "ddb.type": "Database engine",
     "ddb.password": "Password",
     "ddb.passwordPlaceholder": "A strong password",
-    "ddb.user": "User:",
     "ddb.createdAt": "Created:",
     "ddb.namePasswordRequired": "Enter a name and a password.",
     "ddb.created": "Database {name} created",

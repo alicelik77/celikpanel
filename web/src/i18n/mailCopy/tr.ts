@@ -30,7 +30,6 @@ export const trMailCopy: Record<MailCopyKey, string> = {
     'mcopy.newPasswordWhy': 'Eski parola bu sunucunun parola kuralına uymuyor; yeni posta kutusu bu parolayı alır. Eski parola yalnız eski sunucuyu okumak için kullanılır.',
     'mcopy.check': 'Denetle',
     'mcopy.checking': 'Denetleniyor…',
-    'mcopy.checkAgain': 'Yeniden denetle',
     'mcopy.checkFirst': 'Önce posta kutularını denetleyin: yalnız denetimden geçen ve sığanlar kopyalanır.',
     'mcopy.result.ok': 'Oturum açıldı. Eski sunucuda: {folders} klasör, {messages} ileti, {size}.',
     'mcopy.result.fits': 'Bu posta kutusuna sığıyor ({free} yer var).',

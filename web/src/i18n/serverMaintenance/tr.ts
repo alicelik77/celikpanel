@@ -31,7 +31,7 @@ export const trServerMaintenance: Record<ServerMaintenanceKey, string> = {
     'mproc.colName': 'Program',
     'mproc.colUser': 'Kullanıcı',
     'mproc.colValue': 'Kullanım',
-    'mproc.noKill': 'Bir işlemi durdurmak için hizmetini Hizmetler sayfasından yeniden başlatın ya da bir terminalden `sudo kill <PID>` kullanın.',
+    'mproc.noKill': 'Bir işlemi durdurmak için hizmetini Bileşenler sayfasından yeniden başlatın ya da bir terminalden `sudo kill <PID>` kullanın.',
 
     'mreboot.title': 'Sunucuyu yeniden başlat',
     'mreboot.desc': 'İşletim sistemini yeniden başlatır, örneğin bir çekirdek güncellemesinden sonra. Her site, posta kutusu, veritabanı ve bu panel bir iki dakika durur ve kendiliğinden yeniden açılır.',

@@ -283,7 +283,6 @@ export const enMailDatabasesScreens = {
     'mailauth.status.served': 'Served by this server’s DNS',
     'mailauth.status.missing': 'Missing',
     'mailauth.status.no_key': 'No key yet',
-    'mailauth.recommended': 'Recommended record',
     'mailauth.recordName': 'Record name',
     'mailauth.apply': 'Add to DNS',
     'mailauth.applied': 'Record added to the DNS zone.',

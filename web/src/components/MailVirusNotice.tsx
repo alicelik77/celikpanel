@@ -91,7 +91,7 @@ export function MailVirusNotice() {
         case 'starting':
             return <Box tone="busy" state={view.state}><p>{t(`mailvirus.${view.state}`, { program })}</p></Box>;
         case 'no_antivirus': {
-            const total = (view.memory_mb / 1024).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 1 });
+            const total = (view.memory_mb / 1024).toLocaleString(locale === 'en' ? 'en-GB' : locale, { maximumFractionDigits: 1 });
             return (
                 <Box tone="warning" state={view.state}>
                     <p>{view.memory_mb > 0 ? t('mailvirus.none', { total }) : t('mailvirus.none.memoryUnknown')}</p>

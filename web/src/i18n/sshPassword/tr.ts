@@ -11,7 +11,6 @@ export const trSSHPassword: Record<SSHPasswordKey, string> = {
     'sshpw.on': 'Parolayla giriş açık. Bir parolayı tahmin eden ya da çalan herkes SSH ile girebilir.',
     'sshpw.off': 'Parolayla giriş kapalı. SSH’ye yalnız anahtarla girilebilir.',
     'sshpw.partly': 'Parolayla giriş kısmen açık: {method} hâlâ parola soruyor.',
-    'sshpw.method.password': 'parolayla giriş',
     'sshpw.method.kbd': 'klavyeyle etkileşimli giriş',
     'sshpw.unknown': 'Parolayla girilip girilemeyeceği bilinmiyor: {detail}. Hiçbir şey değiştirilmedi.',
     'sshpw.unsupported': 'Bu sunucuda CelikPanel’in okuyabildiği bir OpenSSH sunucusu yok; burada gösterilecek bir şey yok.',

@@ -10,6 +10,7 @@ import { invalidate, lastKnown, useRemote } from '../lib/remote';
 import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
 import { useSaveWords } from './kit/save/words';
+import { wordsIn } from '../lib/serverWords';
 import { sendRights } from '../lib/rights';
 import { Link, useLocation, useNavigate } from '../router';
 import { useAuth } from '../auth/AuthContext';
@@ -50,8 +51,7 @@ const LIMIT_UNITS: Record<string, string> = {
 
 function itemText(item: NotificationItem, locale: string | undefined, say: (key: TranslationKey, vars?: Record<string, string | number>) => string): { title: string; body: string } {
     if (item.source === 'account' || item.source === 'mail_outgoing') {
-        const tr = locale === 'tr';
-        return { title: tr ? item.words.title_tr : item.words.title_en, body: tr ? item.words.text_tr : item.words.text_en };
+        return { title: wordsIn(item.words.title, locale), body: wordsIn(item.words.text, locale) };
     }
     if (item.source === 'site_limit') {
         // The limits words (screen part "limits"): what changed, that the site

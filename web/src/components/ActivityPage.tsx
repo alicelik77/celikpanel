@@ -59,9 +59,12 @@ export function decodeActivity(raw: unknown): ActivityPageAnswer {
 
 type Say = (key: DomainOpsKey, values?: Record<string, string | number>) => string;
 
-export function activityActorText(entry: ActivityEntry, say: Say): string {
+// German says who did it with a verb in the third person ("hat sich angemeldet"),
+// which cannot follow "Sie": there the reader is shown by the account's name.
+export function activityActorText(entry: ActivityEntry, say: Say, reader?: string): string {
     const { kind, name } = entry.actor;
-    const who = kind === 'account' ? (name || say('activity.actor.someone'))
+    const who = kind === 'you' && reader ? reader
+        : kind === 'account' ? (name || say('activity.actor.someone'))
         : kind === 'team_member' ? say('activity.actor.team_member', { name: name || '—' })
             : say(`activity.actor.${kind}` as DomainOpsKey);
     return entry.as ? say('activity.as', { who, name: entry.as }) : who;
@@ -74,7 +77,7 @@ function formatTime(at: string, locale: string): string {
 
 export function ActivityPage() {
     const { say, t, locale } = useDomainOpsWords();
-    const { role } = useAuth();
+    const { role, user } = useAuth();
     const first = useRemote(ACTIVITY_URL, decodeActivity);
     // Older pages, read on request; a failed read keeps what is shown.
     const [older, setOlder] = useState<{ after: number; entries: ActivityEntry[]; next: number | null } | null>(null);
@@ -134,7 +137,7 @@ export function ActivityPage() {
                                             return (
                                                 <tr key={entry.id} className="border-b border-border last:border-0" data-activity-row={entry.id}>
                                                     <td className="whitespace-nowrap px-4 py-3 text-fg-muted">{formatTime(entry.at, locale)}</td>
-                                                    <td className="px-4 py-3 font-medium text-fg" data-activity-actor={entry.actor.kind}>{activityActorText(entry, say)}</td>
+                                                    <td className="px-4 py-3 font-medium text-fg" data-activity-actor={entry.actor.kind}>{activityActorText(entry, say, locale === 'de' ? user?.username : undefined)}</td>
                                                     <td className="px-4 py-3 text-fg">
                                                         {sentence}
                                                         {about && <span className="block text-xs text-fg-subtle">{about}</span>}
@@ -188,6 +191,7 @@ export const RECENT_ACTIVITY_URL = `${ACTIVITY_URL}?limit=5`;
 
 export function RecentActivityCard() {
     const { say, t, locale } = useDomainOpsWords();
+    const { user } = useAuth();
     const read = useRemote(RECENT_ACTIVITY_URL, decodeActivity);
     return (
         <section className="mt-6 rounded-xl border border-border bg-surface p-5" data-dashboard-section="recent-activity">
@@ -203,7 +207,7 @@ export function RecentActivityCard() {
                         <ul className="divide-y divide-border text-sm">
                             {shown.value.entries.slice(0, 5).map((entry) => (
                                 <li key={entry.id} className="flex flex-wrap items-baseline gap-x-2 py-2" data-recent-activity={entry.id}>
-                                    <span className="font-medium text-fg">{activityActorText(entry, say)}</span>
+                                    <span className="font-medium text-fg">{activityActorText(entry, say, locale === 'de' ? user?.username : undefined)}</span>
                                     <span className="text-fg-muted">{entry.action ? auditActionText(entry.action, t) : say('activity.generic')}</span>
                                     <span className="ml-auto text-xs text-fg-subtle">{formatTime(entry.at, locale)}</span>
                                 </li>

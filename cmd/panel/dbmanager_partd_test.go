@@ -35,12 +35,12 @@ func TestDBManagerNoMailBlockClosesOnlyPostgreSQL(t *testing.T) {
 		t.Fatalf("row %+v", row)
 	}
 	everyone, admin := dbmWordsAs(dbmCodeNoMailBlock, 0, false), dbmWordsAs(dbmCodeNoMailBlock, 0, true)
-	if !strings.Contains(everyone[0], "Tell the server's administrator") || !strings.Contains(everyone[1], "Sunucu yöneticisine söyleyin") ||
-		!strings.Contains(everyone[0], "The database itself works") || strings.Contains(everyone[0], "nftables") || strings.Contains(everyone[1], "nftables") {
+	if !strings.Contains(everyone["en"], "Tell the server's administrator") || !strings.Contains(everyone["tr"], "Sunucu yöneticisine söyleyin") ||
+		!strings.Contains(everyone["en"], "The database itself works") || strings.Contains(everyone["en"], "nftables") || strings.Contains(everyone["tr"], "nftables") {
 		t.Fatalf("everyone's words: %q", everyone)
 	}
-	if !strings.Contains(admin[0], "nftables") || !strings.Contains(admin[0], "unified cgroup hierarchy") || !strings.Contains(admin[0], "the next Open") ||
-		!strings.Contains(admin[0], "MariaDB databases open as before") || !strings.Contains(admin[1], "nftables") || !strings.Contains(admin[1], "kendiliğinden") {
+	if !strings.Contains(admin["en"], "nftables") || !strings.Contains(admin["en"], "unified cgroup hierarchy") || !strings.Contains(admin["en"], "the next Open") ||
+		!strings.Contains(admin["en"], "MariaDB databases open as before") || !strings.Contains(admin["tr"], "nftables") || !strings.Contains(admin["tr"], "kendiliğinden") {
 		t.Fatalf("the administrator's words: %q", admin)
 	}
 }

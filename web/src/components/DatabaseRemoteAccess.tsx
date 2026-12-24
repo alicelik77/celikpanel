@@ -98,7 +98,7 @@ export type Duration = (typeof DURATIONS)[number];
 export function shownUntil(iso: string, locale: string): string {
     const at = new Date(iso);
     if (!iso || Number.isNaN(at.getTime())) return '';
-    return at.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    return at.toLocaleString(locale === 'en' ? 'en-GB' : locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** How often an open part reads itself again while something can change by

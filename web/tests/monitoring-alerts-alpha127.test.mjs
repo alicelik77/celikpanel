@@ -304,7 +304,7 @@ test('The page copy is route-scoped: it follows the locale and leaves every othe
   assert.equal(monitoringAlertsTranslation('tr', 'malert.newCount', { n: 2 }), '2 yeni');
   assert.equal(monitoringAlertsTranslation('en', 'malert.minutes', { n: 10 }), '10 minutes');
   assert.equal(monitoringAlertsTranslation('en', 'pnow.title'), null);
-  assert.equal(monitoringAlertsTranslation('de', 'malert.title'), null);
+  assert.equal(monitoringAlertsTranslation('xx', 'malert.title'), null);
   // Not a screen part: the critical boot path does not load it.
   const index = readFileSync(new URL('../src/i18n/index.tsx', import.meta.url), 'utf8');
   assert.ok(!index.includes('monitoringAlerts'));

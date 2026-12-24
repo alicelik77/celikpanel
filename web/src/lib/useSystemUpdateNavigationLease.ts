@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import {
     SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY,
+    rememberSystemUpdateNavigationActive,
     rememberSystemUpdateNavigationRelease,
     systemUpdateNavigationBlocked,
-    systemUpdateNavigationDeadline,
     systemUpdateNavigationReleasedInStorage,
+    systemUpdateNavigationSpan,
+    type SystemUpdateNavigationActivity,
     type SystemUpdateNavigationReleaseStorage,
-    type SystemUpdateNavigationRestart,
 } from './systemUpdateWatchdog';
 
 type TimerHandle = ReturnType<typeof setTimeout>;
@@ -73,26 +74,29 @@ function initiallyBlocked(
     createdAt: number | null,
     now: number,
     storage: SystemUpdateNavigationReleaseStorage | null,
+    activity: SystemUpdateNavigationActivity,
 ): boolean {
     if (!identity || createdAt === null) return false;
     if (systemUpdateNavigationReleasedInStorage(storage, identity)) return false;
-    return systemUpdateNavigationBlocked(createdAt, now);
+    // Past the two minutes only a page that has read nothing yet begins locked,
+    // for an update this browser remembers as active (a reload in its middle).
+    return systemUpdateNavigationBlocked(createdAt, now, activity === 'unread'
+        ? systemUpdateNavigationSpan(activity, storage, identity) : undefined);
 }
 
 // The lease is intentionally monotonic for an exact operation identity. Once
 // released, no phase transition, authentication event, wall-clock correction,
 // reload, or sibling-tab event may reacquire the global navigation lock.
 //
-// restart is the followed update's own restart while its tracking has lost the
-// Panel (set17b F1): a lock still held is then kept until the tracking reaches
-// the Panel again (restart becomes null) or the restart window ends, whichever
-// comes first (systemUpdateNavigationDeadline). It never re-opens a released
-// lock. Without it the two-minute lease is unchanged.
+// The lock lasts two minutes from the update's start, or, while the update is
+// known to be active, until that ends, at most six minutes (activity,
+// systemUpdateNavigationSpan). An update the server never answered for keeps
+// the two minutes. Nothing re-opens a released lock.
 export function useSystemUpdateNavigationLease(
     identity: string | null,
     createdAt: number | null,
     requested: boolean,
-    restart: SystemUpdateNavigationRestart | null,
+    activity: SystemUpdateNavigationActivity,
     runtime: SystemUpdateNavigationLeaseRuntime = {},
 ): SystemUpdateNavigationLease {
     const now = runtime.now ?? defaultNow;
@@ -104,15 +108,15 @@ export function useSystemUpdateNavigationLease(
     const subscribeWake = runtime.subscribeWake ?? defaultSubscribeWake;
     const [, render] = useReducer((value: number) => value + 1, 0);
     // anchor: the monotonic moment that corresponds to createdAt, fixed once
-    // per identity, so a deadline moved by a restart (or back at reconnection)
-    // is measured on the same monotonic scale and a wall-clock rollback between
-    // two runs of the timer effect cannot lengthen the lock.
+    // per identity, so a deadline that moves with what is known of the update is
+    // measured on the same monotonic scale and a wall-clock rollback between two
+    // runs of the timer effect cannot lengthen the lock.
     const stateRef = useRef<{ identity: string | null; blocked: boolean; engaged: boolean; anchor: number | null } | null>(null);
 
     if (stateRef.current === null || stateRef.current.identity !== identity) {
         stateRef.current = {
             identity,
-            blocked: initiallyBlocked(identity, createdAt, now(), storage),
+            blocked: initiallyBlocked(identity, createdAt, now(), storage, activity),
             engaged: false,
             anchor: null,
         };
@@ -128,7 +132,6 @@ export function useSystemUpdateNavigationLease(
     }, [storage]);
 
     const blocked = stateRef.current.blocked;
-    const deadline = createdAt === null ? Number.NaN : systemUpdateNavigationDeadline(createdAt, restart);
 
     // If a lock that was actually shown becomes inapplicable (authentication
     // pause, terminal transition, or exact-record reconciliation), release it
@@ -140,42 +143,41 @@ export function useSystemUpdateNavigationLease(
 
     useEffect(() => {
         if (!identity || createdAt === null || !blocked) return undefined;
-        const observedNow = now();
-        const elapsed = observedNow - createdAt;
+        const elapsed = now() - createdAt;
         const state = stateRef.current;
         if (state && state.identity === identity && state.anchor === null) state.anchor = monotonicNow() - elapsed;
         const anchor = state?.anchor ?? Number.NaN;
-        const span = deadline - createdAt;
-        const monotonicRemaining = span - (monotonicNow() - anchor);
-        const remaining = Number.isFinite(monotonicRemaining)
-            ? Math.min(deadline - observedNow, monotonicRemaining) : deadline - observedNow;
-        if (!Number.isFinite(remaining) || remaining <= 0 || elapsed < 0) {
-            release(identity, true);
-            return undefined;
-        }
-
-        // setTimeout is monotonic within the live document. It therefore
-        // cannot be extended by a wall-clock rollback after this point.
+        // A hidden tab runs its timers late, so the time is always read again;
+        // what another tab learned about this update is read with it. setTimeout
+        // is monotonic within the live document, and a wall-clock rollback cannot
+        // extend the lock.
+        let timer: TimerHandle | null = null;
         const checkDeadline = () => {
+            const span = systemUpdateNavigationSpan(activity, storage, identity);
             const wallElapsed = now() - createdAt;
             const monotonicElapsed = monotonicNow() - anchor;
-            if (!Number.isFinite(wallElapsed) || wallElapsed < 0
-                || wallElapsed >= span
-                || (Number.isFinite(monotonicElapsed) && monotonicElapsed >= span)) {
-                release(identity, true);
-            }
+            const passed = Number.isFinite(monotonicElapsed) ? Math.max(wallElapsed, monotonicElapsed) : wallElapsed;
+            if (timer !== null) cancel(timer);
+            timer = null;
+            if (!Number.isFinite(wallElapsed) || wallElapsed < 0 || passed >= span) release(identity, true);
+            else timer = schedule(checkDeadline, span - passed);
         };
-        const timer = schedule(checkDeadline, remaining);
+        checkDeadline();
+        if (timer === null) return undefined;
         const unsubscribe = subscribe((releasedIdentity) => {
             if (releasedIdentity === identity) release(identity, false);
         });
         const unsubscribeWake = subscribeWake(checkDeadline);
         return () => {
-            cancel(timer);
+            if (timer !== null) cancel(timer);
             unsubscribe();
             unsubscribeWake();
         };
-    }, [blocked, cancel, createdAt, deadline, identity, monotonicNow, now, release, schedule, subscribe, subscribeWake]);
+    }, [activity, blocked, cancel, createdAt, identity, monotonicNow, now, release, schedule, storage, subscribe, subscribeWake]);
+
+    useEffect(() => {
+        if (identity && blocked && activity === 'known') rememberSystemUpdateNavigationActive(storage, identity);
+    }, [activity, blocked, identity, storage]);
 
     useEffect(() => {
         if (identity && !blocked) rememberSystemUpdateNavigationRelease(storage, identity);

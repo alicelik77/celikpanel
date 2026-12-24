@@ -48,7 +48,7 @@ export const enOsUpdatesScreens = {
     'life.choice.dialog.writing': 'Writing…',
     'life.choice.dialog.wait': 'This takes a few seconds. You do not need to do anything; the result appears here.',
     'life.choice.result.auto': 'Automatic updates are on. apt reads the setting itself, from {path}.',
-    'life.choice.result.manual': 'Manual updates are set. the system installs nothing by itself.',
+    'life.choice.result.manual': 'Manual updates are set. The system installs nothing by itself.',
     'life.choice.result.timers': 'apt’s timer {units} was disabled and is now enabled.',
     'life.choice.result.legacy': 'The installer’s earlier file was removed, because it would have overridden this choice.',
     'life.choice.result.overridden': 'The file was written, but apt does not use it, because another configuration file wins. The server administrator finds it with {command}, edits that file, and then checks this card again.',

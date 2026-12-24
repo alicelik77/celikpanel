@@ -145,7 +145,7 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
         [items, locale, t],
     );
     const filteredItems = useMemo(() => {
-        const normalizedQuery = query.trim().toLocaleLowerCase(locale === 'tr' ? 'tr-TR' : 'en-US');
+        const normalizedQuery = query.trim().toLocaleLowerCase(locale);
         return items.filter((item) => {
             const haystack = [
                 item.name,
@@ -155,7 +155,7 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
                 item.vendor,
                 ...item.tags,
             ].join(' ')
-                .toLocaleLowerCase(locale === 'tr' ? 'tr-TR' : 'en-US');
+                .toLocaleLowerCase(locale);
             return (!normalizedQuery || haystack.includes(normalizedQuery)) &&
                 (category === 'all' || item.category === category) &&
                 matchesStateFilter(item, state);

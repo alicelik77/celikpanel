@@ -36,7 +36,7 @@ function StepBar({ step, label }: { step: SystemUpdateStepView; label: string })
     // fill is an estimate and is not given a number.
     const measured = determinate && !step.restarting;
     const figure = measured && percent !== null
-        ? new Intl.NumberFormat(locale === 'tr' ? 'tr-TR' : 'en-US', { style: 'percent' }).format(percent / 100)
+        ? new Intl.NumberFormat(locale, { style: 'percent' }).format(percent / 100)
         : null;
     return (
         <div className="mt-2 flex items-center gap-3">

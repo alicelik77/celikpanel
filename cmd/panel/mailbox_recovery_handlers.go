@@ -59,7 +59,7 @@ const (
 	mailboxRecoveryLoginDisabledMessage  = "This mailbox cannot sign in at the moment (it is suspended or turned off), so its password was not changed. Ask your provider."
 	mailboxRecoveryUnknownMessage        = "It is not known whether the new password was set: the server did not answer in time. Try signing in with the new password; if it does not work, ask for a new link."
 	mailboxRecoveryBusyMessage           = "Another mail change is running on the server, so the password was not changed and the link still works. Try again in a minute."
-	mailboxRecoveryNotSentMessage        = "The recovery address was saved, but the server's mail system did not accept the confirmation message, so it was not sent. Press Send again in a few minutes; if it keeps failing, the administrator checks the mail service."
+	mailboxRecoveryNotSentMessage        = "The recovery address was saved, but the server's mail system did not accept the confirmation message, so it was not sent. Press Send confirmation again in a few minutes; if it keeps failing, the administrator checks the mail service."
 )
 
 var (

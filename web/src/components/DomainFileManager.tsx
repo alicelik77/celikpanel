@@ -16,6 +16,7 @@ import { answerWasLost } from '../lib/requestIdentity';
 import { useSaveRun } from './kit/save/saveRun';
 import { useLeaveGuard } from './kit/save/leaveGuard';
 import { ChangedMark, SaveBar } from './kit/save/SaveBar';
+import { fixed } from '../lib/decimal.ts';
 
 interface FileItem {
     name: string;
@@ -658,8 +659,8 @@ function ToolButton({
 function fmtSize(bytes: number): string {
     if (!bytes) return '—';
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024 * 1024) return `${fixed(bytes / 1024, 1)} KB`;
+    return `${fixed(bytes / (1024 * 1024), 1)} MB`;
 }
 
 function fmtDate(dateStr: string, locale: string): string {

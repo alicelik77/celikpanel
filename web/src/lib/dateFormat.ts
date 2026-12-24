@@ -9,9 +9,11 @@
 
 export type DateInput = string | number | Date | undefined | null;
 
-// 'tr' -> 'tr-TR'; every other interface language -> 'en-US'.
+// The tag of src/i18n/languages.ts, said here again so that this file needs no
+// import; tests/languages.test.mjs holds the two together. A language's code is
+// a tag of its own, so only Turkish and English name a country.
 export function localeTag(locale: string): string {
-    return locale === 'tr' ? 'tr-TR' : 'en-US';
+    return locale === 'tr' ? 'tr-TR' : !locale || locale === 'en' ? 'en-US' : locale;
 }
 
 // A string with no zone ("2026-11-08 05:20:51", SQLite style) is UTC.

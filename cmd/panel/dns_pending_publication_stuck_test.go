@@ -181,17 +181,17 @@ func TestDNSPublicationStuckNoticeWords(t *testing.T) {
 			"zone": "gone.example", "reason": tc.reason, "detail": tc.detail, "delete": tc.delete,
 		})
 		for _, want := range tc.want {
-			if !strings.Contains(words.TitleEN+" "+words.TextEN, want) {
-				t.Fatalf("%s:%s lacks %q: %s", tc.reason, tc.detail, want, words.TextEN)
+			if !strings.Contains(words.Title["en"]+" "+words.Text["en"], want) {
+				t.Fatalf("%s:%s lacks %q: %s", tc.reason, tc.detail, want, words.Text["en"])
 			}
 		}
 		for _, not := range tc.not {
-			if strings.Contains(words.TextEN, not) {
-				t.Fatalf("%s:%s says %q: %s", tc.reason, tc.detail, not, words.TextEN)
+			if strings.Contains(words.Text["en"], not) {
+				t.Fatalf("%s:%s says %q: %s", tc.reason, tc.detail, not, words.Text["en"])
 			}
 		}
-		if !strings.Contains(words.TitleTR, "takıldı") || !strings.Contains(words.TextTR, "Kim yapar") ||
-			strings.Contains(words.TextEN, "Nothing was changed") {
+		if !strings.Contains(words.Title["tr"], "takıldı") || !strings.Contains(words.Text["tr"], "Kim yapar") ||
+			strings.Contains(words.Text["en"], "Nothing was changed") {
 			t.Fatalf("%s:%s words=%+v", tc.reason, tc.detail, words)
 		}
 	}

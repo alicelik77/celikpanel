@@ -35,6 +35,8 @@ export interface CatalogApp {
     offered: boolean;
     /** The Turkish description, check and risk note (alpha.130); absent from older panels. */
     tr?: CatalogAppTexts;
+    /** The same in the panel's further languages, by language code; absent from older panels. */
+    texts?: Record<string, CatalogAppTexts>;
 }
 
 /** One language's copy of an entry's reader texts. */
@@ -132,13 +134,20 @@ function decodeTexts(raw: unknown): CatalogAppTexts | undefined {
     return texts.description || texts.checked || texts.risk ? texts : undefined;
 }
 
+function decodeFurtherTexts(raw: unknown): Record<string, CatalogAppTexts> | undefined {
+    if (!isRecord(raw)) return undefined;
+    return Object.fromEntries(Object.entries(raw).flatMap(([language, value]) => {
+        const texts = decodeTexts(value);
+        return texts ? [[language, texts]] : [];
+    }));
+}
+
 /**
- * The entry's description, check or risk note in the screen's language: the
- * Turkish text on a Turkish screen when the server sent one, else the English
- * text the server always sends.
+ * The entry's description, check or risk note in the screen's language when
+ * the server sent one, else the English text the server always sends.
  */
 export function appText(app: CatalogApp, field: keyof CatalogAppTexts, locale: string): string {
-    return (locale === 'tr' && app.tr?.[field]) || app[field];
+    return (locale === 'tr' ? app.tr : app.texts?.[locale])?.[field] || app[field];
 }
 
 function decodeApp(raw: unknown): CatalogApp {
@@ -149,7 +158,7 @@ function decodeApp(raw: unknown): CatalogApp {
         source: str(raw.source), pinned: raw.pinned === true, checked: str(raw.checked), php: str(raw.php),
         extensions: strings(raw.extensions), databases: strings(raw.databases),
         disk_mb: typeof raw.disk_mb === 'number' ? raw.disk_mb : 0, risk: str(raw.risk),
-        admin_user: str(raw.admin_user) || undefined, offered: raw.offered !== false, tr: decodeTexts(raw.tr),
+        admin_user: str(raw.admin_user) || undefined, offered: raw.offered !== false, tr: decodeTexts(raw.tr), texts: decodeFurtherTexts(raw.texts),
     };
 }
 

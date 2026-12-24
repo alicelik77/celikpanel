@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 )
 
@@ -70,14 +71,14 @@ const (
 // execution step (an older page ignores it). State is "on", "off" or
 // "unknown". Listening says whether the tool's door listened when the step
 // ended (on only). Code names why it is off or not known; Words say why it is
-// off to the administrator with the action that turns it on (EN and TR; no
+// off to the administrator with the action that turns it on (in every language; no
 // path, no secret). "Not known" carries no words: the ready screen has its
 // own (the small last round of 14 December 2026).
 type serverSetupDatabaseToolOutcome struct {
-	State     string       `json:"state"`
-	Listening bool         `json:"listening,omitempty"`
-	Code      string       `json:"code,omitempty"`
-	Words     *dbmWordsOut `json:"words,omitempty"`
+	State     string          `json:"state"`
+	Listening bool            `json:"listening,omitempty"`
+	Code      string          `json:"code,omitempty"`
+	Words     languages.Words `json:"words,omitempty"`
 }
 
 // The step's own off codes (the tool's codes keep their dbm names).
@@ -92,17 +93,11 @@ const (
 
 // serverSetupDatabaseToolLeftWords: the tool was turned on or off in
 // Components on this server before the step ran, and is not on now.
-var serverSetupDatabaseToolLeftWords = dbmWordsOut{
-	EN: "Setup left CelikDBManager off, because it had already been turned on or off in Components on this server. Turn it on in Components when you want it.",
-	TR: "Kurulum CelikDBManager'ı kapalı bıraktı, çünkü araç bu sunucuda Bileşenler'de zaten çalıştırılmış ya da kapatılmıştı. İstediğinizde Bileşenler'de çalıştırın.",
-}
+var serverSetupDatabaseToolLeftWords = languages.In("setup.databaseToolLeft")
 
 // serverSetupDatabaseToolFailedWords: the turn-on did not finish for a cause
 // the tool's own codes do not name.
-var serverSetupDatabaseToolFailedWords = dbmWordsOut{
-	EN: "Turning it on did not finish; the panel's log says why: sudo journalctl -u celikpanel-panel. Turn the tool on in Components.",
-	TR: "Çalıştırma tamamlanmadı; nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel. Aracı Bileşenler'de çalıştırın.",
-}
+var serverSetupDatabaseToolFailedWords = languages.In("setup.databaseToolFailed")
 
 // serverSetupTurnsOnDatabaseTool decides whether a reviewed plan holds the
 // step (the table of cases is in dbmanager_s4_setup_test.go).
@@ -129,21 +124,19 @@ func serverSetupTurnsOnDatabaseTool(state serverSetupState, steps []serverSetupP
 // general one (the code is kept; "" becomes the step's own).
 func serverSetupDatabaseToolOffFor(code string) *serverSetupDatabaseToolOutcome {
 	outcome := &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolOff, Code: code}
-	var words dbmWordsOut
 	switch dbmCode(code) {
 	case serverSetupDatabaseToolLeftCode:
-		words = serverSetupDatabaseToolLeftWords
+		outcome.Words = serverSetupDatabaseToolLeftWords
 	case dbmCodeNoScreens, dbmCodeNotCarried, dbmCodeNoEngine:
-		words = dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0).Words
+		outcome.Words = dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0).Words
 	case serverSetupLicenceRequiredCode, dbmCodeLicence:
-		words = dbmStateOf(dbmCodeLicence, dbmReaderAdmin, 0, 0).Words
+		outcome.Words = dbmStateOf(dbmCodeLicence, dbmReaderAdmin, 0, 0).Words
 	default:
 		if code == "" {
 			outcome.Code = serverSetupDatabaseToolFailedCode
 		}
-		words = serverSetupDatabaseToolFailedWords
+		outcome.Words = serverSetupDatabaseToolFailedWords
 	}
-	outcome.Words = &words
 	return outcome
 }
 

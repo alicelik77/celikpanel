@@ -303,7 +303,7 @@
   "front.h1.choose": "您的服务器，由您掌控。",
   "front.say": "在您自己的服务器上，通过浏览器管理网站、邮件、数据库和备份。数据库工具 CelikDBManager 已包含在内。",
   "front.install.button": "安装到我的服务器",
-  "front.shots": "本页的截图来自面板本身和 CelikDBManager；其中的域名、商品和数字均为示例。界面提供英文和土耳其文，这里显示的是英文界面。",
+  "front.shots": "本页的截图来自面板本身和 CelikDBManager；其中的域名、商品和数字均为示例。界面提供英文、土耳其文、西班牙文和德文，这里显示的是英文界面。",
   "front.overview.alt": "CelikPanel 中域名 magaza.celikpanel.net 的概览：域名已连接，证书还有 78 天有效期，邮件设置完整，最近一次备份是今天。",
   "front.who.title": "适合谁使用",
   "front.who.own": "您自己的网站",
@@ -428,5 +428,5 @@
   "front.ask.leave": "以后可以移除 CelikPanel 吗？",
   "front.ask.leave.a": "不支持从服务器上移除面板。您可以停止它：网站、邮件和数据库会继续运行，您可以用系统的标准工具管理它们。",
   "front.ask.help": "在哪里可以获得帮助？",
-  "front.ask.help.a": "用户指南有英文和土耳其文版本，也可以在面板中打开。您可以直接向我们报告错误。"
+  "front.ask.help.a": "本网站的用户指南有英文和土耳其文版本；在面板中还可以用西班牙文和德文打开。您可以直接向我们报告错误。"
 }

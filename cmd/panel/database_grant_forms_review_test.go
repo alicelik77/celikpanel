@@ -177,11 +177,11 @@ func TestGrantFormsLongNamesBlockedRowsAndNoticeWords(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &parsed)
 	words := databasePatternRightsNoticeWords(audienceAdministrator, parsed)
 	for _, want := range []string{"that CelikPanel did not give", "carry rights CelikPanel never gives", "too long for its exact form"} {
-		if !strings.Contains(words.TextEN, want) {
-			t.Fatalf("notice lacks %q: %s", want, words.TextEN)
+		if !strings.Contains(words.Text["en"], want) {
+			t.Fatalf("notice lacks %q: %s", want, words.Text["en"])
 		}
 	}
-	if strings.Contains(words.TextEN, "CelikPanel did not make them") {
+	if strings.Contains(words.Text["en"], "CelikPanel did not make them") {
 		t.Fatal("the old sentence is back")
 	}
 }
@@ -305,11 +305,11 @@ func TestGrantFormsSayWhatIsTrueWhileWaiting(t *testing.T) {
 		t.Fatalf("agent wait: %d notices, %d open", count("1"), count("seen_at IS NULL"))
 	}
 	agentWords := databaseRightsWaitingNoticeWords("", map[string]any{"reason": grantFormsReasonAgentUnreached, "rows": float64(1)})
-	if !strings.Contains(agentWords.TextEN, "systemctl restart celikpanel-agent") {
+	if !strings.Contains(agentWords.Text["en"], "systemctl restart celikpanel-agent") {
 		t.Fatalf("agent words: %+v", agentWords)
 	}
 	words := databaseRightsWaitingNoticeWords("", map[string]any{"reason": grantFormsReasonUpdate, "rows": float64(2)})
-	if !strings.Contains(words.TextEN, "Settings → Updates") || !strings.Contains(words.TextTR, "Ayarlar → Güncellemeler") {
+	if !strings.Contains(words.Text["en"], "Settings → Updates") || !strings.Contains(words.Text["tr"], "Ayarlar → Güncellemeler") {
 		t.Fatalf("words: %+v", words)
 	}
 }

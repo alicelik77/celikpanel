@@ -1,5 +1,3 @@
-import type { Locale } from './index';
-
 // The screen part is itself stored in several parts per locale, one directory
 // per group of screens under ./screens (setup, sites, siteConfig,
 // dnsCertificates, components, componentPages, mailDatabases, security,
@@ -24,7 +22,7 @@ import type { Locale } from './index';
 // screen parts are still requested as soon as the shell is in.
 // Bu liste alpha.127'den beri tembel yüklenen ayrı bir modüldür; sağlayıcı onu
 // kabuk kataloğuyla birlikte getirmeye başlar.
-export const screenParts: Record<Locale, Array<() => Promise<Record<string, unknown>>>> = {
+export const screenParts: Record<'en' | 'tr', Array<() => Promise<Record<string, unknown>>>> = {
     en: [
         () => import('./screens/setup/en'),
         () => import('./screens/sites/en'),

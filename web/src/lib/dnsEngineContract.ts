@@ -145,7 +145,7 @@ export function pendingPublicationText(
     if (!pending.automatic) return text('dnsEngine.pendingPublication.owner', { zone: pending.zone });
     const next = pending.next_check_at ? new Date(pending.next_check_at) : null;
     const time = next && !Number.isNaN(next.getTime())
-        ? next.toLocaleTimeString(locale === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        ? next.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
         : '';
     if (pending.reason === 'dns_peer_catching_up' && time) {
         return text('dnsEngine.pendingPublication.catchingUp', { zone: pending.zone, time });

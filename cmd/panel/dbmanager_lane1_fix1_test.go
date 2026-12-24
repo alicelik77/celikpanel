@@ -271,10 +271,10 @@ func TestS4AnErrorOfTheToolStepRecordsWhatIsKnown(t *testing.T) {
 		dbmCachedInstalled = notInstalled
 		f.panel.serverSetupSoftStep(context.Background(), &step, errServerSetupLicenseRequired)
 		licence := dbmStateOf(dbmCodeLicence, dbmReaderAdmin, 0, 0).Words
-		if step.DatabaseTool.State != serverSetupDatabaseToolOff || step.DatabaseTool.Words == nil || *step.DatabaseTool.Words != licence || *step.DatabaseTool.Words == serverSetupDatabaseToolFailedWords {
+		if step.DatabaseTool.State != serverSetupDatabaseToolOff || step.DatabaseTool.Words == nil || !sameWords(step.DatabaseTool.Words, licence) || sameWords(step.DatabaseTool.Words, serverSetupDatabaseToolFailedWords) {
 			t.Fatalf("outcome %+v", step.DatabaseTool)
 		}
-		if words := serverSetupDatabaseToolOffFor(serverSetupLicenceRequiredCode).Words; *words != licence {
+		if words := serverSetupDatabaseToolOffFor(serverSetupLicenceRequiredCode).Words; !sameWords(words, licence) {
 			t.Fatalf("a failed turn-on with the licence's code: %+v", words)
 		}
 	})

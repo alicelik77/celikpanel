@@ -13,7 +13,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const dataURL = (text) => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
 const compile = (path) => ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText;
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
-const operations = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`)));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
+const operations = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`)));
 const wizard = read('../src/components/ServerSetup.tsx');
 
 const id = 'a'.repeat(32);
@@ -51,7 +52,7 @@ test('the ready screen says the tool is on in one line, or off with its reason a
   assert.ok(enScreens['setup.v7.dbtool.off'].includes('{reason}') && trScreens['setup.v7.dbtool.off'].includes('{reason}'));
   assert.match(wizard, /const readyTool = completed \? setupDatabaseToolOutcome\(execution\) : null;/);
   // Off: a task with the panel's sentence in the interface language and the way to Components.
-  assert.match(wizard, /readyTool\?\.state === 'off'\) readyTasks\.push\(\{ id: 'database-tool', text: t\('setup\.v7\.dbtool\.off', \{ reason: readyTool\.words \? \(locale === 'tr' \? readyTool\.words\.tr : readyTool\.words\.en\) : t\('setup\.v7\.dbtool\.turnOn'\) \}\), to: '\/components\?component=dbmanager', label: 'setup\.v7\.action\.components' \}\)/);
+  assert.match(wizard, /readyTool\?\.state === 'off'\) readyTasks\.push\(\{ id: 'database-tool', text: t\('setup\.v7\.dbtool\.off', \{ reason: readyTool\.words \? wordsIn\(readyTool\.words, locale\) : t\('setup\.v7\.dbtool\.turnOn'\) \}\), to: '\/components\?component=dbmanager', label: 'setup\.v7\.action\.components' \}\)/);
   // On: one line; a door that did not listen yet sends to Components instead of claiming the port.
   assert.match(wizard, /readyTool\?\.state === 'on' && <p [^>]*data-setup-database-tool=\{readyTool\.listening \? 'on' : 'on-not-ready'\}>[^\n]*t\(readyTool\.listening \? 'setup\.v7\.dbtool\.on' : 'setup\.v7\.dbtool\.onNotReady'\)/);
   // No button on the ready screen turns it on or off: Components holds the existing actions.

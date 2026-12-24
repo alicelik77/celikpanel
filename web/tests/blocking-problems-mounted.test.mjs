@@ -15,6 +15,7 @@ import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
+import { languageModule } from './fixtures/languages.mjs';
 import { setupCatalogFixture } from './fixtures/server-setup-components.mjs';
 import { enScreens, trScreens } from './locale-catalogue.mjs';
 import { kitModules } from './fixtures/kit.mjs';
@@ -27,12 +28,13 @@ const compile = path => ts.transpileModule(readFileSync(new URL(path, import.met
 }).outputText;
 const remoteURL = dataURL(compile('../src/lib/remoteDNS.ts'));
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
 const componentLibURL = dataURL(compile('../src/lib/serverSetupComponents.ts').replace("from './serverSetup'", `from '${setupURL}'`));
 const componentNameURL = dataURL(compile('../src/lib/componentName.ts'));
-const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`));
+const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`));
 const dnsEnglishURL = dataURL(compile('../src/i18n/setupDNS/en.ts'));
 const dnsTurkishURL = dataURL(compile('../src/i18n/setupDNS/tr.ts'));
-const dnsCopyURL = dataURL(compile('../src/i18n/setupDNS.ts').replace("from './setupDNS/en'", `from '${dnsEnglishURL}'`).replace("from './setupDNS/tr'", `from '${dnsTurkishURL}'`));
+const dnsCopyURL = dataURL(compile('../src/i18n/setupDNS.ts').replace("from './setupDNS/en'", `from '${dnsEnglishURL}'`).replace("from './setupDNS/tr'", `from '${dnsTurkishURL}'`).replace("from './routeWords.ts'", `from '${languageModule('./routeWords.ts')}'`));
 const guidanceURL = dataURL(compile('../src/lib/serverSetupGuidance.ts'));
 const handoverURL = dataURL(compile('../src/lib/panelHandover.ts'));
 const visibleReadsURL = dataURL(compile('../src/lib/visibleReads.ts'));
@@ -74,7 +76,7 @@ const blockingURL = load('../src/components/BlockingProblems.tsx');
 const planProblemsURL = load('../src/components/SetupPlanProblems.tsx', { setupProblems: problemsLibURL, BlockingProblems: blockingURL });
 const { BlockingProblems, BlockedReason } = await import(blockingURL);
 // alpha.132: the setup leads are the shared guidance block (components/kit/rows/Guidance.tsx).
-const libs = { Guidance: kitModules(stub, stub).guidance, dateFormat: dataURL(compile('../src/lib/dateFormat.ts')), remoteDNS: remoteURL, componentName: componentNameURL, serverSetupComponents: componentLibURL, setupDNS: dnsCopyURL, visibleReads: visibleReadsURL, panelHandover: handoverURL, serverSetupGuidance: guidanceURL, serverSetupOperation: operationURL, serverSetup: setupURL, setupProblems: problemsLibURL, SetupPlanProblems: planProblemsURL, BlockingProblems: blockingURL };
+const libs = { serverWords: serverWordsURL, Guidance: kitModules(stub, stub).guidance, dateFormat: dataURL(compile('../src/lib/dateFormat.ts')), remoteDNS: remoteURL, componentName: componentNameURL, serverSetupComponents: componentLibURL, setupDNS: dnsCopyURL, visibleReads: visibleReadsURL, panelHandover: handoverURL, serverSetupGuidance: guidanceURL, serverSetupOperation: operationURL, serverSetup: setupURL, setupProblems: problemsLibURL, SetupPlanProblems: planProblemsURL, BlockingProblems: blockingURL };
 const wizardStepsURL = load('../src/components/ServerSetupWizardSteps.tsx', { ...libs, remote: dataURL(compile('../src/lib/remote.ts').replace(/from ['"]([^'"]+)['"]/g, (_, from) => `from '${from === 'react' ? reactURL : dataURL(compile('../src/lib/apiError.ts'))}'`)) });
 const componentUIURL = load('../src/components/ServerSetupComponents.tsx', { ...libs, ServerSetupWizardSteps: wizardStepsURL });
 const stepsURL = load('../src/components/ServerSetupSteps.tsx');
@@ -101,7 +103,7 @@ for (const locale of ['en', 'tr']) {
                 tree = Renderer.create(React.createElement('div', null,
                     React.createElement(BlockingProblems, { id: 'demo-problems', problems: [{ code: 'demo_code:detail', what: 'What is wrong.', todo: 'Do this.', fix: { label: 'Fix it', onFix: () => { fixed++; } } }, { code: 'second', what: 'Second.', todo: 'Run sudo true.' }] }),
                     React.createElement('ul', { 'data-long-list': '' }, React.createElement('li', null, 'a long list')),
-                    React.createElement(BlockedReason, { id: 'demo-reason', target: 'demo-problems', text: c['problem.blocked.many'].replace('{count}', '2') }),
+                    React.createElement(BlockedReason, { id: 'demo-reason', target: 'demo-problems', text: c['setup.problem.blocked.many'].replace('{count}', '2') }),
                     React.createElement('button', { disabled: true, 'aria-describedby': 'demo-reason' }, 'Save')));
             });
             const page = textOf(tree.toJSON());
@@ -115,7 +117,7 @@ for (const locale of ['en', 'tr']) {
             // The disabled button is described by the visible reason.
             const reason = tree.root.findByProps({ id: 'demo-reason' });
             assert.equal(tree.root.findByProps({ 'aria-describedby': 'demo-reason' }).props.disabled, true);
-            assert.ok(textOf(reason).includes(fill(c['problem.blocked.many'], { count: 2 })));
+            assert.ok(textOf(reason).includes(fill(c['setup.problem.blocked.many'], { count: 2 })));
             await act(async () => reason.findByType('button').props.onClick());
             assert.deepEqual(focused, [['scroll', 'demo-problems', 'start'], ['focus', 'demo-problems']]);
             await act(async () => tree.root.findByProps({ 'data-problem-fix': 'demo_code:detail' }).props.onClick());

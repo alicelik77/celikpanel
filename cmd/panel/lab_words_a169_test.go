@@ -17,19 +17,19 @@ import (
 // detail.
 func TestDBMEngineSocketWordsByReader(t *testing.T) {
 	reader := dbmWordsAs(dbmCodeEngineSocket, 0, false)
-	for i, words := range reader {
+	for i, words := range bothWords(reader) {
 		for _, technical := range []string{"socket", "soket", "Components", "Bileşenler"} {
 			if strings.Contains(words, technical) {
 				t.Fatalf("a customer's words (%d) name %q: %s", i, technical, words)
 			}
 		}
 	}
-	if !strings.Contains(reader[0], "Your provider (the server's administrator) puts it right") ||
-		!strings.Contains(reader[1], "Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir") {
+	if !strings.Contains(reader["en"], "Your provider (the server's administrator) puts it right") ||
+		!strings.Contains(reader["tr"], "Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir") {
 		t.Fatalf("a customer is not told who puts it right: %q", reader)
 	}
 	admin := dbmWordsAs(dbmCodeEngineSocket, 0, true)
-	if !strings.Contains(admin[0], "socket") || !strings.Contains(admin[0], "Components") || !strings.Contains(admin[1], "soketine") {
+	if !strings.Contains(admin["en"], "socket") || !strings.Contains(admin["en"], "Components") || !strings.Contains(admin["tr"], "soketine") {
 		t.Fatalf("the administrator lost the detail: %q", admin)
 	}
 }
@@ -38,11 +38,11 @@ func TestDBMEngineSocketWordsByReader(t *testing.T) {
 // kept its last page and said that its request got no answer. The confirm
 // says what is seen.
 func TestDBMRemovalNoteSaysWhatAnOpenWindowShows(t *testing.T) {
-	if strings.Contains(dbmRemovalNote.EN, "closes") || strings.Contains(dbmRemovalNote.TR, "kapatır") {
+	if strings.Contains(dbmRemovalNote["en"], "closes") || strings.Contains(dbmRemovalNote["tr"], "kapatır") {
 		t.Fatalf("the note says the windows close: %+v", dbmRemovalNote)
 	}
-	if !strings.Contains(dbmRemovalNote.EN, "keeps its last page") || !strings.Contains(dbmRemovalNote.EN, "gets no answer") ||
-		!strings.Contains(dbmRemovalNote.TR, "son sayfasını") || !strings.Contains(dbmRemovalNote.TR, "yanıt almaz") {
+	if !strings.Contains(dbmRemovalNote["en"], "keeps its last page") || !strings.Contains(dbmRemovalNote["en"], "gets no answer") ||
+		!strings.Contains(dbmRemovalNote["tr"], "son sayfasını") || !strings.Contains(dbmRemovalNote["tr"], "yanıt almaz") {
 		t.Fatalf("the note does not say what an open window shows: %+v", dbmRemovalNote)
 	}
 }

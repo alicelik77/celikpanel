@@ -19,6 +19,37 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-057 · The panel speaks nine languages before 1.0, from one list and through one script
+
+*2026-12-24 · Owner's decision of 24 December 2026 · the ground, Spanish and German come with v0.1.0-beta.9; no installed panel changed*
+
+**Decision.**
+
+1. The panel itself speaks the nine languages of its website before version 1.0. Turkish and English
+   are there; Spanish and German come in beta.9, French, Portuguese, Russian and Chinese in beta.10,
+   Arabic, which is written from right to left, in beta.11.
+2. There is one list of languages: `web/src/i18n/languages.ts`, with the same list for the server in
+   `internal/languages`; a test holds the two together. Whatever depends on the language asks it. No
+   screen, letter or page names languages of its own.
+3. English and Turkish are written by hand. Every other language comes only through
+   `web/scripts/translations.mjs`, from the words of `docs/languages/GLOSSARY.md`. Nobody edits its
+   files by hand. A text a person reads has a key and does not stand in the code.
+4. A language is offered only when it is complete: a test refuses one with a missing sentence or one
+   made from an older English sentence.
+5. A letter to an account is in the language its owner chose in the menu; without a kept language it
+   stays in English and Turkish together. The kept language decides nothing else: rights, sessions and
+   sign-in do not read it.
+
+**Why.** The panel is made for the whole world. With two languages written beside each other in the
+code, every further one would have been a change of every screen; with one list and one script it is
+a translation.
+
+**Unchanged.** The documents in this repository stay in English and Turkish. What still speaks only
+those two stands in the release notes' known limits.
+
+**Not a statement of shipped capability.** The release notes say what a version carries. This entry
+authorizes no live configuration or assistant-side update of an installed panel.
+
 ## D-056 · Every service is a role that more than one program can fill
 
 *2026-12-19 · Owner's direction of 19 December 2026 · a rule for new code; nothing a person can see changes with this entry; no installed panel changed*

@@ -16,7 +16,8 @@ import { trSetupDNS } from '../src/i18n/setupDNS/tr.ts';
 const compile = path => ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText;
 const dataURL = text => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
-const { decodeSetupExecution } = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`)));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
+const { decodeSetupExecution } = await import(dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`)));
 const en = { ...baseEn, ...enSetupDNS };
 const tr = { ...baseTr, ...trSetupDNS };
 const one = (extra = {}) => ({ dns_mode: 'local', dns_role: 'primary', dns_engine: 'bind', local_nameserver: 'ns1.example.com', local_ip: '192.0.2.10', peer_nameserver: '', peer_ip: '',

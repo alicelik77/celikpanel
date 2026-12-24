@@ -1862,6 +1862,7 @@ func main() {
 	http.HandleFunc(ownUsernamePath, panel.handleChangeOwnUsername)
 	// alpha.119: the first-login tour's state, the signed-in person's own row.
 	http.HandleFunc(guideStatePath, panel.handleGuideState)
+	http.HandleFunc(accountLanguagePath, panel.handleAccountLanguage)
 	// alpha.128 ops: G23 the account's own action log (read only, filtered by rights).
 	http.HandleFunc(activityLogPath, panel.handleActivityLog)
 	http.HandleFunc("/api/v1/auth/2fa/status", panel.handle2FA)

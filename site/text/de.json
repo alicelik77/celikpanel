@@ -301,7 +301,7 @@
   "front.h1.choose": "Ihr Server, Ihre Kontrolle.",
   "front.say": "Verwalten Sie Websites, E-Mail, Datenbanken und Backups auf Ihrem eigenen Server, im Browser. Das Datenbankwerkzeug CelikDBManager ist dabei.",
   "front.install.button": "Auf meinem Server installieren",
-  "front.shots": "Die Bilder auf dieser Seite stammen aus dem Panel selbst und aus CelikDBManager; Domains, Produkte und Zahlen darin sind Beispiele. Die Oberfläche gibt es auf Englisch und Türkisch, hier ist die englische zu sehen.",
+  "front.shots": "Die Bilder auf dieser Seite stammen aus dem Panel selbst und aus CelikDBManager; Domains, Produkte und Zahlen darin sind Beispiele. Die Oberfläche gibt es auf Englisch, Türkisch, Spanisch und Deutsch, hier ist die englische zu sehen.",
   "front.overview.alt": "Die Übersicht der Domain magaza.celikpanel.net in CelikPanel: Die Domain ist verbunden, ihr Zertifikat gilt noch 78 Tage, E-Mail ist vollständig eingerichtet und das letzte Backup ist von heute.",
   "front.who.title": "Für wen es gedacht ist",
   "front.who.own": "Ihre eigenen Websites",
@@ -426,5 +426,5 @@
   "front.ask.leave": "Kann ich CelikPanel später entfernen?",
   "front.ask.leave.a": "Das Entfernen des Panels von einem Server wird nicht unterstützt. Sie können es stoppen: Ihre Websites, E-Mails und Datenbanken laufen weiter, und Sie können sie mit den Standardwerkzeugen des Systems verwalten.",
   "front.ask.help": "Wo bekomme ich Hilfe?",
-  "front.ask.help.a": "Das Benutzerhandbuch gibt es auf Englisch und Türkisch; es öffnet sich auch im Panel. Einen Fehler können Sie uns direkt melden."
+  "front.ask.help.a": "Das Benutzerhandbuch gibt es hier auf Englisch und Türkisch; im Panel öffnet es sich auch auf Spanisch und Deutsch. Einen Fehler können Sie uns direkt melden."
 }

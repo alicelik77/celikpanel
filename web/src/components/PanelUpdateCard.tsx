@@ -831,7 +831,7 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
                                                     : 'panelUpdate.previousAttempt.failed', {
                                             version: target.version,
                                             current: currentVersion ?? '',
-                                            time: new Date(previousAttempt.finished_at).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US'),
+                                            time: new Date(previousAttempt.finished_at).toLocaleString(locale),
                                         })}
                                     </p>
                                     {!previousStopped && (

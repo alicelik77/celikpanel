@@ -7,6 +7,7 @@ import { RemoteGate } from './ui';
 import { useRemote } from '../lib/remote';
 import { ProblemsNow } from './ProblemsNow';
 import { AlertsSection, decodeSnapshots, useMonitoringWords, formatBytes, ServicesSection, SitesSection, SpikeNote, spikeMarks, type SpikeSnapshot } from './MonitoringDetail';
+import { fixed } from '../lib/decimal.ts';
 
 // Server monitoring (operator request, 23 Jul: "we should have a monitoring
 // page"). The dashboard strip answers "how is it NOW"; this page answers
@@ -119,7 +120,7 @@ export function MonitoringPage() {
 
     const pctOf = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
     const pct = (n: number) => t('monitoring.pct', { n: n.toFixed(0) });
-    const fmtGB = (n: number) => `${(n / 1024 ** 3).toFixed(1)} GB`;
+    const fmtGB = (n: number) => `${fixed(n / 1024 ** 3, 1)} GB`;
 
     return (
         <div className="p-6 md:p-8">
@@ -224,9 +225,9 @@ export function MonitoringPage() {
                                 average={samples.map((s) => s.load1)}
                                 highest={loadMax}
                                 max={loadScale}
-                                current={last.load1.toFixed(2)}
+                                current={fixed(last.load1, 2)}
                                 footer={[
-                                    t('monitoring.highest', { value: Math.max(...loadMax).toFixed(2) }),
+                                    t('monitoring.highest', { value: fixed(Math.max(...loadMax), 2) }),
                                     last.net_rx !== undefined || last.net_tx !== undefined ? t('mmach.net', { rx: rate(last.net_rx), tx: rate(last.net_tx) }) : '',
                                 ]}
                                 stroke="#10b981"

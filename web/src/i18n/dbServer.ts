@@ -2,6 +2,7 @@ import { useI18n } from './index';
 import type { TranslationKey } from './en';
 import { enDbServer, type DbServerKey } from './dbServer/en';
 import { trDbServer } from './dbServer/tr';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy (alpha.133, like ./dbRemote.ts): Security › Open to the
 // outside, and CelikPanel's own account on the MariaDB and PostgreSQL pages.
@@ -10,10 +11,7 @@ import { trDbServer } from './dbServer/tr';
 
 type Values = Record<string, string | number>;
 export function dbServerTranslation(locale: string | undefined, key: string, values?: Values): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enDbServer)) return null;
-    let value: string = (locale === 'tr' ? trDbServer : enDbServer)[key as DbServerKey];
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('dbServer', locale, key, values, enDbServer, trDbServer);
 }
 
 export type DbServerWords = (key: DbServerKey | TranslationKey, values?: Values) => string;

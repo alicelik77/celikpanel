@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -259,104 +260,31 @@ type accountMailContent struct {
 	body     string
 }
 
-// accountMailLang keeps only the two languages the panel ships.
+// accountMailLang is the language of a letter: one the panel offers, else English.
 func accountMailLang(raw string) string {
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(raw)), "tr") {
-		return "tr"
-	}
-	return "en"
+	return languages.Of(raw)
 }
 
-// accountMailText returns the subject and the body. Every value placed in it
-// is checked by the caller: user names pass auth.ValidateUsername, the link is
-// built here from the panel's own address and a URL-safe token.
+// accountMailText returns the subject and the body; the words are in
+// internal/languages/texts. Every value placed in them is checked by the caller:
+// user names pass auth.ValidateUsername, the link is built here from the panel's
+// own address and a URL-safe token.
 func accountMailText(content accountMailContent, host string) (string, string) {
-	tr := content.lang == "tr"
-	user, inviter, link := content.username, content.inviter, content.link
+	key := "account."
 	switch content.kind {
 	case accountMailSecurityNotice, accountMailUsageNotice, accountMailAlert, accountMailAccountNotice, accountMailMailboxRecovery:
 		return content.subject, content.body
 	case accountMailReset:
-		if tr {
-			return "CelikPanel parolanızı sıfırlayın", strings.Join([]string{
-				host + " üzerindeki " + user + " CelikPanel hesabı için parola sıfırlama istendi.",
-				"",
-				"Yeni parolanızı belirlemek için bu bağlantıyı 30 dakika içinde açın:",
-				link,
-				"",
-				"Bağlantı yalnız bir kez çalışır. Bunu siz istemediyseniz bu iletiyi yok sayın; parolanız değişmez.",
-				"Bağlantının süresi dolduysa giriş sayfasından yenisini isteyin.",
-			}, "\n")
-		}
-		return "Reset your CelikPanel password", strings.Join([]string{
-			"Someone asked to reset the password of the CelikPanel account " + user + " on " + host + ".",
-			"",
-			"To choose a new password, open this link within 30 minutes:",
-			link,
-			"",
-			"The link works once. If you did not ask for this, ignore this message; your password stays the same.",
-			"If the link has expired, ask for a new one on the sign-in page.",
-		}, "\n")
+		key += "reset"
 	case accountMailInvitation:
-		if tr {
-			return "CelikPanel hesabınız hazır", strings.Join([]string{
-				inviter + ", " + host + " üzerinde sizin için bir CelikPanel hesabı açtı.",
-				"Kullanıcı adınız: " + user,
-				"",
-				"Parolanızı belirleyip başlamak için bu bağlantıyı 7 gün içinde açın:",
-				link,
-				"",
-				"Bağlantı yalnız bir kez çalışır. Parolanızı yalnız siz belirlersiniz; başka kimse bilmez.",
-				"Bu iletiyi beklemiyorsanız yok sayın.",
-			}, "\n")
-		}
-		return "Your CelikPanel account is ready", strings.Join([]string{
-			inviter + " created a CelikPanel account for you on " + host + ".",
-			"Your user name: " + user,
-			"",
-			"To choose your password and start, open this link within 7 days:",
-			link,
-			"",
-			"The link works once. Only you choose your password; nobody else knows it.",
-			"If you did not expect this message, ignore it.",
-		}, "\n")
+		key += "invitation"
 	case accountMailVerify:
-		if tr {
-			return "CelikPanel e-posta adresinizi onaylayın", strings.Join([]string{
-				"Bu adresin " + host + " üzerindeki " + user + " CelikPanel hesabına ait olduğunu onaylayın.",
-				"",
-				"Onaylamak için bu bağlantıyı 24 saat içinde açın:",
-				link,
-				"",
-				"Onaydan sonra parolanızı unutursanız e-postayla sıfırlayabilirsiniz.",
-				"Bunu siz istemediyseniz bu iletiyi yok sayın.",
-			}, "\n")
-		}
-		return "Confirm your email address for CelikPanel", strings.Join([]string{
-			"Confirm that this address belongs to the CelikPanel account " + user + " on " + host + ".",
-			"",
-			"To confirm it, open this link within 24 hours:",
-			link,
-			"",
-			"Once it is confirmed, you can reset your password by email if you forget it.",
-			"If you did not ask for this, ignore this message.",
-		}, "\n")
+		key += "verify"
 	default: // accountMailEmailChanged
-		if tr {
-			return "CelikPanel e-posta adresiniz değişti", strings.Join([]string{
-				host + " üzerindeki " + user + " CelikPanel hesabının e-posta adresi değiştirildi.",
-				"",
-				"Bunu siz yaptıysanız bir şey yapmanız gerekmez.",
-				"Siz yapmadıysanız hemen oturum açıp parolanızı değiştirin ya da hizmet sağlayıcınızdan yardım isteyin.",
-			}, "\n")
-		}
-		return "Your CelikPanel email address was changed", strings.Join([]string{
-			"The email address of the CelikPanel account " + user + " on " + host + " was changed.",
-			"",
-			"If you did this, there is nothing to do.",
-			"If you did not, sign in now and change your password, or ask your provider for help.",
-		}, "\n")
+		key += "emailChanged"
 	}
+	return languages.Text(content.lang, key+".subject"),
+		languages.Text(content.lang, key+".body", "host", host, "user", content.username, "inviter", content.inviter, "link", content.link)
 }
 
 // buildAccountMail writes the complete message. No header carries a value

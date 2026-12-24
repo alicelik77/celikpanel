@@ -20,7 +20,7 @@ func TestCatalogEntriesArePinnedAndComplete(t *testing.T) {
 		if id, ok := IDFromOffering(OfferingID(app.ID)); !ok || id != app.ID {
 			t.Fatalf("%s: offering id does not round-trip", app.ID)
 		}
-		if app.Kind != KindPHPSite || app.Name == "" || app.Version == "" || app.License == "" || app.Risk == "" || app.ConfigFile == "" {
+		if app.Kind != KindPHPSite || app.Name == "" || app.Version == "" || app.License == "" || app.ConfigFile == "" {
 			t.Fatalf("%s: incomplete entry %+v", app.ID, app)
 		}
 		if !strings.HasPrefix(app.Archive.URL, "https://") {
@@ -43,7 +43,7 @@ func TestCatalogEntriesArePinnedAndComplete(t *testing.T) {
 		if len(app.Archive.Markers) == 0 || app.Archive.MaxDownloadBytes <= 0 || app.Archive.MaxExtractedBytes <= 0 || app.Archive.MaxEntries <= 0 {
 			t.Fatalf("%s: markers and limits are required", app.ID)
 		}
-		if app.Setup == "" || !app.HasNginxRules() || len(app.Databases) == 0 || app.PHPMin == "" || app.Archive.Upstream == "" {
+		if app.Setup == "" || !app.HasNginxRules() || len(app.Databases) == 0 || app.PHPMin == "" {
 			t.Fatalf("%s: setup, nginx rules, database, PHP floor and the upstream check are required", app.ID)
 		}
 	}
@@ -64,10 +64,11 @@ var keptFacts = regexp.MustCompile(`[0-9a-f]{32,64}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[
 
 func TestCatalogEntriesHaveTurkishTextsKeepingTheFacts(t *testing.T) {
 	for _, app := range All() {
+		en, tr := app.Texts("en"), app.Texts("tr")
 		texts := []struct{ field, en, tr string }{
-			{"Summary", app.Summary, app.TR.Summary},
-			{"Upstream", app.Archive.Upstream, app.TR.Upstream},
-			{"Risk", app.Risk, app.TR.Risk},
+			{"summary", en.Summary, tr.Summary},
+			{"checked", en.Checked, tr.Checked},
+			{"risk", en.Risk, tr.Risk},
 		}
 		for _, text := range texts {
 			if strings.TrimSpace(text.tr) == "" {

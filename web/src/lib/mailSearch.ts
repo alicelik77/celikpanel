@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../i18n/en';
+import { fixed } from './decimal.ts';
 
 // Search inside messages (21 Dec 2026): what the screen reads and the one
 // sentence of its state, kept apart from the component so the tests read
@@ -48,7 +49,7 @@ export interface Said { tone: Tone; text: string; mark: string }
 /** Gigabytes with one decimal, for the disk sentences. */
 export function mailSearchGB(bytes: number | undefined): string {
     if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
-    return (bytes / 2 ** 30).toFixed(1);
+    return fixed(bytes / 2 ** 30, 1);
 }
 
 /**

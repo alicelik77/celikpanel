@@ -13,8 +13,6 @@ export const MAILBOX_MAX_MB = 1_048_576;
 /** A new mailbox's size, as before: 1 GB. */
 export const MAILBOX_DEFAULT_MB = 1024;
 
-const tag = (locale: string) => (locale === 'tr' ? 'tr-TR' : 'en-US');
-
 /**
  * A size in MB as the screens say it: GB with at most one decimal, MB below
  * 1 GB ("512 MB"), "<1 MB" for less; never "102400 MB". The caller says "no
@@ -22,9 +20,9 @@ const tag = (locale: string) => (locale === 'tr' ? 'tr-TR' : 'en-US');
  */
 export function mailboxSizeText(mb: number, locale: string): string {
     if (mb > 0 && mb < 1) return '<1 MB';
-    if (Math.round(mb) < 1024) return `${Math.max(Math.round(mb), 0).toLocaleString(tag(locale))} MB`;
+    if (Math.round(mb) < 1024) return `${Math.max(Math.round(mb), 0).toLocaleString(locale)} MB`;
     const gb = Math.round((mb / 1024) * 10) / 10;
-    return `${gb.toLocaleString(tag(locale), { maximumFractionDigits: 1 })} GB`;
+    return `${gb.toLocaleString(locale, { maximumFractionDigits: 1 })} GB`;
 }
 
 /**

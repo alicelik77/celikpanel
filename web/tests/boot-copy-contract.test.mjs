@@ -60,6 +60,11 @@ const screenKeys = keysOf(screensEn);
 // Tarayıcının, herhangi bir sayfa paketi getirilmeden önce çalıştırdığı
 // modüller.
 const eagerModules = [
+  // The list of languages and the readers of texts (24 Dec 2026).
+  'src/i18n/languages.ts',
+  'src/i18n/fill.ts',
+  'src/i18n/routeWords.ts',
+  'src/lib/decimal.ts',
   'src/main.tsx',
   'src/App.tsx',
   // 19 Dec 2026: lazyNamed and the start-up indicator, shared with the signed-in part (no copy).
@@ -99,6 +104,8 @@ const eagerModules = [
   'src/lib/api.ts',
   'src/lib/apiError.ts',
   'src/lib/remote.ts',
+  // 24 Dec 2026: the language of the person's letters, saved after sign-in (no copy).
+  'src/lib/accountLanguage.ts',
   'src/lib/requestIdentity.ts',
   // 19 Dec 2026: the gate's "own user name changed" announcement (no copy).
   'src/lib/ownIdentity.ts',

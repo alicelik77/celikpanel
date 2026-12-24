@@ -26,11 +26,13 @@ const compile = path => ts.transpileModule(source(path), { compilerOptions: { mo
 
 const observationURL = dataModule(compile('../src/lib/recoveryObservation.ts'));
 const answerURL = dataModule(compile('../src/lib/panelAnswer.ts'));
+const languagesURL = dataModule(compile('../src/i18n/languages.ts'));
+const moreURL = dataModule(compile('../src/i18n/more/offline.ts'));
 const copyURL = dataModule(compile('../src/offline/copy.ts'));
 const stateURL = dataModule(compile('../src/offline/state.ts'));
 const pageSource = compile('../src/offline/page.ts')
   .replace(/^import '\.\/style\.css';$/m, '')
-  .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${({ '../lib/recoveryObservation': observationURL, '../lib/panelAnswer': answerURL, './copy': copyURL, './state': stateURL })[specifier] ?? specifier}'`);
+  .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${({ '../lib/recoveryObservation': observationURL, '../lib/panelAnswer': answerURL, './copy': copyURL, '../i18n/languages': languagesURL, '../i18n/more/offline': moreURL, './state': stateURL })[specifier] ?? specifier}'`);
 assert.doesNotMatch(pageSource, /from '\.{1,2}\//, 'every import of the page is linked');
 
 const { copy } = await import(copyURL);

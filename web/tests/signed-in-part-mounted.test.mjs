@@ -39,8 +39,9 @@ const stub = dataModule(`import React from '${reactURL}';
  } });
  export const readApiError = async (response) => ({ message: 'error ' + response.status });
  export const useNavigationBlocker = () => {};
- export const useAuth = () => ({ role: 'admin', user: { username: 'owner', features: {} } });
+ export const useAuth = () => ({ role: 'admin', user: { username: 'owner', features: {}, impersonating: globalThis.partImpersonating === true } });
  export const showToast = () => {};
+ export const keepAccountLanguage = async (locale) => { (globalThis.keptLanguages ??= []).push(locale); return true; };
  export const createPortal = (node) => node;
  export const invalidate = () => [];
  export const scanRefusedBySetup = () => false;
@@ -213,4 +214,22 @@ test('an error the signed-in pages throw is not a failed load: it goes on to the
     console.error = quiet;
     await unmount();
   }
+});
+
+test('the person’s language goes to their letters after sign-in, never the language of someone signed in as them', async () => {
+  storage = new Map();
+  globalThis.fetch = async () => Response.json({ operation: null });
+  const part = await import(signedInURL);
+  globalThis.loadSignedIn = async () => part;
+  for (const [impersonating, kept] of [[false, ['en']], [true, []]]) {
+    globalThis.partImpersonating = impersonating;
+    globalThis.keptLanguages = [];
+    try {
+      await mount();
+      await settle();
+      assert.equal(all('route-content').length, 1);
+      assert.deepEqual(globalThis.keptLanguages, kept);
+    } finally { await unmount(); }
+  }
+  delete globalThis.partImpersonating;
 });

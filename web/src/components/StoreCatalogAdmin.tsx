@@ -128,11 +128,11 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
     useLeaveGuard(dirty ? 'some' : 0);
     const filtered = useMemo(() => {
         if (!catalog) return [];
-        const needle = query.trim().toLocaleLowerCase(locale === 'tr' ? 'tr-TR' : 'en-US');
+        const needle = query.trim().toLocaleLowerCase(locale);
         if (!needle) return catalog.offerings;
         return catalog.offerings.filter((item) => {
             const text = [item.id, item.vendor, item.category, item.metadata.name.en, item.metadata.name.tr]
-                .join(' ').toLocaleLowerCase(locale === 'tr' ? 'tr-TR' : 'en-US');
+                .join(' ').toLocaleLowerCase(locale);
             return text.includes(needle);
         });
     }, [catalog, locale, query]);

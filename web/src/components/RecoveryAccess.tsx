@@ -115,7 +115,7 @@ export function RecoveryStatus({ username, onUnauthorized, embedded = false, unf
                 </div>}
                 {/* upd4 O9: a verified update shows no failure label for its earlier attempts. */}
                 {last?.previous_failure && last.terminal_proof !== 'update_verified' && <p>{t('recovery.previousFailure')}: {t(`recovery.reason.${last.failure_code ?? last.previous_failure}`)}</p>}
-                {last?.observed_at && <p className="text-fg-muted">{t('recovery.observedAt')}: <time dateTime={last.observed_at}>{new Date(last.observed_at).toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US')}</time></p>}
+                {last?.observed_at && <p className="text-fg-muted">{t('recovery.observedAt')}: <time dateTime={last.observed_at}>{new Date(last.observed_at).toLocaleString(locale)}</time></p>}
             </div>
             <Button className="mt-4" variant="secondary" disabled={busy} onClick={() => void check()}>{t(busy ? 'recovery.checking' : 'recovery.checkStatus')}</Button>
         </>}

@@ -5,42 +5,41 @@
 // every competing update action.
 export const SYSTEM_UPDATE_BLOCKING_DEADLINE_MS = 2 * 60_000;
 
-// The update's own restart (native record set17b, finding F1, 2026-10-15):
-// the lock ended by the two-minute lease at T+120 s in the middle of a Panel
-// outage that lasted until T+194 to 203 s. When the update tracking lost its
-// read of the followed update before the lease ended, and the server had said
-// the update is active, the lock is kept until the tracking reaches the Panel
-// again or the update's restart window ends (lib/systemUpdateTracking.ts:
-// 6 minutes from the start, at least 2 minutes from the first lost read),
-// whichever comes first. This limit is the hard bound of any lock: the same
-// 6 minutes as SYSTEM_UPDATE_EXPECTED_RESTART_MS (a test keeps them equal);
+// While the server's last word is that this update is active, the lock stays
+// until the update has ended, at most this long from its start (owner report of
+// 24 Dec 2026: the window was gone at T+2:36 with the panel still restarting).
+// Before, only a lost read seen inside the two minutes made the lock longer, and
+// the next answered read ended it. So the lock went in the middle of an update
+// whose restart began after two minutes, whose first lost read came later than
+// that (reads are up to 15 s apart, and a minute or more in a hidden tab), or
+// whose panel answered once between two restarts. The bound is the update's
+// restart window, SYSTEM_UPDATE_EXPECTED_RESTART_MS (a test keeps them equal);
 // this module imports nothing so that it stays usable on its own.
 //
-// Guncellemenin kendi yeniden baslamasi (set17b F1): izleme, kira bitmeden
-// once okumasini kaybettiyse kilit, Panel yeniden yanit verene ya da yeniden
-// baslama penceresi bitene kadar surer; hangisi once gelirse. Ust sinir
-// baslangictan 6 dakikadir.
+// Sunucunun son sozu guncellemenin surdugu ise kilit, guncelleme bitene kadar
+// kalir; ust sinir baslangictan 6 dakikadir.
 export const SYSTEM_UPDATE_RESTART_NAVIGATION_LIMIT_MS = 6 * 60_000;
 
-// The followed update's restart as the navigation lease needs it: the first
-// lost read of the current outage and the end of the restart window, both on
-// this browser's clock (D-032).
-export type SystemUpdateNavigationRestart = { lostSince: number; until: number };
+// What this document knows about the update that holds the lock:
+// - known: the server said it is active, and nothing has ended it since. A read
+//   that was lost or established nothing does not change that.
+// - unread: the server has not answered for it in this document yet (a page
+//   that was reloaded, another tab). What this browser remembers counts.
+// - none: it ended, the server does not know it, or it has not been sent yet.
+export type SystemUpdateNavigationActivity = 'known' | 'unread' | 'none';
 
-// When the navigation lock of an update created at createdAt ends. Without a
-// restart it is the two-minute lease, unchanged. A restart extends it only when
-// its first lost read falls inside the lease (a restart that begins after the
-// lease never brings a released lock back, and a lease whose timer was late
-// is not stretched by it), and never past the 6-minute limit.
-export function systemUpdateNavigationDeadline(
-    createdAt: number,
-    restart: SystemUpdateNavigationRestart | null,
+// The exact update the server said is active, for a page that is reloaded in
+// the middle of it and for this browser's other tabs.
+export const SYSTEM_UPDATE_NAVIGATION_ACTIVE_KEY = 'celikpanel.system-update-navigation-active.v1';
+
+// How long after its start the lock of this update may last.
+export function systemUpdateNavigationSpan(
+    activity: SystemUpdateNavigationActivity,
+    storage: SystemUpdateNavigationReleaseStorage | null,
+    identity: string,
 ): number {
-    const lease = createdAt + SYSTEM_UPDATE_BLOCKING_DEADLINE_MS;
-    if (!restart || !Number.isFinite(lease)
-        || !Number.isFinite(restart.lostSince) || !Number.isFinite(restart.until)) return lease;
-    if (restart.lostSince < createdAt || restart.lostSince >= lease || restart.until <= lease) return lease;
-    return Math.min(restart.until, createdAt + SYSTEM_UPDATE_RESTART_NAVIGATION_LIMIT_MS);
+    return activity === 'known' || (activity === 'unread' && storedIdentity(storage, SYSTEM_UPDATE_NAVIGATION_ACTIVE_KEY) === identity)
+        ? SYSTEM_UPDATE_RESTART_NAVIGATION_LIMIT_MS : SYSTEM_UPDATE_BLOCKING_DEADLINE_MS;
 }
 
 export const SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY = 'celikpanel.system-update-navigation-release.v1';
@@ -85,13 +84,14 @@ export function acquireSystemUpdatePageLock(
 export function systemUpdateNavigationBlocked(
     createdAt: number,
     now: number,
+    span = SYSTEM_UPDATE_BLOCKING_DEADLINE_MS,
 ): boolean {
     // An invalid or future wall-clock value must never create an unbounded
     // navigation lock. Returning background is fail-safe because callers keep
     // the exact operation marker and mutation gate intact.
     return Number.isFinite(createdAt) && createdAt > 0
         && Number.isFinite(now) && now >= createdAt
-        && now - createdAt < SYSTEM_UPDATE_BLOCKING_DEADLINE_MS;
+        && now - createdAt < span;
 }
 
 export function systemUpdateGlobalNavigationBlocked(
@@ -126,15 +126,28 @@ export function systemUpdateExactStatusPath(requestID: string): string {
     return `/api/v1/panel/update/status?request_id=${encodeURIComponent(requestID)}`;
 }
 
+function storedIdentity(storage: SystemUpdateNavigationReleaseStorage | null, key: string): string | null {
+    try {
+        return storage?.getItem(key) ?? null;
+    } catch {
+        return null;
+    }
+}
+
 export function systemUpdateNavigationReleasedInStorage(
     storage: SystemUpdateNavigationReleaseStorage | null,
     identity: string,
 ): boolean {
-    if (!storage || !identity) return false;
+    return Boolean(identity) && storedIdentity(storage, SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY) === identity;
+}
+
+function storeIdentity(storage: SystemUpdateNavigationReleaseStorage | null, key: string, identity: string): void {
+    if (!storage || !identity) return;
     try {
-        return storage.getItem(SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY) === identity;
+        storage.setItem(key, identity);
     } catch {
-        return false;
+        // The navigation lock is a bounded browser-side convenience. A storage
+        // failure must never change the canonical mutation lock.
     }
 }
 
@@ -142,11 +155,12 @@ export function rememberSystemUpdateNavigationRelease(
     storage: SystemUpdateNavigationReleaseStorage | null,
     identity: string,
 ): void {
-    if (!storage || !identity) return;
-    try {
-        storage.setItem(SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY, identity);
-    } catch {
-        // Navigation release is a bounded browser-side usability lease. A
-        // storage failure must never change the canonical mutation lock.
-    }
+    storeIdentity(storage, SYSTEM_UPDATE_NAVIGATION_RELEASE_KEY, identity);
+}
+
+export function rememberSystemUpdateNavigationActive(
+    storage: SystemUpdateNavigationReleaseStorage | null,
+    identity: string,
+): void {
+    storeIdentity(storage, SYSTEM_UPDATE_NAVIGATION_ACTIVE_KEY, identity);
 }

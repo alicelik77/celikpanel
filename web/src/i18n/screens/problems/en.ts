@@ -25,8 +25,6 @@ export const enProblemsScreens = {
     "kit.detail.adminOnly": "The server administrator can see the server's details.",
     "problem.failedBecause": "{sentence}. The server said: {reason}",
     "problem.show": "Show",
-    "problem.blocked.one": "Can't continue yet: 1 problem above.",
-    "problem.blocked.many": "Can't continue yet: {count} problems above.",
 
     "setup.problem.title.one": "Setup can't start yet: 1 problem",
     "setup.problem.title.many": "Setup can't start yet: {count} problems",

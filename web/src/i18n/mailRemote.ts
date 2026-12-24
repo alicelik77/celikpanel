@@ -3,15 +3,13 @@ import type { TranslationKey } from './en';
 import { mailNightsTranslation, type MailNightsKey } from './mailNights';
 import { enMailRemote, type MailRemoteKey } from './mailRemote/en';
 import { trMailRemote } from './mailRemote/tr';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy (23 Dec 2026, like ./mailNights.ts): the remote copy of
 // the mail. It is bundled with the lazy chunks that use it.
 // Sayfaya bağlı metin: önyükleme paketine girmez.
 export function mailRemoteTranslation(locale: string | undefined, key: string, values?: Record<string, string | number>): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enMailRemote)) return mailNightsTranslation(locale, key, values);
-    let value: string = (locale === 'tr' ? trMailRemote : enMailRemote)[key as MailRemoteKey];
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('mailRemote', locale, key, values, enMailRemote, trMailRemote) ?? mailNightsTranslation(locale, key, values);
 }
 
 export type MailRemoteWordKey = TranslationKey | MailNightsKey | MailRemoteKey;

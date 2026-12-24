@@ -6,6 +6,7 @@ import test from 'node:test';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
+import { languageModule } from './fixtures/languages.mjs';
 import { screenParts } from './locale-catalogue.mjs';
 
 // The document's language attribute follows the language the page is drawn in
@@ -27,6 +28,7 @@ const compile = (path) => ts.transpileModule(readFileSync(new URL(path, import.m
 }).outputText;
 
 const catalogueURL = {
+    './more': moduleURL(compile('../src/i18n/more/index.ts')),
     './en': moduleURL(compile('../src/i18n/en.ts')),
     './tr': moduleURL(compile('../src/i18n/tr.ts')),
     ...Object.fromEntries(screenParts.flatMap((part) => ['en', 'tr'].map((locale) => [
@@ -49,7 +51,7 @@ async function loadProvider(heldPart) {
     imports['./screenParts'] = moduleURL(`// screen parts ${id}\n${partList}`);
     const source = compile('../src/i18n/index.tsx')
         .replace(/from ['"]([^'"]+)['"]/g, (_m, path) => {
-            const target = path === 'react' ? reactURL : path === 'react/jsx-runtime' ? jsxRuntimeURL : null;
+            const target = path === 'react' ? reactURL : path === 'react/jsx-runtime' ? jsxRuntimeURL : languageModule(path);
             assert.ok(target, `unmapped static import ${path}`);
             return `from '${target}'`;
         })

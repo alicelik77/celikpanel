@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Security notices (alpha.117, D-043). Each affected customer and its
@@ -105,105 +107,44 @@ func createEmergencyNotices(ctx context.Context, tx sqlQueryer, e securityEmerge
 	return nil
 }
 
-// securityNoticeMail writes the bilingual mail of one notice.
-func securityNoticeMail(kind, audience string, body securityNoticeBody, baseURL string) (string, string) {
-	domains := []string{}
+// securityNoticeMail writes the mail of one notice in the reader's language, or
+// in English and Turkish when it is not known ("").
+func securityNoticeMail(language, kind, audience string, body securityNoticeBody, baseURL string) (string, string) {
+	component := emergencyComponents[body.Component].Name
+	key := "security.stopped."
+	if kind == "moved" || kind == "resolved" {
+		key = "security." + kind + "."
+	}
+	sites := []string{}
 	for _, site := range body.Sites {
+		line := "  - " + site.Domain
+		if kind == "moved" {
+			line += " -> " + component + " " + site.MovedTo
+		}
 		if site.Customer != "" {
-			domains = append(domains, "  - "+site.Domain+" ("+site.Customer+")")
-		} else {
-			domains = append(domains, "  - "+site.Domain)
+			line += " (" + site.Customer + ")"
 		}
+		sites = append(sites, line)
 	}
-	list := strings.Join(domains, "\n")
-	if kind == "moved" {
-		component := emergencyComponents[body.Component].Name
-		moved := []string{}
-		for _, site := range body.Sites {
-			line := "  - " + site.Domain + " -> " + component + " " + site.MovedTo
-			if site.Customer != "" {
-				line += " (" + site.Customer + ")"
-			}
-			moved = append(moved, line)
-		}
-		movedList := strings.Join(moved, "\n")
-		subject := "Your site was moved: " + body.Name + " / Siteniz taşındı: " + body.Name
-		return subject, strings.Join([]string{
-			"Because of the security problem in " + body.Name + ", the administrator moved these sites to another version; they show their own pages again:",
-			movedList,
-			"Reason: " + body.Reason,
-			"",
-			"Nothing was deleted. What to do: open the site and check that it works; if something is wrong, contact your provider.",
-			"",
-			"---",
-			"",
-			body.Name + " güvenlik sorunu nedeniyle yönetici bu siteleri başka bir sürüme taşıdı; siteler yeniden kendi sayfalarını gösteriyor:",
-			movedList,
-			"Neden: " + body.Reason,
-			"",
-			"Hiçbir şey silinmedi. Ne yapmalı: siteyi açıp çalıştığını kontrol edin; bir sorun varsa sağlayıcınıza başvurun.",
-			"",
-			baseURL,
-		}, "\n")
-	}
-	if kind == "resolved" {
-		subject := "Resolved: " + body.Name + " / Çözüldü: " + body.Name
-		return subject, strings.Join([]string{
-			"The security problem in " + body.Name + " on this server is resolved; the sites below show their own pages again:",
-			list,
-			"",
-			"There is nothing you need to do.",
-			"",
-			"---",
-			"",
-			"Bu sunucudaki " + body.Name + " güvenlik sorunu giderildi; aşağıdaki siteler yeniden kendi sayfalarını gösteriyor:",
-			list,
-			"",
-			"Yapmanız gereken bir şey yok.",
-			"",
-			baseURL,
-		}, "\n")
-	}
-	subject := "Security notice: " + body.Name + " / Güvenlik bildirimi: " + body.Name
-	whatToDo := "Switch the site to another version: sign in to the panel; the notice at the top has a one-click switch."
-	whatToDoTR := "Siteyi başka bir sürüme geçirin: panele girin; üstteki bildirimde tek tıkla geçiş düğmesi var."
-	if body.Recommended != "" {
-		whatToDo = "Switch the site to " + emergencyComponents[body.Component].Name + " " + body.Recommended + ": sign in to the panel; the notice at the top has a one-click switch."
-		whatToDoTR = "Siteyi " + emergencyComponents[body.Component].Name + " " + body.Recommended + " sürümüne geçirin: panele girin; üstteki bildirimde tek tıkla geçiş düğmesi var."
-	}
-	if body.Version == "" {
-		whatToDo = "Nothing is deleted; the sites come back when the administrator re-enables " + body.Name + ". Ask your provider if you need help."
-		whatToDoTR = "Hiçbir şey silinmedi; yönetici " + body.Name + " hizmetini yeniden açınca siteler geri gelir. Yardım gerekirse sağlayıcınıza başvurun."
-	}
-	who := "Your sites"
-	whoTR := "Siteleriniz"
+	shown := "security.stopped.own"
 	if audience == "reseller" {
-		who = "Sites of your customers (and yours)"
-		whoTR = "Müşterilerinizin (ve sizin) siteleriniz"
+		shown = "security.stopped.reseller"
 	}
-	return subject, strings.Join([]string{
-		"The administrator stopped " + body.Name + " on this server because of a security problem.",
-		"Reason: " + body.Reason,
-		"",
-		who + " that use it now show \"This site is temporarily under maintenance\":",
-		list,
-		"",
-		"Nothing was deleted: files, databases and mailboxes stay.",
-		"What to do: " + whatToDo,
-		"",
-		"---",
-		"",
-		"Yönetici bu sunucudaki " + body.Name + " hizmetini bir güvenlik sorunu nedeniyle durdurdu.",
-		"Neden: " + body.Reason,
-		"",
-		whoTR + " şimdi \"Bu site geçici olarak bakımdadır\" sayfasını gösteriyor:",
-		list,
-		"",
-		"Hiçbir şey silinmedi: dosyalar, veritabanları ve posta kutuları duruyor.",
-		"Ne yapmalı: " + whatToDoTR,
-		"",
-		baseURL,
-	}, "\n")
+	next := "security.stopped.switch"
+	switch {
+	case body.Version == "":
+		next = "security.stopped.wait"
+	case body.Recommended != "":
+		next = "security.stopped.switchTo"
+	}
+	subject := inReaderLanguage(language, " / ", func(language string) string {
+		return languages.Text(language, key+"subject", "name", body.Name)
+	})
+	return subject, inReaderLanguage(language, "\n\n---\n\n", func(language string) string {
+		return languages.Text(language, key+"text", "name", body.Name, "sites", strings.Join(sites, "\n"), "reason", body.Reason,
+			"shown", languages.Text(language, shown),
+			"next", languages.Text(language, next, "name", body.Name, "version", component+" "+body.Recommended))
+	}) + "\n\n" + baseURL
 }
 
 // sendPendingSecurityNotices hands every pending notice to the mail system,
@@ -211,7 +152,7 @@ func securityNoticeMail(kind, audience string, body securityNoticeBody, baseURL 
 func (p *Panel) sendPendingSecurityNotices(ctx context.Context) error {
 	db := p.db.GetDB()
 	rows, err := db.QueryContext(ctx, `
-		SELECT n.id, n.kind, n.audience, n.body, COALESCE(u.email, '')
+		SELECT n.id, n.kind, n.audience, n.body, COALESCE(u.email, ''), COALESCE(u.language, '')
 		FROM security_notices n LEFT JOIN users u ON u.id = n.user_id
 		WHERE n.mail_state = 'pending' ORDER BY n.id LIMIT 200`)
 	if err != nil {
@@ -220,11 +161,12 @@ func (p *Panel) sendPendingSecurityNotices(ctx context.Context) error {
 	type pending struct {
 		id                          int
 		kind, audience, body, email string
+		language                    string
 	}
 	var items []pending
 	for rows.Next() {
 		var item pending
-		if err := rows.Scan(&item.id, &item.kind, &item.audience, &item.body, &item.email); err != nil {
+		if err := rows.Scan(&item.id, &item.kind, &item.audience, &item.body, &item.email, &item.language); err != nil {
 			rows.Close()
 			return err
 		}
@@ -254,7 +196,7 @@ func (p *Panel) sendPendingSecurityNotices(ctx context.Context) error {
 			mark(item.id, "failed", "the notice could not be read")
 			continue
 		}
-		subject, text := securityNoticeMail(item.kind, item.audience, body, setup.baseURL)
+		subject, text := securityNoticeMail(languages.Offered(item.language), item.kind, item.audience, body, setup.baseURL)
 		if err := p.sendAccountMail(ctx, setup, strings.TrimSpace(item.email), accountMailContent{kind: accountMailSecurityNotice, subject: subject, body: text}); err != nil {
 			mark(item.id, "failed", boundedAgentDiagnostic(err.Error()))
 			continue

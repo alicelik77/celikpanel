@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Role } from '../../auth/AuthContext';
+import { guideIndexes } from './gen/loaders';
 import type { GuideChapter, GuideChapterEntry, GuideIndex, GuideLocale, GuideRole } from './types';
 
 // The guide arrives in two steps: the index of the reader's role and
@@ -10,15 +11,6 @@ import type { GuideChapter, GuideChapterEntry, GuideIndex, GuideLocale, GuideRol
 // user) reads the customer guide; only the administrator may look at
 // another role's guide.
 // Kılavuz iki adımda gelir: önce rolün dizini, sonra açılan bölüm.
-
-const indexes: Record<`${GuideRole}.${GuideLocale}`, () => Promise<{ default: GuideIndex }>> = {
-    'admin.en': () => import('./gen/admin.en'),
-    'admin.tr': () => import('./gen/admin.tr'),
-    'reseller.en': () => import('./gen/reseller.en'),
-    'reseller.tr': () => import('./gen/reseller.tr'),
-    'customer.en': () => import('./gen/customer.en'),
-    'customer.tr': () => import('./gen/customer.tr'),
-};
 
 // A failed fetch is not remembered, so Retry fetches again.
 // Başarısız getirme hatırlanmaz; Yeniden dene yeniden getirir.
@@ -34,7 +26,7 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
 }
 
 export function loadGuideIndex(role: GuideRole, locale: GuideLocale): Promise<GuideIndex> {
-    return cached(`index:${role}.${locale}`, () => indexes[`${role}.${locale}`]().then((module) => module.default));
+    return cached(`index:${role}.${locale}`, () => (guideIndexes[`${role}.${locale}`] ?? guideIndexes[`${role}.en`])().then((module) => module.default));
 }
 
 export function loadGuideChapter(locale: GuideLocale, entry: GuideChapterEntry): Promise<GuideChapter> {

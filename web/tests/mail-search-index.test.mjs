@@ -55,7 +55,7 @@ test('each state says who acts and what comes next', () => {
   const off = { state: 'off', package_installed: true };
   const cases = [
     [view(), 'off', /Turn on/],
-    [view({ enabled: true, active: true, server: on }), 'on', /once a day.*try again shortly/],
+    [view({ enabled: true, active: true, server: on }), 'on', /once a day.*try again a little later/],
     [view({ enabled: true, server: on }), 'wish-on', /Turn off, then Turn on/],
     [view({ enabled: true, active: true, state: 'running', done: 7, server: on }), 'looking', /7 \/ 40/],
     [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_STOPPED', done: 5, server: off }), 'stopped', /5 \/ 40.*work as before.*Continue/],
@@ -94,9 +94,9 @@ test('each state says who acts and what comes next', () => {
     assert.doesNotMatch(said, /put back|geri kondu|works as before|eskisi gibi çalışıyor/);
   }
   // A mailbox that failed in the pass: other mailboxes are not affected; its
-  // own user may be told "try again shortly"; the daily look tries again.
-  assert.match(enMailConfig['msearch.state.failed'], /Other mailboxes are not affected.*read the messages as before.*its own user "try again shortly".*daily look tries them again/);
-  assert.match(trMailConfig['msearch.state.failed'], /Öteki posta kutuları etkilenmez.*iletileri okur.*kendi kullanıcısına "biraz sonra yeniden deneyin".*günlük bakış onları yeniden dener/);
+  // own user may fail while the mailbox is indexed; the daily look tries again.
+  assert.match(enMailConfig['msearch.state.failed'], /Other mailboxes are not affected.*read the messages as before.*its own user while the mail server indexes.*trying again a little later works.*daily look tries them again/);
+  assert.match(trMailConfig['msearch.state.failed'], /Öteki posta kutuları etkilenmez.*iletileri okur.*kendi kullanıcısına sonuç vermeyebilir.*yeniden denemek işe yarar.*günlük bakış onları yeniden dener/);
   assert.equal(lib.mailSearchGB(undefined), '—');
   assert.equal(lib.mailSearchCodeWords('SOMETHING_ELSE', '', en), null);
 });

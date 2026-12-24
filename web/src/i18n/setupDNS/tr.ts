@@ -3,11 +3,8 @@ import type { SetupDNSKey } from './en';
 export const trSetupDNS: Record<SetupDNSKey, string> = {
     "setup.blocker.mailEnrollmentBusy": "Posta sertifikası yenileniyor. Tamamlanmasını bekleyip bu kurulum planını yeniden inceleyin.",
     "setup.blocker.mailEnrollment": "Bağımsız posta yenilemesi doğrulanamadı. Yönetici yenileme servisini, timer ayarlarını ve panel/ajan sürüm uyumunu kontrol edip planı yeniden incelemeli.",
-    "setup.infrastructure.title": "Sunucu adreslerinin DNS kayıtları",
-    "setup.infrastructure.peerMail": "Eşleşen sunucunun posta sunucusu adı (isteğe bağlı)",
     "setup.infrastructure.peerMailOwnName": "Eşleşen sunucunun posta sunucusu adı ona ait bir ad olmalıdır. Bu sunucunun panel, posta ya da ad sunucusu adı veya bölgenin kendisi olamaz. Adı düzeltip planı yeniden inceleyin.",
     "setup.infrastructure.peerMailOutsideZone": "Eşleşen sunucunun posta sunucusu adı hazırlanan DNS bölgesiyle bitmelidir. Adı düzeltin ya da boş bırakıp kaydı bu adın yönetildiği yerde ekleyin, sonra planı yeniden inceleyin.",
-    "setup.infrastructure.secondaryHelp": "Bu yedek DNS sunucusu DNS bölgelerini {primary} üzerinden alır. Ana DNS sunucusunda {name} → {ip} A kaydını hazırlayın; onun kurulum sihirbazını kullanıyorsanız bu adı yedek DNS sunucusunun panel hostname’i olarak ekleyin. Bu sunucu sertifika istemeden önce genel kaydı doğrular. Standart bölge aktarımı için uzak panel gerekmez.",
     "setup.infrastructure.reviewTitle": "Sunucu adresleri için DNS kayıtları",
     "setup.infrastructure.reviewHelp": "Bunlar bu kurulumun altyapı kayıtlarıdır. Eşleşen kayıtlar korunur; eklenecekler aşağıda gösterilir. Mevcut web siteleri, posta kutuları ve diğer DNS kayıtları korunur. Sunucu sahibinin değişiklikleriyle çakışma varsa yeniden inceleme gerekir.",
     "setup.infrastructure.recordName": "Ad",

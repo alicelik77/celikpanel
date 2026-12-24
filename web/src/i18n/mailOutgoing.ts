@@ -1,16 +1,14 @@
 import { useI18n } from './index';
 import type { TranslationKey } from './en';
-import { enMailOutgoing, type MailOutgoingKey } from './mailOutgoing/en';
+import { enMailOutgoing } from './mailOutgoing/en';
 import { trMailOutgoing } from './mailOutgoing/tr';
+import { routeWord } from './routeWords.ts';
 
 // Route-scoped copy (alpha.128, like ./monitoringAlerts.ts): outgoing mail
 // limits. It is bundled with the screens that use it, never with the boot.
 // Sayfaya bağlı metin: önyükleme paketine girmez.
 export function mailOutgoingTranslation(locale: string | undefined, key: string, values?: Record<string, string | number>): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enMailOutgoing)) return null;
-    let value: string = (locale === 'tr' ? trMailOutgoing : enMailOutgoing)[key as MailOutgoingKey];
-    for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
-    return value;
+    return routeWord('mailOutgoing', locale, key, values, enMailOutgoing, trMailOutgoing);
 }
 
 /** useI18n whose t also knows the outgoing mail copy. */

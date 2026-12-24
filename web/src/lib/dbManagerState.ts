@@ -2,7 +2,7 @@
 // sections 0.1, 3, 5 and 6; the panel side is cmd/panel/dbmanager_*.go).
 //
 // Every state has one shape: a code, its kind (verified failure, unmet prerequisite or unknown result), who acts,
-// the fix as a named action for THIS reader, and the sentence for this reader in English and Turkish. The page
+// the fix as a named action for THIS reader, and the sentence for this reader in every language the panel offers. The page
 // shows the sentence in the interface language as it is and never makes one up for a code; it maps the named
 // action to a button it knows, and an action it does not know draws no button.
 //
@@ -12,12 +12,11 @@
 // Veritabanı aracının durumları: kod, tür, kim, okurun düzeltme eylemi ve iki dilde cümle. Sayfa cümleyi olduğu
 // gibi gösterir; bilmediği eylem için düğme çizmez. Okuma hiçbir şey başlatmaz.
 
+import { decodeServerWords, wordsIn, type ServerWords } from './serverWords.ts';
+
 export type DbmKind = 'verified' | 'prerequisite' | 'unknown';
 
-export interface DbmWords {
-    en: string;
-    tr: string;
-}
+export type DbmWords = ServerWords;
 
 export interface DbmState {
     code: string;
@@ -66,8 +65,7 @@ const CODE = /^DBM_[A-Z0-9_]+$/;
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export function decodeDbmWords(raw: unknown): DbmWords | null {
-    if (!isObject(raw) || typeof raw.en !== 'string' || typeof raw.tr !== 'string' || raw.en === '' || raw.tr === '') return null;
-    return { en: raw.en, tr: raw.tr };
+    return decodeServerWords(raw);
 }
 
 // A state, or null when the value is not one (a malformed state is never shown as a sentence).
@@ -129,7 +127,7 @@ export const dbmUserPasswordURL = (domainId: number, databaseId: number, userId:
 export const DBM_COMPONENTS_PATH = '/components?component=dbmanager';
 
 export function dbmWordsIn(words: DbmWords, locale: string | undefined): string {
-    return locale === 'tr' ? words.tr : words.en;
+    return wordsIn(words, locale);
 }
 
 export const dbmWaits = (state: DbmState | null | undefined): boolean => state?.next === 'wait';

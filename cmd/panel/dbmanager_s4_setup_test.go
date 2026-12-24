@@ -291,7 +291,7 @@ func TestS4AFailedTurnOnLeavesTheEngineAndSaysTheFix(t *testing.T) {
 		if err != nil || !done || outcome == nil || outcome.State != serverSetupDatabaseToolOff || outcome.Code != string(dbmCodeNoEngine) || outcome.Words == nil {
 			t.Fatalf("done=%v err=%v outcome=%+v", done, err, outcome)
 		}
-		if !strings.Contains(outcome.Words.EN, "turn the tool on") || !strings.Contains(outcome.Words.TR, "aracı çalıştırın") {
+		if !strings.Contains(outcome.Words["en"], "turn the tool on") || !strings.Contains(outcome.Words["tr"], "aracı çalıştırın") {
 			t.Fatalf("no fix: %+v", outcome.Words)
 		}
 	})
@@ -300,7 +300,7 @@ func TestS4AFailedTurnOnLeavesTheEngineAndSaysTheFix(t *testing.T) {
 		step := s4StepWithOperation(t, f, serviceOperationFailed, "service_install_failed")
 		done, err := f.panel.runServerSetupStep(context.Background(), serverSetupPlan{}, &step)
 		outcome := step.DatabaseTool
-		if err != nil || !done || outcome == nil || outcome.State != serverSetupDatabaseToolOff || outcome.Words == nil || *outcome.Words != serverSetupDatabaseToolFailedWords {
+		if err != nil || !done || outcome == nil || outcome.State != serverSetupDatabaseToolOff || outcome.Words == nil || !sameWords(outcome.Words, serverSetupDatabaseToolFailedWords) {
 			t.Fatalf("done=%v err=%v outcome=%+v", done, err, outcome)
 		}
 	})
@@ -394,7 +394,7 @@ func TestS4LeftAsTheAdministratorSetIt(t *testing.T) {
 		if err != nil || !done || step.DatabaseTool == nil || step.DatabaseTool.State != want {
 			t.Fatalf("installed=%v: done=%v err=%v outcome=%+v", installed, done, err, step.DatabaseTool)
 		}
-		if !installed && (step.DatabaseTool.Code != serverSetupDatabaseToolLeftCode || *step.DatabaseTool.Words != serverSetupDatabaseToolLeftWords) {
+		if !installed && (step.DatabaseTool.Code != serverSetupDatabaseToolLeftCode || !sameWords(step.DatabaseTool.Words, serverSetupDatabaseToolLeftWords)) {
 			t.Fatalf("left: %+v", step.DatabaseTool)
 		}
 		var rows int

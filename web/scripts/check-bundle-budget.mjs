@@ -62,6 +62,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { LOCALES, guideLocales } from './build-guide.mjs'
 import { signedInPartGraph, staticPartModuleReach } from './signed-in-part.mjs'
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -110,6 +111,42 @@ const kib = (raw, gzip) => ({ raw: raw * 1024, gzip: gzip * 1024 })
 const guideIndexBudget = kib(40, 14)
 const guideChapterBudget = kib(12, 4)
 const guideChaptersDir = fileURLToPath(new URL('../src/help/guide/gen/chapters/', import.meta.url))
+
+// The other languages (24 December 2026). Their files come from
+// scripts/translations.mjs: per language one file for the shell, one for the
+// screens, one for the words routes bring with them and one for the help texts
+// (src/i18n/more/<code>/). A reader fetches one language, so none of them adds to
+// what English and Turkish readers load, and none is held to their ceilings,
+// which stay as they are. Each file's own ceiling is what the English text it
+// was made from weighs, times what the language's script and words need, plus
+// 25% headroom. The boot path of such a language may weigh more than the English
+// one by its shell file only.
+// Öteki diller: her dilin dosyası kendi tavanıyla ölçülür; tavan, çevrildiği
+// İngilizce metnin ağırlığından hesaplanır. İngilizce ve Türkçenin tavanları değişmez.
+const i18nDir = fileURLToPath(new URL('../src/i18n/', import.meta.url))
+const languageWeight = { ru: 2.2, ar: 2, zh: 1.2 }
+const weightOf = (code) => languageWeight[code] ?? 1.35
+const weigh = (sources, factor) => {
+  const text = Buffer.concat(sources)
+  return { raw: text.byteLength * factor * 1.25, gzip: gzipSync(text, { level: 9 }).byteLength * factor * 1.25 }
+}
+const moreLanguages = (await readdir(join(i18nDir, 'more'), { withFileTypes: true })).filter((item) => item.isDirectory()).map((item) => item.name)
+const i18nNames = await readdir(i18nDir, { withFileTypes: true })
+const englishFiles = async (dirs) => Promise.all(dirs.map((dir) => readFile(join(dir, 'en.ts'))))
+const englishSources = moreLanguages.length === 0 ? null : {
+  shell: await englishFiles([i18nDir]),
+  screens: await englishFiles((await readdir(join(i18nDir, 'screens'))).map((part) => join(i18nDir, 'screens', part))),
+  routes: [...await englishFiles(i18nNames.filter((item) => item.isDirectory() && !['screens', 'more'].includes(item.name)).map((item) => join(i18nDir, item.name))),
+    await readFile(join(i18nDir, 'dnsEngine.ts'))],
+  // English and Turkish side by side; both are counted, so this one is generous.
+  help: [await readFile(fileURLToPath(new URL('../src/help/serviceHelp.ts', import.meta.url)))],
+}
+const moreLanguageBudgets = Object.fromEntries(moreLanguages.flatMap((code) => Object.entries(englishSources).map(([file, sources]) => [
+  `src/i18n/more/${code}/${file}.ts`, weigh(sources, weightOf(code)),
+])))
+const guideLanguages = guideLocales(fileURLToPath(new URL('../../docs/guide/', import.meta.url)))
+const guideBudget = (limit, locale) => (LOCALES.includes(locale) ? limit : { raw: limit.raw * weightOf(locale), gzip: limit.gzip * weightOf(locale) })
+
 const screenPartBudgets = {
   setup: kib(80, 21),
   sites: kib(68, 19),
@@ -774,12 +811,13 @@ const namedChunkBudgets = {
   // search words. Neither ceiling is raised to make room.
   // Kılavuz: rol ve dil başına dizin, bölüm ve dil başına parça; tavan
   // yükseltilmez.
-  ...Object.fromEntries(['admin', 'reseller', 'customer'].flatMap((role) => ['en', 'tr'].map((locale) => [
-    `src/help/guide/gen/${role}.${locale}.ts`, guideIndexBudget,
+  ...Object.fromEntries(['admin', 'reseller', 'customer'].flatMap((role) => guideLanguages.map((locale) => [
+    `src/help/guide/gen/${role}.${locale}.ts`, guideBudget(guideIndexBudget, locale),
   ]))),
   ...Object.fromEntries((await readdir(guideChaptersDir)).filter((name) => name.endsWith('.ts')).map((name) => [
-    `src/help/guide/gen/chapters/${name}`, guideChapterBudget,
+    `src/help/guide/gen/chapters/${name}`, guideBudget(guideChapterBudget, name.split('.')[1]),
   ])),
+  ...moreLanguageBudgets,
 }
 
 const jsNames = (await readdir(assetsDir))
@@ -869,6 +907,16 @@ if (bootRaw > budgets.boot.raw || bootGzip > budgets.boot.gzip) {
     `boot path: ${format(bootRaw)} raw / ${format(bootGzip)} gzip ` +
     `(limit ${format(budgets.boot.raw)} / ${format(budgets.boot.gzip)})`,
   )
+}
+
+for (const code of moreLanguages) {
+  const shell = `src/i18n/more/${code}/shell.ts`
+  const keys = Object.entries(manifest).filter(([, item]) => [shell, 'src/i18n/more/index.ts'].includes(item.src)).map(([key]) => key)
+  const boot = measureFiles(new Set([...entryFiles, ...keys.flatMap((key) => [...collectStaticFiles(key)])]))
+  const own = moreLanguageBudgets[shell]
+  if (boot.raw > budgets.boot.raw + own.raw || boot.gzip > budgets.boot.gzip + own.gzip) {
+    failures.push(`boot path in ${code}: ${format(boot.raw)} raw / ${format(boot.gzip)} gzip`)
+  }
 }
 
 const routePayloads = Object.entries(manifest)

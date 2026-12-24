@@ -317,7 +317,8 @@ export function distroWords(id: string | undefined, locale: string, say: Say): {
     }
     return locale === 'tr'
         ? { distro: name, distroOf: turkishSuffix(name, 'genitive'), distroFrom: turkishSuffix(name, 'ablative') }
-        : { distro: name, distroOf: `${name}’s`, distroFrom: name };
+        // Only English adds to the name; in the other languages the sentence holds the word before it.
+        : { distro: name, distroOf: locale === 'en' ? `${name}’s` : name, distroFrom: name };
 }
 
 // capitalize: a reason said as a line's heading ("Bir veritabanı sunucusu:").

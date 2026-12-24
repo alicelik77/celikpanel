@@ -15,8 +15,6 @@ export const trEmergencyScreens: Record<EmergencyScreenKey, string> = {
     'emg.area.openOne': 'Acil durum açık',
     'emg.area.unknown': 'Açık bir acil durum olup olmadığı okunamadı. Görmek için bileşenin sayfasını açın.',
     'emg.area.go': '{name} acil durum adımlarını aç',
-    'emg.open': 'Güvenlik acil durumu adımlarını aç',
-    'emg.close': 'Gizle',
     'emg.version': 'Sürüm',
     'emg.reason': 'Neden (örneğin CVE numarası); müşterilere bildirilir',
     'emg.recommended': 'Müşterilere önerilen seçenek (isteğe bağlı)',
@@ -75,7 +73,6 @@ export const trEmergencyScreens: Record<EmergencyScreenKey, string> = {
     'emg.confirm.password': 'Parolanız',
     'emg.confirm.keepWithdrawn': 'Yeni seçimlere kapalı kalsın',
     'emg.confirm.submit': 'Onayla',
-    'emg.confirm.started': 'Kabul edildi. Adımlar kendiliğinden sürer; bu ekran onları izler.',
     'emg.confirm.lost': 'Yanıt gelmedi; adımın başlayıp başlamadığı bilinmiyor. Bu ekran acil durumu yeniden okuyor; iki kez basmayın.',
 
     // Müşterilerin ve bayilerin gördüğü bildirim.

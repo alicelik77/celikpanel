@@ -6,7 +6,7 @@ header { background: #fff; border-bottom: 1px solid #ccd6e6; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .brand svg { width: 1.75rem; height: 1.75rem; color: #123a72; }
-.languages { display: flex; gap: .25rem; }
+select { font: inherit; font-weight: 600; min-height: 44px; padding: .6rem .75rem; border: 1px solid #7d8ea9; border-radius: 4px; background: #fff; color: #0e1f3d; }
 main { padding-block: 3.5rem; }
 h1 { font-size: clamp(1.5rem, 3vw, 1.875rem); line-height: 1.25; margin: 0 0 1.25rem; letter-spacing: -.02em; }
 h2 { font-size: 1.125rem; line-height: 1.4; margin: 0 0 .75rem; }
@@ -19,7 +19,6 @@ button:hover { background: #e9eff8; }
 button:disabled { cursor: wait; opacity: .65; }
 button.primary { background: #123a72; color: #fff; border-color: #123a72; }
 button.primary:hover { background: #0d2c58; }
-button[aria-pressed="true"] { background: #e9eff8; }
 :focus-visible { outline: 3px solid #3064b2; outline-offset: 3px; }
 ::selection { background: #123a72; color: #fff; }
 code { font-family: Consolas, "Liberation Mono", monospace; font-size: .875rem; overflow-wrap: anywhere; }
@@ -32,4 +31,4 @@ pre { margin: .5rem 0 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; b
 @keyframes offline-wait { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
 [hidden] { display: none !important; }
-@media (max-width: 480px) { .header-inner, main { padding-inline: 1.25rem; } main { padding-block: 2.25rem; } .languages button { padding-inline: .65rem; } }
+@media (max-width: 480px) { .header-inner, main { padding-inline: 1.25rem; } main { padding-block: 2.25rem; } }

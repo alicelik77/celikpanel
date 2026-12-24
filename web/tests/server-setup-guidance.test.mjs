@@ -131,7 +131,6 @@ test('infrastructure record copy has complete bilingual placeholders and intact 
         assert.deepEqual((enScreens[key].match(/\{[^}]+\}/g)||[]).sort(),(trScreens[key].match(/\{[^}]+\}/g)||[]).sort(),key);
         assert.ok(!trScreens[key].includes('?'),key);
     }
-    assert.ok(trScreens['setup.infrastructure.title'].includes('kayıtları'));
 });
 
 

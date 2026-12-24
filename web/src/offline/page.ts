@@ -1,14 +1,19 @@
 import { savedRecoveryRequestId, UPDATE_MARKER_KEY } from '../lib/recoveryObservation';
 import { panelAnswered } from '../lib/panelAnswer';
+import { firstLocale, languageOf, readyLanguages, type Locale } from '../i18n/languages';
+import { moreOffline } from '../i18n/more/offline';
 import { copy } from './copy';
 import { checkDelay, offlineState, restartNamed, takeAutomaticReturn } from './state';
 import './style.css';
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-let locale: 'en' | 'tr' = read('celikpanel.lang') === 'tr' || (!read('celikpanel.lang') && navigator.language.startsWith('tr')) ? 'tr' : 'en';
+let locale: Locale = firstLocale(read('celikpanel.lang'), navigator.language);
 const marker = read(UPDATE_MARKER_KEY);
 const id = savedRecoveryRequestId(marker);
 const get = <T extends HTMLElement>(name: string) => document.getElementById(name) as T;
+// The browser's own list: this page brings no component of the panel.
+const language = get<HTMLSelectElement>('language');
+language.innerHTML = readyLanguages.map(({ code, name }) => `<option value="${code}" lang="${code}">${name}</option>`).join('');
 // The page's three states are counted from the moment it appeared, or was
 // shown again (state.ts).
 let shownAt = Date.now();
@@ -29,13 +34,15 @@ function render() {
     // happens, never what did. An older record gives the neutral wait.
     const restarting = !!id && restartNamed(marker, Date.now());
     const headings = { waiting: restarting ? 'restartingTitle' : 'waitingTitle', answering: 'answeringTitle', unavailable: 'unavailableTitle' } as const;
-    const words = { ...copy[locale], title: copy[locale][headings[current]], waitingWords: copy[locale][restarting ? 'restartingText' : 'waitingText'] };
+    const said = locale === 'tr' ? copy.tr : { ...copy.en, ...moreOffline[locale] };
+    const words = { ...said, title: said[headings[current]], waitingWords: said[restarting ? 'restartingText' : 'waitingText'] };
     document.documentElement.lang = locale;
+    document.documentElement.dir = languageOf(locale).dir;
     document.title = `${words.title} | CelikPanel`;
     document.querySelectorAll<HTMLElement>('[data-copy]').forEach(el => {
         el.textContent = words[el.dataset.copy as keyof typeof words];
     });
-    for (const lang of ['en', 'tr']) get('lang-' + lang).setAttribute('aria-pressed', String(lang === locale));
+    language.value = locale;
     get('waiting').hidden = current !== 'waiting';
     get('answering').hidden = current !== 'answering';
     get('unavailable').hidden = current !== 'unavailable';
@@ -46,11 +53,13 @@ function render() {
     get('no-reference').hidden = !!id;
     get('operation-command').hidden = !id;
     if (id) {
+        // The recovery tool speaks English and Turkish.
+        const toolLocale = locale === 'tr' ? 'tr' : 'en';
         get('operation-id').textContent = id;
-        get('status-command').textContent = `sudo /usr/libexec/celikpanel/recovery status --request-id ${id} --lang ${locale}`;
+        get('status-command').textContent = `sudo /usr/libexec/celikpanel/recovery status --request-id ${id} --lang ${toolLocale}`;
         // Owner-operated SSH view (docs/RECOVERY-ACCESS.md); the panel address names the server.
         const server = location.hostname.replace(/^\[|\]$/g, '') || 'SERVER';
-        get('view-command').textContent = `ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:2084:127.0.0.1:2084 USER@${server} sudo /usr/libexec/celikpanel/recovery view --request-id ${id} --lang ${locale}`;
+        get('view-command').textContent = `ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:2084:127.0.0.1:2084 USER@${server} sudo /usr/libexec/celikpanel/recovery view --request-id ${id} --lang ${toolLocale}`;
     }
     get('page').hidden = false;
 }
@@ -101,7 +110,7 @@ async function check() {
     render();
     schedule();
 }
-for (const lang of ['en', 'tr'] as const) get('lang-' + lang).addEventListener('click', () => { locale = lang; render(); });
+language.addEventListener('change', () => { locale = languageOf(language.value).code; render(); });
 get('check').addEventListener('click', () => void check());
 get('open').addEventListener('click', returnToPanel);
 window.addEventListener('pagehide', () => { window.clearTimeout(timer); pending?.abort(); });
