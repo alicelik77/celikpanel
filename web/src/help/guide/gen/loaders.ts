@@ -7,10 +7,13 @@ export const guideIndexes: Record<string, () => Promise<{ default: GuideIndex }>
     'admin.en': () => import('./admin.en'),
     'admin.tr': () => import('./admin.tr'),
     'admin.es': () => import('./admin.es'),
+    'admin.de': () => import('./admin.de'),
     'reseller.en': () => import('./reseller.en'),
     'reseller.tr': () => import('./reseller.tr'),
     'reseller.es': () => import('./reseller.es'),
+    'reseller.de': () => import('./reseller.de'),
     'customer.en': () => import('./customer.en'),
     'customer.tr': () => import('./customer.tr'),
     'customer.es': () => import('./customer.es'),
+    'customer.de': () => import('./customer.de'),
 };

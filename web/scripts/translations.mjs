@@ -255,7 +255,8 @@ export function problemsOf({ en, tr }, translation, code, { names, forbidden }, 
     for (const mark of MARKS) if (!same(count(en, mark), count(translation, mark))) found.push(`marks differ: ${[...new Set([...count(en, mark), ...count(translation, mark)])].join(' ')}`);
     if (/…$/.test(en) && !/…$/.test(translation)) found.push('the … at the end is missing');
     if (/[!¡！]/.test(translation) && !en.includes('!')) found.push('an exclamation mark');
-    const { rest } = codeOf(translation);
+    // A link's target (guide:backups) is an address, not a word the reader sees.
+    const { rest } = codeOf(translation.replace(/\]\([^)\s]+\)/g, ']'));
     for (const { word, instead } of forbidden[code] ?? []) if (wholeWord(word, 'iu').test(rest)) found.push(`"${word}" is not used; write ${instead}`);
     return found;
 }
