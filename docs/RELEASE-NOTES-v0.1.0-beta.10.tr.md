@@ -61,7 +61,8 @@ Ziyaretçilerden dosya alan bir program için, ClamAV kurulu bir sunucuda:
   söyler ve kendiliğinden değişir.
 - **ClamAV imzalarını yenilerken posta virüs taramasını bekler.** Şimdiye kadar
   posta, on saniye yanıt gelmezse taranmadan teslim ediliyordu; oysa yenileme de
-  büyük bir ek de bundan uzun sürebilir. Artık en çok iki dakika bekler.
+  büyük bir ek de bundan uzun sürebilir. Artık en çok dört dakika bekler;
+  çoğu zaman bir dakikadan azdır.
   Antivirüs postayı yine hiçbir zaman durdurmaz: bu sürenin sonunda ya da ClamAV
   durmuşsa posta taranmadan teslim edilir.
 - **Her posta kutusunda bir Archive (Arşiv) klasörü vardır;** Drafts, Sent, Junk

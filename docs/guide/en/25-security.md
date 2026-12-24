@@ -47,7 +47,7 @@ Where the mail server and ClamAV are both installed, every message is scanned wi
 - **Connect**: ClamAV is installed, but mail does not pass through it, or scanning was switched off by hand on the server.
 - **Start** or **Restart**: ClamAV stopped or does not answer.
 
-The antivirus never stops mail: when it stops, crashes or is removed, mail is delivered unscanned, at once or after a wait of two minutes at most. While ClamAV renews its virus signatures, mail waits for it, usually less than a minute. When you remove ClamAV, the panel takes mail off it first. Messages over 25 MB and the inside of password-protected archives are not scanned.
+The antivirus never stops mail: when it stops, crashes or is removed, mail is delivered unscanned, at once or after a wait of four minutes at most. While ClamAV renews its virus signatures, mail waits for it, usually less than a minute. When you remove ClamAV, the panel takes mail off it first. Messages over 25 MB and the inside of password-protected archives are not scanned.
 
 On a server with less than 8 GB of memory the panel keeps ClamAV from using twice its memory while its signatures are renewed; a value you wrote yourself is left alone.
 

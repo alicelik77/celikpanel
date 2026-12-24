@@ -178,7 +178,7 @@ func TestMailVirusScanStandsFirstWithEverySpamFilter(t *testing.T) {
 		t.Fatalf("actions:\n%s\n%s", smtp, local)
 	}
 	for _, conf := range []string{smtp, local} {
-		for _, line := range []string{"OnFail Accept", "ReadTimeout 120", "MaxFileSize 25M"} {
+		for _, line := range []string{"OnFail Accept", "ReadTimeout 240", "MaxFileSize 25M"} {
 			if !strings.Contains(conf, "\n"+line+"\n") {
 				t.Fatalf("missing %q in\n%s", line, conf)
 			}

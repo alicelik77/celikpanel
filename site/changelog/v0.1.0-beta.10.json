@@ -32,8 +32,8 @@
     {
       "kind": "fixed",
       "text": {
-        "en": "Mail waits for the virus scan while ClamAV renews its signatures. Until now it was delivered unscanned after ten seconds without an answer; now it waits up to two minutes. The antivirus still never stops mail.",
-        "tr": "ClamAV imzalarını yenilerken posta virüs taramasını bekler. Şimdiye kadar on saniye yanıt gelmezse taranmadan teslim ediliyordu; artık en çok iki dakika bekler. Antivirüs postayı yine hiçbir zaman durdurmaz."
+        "en": "Mail waits for the virus scan while ClamAV renews its signatures. Until now it was delivered unscanned after ten seconds without an answer; now it waits up to four minutes, usually less than one. The antivirus still never stops mail.",
+        "tr": "ClamAV imzalarını yenilerken posta virüs taramasını bekler. Şimdiye kadar on saniye yanıt gelmezse taranmadan teslim ediliyordu; artık en çok dört dakika bekler; çoğu zaman bir dakikadan azdır. Antivirüs postayı yine hiçbir zaman durdurmaz."
       },
       "source": {
         "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:62",

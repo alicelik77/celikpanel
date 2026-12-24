@@ -327,7 +327,7 @@
  "64855ea0": "solo los sitios web muestran el aviso de límite de tráfico alcanzado;",
  "64f18293": "Dentro están los archivos del sitio y un volcado por cada base de datos.",
  "64f80b26": "Otros pasos aparecen solo cuando corresponden, por ejemplo si hay registros existentes de los que hacerse cargo. Lo que impide empezar aparece en primer lugar, con un botón para corregirlo o comprobarlo de nuevo.",
- "dacb0e5a": "El antivirus nunca detiene el correo: cuando se detiene, falla o se quita, el correo se entrega sin analizar, de inmediato o tras una espera de dos minutos como máximo. Mientras ClamAV renueva sus firmas de virus, el correo lo espera, normalmente menos de un minuto. Cuando usted quita ClamAV, el panel desvía primero el correo para que no pase por él. No se analizan los mensajes de más de 25 MB ni el interior de los archivos comprimidos protegidos con contraseña.",
+ "ce90cd52": "El antivirus nunca detiene el correo: cuando se detiene, falla o se quita, el correo se entrega sin analizar, de inmediato o tras una espera de cuatro minutos como máximo. Mientras ClamAV renueva sus firmas de virus, el correo lo espera, normalmente menos de un minuto. Cuando usted quita ClamAV, el panel desvía primero el correo para que no pase por él. No se analizan los mensajes de más de 25 MB ni el interior de los archivos comprimidos protegidos con contraseña.",
  "666708c5": "Pulse **Añadir dominio**.",
  "666a45d6": "**Bloquear el inicio de sesión** | Solo el inicio de sesión. Los sitios y el correo siguen funcionando.",
  "6777ec60": "Lo que incluye su plan, por ejemplo si puede usar SSH o cuántos buzones puede crear, lo decide quien le proporciona la cuenta.",

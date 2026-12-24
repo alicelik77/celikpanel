@@ -47,7 +47,7 @@ Cuando el servidor de correo y ClamAV están instalados, se analizan todos los m
 - **Conectar**: ClamAV está instalado, pero el correo no pasa por él, o el análisis se desactivó a mano en el servidor.
 - **Iniciar** o **Reiniciar**: ClamAV se detuvo o no responde.
 
-El antivirus nunca detiene el correo: cuando se detiene, falla o se quita, el correo se entrega sin analizar, de inmediato o tras una espera de dos minutos como máximo. Mientras ClamAV renueva sus firmas de virus, el correo lo espera, normalmente menos de un minuto. Cuando usted quita ClamAV, el panel desvía primero el correo para que no pase por él. No se analizan los mensajes de más de 25 MB ni el interior de los archivos comprimidos protegidos con contraseña.
+El antivirus nunca detiene el correo: cuando se detiene, falla o se quita, el correo se entrega sin analizar, de inmediato o tras una espera de cuatro minutos como máximo. Mientras ClamAV renueva sus firmas de virus, el correo lo espera, normalmente menos de un minuto. Cuando usted quita ClamAV, el panel desvía primero el correo para que no pase por él. No se analizan los mensajes de más de 25 MB ni el interior de los archivos comprimidos protegidos con contraseña.
 
 En un servidor con menos de 8 GB de memoria, el panel evita que ClamAV use el doble de memoria mientras se renuevan sus firmas; si usted escribió un valor propio, se respeta.
 

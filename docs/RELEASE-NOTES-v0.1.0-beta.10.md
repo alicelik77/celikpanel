@@ -62,7 +62,7 @@ For a program that takes files from visitors, on a server with ClamAV:
 - **Mail waits for the virus scan while ClamAV renews its signatures.** Until
   now mail was delivered unscanned after ten seconds without an answer, and a
   renewal can take longer than that, as can a large attachment. Now it waits up
-  to two minutes. The antivirus still never stops mail: after that time, or when
+  to four minutes, though usually less than one. The antivirus still never stops mail: after that time, or when
   ClamAV is stopped, mail is delivered unscanned.
 - **Every mailbox has an Archive folder,** beside Drafts, Sent, Junk and Trash
   and marked for its purpose, so that a mail program's archive button can use
