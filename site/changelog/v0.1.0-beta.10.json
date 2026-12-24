@@ -25,8 +25,19 @@
         "tr": "Var olanlar dahil her posta kutusunda, posta programlarının bulacağı biçimde işaretli bir Archive (Arşiv) klasörü vardır. Hiçbir ileti ve var olan hiçbir klasör değişmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:67",
         "says": "**Every mailbox has an Archive folder,**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "Mail waits for the virus scan while ClamAV renews its signatures. Until now it was delivered unscanned after ten seconds without an answer; now it waits up to two minutes. The antivirus still never stops mail.",
+        "tr": "ClamAV imzalarını yenilerken posta virüs taramasını bekler. Şimdiye kadar on saniye yanıt gelmezse taranmadan teslim ediliyordu; artık en çok iki dakika bekler. Antivirüs postayı yine hiçbir zaman durdurmaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:62",
+        "says": "**Mail waits for the virus scan while ClamAV renews its signatures.**"
       }
     },
     {
@@ -58,7 +69,7 @@
         "tr": "Küçük düzeltmeler: alan adının e-posta sayfasındaki düğmeler tek satırda durur, uyarı mektubunun konusu tam bir sözcükle biter, denetim günlüğü bir planın haklarını ve sınırlarını sözle yazar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:69",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:74",
         "says": "**The audit log** says a plan's rights and limits in words"
       }
     },
@@ -69,7 +80,7 @@
         "tr": "Virüs denetimi izni, sitenin hesabıyla çalışan her şey için geçerlidir: programı, PHP’si ve zamanlanmış görevleri. 25 MB’a kadar olan dosyalar, her site için aynı anda bir tane olmak üzere denetlenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:109",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:114",
         "says": "**The virus switch counts for everything that runs with the website's"
       }
     }

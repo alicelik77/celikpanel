@@ -157,9 +157,12 @@ MilterSocketMode 660
 FixStaleSocket true
 Foreground true
 ClamdSocket unix:` + clamAVSocketPath + `
-# Mail never stops because of the antivirus: after ten seconds without an
+# Mail never stops because of the antivirus: after two minutes without an
 # answer, and for a message over MaxFileSize, the message passes unscanned.
-ReadTimeout 10
+# ClamAV is silent for up to a minute while it renews its signatures or starts,
+# and a slow attachment takes its time too: mail waits for it. Postfix itself
+# waits longer (milter_content_timeout, 300 seconds).
+ReadTimeout 120
 MaxFileSize ` + strconv.Itoa(mailVirusScanLimit>>20) + `M
 OnClean Accept
 OnFail Accept

@@ -59,6 +59,11 @@ Ziyaretçilerden dosya alan bir program için, ClamAV kurulu bir sunucuda:
 - **Giden posta sınırları, sınırlayıcı kurulur kurulmaz geçerli olur;**
   dakikalar sonra değil. O ana kadar sayfa, sınırların uygulanmakta olduğunu
   söyler ve kendiliğinden değişir.
+- **ClamAV imzalarını yenilerken posta virüs taramasını bekler.** Şimdiye kadar
+  posta, on saniye yanıt gelmezse taranmadan teslim ediliyordu; oysa yenileme de
+  büyük bir ek de bundan uzun sürebilir. Artık en çok iki dakika bekler.
+  Antivirüs postayı yine hiçbir zaman durdurmaz: bu sürenin sonunda ya da ClamAV
+  durmuşsa posta taranmadan teslim edilir.
 - **Her posta kutusunda bir Archive (Arşiv) klasörü vardır;** Drafts, Sent, Junk
   ve Trash'in yanında durur ve amacına göre işaretlidir, böylece posta
   programlarının arşivle düğmesi onu kullanabilir. Var olan posta kutularına

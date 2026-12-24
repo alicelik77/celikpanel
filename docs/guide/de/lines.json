@@ -327,7 +327,7 @@
  "64855ea0": "zeigen nur die Websites den Hinweis auf das erreichte Datenverkehrslimit;",
  "64f18293": "Darin liegen die Dateien der Website und ein Dump pro Datenbank.",
  "64f80b26": "Weitere Schritte erscheinen nur, wenn sie nötig sind, zum Beispiel wenn vorhandene Einträge zu übernehmen sind. Was den Start verhindert, steht ganz oben, mit einem Knopf zum Beheben oder erneuten Prüfen.",
- "663d9423": "Der Virenschutz hält Mail nie auf: Wenn er stoppt, abstürzt oder entfernt wird, wird Mail ungeprüft zugestellt, mit höchstens einigen Sekunden Verzögerung. Wenn Sie ClamAV entfernen, nimmt das Panel zuerst die Mail davon weg. Nachrichten über 25 MB und der Inhalt passwortgeschützter Archive werden nicht geprüft.",
+ "dacb0e5a": "Der Virenschutz hält Mail nie auf: Wenn er stoppt, abstürzt oder entfernt wird, wird Mail ungeprüft zugestellt, sofort oder nach höchstens zwei Minuten Wartezeit. Während ClamAV seine Virensignaturen erneuert, wartet die Mail darauf, meist weniger als eine Minute. Wenn Sie ClamAV entfernen, nimmt das Panel zuerst die Mail davon weg. Nachrichten über 25 MB und der Inhalt passwortgeschützter Archive werden nicht geprüft.",
  "666708c5": "Klicken Sie auf **Domain hinzufügen**.",
  "666a45d6": "**Anmeldung blockieren** | Nur die Anmeldung. Websites und Mail laufen weiter.",
  "6777ec60": "Was Ihr Tarif enthält, zum Beispiel ob Sie SSH verwenden dürfen oder wie viele Postfächer Sie erstellen können, legt fest, wer Ihnen Ihr Konto bereitstellt.",

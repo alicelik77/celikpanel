@@ -47,7 +47,7 @@ Sind der Mailserver und ClamAV beide installiert, wird jede Nachricht geprüft, 
 - **Verbinden**: ClamAV ist installiert, aber die Mail läuft nicht darüber, oder die Prüfung wurde auf dem Server von Hand ausgeschaltet.
 - **Starten** oder **Neu starten**: ClamAV ist gestoppt oder antwortet nicht.
 
-Der Virenschutz hält Mail nie auf: Wenn er stoppt, abstürzt oder entfernt wird, wird Mail ungeprüft zugestellt, mit höchstens einigen Sekunden Verzögerung. Wenn Sie ClamAV entfernen, nimmt das Panel zuerst die Mail davon weg. Nachrichten über 25 MB und der Inhalt passwortgeschützter Archive werden nicht geprüft.
+Der Virenschutz hält Mail nie auf: Wenn er stoppt, abstürzt oder entfernt wird, wird Mail ungeprüft zugestellt, sofort oder nach höchstens zwei Minuten Wartezeit. Während ClamAV seine Virensignaturen erneuert, wartet die Mail darauf, meist weniger als eine Minute. Wenn Sie ClamAV entfernen, nimmt das Panel zuerst die Mail davon weg. Nachrichten über 25 MB und der Inhalt passwortgeschützter Archive werden nicht geprüft.
 
 Auf einem Server mit weniger als 8 GB Arbeitsspeicher verhindert das Panel, dass ClamAV beim Erneuern seiner Signaturen doppelt so viel Arbeitsspeicher verwendet; einen von Ihnen selbst eingetragenen Wert lässt es unverändert.
 
