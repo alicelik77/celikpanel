@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.8.tr.md)
 
+> **Published** on 2026-12-24 (UTC): release commit `d7502e189`, GitHub pre-release at 07:28:42Z, download portal at about 07:38Z (public check 27/27).
+
 **Mail health checks every address your server sends from,** IPv4 and IPv6
 each by itself, and the panel adds a missing IPv6 record of the mail server.
 Six ready plans for customers and resellers are there from the start. And the
