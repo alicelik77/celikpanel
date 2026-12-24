@@ -52,12 +52,17 @@ const shared = sharedLayer(stub);
 const webmailURL = shared.compile('components/WebmailAccess.tsx');
 const limitsURL = shared.compile('components/OutgoingMailboxLimits.tsx');
 const none = 'data:text/javascript,export default () => null';
+// The copy tool's action stands in the row above the list; its window is the section's.
+const copyURL = dataModule(`import React from '${reactURL}';
+export const MailCopyOpen = ({ onOpen }) => React.createElement('button', { 'data-copy-open': '', onClick: onOpen });
+export const MailCopyHint = () => React.createElement('p', { 'data-copy-hint': '' });
+export default ({ copyFor }) => React.createElement('i', { 'data-copy-window': copyFor ? String(copyFor.accountId) : '' });`);
 const managerText = source('components/DomainMailManager.tsx')
   .replace("import('./WebmailAccess')", `import('${webmailURL}')`)
   .replaceAll("import('./OutgoingMailboxLimits')", `import('${limitsURL}')`)
   .replace("import('./MailDeliveryLookup')", `import('${none}')`)
   .replace("import('./DomainMailOptions')", `import('${none}')`)
-  .replace("import('./MailCopy')", `import('${none}')`)
+  .replaceAll("import('./MailCopy')", `import('${copyURL}')`)
   .replace("import('./MailboxRecoveryDialog')", `import('${none}')`);
 const compiled = ts.transpileModule(managerText, {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
@@ -160,6 +165,22 @@ test('one mailbox’s webmail link fills in its address, encoded, and carries no
   assert.equal(webmailSignInURL('https://mail.example.com/', ' '), null);
   // Never a password, a token or a sign-in in the link.
   assert.doesNotMatch(source('lib/mailSetup.ts').slice(source('lib/mailSetup.ts').indexOf('export function webmailSignInURL')), /_pass|token|_action=login/);
+});
+
+scenario('the copy tool stands in one row with "Create an address", opens for all mailboxes, and is not there for a reader', async () => {
+  serve();
+  await mount();
+  const row = attr('data-mail-toolbar')[0];
+  const inRow = (name) => row.findAll((node) => typeof node.type === 'string' && node.props[name] !== undefined).length;
+  assert.equal(inRow('data-copy-open'), 1);
+  assert.equal(inRow('data-copy-hint'), 1);
+  assert.equal(attr('data-copy-window')[0].props['data-copy-window'], '');
+  await press(attr('data-copy-open')[0]);
+  assert.equal(attr('data-copy-window')[0].props['data-copy-window'], '0');
+  await cleanup();
+  serve();
+  await mount({ readOnly: true });
+  assert.equal(attr('data-copy-open').length + attr('data-copy-hint').length, 0);
 });
 
 for (const role of ['admin', 'reseller', 'customer', 'additional_user']) {

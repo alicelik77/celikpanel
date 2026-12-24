@@ -146,6 +146,7 @@ import type { WebmailAutoScreenKey } from './screens/webmailAuto/en';
 import type { MailForwardScreenKey } from './screens/mailForward/en';
 import type { MailboxSizeScreenKey } from './screens/mailboxSize/en';
 import type { MailVirusScreenKey } from './screens/mailVirus/en';
+import type { DomainSubdomainsScreenKey } from './screens/domainSubdomains/en';
 import type { MailRemoteLinesScreenKey } from './screens/mailRemoteLines/en';
 import type { RepoErrorsScreenKey } from './screens/repoErrors/en';
 import type { MailAddressesScreenKey } from './screens/mailAddresses/en';
@@ -725,6 +726,7 @@ export type ScreenKey =
     | MailForwardScreenKey
     | MailboxSizeScreenKey
     | MailVirusScreenKey
+    | DomainSubdomainsScreenKey
     | MailRemoteLinesScreenKey
     | RepoErrorsScreenKey
     | MailAddressesScreenKey

@@ -380,6 +380,8 @@ const READ_KEY_ADDRESSES: Record<ReadKey, readonly RegExp[]> = {
         // Üretici deposu, hattı, kapsaması ve sunulan sürümler bileşenin yanındadır.
         /^\/api\/v1\/repo(\/|\?|$)/,
         /^\/api\/v1\/offered-versions(\?|$)/,
+        // Whether the outgoing mail limiter is installed (24 Dec 2026).
+        /^\/api\/v1\/mail\/outgoing(\?|$)/,
         DNS_OVERVIEW, DASHBOARD,
     ],
     mail: [

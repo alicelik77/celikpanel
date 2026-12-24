@@ -105,9 +105,21 @@ function useExplain() {
 }
 
 /** The action, its window and the last run's line, for a domain's Mail section. */
+// The action and its hint stand in the row above the list of mailboxes, beside
+// "Create an address" (24 Dec 2026); the window they open is the section's.
+export function MailCopyOpen({ onOpen }: { onOpen: () => void }) {
+    const { t } = useMailCopyWords();
+    return <Button icon={Copy} aria-describedby="mail-copy-hint" onClick={onOpen}>{t('mcopy.open')}</Button>;
+}
+
+export function MailCopyHint() {
+    const { t } = useMailCopyWords();
+    return <p id="mail-copy-hint" className="text-xs text-fg-muted" data-mail-copy-hint="">{t('mcopy.openHint')}</p>;
+}
+
 export default function MailCopySection({ domainId, domainName, readOnly, accounts, onMailboxesChanged, copyFor, onCopyForTaken }: {
     domainId: number; domainName: string; readOnly: boolean; accounts: MailCopyAccount[]; onMailboxesChanged: () => void;
-    /** A mailbox row's "Copy its mail…": the same window, for that one mailbox (at: when it was pressed). */
+    /** The window was asked for (at: when): for one mailbox (a row's "Copy its mail…") or, with accountId 0, for all of them. */
     copyFor?: { accountId: number; at: number } | null;
     /** Called once the window took copyFor, so it does not open again by itself. */
     onCopyForTaken?: () => void;
@@ -119,7 +131,7 @@ export default function MailCopySection({ domainId, domainName, readOnly, accoun
     const active = runs.some((run) => run.state === 'waiting' || run.state === 'copying');
     const [open, setOpen] = useState<{ host: string; only?: number } | null>(null);
     const retry = runsRead.retry;
-    // A row's "Copy its mail…" opens the window at the old server's name, and
+    // The window opens at the old server's name; asked for from a mailbox's row,
     // the mailbox step then holds that mailbox's line alone.
     useEffect(() => {
         if (!copyFor) return;
@@ -135,12 +147,6 @@ export default function MailCopySection({ domainId, domainName, readOnly, accoun
     }, [active, retry]);
     return (
         <div data-mail-copy="">
-            {!readOnly && (
-                <div className="mb-3 flex flex-col items-end gap-1">
-                    <Button icon={Copy} onClick={() => setOpen({ host: '' })}>{t('mcopy.open')}</Button>
-                    <p className="max-w-md text-right text-xs text-fg-muted" data-mail-copy-hint="">{t('mcopy.openHint')}</p>
-                </div>
-            )}
             {runsRead.remote.state === 'unknown' && <p className="mb-3 text-xs text-fg-muted">{t('mcopy.readFailed')}</p>}
             {runs.length > 0 && (
                 <MailCopyRuns domainId={domainId} runs={runs} readOnly={readOnly} onChanged={() => void retry()}

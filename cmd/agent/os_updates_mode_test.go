@@ -266,6 +266,14 @@ func TestACoverageListIsReadFromAptAndBounded(t *testing.T) {
 	if len(covers) != 3 {
 		t.Fatalf("covers = %v", covers)
 	}
+	// apt's variables are said as this server's own names; without them, left.
+	named := namedCoverage([]string{"${distro_id}:${distro_codename}-security", "${distro_id}ESM:${distro_codename}-infra-security", "origin=Debian,codename=${distro_codename}"}, "ubuntu", "noble")
+	if strings.Join(named, " ") != "Ubuntu:noble-security UbuntuESM:noble-infra-security origin=Debian,codename=noble" {
+		t.Fatalf("named = %v", named)
+	}
+	if got := namedCoverage([]string{"${distro_id}:x"}, "", ""); got[0] != "${distro_id}:x" {
+		t.Fatalf("an unknown distribution was named: %v", got)
+	}
 	many := map[string][]string{"Unattended-Upgrade::Origins-Pattern": {}}
 	for i := 0; i < 30; i++ {
 		many["Unattended-Upgrade::Origins-Pattern"] = append(many["Unattended-Upgrade::Origins-Pattern"], "origin=x"+string(rune('a'+i%26)))

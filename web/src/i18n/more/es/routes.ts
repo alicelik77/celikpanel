@@ -1412,6 +1412,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mout.state.off': 'Recomendado: active los límites del correo saliente, para que una sola contraseña de buzón robada no pueda llevar este servidor a las listas de bloqueo de spam. Hasta que lo haga, el correo se envía exactamente igual que antes.', // 4d01719f
         'mout.state.notInstalled': 'El limitador (postfwd) no está instalado, así que todavía no se limita nada. El correo circula como antes.', // 14b419a3
         'mout.state.install': 'Instalar el limitador', // c5ad12f4
+        'mout.state.applying': 'El limitador está instalado y el servidor está aplicando los límites ahora. Esta línea cambia sola cuando termine.', // d5d66cf2
         'mout.state.owner': '{path} se modificó en el servidor, así que CelikPanel lo conserva y no escribe los límites. Para usar los límites de CelikPanel, lleve sus propias reglas a otro lugar, elimine el archivo y guarde de nuevo.', // 258605bd
         'mout.state.ownerWiring': 'Postfix ya tiene sus propias comprobaciones de final de mensaje para el envío, establecidas en el servidor. CelikPanel las conserva y no añade ahí el límite.', // d2e14d30
         'mout.state.failed': 'El servidor no aceptó los límites: {detail} El correo sigue circulando sin límite. Corrija la causa y guarde de nuevo; además, se vuelve a intentar en un plazo de 30 minutos.', // 8f3351e7

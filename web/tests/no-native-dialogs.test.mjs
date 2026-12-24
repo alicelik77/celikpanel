@@ -107,6 +107,9 @@ const plainQuestions = {
   // the copy window's own lock then follows the work ("Creating…",
   // "Starting…") and the Mail section shows each run.
   'components/MailCopy.tsx': 1,
+  // 24 Dec 2026: a domain that has subdomains is not deleted; the window says
+  // why, and its button only shows the subdomains in the list.
+  'components/Domains.tsx': 1,
 };
 
 function calls(text, name) {

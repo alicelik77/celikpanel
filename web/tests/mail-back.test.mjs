@@ -234,7 +234,7 @@ const icons = [...readFileSync(new URL('../src/components/DomainMailManager.tsx'
 const parts = dataModule(`
   import React from '${reactURL}';
   ${[...new Set([...icons, 'AlertTriangle', 'ShieldAlert', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'MailCheck', 'MailSearch', 'Square', 'Undo2', 'ArrowLeft', 'ChevronDown', 'ChevronRight'])].map((name) => `export const ${name} = () => null;`).join('\n')}
-  export const OutgoingNotice = () => null; export const OutgoingRowLine = () => null; export const OutgoingPausedRow = () => null; export const OutgoingLimitDialog = () => null;
+  export const OutgoingNotice = () => null; export const OutgoingRowLine = () => null; export const OutgoingPausedRow = () => null; export const OutgoingLimitDialog = () => null; export const MailCopyOpen = () => null; export const MailCopyHint = () => null;
   export const useI18n = () => globalThis.backWords;
   export const useAuth = () => ({ role: 'customer' });
   export const useNavigate = () => () => true;

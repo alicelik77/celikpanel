@@ -177,7 +177,9 @@ func (p *Panel) mutateRemoteDNSRecords(ctx context.Context, name string, deleted
 		return nil
 	}
 	if wasDeleted && !recreated {
-		if deleted && target.Domain == name {
+		// Nothing is left to remove: the zone went, and a subdomain's records
+		// with it (its parent's deletion began first, domain_subdomains.go).
+		if deleted {
 			return nil
 		}
 		return errors.New("deleted remote DNS zone cannot be silently recreated")

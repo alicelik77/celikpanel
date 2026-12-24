@@ -757,6 +757,10 @@ const screenPartBudgets = {
   // setup's lines). A new part; no existing part's budget is raised; set with at least 25% headroom from
   // its larger built file.
   mailVirus: kib(7.75, 2.4),
+  // 24 December 2026: a domain that has subdomains is not deleted (domains.subdomains.,
+  // err.DOMAIN_HAS_SUBDOMAINS). A new part, since "domainDelete" is near its budget; no existing
+  // part's budget is raised; set with at least 25% headroom from its larger built file (Turkish).
+  domainSubdomains: kib(3, 1.2),
   // 23 December 2026: what the remote copy of the mail says outside its own page (pnow.mail_remote.,
   // the activity log's words, its refusals). A new part, since "dashboard" and "errors" are near
   // their budgets; no existing part's budget is raised; set with at least 25% headroom from its

@@ -45,6 +45,11 @@ func (p *Panel) markDomainDeletionPending(ctx context.Context, domainID int) (bo
 		return false, fmt.Errorf("confirm domain deletion marker creation: %w", err)
 	}
 	firstAttempt := created == 1
+	// After the marker's write, so no subdomain can be added meanwhile; a
+	// refusal takes the marker back with the transaction.
+	if err := requireNoSubdomains(ctx, tx, domainID); err != nil {
+		return false, err
+	}
 	if !firstAttempt {
 		var status string
 		err := tx.QueryRowContext(ctx, `
@@ -346,6 +351,13 @@ func (p *Panel) removeDomainDNSForDeletion(
 		return p.syncRemoteDomainDNS(ctx, domain, true)
 	}
 	if parentDomain != "" {
+		// An earlier release began the parent's deletion although it had this
+		// subdomain: the zone went, and this subdomain's records with it.
+		if removed, err := parentZoneRemovedByItsDeletion(ctx, p.db.GetDB(), parentDomain); err != nil {
+			return fmt.Errorf("check the parent domain's zone: %w", err)
+		} else if removed {
+			return nil
+		}
 		_, err := p.removeSubdomainFromParentZone(ctx, parentDomain, domain)
 		return err
 	}
@@ -462,6 +474,13 @@ func (p *Panel) finalizeDomainDeletion(ctx context.Context, domainID int) error 
 		domainID, domainID); err != nil {
 		return fmt.Errorf("unbind the domain's databases: %w", err)
 	}
+	var parentID sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT parent_domain_id FROM domains WHERE id = ?`, domainID).Scan(&parentID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read the domain's parent: %w", err)
+	}
+	if err := requireNoSubdomains(ctx, tx, domainID); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `
 		DELETE FROM domains
 		WHERE id = ? AND status = ?
@@ -488,6 +507,9 @@ func (p *Panel) finalizeDomainDeletion(ctx context.Context, domainID int) error 
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit domain ledger deletion: %w", err)
+	}
+	if parentID.Valid {
+		p.letParentDeletionGoOn(ctx, int(parentID.Int64))
 	}
 	// The sender-limit lists follow the removed mailboxes (they already left
 	// at the mail step; this is the routine re-check).

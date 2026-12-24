@@ -3123,6 +3123,17 @@ export const screens: Record<string, string> = {
     'domain.notInPlan.ask.reseller': 'Das Recht „{right}“.', // 18ad6a87
     'domain.notInPlan.then': 'Dieser Bereich öffnet sich dann hier. Es muss nichts installiert werden.', // f1204f7d
     'domain.notInPlan.openUsers': 'Benutzer öffnen', // c8c051b2
+    'domains.subdomains.title': '{name} kann jetzt nicht gelöscht werden', // ae622df0
+    'domains.subdomains.show': 'In der Liste anzeigen', // b3f0068c
+    'domains.subdomains.more': '{names} und {n} weitere', // c9878992
+    'err.DOMAIN_HAS_SUBDOMAINS.dns': 'Die Adresse von {names} steht im DNS dieser Domain; wird {domain} gelöscht, ist auch sie nicht mehr erreichbar. Löschen Sie zuerst {names}.', // 85e0ee53
+    'err.DOMAIN_HAS_SUBDOMAINS.dns_many': 'Diese Domain hat {count} Subdomains: {names}. Ihre Adressen stehen im DNS dieser Domain; wird {domain} gelöscht, sind auch sie nicht mehr erreichbar. Löschen Sie sie zuerst.', // 5861067c
+    'err.DOMAIN_HAS_SUBDOMAINS.linked': '{names} ist eine Subdomain dieser Domain, und {domain} kann erst danach gelöscht werden. Löschen Sie zuerst {names}.', // 4e30c639
+    'err.DOMAIN_HAS_SUBDOMAINS.linked_many': 'Diese Domain hat {count} Subdomains: {names}. {domain} kann erst danach gelöscht werden. Löschen Sie sie zuerst.', // bdc91b54
+    'err.DOMAIN_HAS_SUBDOMAINS.hidden': 'Es wurde nichts gelöscht: Unter {domain} gibt es Subdomains eines anderen Kontos ({count}). Sie müssen zuerst gelöscht werden; wenden Sie sich an den Serveradministrator.', // 5a34996c
+    'err.PARENT_DOMAIN_UNAVAILABLE': 'Es wurde nichts erstellt: Die Domain über {domain} wird gerade gelöscht oder ist noch nicht bereit. Sehen Sie sich ihren Status auf der Seite Domains an und versuchen Sie es dann erneut.', // 7f209b61
+    'domains.deletionReason.deletion_waits_for_subdomains': 'Diese Löschung wurde begonnen, kann aber nicht enden, solange die Domain eine Subdomain hat: {names}. Löschen Sie zuerst die Subdomain; danach läuft diese Löschung von selbst weiter. Steht die Domain nach einigen Minuten noch in der Liste, verwenden Sie „Diese Löschung erneut versuchen“.', // bee9e9bc
+    'domains.deletionReason.deletion_waits_for_subdomains.hidden': 'Diese Löschung wurde begonnen, kann aber nicht enden, solange die Domain eine Subdomain eines anderen Kontos hat. Der Serveradministrator löscht diese zuerst; danach läuft diese Löschung von selbst weiter.', // 78b51548
     'emg.title': 'Sicherheitsnotfall', // 32dac6af
     'emg.toolsTitle': 'Sicherheitsnotfall', // 32dac6af
     'emg.toolsHint': 'Derzeit liegt kein Problem vor. Nur für eine Sicherheitslücke in {name}, für die es noch keine Korrektur gibt: Sie können es Schritt für Schritt zurückziehen, stoppen, seine Websites umstellen und es entfernen.', // 5b00f305
@@ -3951,6 +3962,11 @@ export const screens: Record<string, string> = {
     'life.audit.key.backup': 'Sicherung', // 54d00d86
     'life.audit.key.rolled_back': 'zurückgelegt', // 840a4599
     'life.audit.key.origins': 'Quellen', // 70110e84
+    'life.audit.key.rights': 'Rechte', // 8c659fe8
+    'life.audit.key.rights_added': 'hinzugefügte Rechte', // 9ac30e05
+    'life.audit.key.rights_removed': 'entfernte Rechte', // f5cd2268
+    'life.audit.key.limits_to': 'Limits', // 8a46fd6f
+    'life.audit.key.ceilings': 'Höchstwerte der Website-Einstellungen', // 5d046d84
     'life.audit.key.repository': 'Paketquelle', // e2885f2b
     'life.audit.key.state': 'Zustand', // 4ba69735
     'life.audit.key.kept_total': 'weiterhin an die Paketquelle gebundene Pakete', // c37f698f
@@ -9048,7 +9064,7 @@ export const screens: Record<string, string> = {
     'setup.v2.role.mail.help': 'Postfächer und Webmail liegen auf diesem Server.', // 0adc9547
     'setup.v2.role.dns': 'DNS (Domainliste)', // 6d235426
     'setup.v2.role.dns.helpTwo': 'Teilt dem Internet mit, auf welchen Server jeder Name zeigt. Einer Ihrer beiden Server ist der Haupt-DNS-Server, der andere hält eine Kopie (sekundärer DNS-Server). Entfernen Sie das Häkchen, um die Liste bei Ihrem externen DNS-Anbieter zu belassen; dann wird hier kein DNS-Programm installiert.', // bd4eaa29
-    'setup.v2.role.installs': 'Installiert:', // 3c3edaba
+    'setup.v2.role.installs': 'Wird installiert:', // 3c3edaba
     'setup.v2.role.dnsInstalls': 'das DNS-Programm, das Sie im DNS-Schritt wählen (BIND oder PowerDNS)', // 40ef092e
     'setup.v2.roles.customizeHelp': 'Um jede Komponente einzeln zu wählen, Versionen zu sehen oder Extras wie einen Cache oder Node.js hinzuzufügen.', // c93f8899
     'setup.v2.roles.customized': '✓ Komponenten angepasst.', // 0d1d5830

@@ -130,6 +130,8 @@ export const domainDeletionQuestionURL = compileSource('lib/domainDeletionQuesti
       : specifier.endsWith('/apiError') ? apiErrorURL
         : unexpected('lib/domainDeletionQuestion.ts')(specifier)
 ));
+// 24 Dec 2026: the window of a domain that has subdomains.
+export const domainSubdomainsURL = compileSource('lib/domainSubdomains.ts', unexpected('lib/domainSubdomains.ts'));
 // 5 Dec 2026: the plain sentences of a site's file-access change list.
 export const fileAccessChangesURL = compileSource('lib/fileAccessChanges.ts', unexpected('lib/fileAccessChanges.ts'));
 export const downloadURL = compileSource('lib/download.ts', (specifier) => (

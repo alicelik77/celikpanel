@@ -30,6 +30,7 @@ export const enMailOutgoing = {
     'mout.state.off': 'Recommended: turn on outgoing mail limits, so one stolen mailbox password cannot get this server on spam blocklists. Until you do, mail is sent exactly as before.',
     'mout.state.notInstalled': 'The limiter (postfwd) is not installed, so nothing is limited yet. Mail flows as before.',
     'mout.state.install': 'Install the limiter',
+    'mout.state.applying': 'The limiter is installed; the server is taking the limits now. This line changes by itself when it is done.',
     'mout.state.owner': '{path} was changed on the server, so CelikPanel keeps it and does not write the limits. To use CelikPanel\'s limits, move your own rules elsewhere, delete the file and save again.',
     'mout.state.ownerWiring': 'Postfix already has its own end-of-message checks for sending, set on the server. CelikPanel keeps them and does not add the limit there.',
     'mout.state.failed': 'The server did not take the limits: {detail} Mail keeps flowing without the limit. Fix the cause and save again; it is also tried again within 30 minutes.',
