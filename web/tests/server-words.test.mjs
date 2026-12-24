@@ -14,7 +14,7 @@ const none = (path) => (specifier) => { throw new Error(`${path} imports ${speci
 const usageURL = compileSource('lib/usage.ts', none('lib/usage.ts'));
 const notifications = await import(compileSource('lib/notifications.ts', (specifier) => (specifier.endsWith('/usage') ? usageURL : none('lib/notifications.ts')(specifier))));
 const catalog = await import(compileSource('lib/appCatalog.ts', none('lib/appCatalog.ts')));
-const account = await import(compileSource('lib/accountLanguage.ts', (specifier) => (specifier.endsWith('/remote') ? remoteURL : none('lib/accountLanguage.ts')(specifier))));
+const account = await import(compileSource('lib/accountLanguage.ts', (specifier) => (specifier.endsWith('/remote') ? remoteURL : specifier.endsWith('/languages.ts') ? new URL('../src/i18n/languages.ts', import.meta.url).href : none('lib/accountLanguage.ts')(specifier))));
 
 test('a sentence is in the reader’s language, else in English', () => {
   const said = words.decodeServerWords({ en: 'Off', tr: 'Kapalı', es: 'Apagado', de: '', fr: 7 });
@@ -38,8 +38,9 @@ test('an application says itself in a further language, else in English', () => 
   assert.equal(catalog.appText(entry, 'risk', 'es'), 'r');
 });
 
-async function kept(stored, locale) {
+async function kept(stored, locale, marks = new Map()) {
   const sent = [];
+  globalThis.window = { localStorage: { getItem: (key) => marks.get(key) ?? null, removeItem: (key) => marks.delete(key) } };
   const before = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     assert.equal(url, '/api/v1/me/language');
@@ -51,9 +52,12 @@ async function kept(stored, locale) {
 }
 const answer = (body, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-test('the language is saved when it differs, and only then', async () => {
+test('the language is saved when there is none or the person picked it, and only then', async () => {
   assert.deepEqual(await kept(answer({ language: '' }), 'tr'), [{ language: 'tr' }]);
-  assert.deepEqual(await kept(answer({ language: 'en' }), 'tr'), [{ language: 'tr' }]);
+  assert.deepEqual(await kept(answer({ language: 'en' }), 'tr'), [], 'a borrowed browser changes nothing');
+  const marks = new Map([['celikpanel.lang-picked', 'tr']]);
+  assert.deepEqual(await kept(answer({ language: 'en' }), 'tr', marks), [{ language: 'tr' }]);
+  assert.equal(marks.size, 0, 'kept once: another computer’s later choice is not taken back');
   assert.deepEqual(await kept(answer({ language: 'tr' }), 'tr'), []);
 });
 

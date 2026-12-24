@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { TranslationKey } from './en';
 import { fill } from './fill.ts';
-import { firstLocale, languageOf, type Locale } from './languages.ts';
+import { firstLocale, languageOf, PICKED_LANGUAGE_KEY, type Locale } from './languages.ts';
 import { keepRouteWords } from './routeWords.ts';
 
 // A small, dependency-free i18n layer. The languages are listed in
@@ -54,9 +54,9 @@ function readStoredLocale(): string | null {
     }
 }
 
-function persistLocale(locale: Locale) {
+function persistLocale(locale: Locale, key = STORAGE_KEY) {
     try {
-        window.localStorage.setItem(STORAGE_KEY, locale);
+        window.localStorage.setItem(key, locale);
     } catch {
         // Language switching must still work when storage is blocked.
     }
@@ -225,6 +225,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }, [drawnLocale]);
 
     const setLocale = (l: Locale) => {
+        persistLocale(l, PICKED_LANGUAGE_KEY);
         setTargetLocale(l);
     };
 

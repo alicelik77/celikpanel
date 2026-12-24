@@ -25,6 +25,9 @@ export const languages = [
     { code: 'ar', name: 'العربية', tag: 'ar', dir: 'rtl', ready: false, loading: 'جارٍ التحميل…', reload: 'إعادة تحميل CelikPanel' },
 ] as const;
 
+/** Holds the language a person picked in the menu until the server has kept it for their letters (lib/accountLanguage.ts). */
+export const PICKED_LANGUAGE_KEY = 'celikpanel.lang-picked';
+
 export type Locale = (typeof languages)[number]['code'];
 export type Language = (typeof languages)[number];
 

@@ -1,3 +1,4 @@
+import { PICKED_LANGUAGE_KEY } from '../i18n/languages.ts';
 import { readRemote } from './remote';
 
 // The language the signed-in person reads the panel in, kept on the server
@@ -9,7 +10,9 @@ import { readRemote } from './remote';
 export const ACCOUNT_LANGUAGE_URL = '/api/v1/me/language';
 
 /**
- * Saves the language when the server has another one or none. Quiet: a panel
+ * Saves the language when the server has none, or when the person picked this
+ * one in the menu. A browser that only happens to draw another language (a
+ * borrowed computer) changes nothing. Quiet: a panel
  * that cannot read or save it (an older one, an outage) keeps the letters as
  * they are, and the next sign-in tries again. False when the server did not
  * confirm it.
@@ -21,7 +24,11 @@ export async function keepAccountLanguage(locale: string): Promise<boolean> {
         return language;
     }, undefined, { credentials: 'same-origin', cache: 'no-store' });
     if (read.state !== 'known') return false;
-    if (read.value === locale) return true;
+    const picked = pickedLanguage() === locale;
+    if (read.value === locale || (read.value !== '' && !picked)) {
+        if (picked) forgetPicked();
+        return true;
+    }
     try {
         const response = await fetch(ACCOUNT_LANGUAGE_URL, {
             method: 'PUT',
@@ -29,8 +36,25 @@ export async function keepAccountLanguage(locale: string): Promise<boolean> {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ language: locale }),
         });
+        if (response.ok) forgetPicked();
         return response.ok;
     } catch {
         return false;
+    }
+}
+
+function pickedLanguage(): string | null {
+    try {
+        return window.localStorage.getItem(PICKED_LANGUAGE_KEY);
+    } catch {
+        return null;
+    }
+}
+
+function forgetPicked() {
+    try {
+        window.localStorage.removeItem(PICKED_LANGUAGE_KEY);
+    } catch {
+        // Storage is blocked: nothing was kept.
     }
 }
