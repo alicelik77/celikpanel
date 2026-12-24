@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -146,6 +147,72 @@ var webServerInstalled = func(id string) bool {
 	return false
 }
 
+// installedWebServer is the one answer to "which web server serves sites on
+// this server" for what is not one site's request (D-056; A1b): the
+// certificate renewal hook's text, the panel certificate's challenge site.
+// nginx when its program is installed (as before A1b, whatever else is
+// there); otherwise Apache only when it is CelikPanel's own Apache
+// (celikPanelApacheHere); otherwise "", exactly as before A1b (the callers
+// keep their answers for a server without a web server: an owner's own
+// Apache, or apache2-bin left after `apt remove apache2`, is not touched).
+// A test seam.
+var installedWebServer = func() string {
+	if _, err := panelCertLookPath("nginx"); err == nil {
+		return webServerNginx
+	}
+	if webServerInstalled(webServerApache) && apacheSystemSupported() && celikPanelApacheHere() {
+		return webServerApache
+	}
+	return ""
+}
+
+// celikPanelApacheHere says whether the Apache here is the one CelikPanel
+// installed and readied (fix round 1 of A1b, review A M1 = B M3). A test seam.
+var celikPanelApacheHere = func() bool {
+	return celikPanelApacheAt(defaultApacheReadyEnv(), apacheHostRunner)
+}
+
+// celikPanelApacheAt reads three signals, all of which readiness already
+// keeps (apache_ready_authority.go):
+//   - dpkg says the apache2 package is installed (dpkgStatusInstalled):
+//     `apt remove apache2` leaves apache2-bin's program and the conffiles,
+//     with status config-files, which is not;
+//   - CelikPanel's own readiness is there: its configuration
+//     zz-celikpanel.conf with CelikPanel's exact pinned text and one of its
+//     two enabled links (apacheCelikPanelReadinessAt);
+//   - the install record agrees: none (readiness finished and removed it),
+//     or one that names the installation and a complete readiness (it
+//     outlived a finished readiness). A record that is only begun, or a
+//     readiness not finished after CelikPanel's install, is not yet
+//     CelikPanel's Apache.
+//
+// An owner's own Apache never carries them: readiness writes CelikPanel's
+// configuration and links only on an Apache CelikPanel installed (its
+// record) or set up before; on any other Apache it refuses before any change
+// (ApacheReadyNotTakenOver) and writes nothing. Only the owner copying
+// CelikPanel's exact files and links by hand would make his Apache answer
+// as CelikPanel's. Any read that fails answers false.
+//
+// Yalnız CelikPanel'in kurup hazırladığı Apache "kurulu web sunucusu"dur;
+// sahibin kendi Apache'si ya da kaldırmadan kalan apache2-bin değildir.
+func celikPanelApacheAt(env apacheReadyEnv, run apacheReadyRunner) bool {
+	readiness, err := apacheCelikPanelReadinessAt(env)
+	if err != nil || !readiness.there {
+		return false
+	}
+	record, err := readApacheInstallRecord()
+	if err != nil {
+		return false
+	}
+	if record.present && (record.identity == "" || !readiness.complete) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	state, err := apachePackageStateAt(ctx, run)
+	return err == nil && state == apachePackageInstalled
+}
+
 // apacheSystemSupported says whether Apache's writer supports this system
 // (a test seam): Debian 13 and Ubuntu 26.04 only (decision 1 of A1a); Arch
 // and every other release answers a coded refusal.
@@ -215,15 +282,17 @@ func apacheFeatureRefusal(feature string) error {
 	return &services.WebServerFeatureRefusedError{Server: webServerApache, Feature: feature}
 }
 
-// ApplyVhost is the unmanaged write; on Apache only the panel certificate's
-// webroot site would use it, which is not on Apache yet.
+// ApplyVhost is the unmanaged write without the mutation supervisor's
+// runner; on Apache only the panel certificate's challenge site is written
+// unmanaged, and always through ApplyVhostWithCommandRunner.
 func (apacheWebServer) ApplyVhost(string, string) error {
 	return apacheFeatureRefusal(services.WebFeaturePanelCertificate)
 }
 
-// ApplyVhostWithCommandRunner: the same.
-func (apacheWebServer) ApplyVhostWithCommandRunner(context.Context, string, string, services.NginxCommandRunner) error {
-	return apacheFeatureRefusal(services.WebFeaturePanelCertificate)
+// ApplyVhostWithCommandRunner writes the panel certificate's challenge site
+// (A1b; the generator refuses any other name).
+func (w apacheWebServer) ApplyVhostWithCommandRunner(ctx context.Context, name, config string, run services.NginxCommandRunner) error {
+	return w.ApacheGenerator.ApplyVhostWithCommandRunner(ctx, name, config, run)
 }
 
 // ApplySiteSettingsInclude: the PHP limits include is not on Apache yet.

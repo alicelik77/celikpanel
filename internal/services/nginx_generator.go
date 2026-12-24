@@ -538,6 +538,8 @@ func (e *VhostRestoredError) Error() string {
 	case transport.SiteFileServiceRestarted:
 		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was started again and is shown running in its protected view. " +
 			"Who acts: the server's administrator. Next: read `journalctl -u apache2` for why it stopped on the reload, correct it, then save the change again"
+	case transport.SiteFileServiceUnchanged:
+		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was not reloaded: it had loaded none of this change and keeps serving as before"
 	case transport.SiteFileServiceStoppedDuringChange:
 		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was stopped by someone else during the change (" + e.Check +
 			") and stays stopped: CelikPanel did not start it. Who acts: the server's administrator. Next: start it when it should serve " +

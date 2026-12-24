@@ -381,39 +381,93 @@ func verifyNativeSiteCertificatePaths(certPath, keyPath, chainPath string) error
 	return err
 }
 
-// ensureNativeSiteDeployHook publishes the deploy hook when it is absent and
-// reads what is there: installed (CelikPanel's bytes), changed (kept as the
-// owner left it), missing or unreadable.
+// ensureNativeSiteDeployHook publishes the deploy hook of the web server
+// installed here (web_server_cert_hook.go) when it is absent, or when the file
+// is CelikPanel's own text for the other web server (A1b: "outdated"), and
+// reads what is there: installed (CelikPanel's bytes for this web server),
+// changed (kept as the owner left it), missing or unreadable.
 func ensureNativeSiteDeployHook() (string, error) {
-	state := nativeSiteHookState()
-	if state != "missing" {
+	want, state, old := nativeSiteHookReadHere(installedWebServer())
+	if state != "missing" && state != "outdated" {
 		return state, nil
 	}
-	if err := nativeSiteHookPublish(); err != nil {
-		return nativeSiteHookState(), err
+	if err := nativeSiteHookPublish(want, old); err != nil {
+		if errors.Is(err, errNativeSiteHookChangedMeanwhile) {
+			// Changed by the owner after it was read: kept as it is.
+			return nativeSiteHookStateFor(want), nil
+		}
+		return nativeSiteHookStateFor(want), err
 	}
-	return nativeSiteHookState(), nil
+	return nativeSiteHookStateFor(want), nil
 }
 
+// errNativeSiteHookChangedMeanwhile: the hook was no longer the text read
+// when its rewrite was about to be published; nothing was written.
+var errNativeSiteHookChangedMeanwhile = errors.New("the deploy hook changed after it was read; it was kept as it is")
+
+// nativeSiteHookState is the hook's state for the web server installed here.
 func nativeSiteHookState() string {
+	_, state, _ := nativeSiteHookReadHere(installedWebServer())
+	return state
+}
+
+// nativeSiteHookReadHere is nativeSiteHookReadFor for the web server id
+// (installedWebServer) with its wanted text. Fix round 2 (review A, N1): with
+// no web server named ("") the wanted text is nginx's, as on main, and main
+// writes the hook only when it is absent; CelikPanel's text for another web
+// server then reads "changed" (kept as it is), as on main, and is never
+// rewritten. An "outdated" hook is rewritten only where a web server is
+// named.
+func nativeSiteHookReadHere(server string) (want, state, old string) {
+	want = nativeSiteDeployHookFor(server)
+	state, old = nativeSiteHookReadFor(want)
+	if server == "" && state == "outdated" {
+		return want, "changed", ""
+	}
+	return want, state, old
+}
+
+// nativeSiteHookStateFor reads the hook against want: installed, outdated
+// (CelikPanel's text for the other web server, executable), changed,
+// missing or unreadable.
+func nativeSiteHookStateFor(want string) string {
+	state, _ := nativeSiteHookReadFor(want)
+	return state
+}
+
+// nativeSiteHookReadFor is nativeSiteHookStateFor with, for "outdated", the
+// text found (the rewrite publishes only over that same text).
+func nativeSiteHookReadFor(want string) (string, string) {
 	info, err := os.Lstat(nativeSiteHookPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return "missing"
+		return "missing", ""
 	}
 	if err != nil {
-		return "unreadable"
+		return "unreadable", ""
 	}
 	if !info.Mode().IsRegular() {
-		return "changed"
+		return "changed", ""
 	}
-	content, err := readBounded(nativeSiteHookPath, int64(len(nativeSiteDeployHook))+4096)
+	// Fix round 1 (review A, S4): the bound is the wanted text's, as before
+	// A1b, so an owner's large hook reads on an Nginx server exactly as it did
+	// (unreadable past nginx's text plus 4096 bytes). Apache's text is the
+	// longer one (pinned in a test), so on Apache nginx's text still reads.
+	content, err := readBounded(nativeSiteHookPath, int64(len(want))+4096)
 	if err != nil {
-		return "unreadable"
+		return "unreadable", ""
 	}
-	if !bytes.Equal(content, []byte(nativeSiteDeployHook)) || info.Mode().Perm()&0o111 == 0 {
-		return "changed"
+	if info.Mode().Perm()&0o111 == 0 {
+		return "changed", ""
 	}
-	return "installed"
+	if bytes.Equal(content, []byte(want)) {
+		return "installed", ""
+	}
+	for _, text := range nativeSiteDeployHookTexts {
+		if bytes.Equal(content, []byte(text)) {
+			return "outdated", text
+		}
+	}
+	return "changed", ""
 }
 
 func readBounded(path string, limit int64) ([]byte, error) {
@@ -552,13 +606,28 @@ func readNativeSiteDeployStatus(lineage string) (*transport.SiteRenewalDeploy, e
 	if err != nil {
 		return nil, errors.New("deploy status has no completion time")
 	}
-	switch values["nginx"] {
-	case "reloaded", "not_running", "not_installed", "config_test_failed", "reload_failed":
+	deploy := &transport.SiteRenewalDeploy{CompletedAt: at.UTC(), Mail: values["mail"], Dovecot: values["dovecot"]}
+	switch values["web_server"] {
+	case "":
+		// nginx's hook (the text every Nginx server has had since D-040).
+		switch values["nginx"] {
+		case "reloaded", "not_running", "not_installed", "config_test_failed", "reload_failed":
+		default:
+			return nil, errors.New("deploy status has an unknown web server outcome")
+		}
+		deploy.Nginx = values["nginx"]
+	case webServerApache:
+		// Apache's hook (A1b): web_server=apache and web=<outcome>.
+		switch values["web"] {
+		case "reloaded", "not_running", "not_installed", "config_test_failed", "reload_failed",
+			"check_unavailable", "key_pair_refused", "not_shown_running", "stopped":
+		default:
+			return nil, errors.New("deploy status has an unknown web server outcome")
+		}
+		deploy.WebServer, deploy.Web = webServerApache, values["web"]
 	default:
-		return nil, errors.New("deploy status has an unknown web server outcome")
+		return nil, errors.New("deploy status names an unknown web server")
 	}
-	deploy := &transport.SiteRenewalDeploy{CompletedAt: at.UTC(), Nginx: values["nginx"],
-		Mail: values["mail"], Dovecot: values["dovecot"]}
 	switch deploy.Mail {
 	case "", "not_used", "map_not_used", "reloaded", "not_running", "postmap_failed", "reload_failed":
 	default:
@@ -705,6 +774,9 @@ type nativeSiteFacts struct {
 	Failure       *transport.SiteRenewalFailure
 	ExpectWebroot string
 	ExpectServer  string
+	// WebServer is the web server installed here (installedWebServer; ""
+	// reads as nginx, as before A1b): the one the sentences name.
+	WebServer string
 }
 
 const letsEncryptDefaultDirectory = "https://acme-v02.api.letsencrypt.org/directory"
@@ -746,6 +818,11 @@ func classifyNativeSiteRenewal(facts nativeSiteFacts, now time.Time) (string, st
 		case "reload_failed":
 			return transport.SiteRenewalDeployIncomplete, "certbot renewed it, but nginx could not be reloaded"
 		}
+		if facts.Deploy.WebServer == webServerApache {
+			if detail := apacheDeployIncomplete(facts.Deploy.Web); detail != "" {
+				return transport.SiteRenewalDeployIncomplete, detail
+			}
+		}
 		switch {
 		case facts.Deploy.Mail == "postmap_failed":
 			return transport.SiteRenewalDeployIncomplete, "certbot renewed it, but Postfix's SNI map could not be rebuilt, so mail still offers the previous certificate"
@@ -759,11 +836,16 @@ func classifyNativeSiteRenewal(facts nativeSiteFacts, now time.Time) (string, st
 	if now.After(renewAfter.Add(grace)) {
 		return transport.SiteRenewalOverdue, "renewal was due on " + renewAfter.UTC().Format("2006-01-02") + " and certbot has not renewed it"
 	}
+	web := webServerDisplayName(facts.WebServer)
 	if facts.Hook == "missing" || facts.Hook == "unreadable" {
-		return transport.SiteRenewalHookMissing, "the deploy hook that reloads nginx after a renewal is not on this server"
+		return transport.SiteRenewalHookMissing, "the deploy hook that reloads " + web + " after a renewal is not on this server"
+	}
+	if facts.Hook == "outdated" {
+		return transport.SiteRenewalHookMissing, "the deploy hook on this server is CelikPanel's for another web server, so a renewal does not reload " + web +
+			"; CelikPanel writes " + web + "'s at the next certificate issuance on this server"
 	}
 	if facts.Hook == "changed" {
-		return transport.SiteRenewalHookChanged, "the deploy hook that reloads nginx after a renewal was changed outside CelikPanel"
+		return transport.SiteRenewalHookChanged, "the deploy hook that reloads " + web + " after a renewal was changed outside CelikPanel"
 	}
 	if nativeSiteConfOwnerChanged(conf, facts.ExpectWebroot, facts.ExpectServer) {
 		return transport.SiteRenewalOwnerConfigured, "certbot's renewal configuration was changed outside CelikPanel; it is kept as it is"
@@ -872,7 +954,8 @@ func nativeSiteRenewalState(ctx context.Context, req transport.SiteCertificateRe
 	_, leaf, raw, err := readNativeSiteLineage(lineage)
 	facts.CertErr = err
 	facts.Leaf = leaf
-	facts.Hook = nativeSiteHookState()
+	facts.WebServer = installedWebServer()
+	_, facts.Hook, _ = nativeSiteHookReadHere(facts.WebServer)
 	facts.Scheduler = readNativeSiteScheduler(ctx)
 	if deploy, err := readNativeSiteDeployStatus(lineage); err == nil {
 		facts.Deploy = deploy
@@ -1068,8 +1151,9 @@ func issueNativeSiteCertificate(req IssueLetsEncryptRequest, webroot string, res
 	}
 	switch {
 	case hookErr != nil:
+		unit := webServerUnitName(installedWebServer())
 		resp.RenewalWarning = joinWarning(resp.RenewalWarning,
-			"the deploy hook that reloads nginx after a renewal could not be written ("+boundedNativeDetail(hookErr.Error())+"); until it is, run `systemctl reload nginx` after a renewal")
+			"the deploy hook that reloads "+unit+" after a renewal could not be written ("+boundedNativeDetail(hookErr.Error())+"); until it is, run `systemctl reload "+unit+"` after a renewal")
 	case hook == "changed":
 		resp.RenewalWarning = joinWarning(resp.RenewalWarning,
 			"the deploy hook "+nativeSiteHookPath+" was changed outside CelikPanel and is kept as it is")

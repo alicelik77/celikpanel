@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -31,15 +36,32 @@ func newAgentApacheGenerator() (*services.ApacheGenerator, error) {
 // the new configuration afterwards and, measured on Debian 13 on 19 December
 // 2026 with a site whose key did not match its certificate, exits
 // ("AH00020: Configuration Failed, exiting") while the reload had already
-// returned success. A worker the master did not have before the reload shows
-// only that the master forked after the list of workers was taken, not that
-// the worker runs the new configuration's generation: an old-generation
-// worker started in place of one that exited also passes. Tying the proof to
-// the new generation is RB2, open, and must be closed before Apache's row
-// opens.
+// returned success.
+//
+// Slice A1b (review 3B, RB2): the proof is tied to the new generation. The
+// master writes its pid file again at the start of every generation, after
+// the whole configuration (every certificate and key included) has loaded
+// and before it forks that generation's workers (ap_log_pidfile at the start
+// of the MPM's run). Measured under load on 19 December 2026 (32 clients,
+// workers replaced every 300 connections, 15 good and 3 failing reloads on
+// each of Debian 13 and Ubuntu 26.04): every good reload replaced the pid
+// file (a new inode, a new modification time, 57-80 ms after the request on
+// Debian 13, 190-470 ms on Ubuntu 26.04) and its first workers started in
+// the tick of that write or at most 10 ms after it; no worker started
+// between the request and the write; a failing reload left the pid file
+// as it was. So the proof is: the same master, alive in its view; its pid
+// file replaced since the snapshot taken right before the reload; and a
+// worker in the view, not among the workers before, whose start (/proc,
+// clock ticks since boot) is not before the tick of the pid file's write.
+// An old generation's worker started in place of one that exited before the
+// write fails the last test; one started in the very tick of the write would
+// need the master to load the whole configuration within that tick (10 ms),
+// which no measurement came near.
 //
 // Apache'nin site dosyası yazımı, yeniden yüklemeden sonra ana süreç korumalı
-// görünümünde ve yeni yapılandırmanın işçileriyle çalışırken uygulanmış sayılır.
+// görünümünde ve yeni kuşağın işçileriyle çalışırken uygulanmış sayılır: ana
+// süreç her kuşakta pid dosyasını yeniden yazar, yeni kuşağın işçileri o
+// yazımdan sonra başlar.
 
 // apacheAfterReloadWait bounds the wait for the new configuration's
 // workers; apacheAfterReloadPoll is how often it looks (test seams).
@@ -48,24 +70,79 @@ var (
 	apacheAfterReloadPoll = 100 * time.Millisecond
 )
 
-// apacheReloadProof is taken right before a reload: the master and its
-// workers then. The function it returns waits for the proof after the
-// reload.
+// apacheClockTicks is the kernel's USER_HZ, the unit of a process's start
+// time in /proc/<pid>/stat: 100 on every Linux architecture (the ABI).
+const apacheClockTicks = 100
+
+// apacheBootOffset is a test seam over apacheBootOffsetNS.
+var apacheBootOffset = apacheBootOffsetNS
+
+// apachePIDFileStamp is the pid file's identity: its inode and its
+// modification time (nanoseconds, wall clock).
+type apachePIDFileStamp struct {
+	inode uint64
+	mtime int64
+	ok    bool
+}
+
+func apachePIDFileStampOf(path string) apachePIDFileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return apachePIDFileStamp{}
+	}
+	stamp := apachePIDFileStamp{mtime: info.ModTime().UnixNano(), ok: true}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		stamp.inode = uint64(stat.Ino)
+	}
+	return stamp
+}
+
+// apacheProcessStartTicks is a process's start time: field 22 of
+// /proc/<pid>/stat, clock ticks since boot.
+func apacheProcessStartTicks(pid int) (int64, bool) {
+	stat, err := os.ReadFile(filepath.Join(apacheProcRoot, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, false
+	}
+	end := bytes.LastIndexByte(stat, ')')
+	if end < 0 {
+		return 0, false
+	}
+	// After ")": state is field 3, so the start time (22) is the 20th.
+	fields := strings.Fields(string(stat[end+1:]))
+	if len(fields) < 20 {
+		return 0, false
+	}
+	ticks, err := strconv.ParseInt(fields[19], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return ticks, true
+}
+
+// apacheReloadProof is taken right before a reload: the master, its workers
+// and its pid file's identity then. The function it returns waits for the
+// proof after the reload.
 func apacheReloadProof() func() error {
-	sitesRoot := hostingpath.SitesRoot()
+	return apacheReloadProofAt(hostingpath.SitesRoot())
+}
+
+// apacheReloadProofAt is apacheReloadProof for the sites' folder sitesRoot.
+func apacheReloadProofAt(sitesRoot string) func() error {
+	stamp := apachePIDFileStampOf(apacheMasterPIDFile)
 	master, err := apacheMasterPID()
 	var before []int
 	if err == nil {
 		before = apacheWorkersOf(master)
 	}
-	return func() error { return apacheAfterReload(sitesRoot, master, before) }
+	return func() error { return apacheAfterReload(sitesRoot, master, before, stamp) }
 }
 
-// apacheAfterReload is the proof after a reload: the same master (a graceful
-// restart keeps it) still running in its view, with a worker it did not have
-// before (forked after the list was taken; which generation it runs is not
-// shown: RB2, open); a master that is gone fails at once.
-func apacheAfterReload(sitesRoot string, master int, before []int) error {
+// apacheAfterReload is the proof after a reload (above); a master that is
+// gone fails at once. When the same master still runs in its view but its
+// pid file was never replaced, the reload was not taken: Apache serves the
+// generation it served before (services.SiteFileReloadNotTakenError).
+func apacheAfterReload(sitesRoot string, master int, before []int, stamp apachePIDFileStamp) error {
 	deadline := time.Now().Add(apacheAfterReloadWait)
 	for {
 		err := apacheLinkViewInForce(sitesRoot)
@@ -73,29 +150,56 @@ func apacheAfterReload(sitesRoot string, master int, before []int) error {
 		if errors.As(err, &notRunning) {
 			return fmt.Errorf("Apache's master stopped after the reload: %w", err)
 		}
+		replaced := false
 		if err == nil {
 			current, _ := apacheMasterPID()
 			if master != 0 && current != master {
 				return fmt.Errorf("Apache's master changed from process %d to %d on the reload", master, current)
 			}
-			for _, worker := range apacheWorkersOf(current) {
-				if slices.Contains(before, worker) {
-					continue
-				}
-				inForce, viewErr := processViewInForce(worker, sitesRoot)
-				if viewErr == nil && inForce {
+			now := apachePIDFileStampOf(apacheMasterPIDFile)
+			replaced = now.ok && (!stamp.ok || now.inode != stamp.inode || now.mtime != stamp.mtime)
+			if replaced {
+				if apacheNewGenerationWorker(current, before, now, sitesRoot) {
 					return nil
 				}
+				err = errors.New("no worker of the new generation runs in the protected view yet")
+			} else {
+				err = errors.New("Apache's pid file was not written again, so no new generation started")
 			}
 		}
 		if time.Now().After(deadline) {
-			if err == nil {
-				err = errors.New("no worker of the new configuration started")
+			if !replaced && master != 0 && apacheLinkViewInForce(sitesRoot) == nil {
+				return &services.SiteFileReloadNotTakenError{Detail: fmt.Sprintf("Apache's master (process %d) runs in its protected view with the generation it ran before; its pid file was not written again within %s", master, apacheAfterReloadWait)}
 			}
 			return fmt.Errorf("Apache was not shown running its new configuration within %s: %w", apacheAfterReloadWait, err)
 		}
 		time.Sleep(apacheAfterReloadPoll)
 	}
+}
+
+// apacheNewGenerationWorker: a worker of master, not among before, that
+// started in or after the tick of the pid file's write and runs in the
+// protected view.
+func apacheNewGenerationWorker(master int, before []int, stamp apachePIDFileStamp, sitesRoot string) bool {
+	offset, ok := apacheBootOffset()
+	if !ok {
+		return false
+	}
+	tickNS := int64(time.Second) / apacheClockTicks
+	writeTick := (stamp.mtime - offset) / tickNS
+	for _, worker := range apacheWorkersOf(master) {
+		if slices.Contains(before, worker) {
+			continue
+		}
+		started, ok := apacheProcessStartTicks(worker)
+		if !ok || started < writeTick {
+			continue
+		}
+		if inForce, err := processViewInForce(worker, sitesRoot); err == nil && inForce {
+			return true
+		}
+	}
+	return false
 }
 
 // apacheRestartIntoView starts Apache again after a put-back (systemd's

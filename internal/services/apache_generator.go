@@ -343,12 +343,13 @@ func (ag *ApacheGenerator) siteFileServer() siteFileServer {
 			}
 			return "", false
 		},
-		refusedReason:  transport.SiteFileReasonApacheRefused,
-		restoredServer: apacheServerName,
-		lock:           &apacheMutationMu,
-		keyPairs:       true,
-		reloadProof:    ag.reloadProof,
-		restart:        ag.restart,
+		refusedReason:   transport.SiteFileReasonApacheRefused,
+		restoredServer:  apacheServerName,
+		lock:            &apacheMutationMu,
+		checkPairs:      apacheBatchKeyPairCheck,
+		putBackUnloaded: true,
+		reloadProof:     ag.reloadProof,
+		restart:         ag.restart,
 	}
 }
 
@@ -374,15 +375,30 @@ func (ag *ApacheGenerator) InspectManagedVhost(item ManagedVhostItem) (transport
 
 // RemoveSiteVhost removes a deleted site's Apache file and its enabled link,
 // validates and reloads; any failure puts both back exactly (bytes, mode,
-// owner) and reloads that. A file that is not the Panel's unchanged text is
-// kept as a dated copy beside it first. The owner's include directory goes
-// only when empty; the Panel's challenge file only when it is its unchanged
-// text, then its directory when empty.
+// owner). A file that is not the Panel's unchanged text is kept as a dated
+// copy beside it first. The owner's include directory goes only when empty;
+// the Panel's challenge file only when it is its unchanged text, then its
+// directory when empty.
+//
+// A1b (review 3B RB3): before anything is removed every pair the enabled
+// configuration names, except this site's own, is loaded (removing a site
+// whose own pair is broken is never refused for it); after the removal every
+// remaining pair is loaded again before the reload. The reload is proved as
+// a batch's is (its new generation in the protected view); a put-back of a
+// removal that was never reloaded reloads nothing, and one after a reload
+// that was not shown running starts Apache again only when its unit failed.
 func (ag *ApacheGenerator) RemoveSiteVhost(domain string) (string, error) {
 	s := ag.siteFileServer()
 	available, enabled := apacheVhostPaths(domain)
 	apacheMutationMu.Lock()
 	defer apacheMutationMu.Unlock()
+	if err := apacheKeyPairCheck(apacheBase(), nil, apacheSiteFilePairs([]string{domain})); err != nil {
+		var refused *SiteKeyPairRefusedError
+		if errors.As(err, &refused) {
+			refused.Removal = true
+		}
+		return "", err
+	}
 	inspected := inspectSiteFile(available, nil, "")
 	backup := ""
 	if inspected.exists && inspected.state != transport.SiteFileUnreadable &&
@@ -395,7 +411,6 @@ func (ag *ApacheGenerator) RemoveSiteVhost(domain string) (string, error) {
 	}
 	linkTarget, linkErr := os.Readlink(enabled)
 	hadLink := linkErr == nil
-	before := s.active()
 	var removeErrs []error
 	if hadLink {
 		if err := os.Remove(enabled); err != nil && !os.IsNotExist(err) {
@@ -407,7 +422,7 @@ func (ag *ApacheGenerator) RemoveSiteVhost(domain string) (string, error) {
 			removeErrs = append(removeErrs, err)
 		}
 	}
-	putBack := func(cause error) error {
+	restore := func() error {
 		var restoreErrs []error
 		if inspected.exists {
 			if err := atomicWriteSiteFile(available, inspected.content, inspected.mode, inspected.ownership); err != nil {
@@ -419,16 +434,48 @@ func (ag *ApacheGenerator) RemoveSiteVhost(domain string) (string, error) {
 				restoreErrs = append(restoreErrs, err)
 			}
 		}
-		return finishSiteFileRollback(s, cause, errors.Join(restoreErrs...), before)
+		return errors.Join(restoreErrs...)
+	}
+	// Nothing was reloaded: the files go back and Apache is left as it is.
+	putBackUnloaded := func(cause error) error {
+		return finishSiteFileUnloaded(s, cause, restore(), transport.SiteFileServiceActiveUnknown)
 	}
 	if err := errors.Join(removeErrs...); err != nil {
-		return backup, putBack(fmt.Errorf("vhost removal failed: %w", err))
+		return backup, putBackUnloaded(fmt.Errorf("vhost removal failed: %w", err))
 	}
 	if err := ag.Validate(); err != nil {
-		return backup, putBack(fmt.Errorf("apache validation after vhost removal failed: %w", err))
+		return backup, putBackUnloaded(fmt.Errorf("apache validation after vhost removal failed: %w", err))
+	}
+	if err := apacheKeyPairCheck(apacheBase(), nil, nil); err != nil {
+		var refused *SiteKeyPairRefusedError
+		if errors.As(err, &refused) {
+			refused.Removal = true
+		}
+		return backup, putBackUnloaded(err)
+	}
+	var proveAfterReload func() error
+	if s.reloadProof != nil {
+		proveAfterReload = s.reloadProof()
 	}
 	if err := ag.Reload(); err != nil {
-		return backup, putBack(fmt.Errorf("apache reload after vhost removal failed: %w", err))
+		cause := fmt.Errorf("apache reload after vhost removal failed: %w", err)
+		if proveAfterReload != nil {
+			var notTaken *SiteFileReloadNotTakenError
+			if proofErr := proveAfterReload(); errors.As(proofErr, &notTaken) {
+				return backup, putBackUnloaded(fmt.Errorf("%w (%v)", cause, proofErr))
+			}
+		}
+		return backup, finishSiteFileRestart(s, cause, restore())
+	}
+	if proveAfterReload != nil {
+		if err := proveAfterReload(); err != nil {
+			var notTaken *SiteFileReloadNotTakenError
+			if errors.As(err, &notTaken) {
+				return backup, putBackUnloaded(fmt.Errorf("apache did not take the reload of the site's removal (%v); the site's file was put back", err))
+			}
+			cause := fmt.Errorf("apache was not shown running in its protected view after the reload of the site's removal (%v); the site's file was put back", err)
+			return backup, finishSiteFileRestart(s, cause, restore())
+		}
 	}
 	removeStalePending(available)
 	challenge := apacheChallengeFilePath(domain)

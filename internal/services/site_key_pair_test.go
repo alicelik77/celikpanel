@@ -77,10 +77,12 @@ func TestApacheEngineRefusesAKeyPairThatDoesNotLoadBeforeTheReload(t *testing.T)
 	reloads := h.reloads
 	other := h.item(apacheTestData("o.example"), transport.SiteFileTriggerCreate)
 	results, err := h.ag.ApplyManagedVhosts([]ManagedVhostItem{h.tlsItem("k.example", cert, otherKey, transport.SiteFileTriggerChange), other})
-	var restored *VhostRestoredError
+	// Fix round 1 (review A, M2): the batch's own pair is loaded before any
+	// file of the batch is written; nothing is written, checked or reloaded.
 	var refused *SiteKeyPairRefusedError
-	if !errors.As(err, &restored) || !errors.As(err, &refused) || refused.Domain != "k.example" {
-		t.Fatalf("want a confirmed put-back of a refused pair, got %v", err)
+	var restored *VhostRestoredError
+	if !errors.As(err, &refused) || refused.Domain != "k.example" || errors.As(err, &restored) {
+		t.Fatalf("want a refusal before any write, got %v", err)
 	}
 	for _, part := range []string{transport.SiteWebServerKeyPairRefused + ": ", cert, otherKey, "do not load together",
 		"Who acts: the server's administrator", "Next: put the key that belongs to the certificate beside it"} {
@@ -89,21 +91,18 @@ func TestApacheEngineRefusesAKeyPairThatDoesNotLoadBeforeTheReload(t *testing.T)
 		}
 	}
 	for _, result := range results {
-		if result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != transport.SiteFileReasonKeyPairRefused ||
-			result.Restore != transport.SiteFileRestoreConfirmed {
+		if result.Outcome != transport.SiteFileOutcomeRefused || result.Reason != transport.SiteFileReasonKeyPairRefused {
 			t.Fatalf("result %+v", result)
 		}
 	}
-	// Apache was never reloaded with the pair: the one reload is the
-	// put-back's, of the configuration it ran before.
-	if h.reloads != reloads+1 {
+	if h.reloads != reloads {
 		t.Fatalf("reloads %d after %d", h.reloads, reloads)
 	}
 	if after, _ := os.ReadFile(ApacheSiteVhostPath("k.example")); string(after) != string(before) {
-		t.Fatal("the site's file must be put back byte for byte")
+		t.Fatal("the site's file must be as it was")
 	}
 	if _, err := os.Lstat(ApacheSiteVhostPath("o.example")); !os.IsNotExist(err) {
-		t.Fatal("the batch's other new file must be gone")
+		t.Fatal("the batch's other new file must never be written")
 	}
 	// The pair that belongs together is written.
 	if result, err := h.ag.ApplyManagedVhost(h.tlsItem("k.example", cert, key, transport.SiteFileTriggerChange)); err != nil ||
@@ -182,16 +181,17 @@ func TestApacheEngineStartsApacheAgainWhenItIsNotRunningAfterTheReload(t *testin
 func TestNginxPathHasNoneOfApachesAfterReloadParts(t *testing.T) {
 	ng := &NginxGenerator{}
 	s := ng.siteFileServer()
-	if s.keyPairs || s.reloadProof != nil || s.restart != nil {
-		t.Fatalf("nginx's server must have none of Apache's parts: keyPairs %v proof %v restart %v", s.keyPairs, s.reloadProof != nil, s.restart != nil)
+	if s.checkPairs != nil || s.putBackUnloaded || s.reloadProof != nil || s.restart != nil {
+		t.Fatalf("nginx's server must have none of Apache's parts: pairs %v put-back %v proof %v restart %v",
+			s.checkPairs != nil, s.putBackUnloaded, s.reloadProof != nil, s.restart != nil)
 	}
 	ag, err := NewApacheGenerator()
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := ag.siteFileServer()
-	if !a.keyPairs {
-		t.Fatal("Apache's server loads every pair")
+	if a.checkPairs == nil || !a.putBackUnloaded {
+		t.Fatal("Apache's server loads every pair and puts back an unloaded batch without a reload")
 	}
 	cert, _, otherKey := writeTestKeyPair(t, t.TempDir(), "n.example")
 	if err := checkSiteKeyPairs([]ManagedVhostItem{{Domain: "n.example", SSLCert: cert, SSLKey: otherKey}}); err == nil {
@@ -232,8 +232,11 @@ func TestSiteKeyPairRefusalNamesTheNextActionForItsCause(t *testing.T) {
 			[]string{"is protected by a passphrase, and Apache cannot start with it unattended"}, nil},
 		{"mismatch", otherKey, siteKeyPairMismatch,
 			[]string{"Next: put the key that belongs to the certificate beside it, or issue the site's certificate again"}, []string{"passphrase"}},
-		{"anything else", garbled, siteKeyPairOther,
-			[]string{"Next: the cause is as given above; issue the site's certificate again"}, []string{"passphrase", "belongs to the certificate"}},
+		// Fix round 2: a block that does not parse as a key is outside the
+		// allow list, with the words for its form.
+		{"a key block that is no key", garbled, siteKeyPairUndecodable,
+			[]string{"line 1: the PRIVATE KEY block does not parse as a key CelikPanel accepts", "Next: save the certificate file as CERTIFICATE blocks only"},
+			[]string{"belongs to the certificate"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

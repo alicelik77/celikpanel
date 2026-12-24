@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -78,7 +77,8 @@ func setupPanelRenewalAuthenticator(config []byte) string {
 
 func setupPanelRenewalRouteReady(ctx context.Context, domain, authenticator string) bool {
 	if authenticator == "standalone" {
-		if _, err := exec.LookPath("nginx"); err == nil {
+		// A web server holds port 80 (A1b: either of them).
+		if installedWebServer() != "" {
 			return false
 		}
 		conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", "127.0.0.1:80")
@@ -90,6 +90,20 @@ func setupPanelRenewalRouteReady(ctx context.Context, domain, authenticator stri
 	}
 	if authenticator != "webroot" {
 		return false
+	}
+	if installedWebServer() == webServerApache {
+		// A1b: the panel name's challenge site on Apache, CelikPanel's text,
+		// enabled, and Apache active.
+		available, enabled, want := apachePanelChallengeSite(domain, hostingpath.PanelACMEChallengeRoot())
+		contents, ok := setupProtectedFile(available)
+		if !ok || string(contents) != want {
+			return false
+		}
+		target, err := filepath.EvalSymlinks(enabled)
+		if err != nil || target != available {
+			return false
+		}
+		return serviceMutationCommand(ctx, "systemctl", "is-active", "--quiet", "apache2").Run() == nil
 	}
 	available := filepath.Join("/etc/nginx/sites-available", panelACMEVhostName(domain)+".conf")
 	enabled := filepath.Join("/etc/nginx/sites-enabled", panelACMEVhostName(domain)+".conf")

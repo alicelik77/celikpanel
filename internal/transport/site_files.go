@@ -406,8 +406,13 @@ type SiteFileResult struct {
 	Outcome string
 	Reason  string
 	// Detail is one bounded line (for nginx_refused: nginx's own line).
-	Detail      string
-	AdoptedFrom string
+	Detail string
+	// AdministratorDetail (A1b fix round 1, review B R1; additive) is for
+	// the server's administrator only: a key_pair_refused caused by another
+	// site's certificate names that site, its file and the cause here, while
+	// Detail, for whoever saved, names no other site, domain or path.
+	AdministratorDetail string `json:",omitempty"`
+	AdoptedFrom         string
 	// RenderSHA256 is the digest of the Panel's text (the body under the
 	// header) for this operation's inputs.
 	RenderSHA256 string
@@ -536,6 +541,11 @@ const (
 	// was stopped by someone else during the change (its unit inactive, not
 	// failed); after the put-back it was not started and stays stopped.
 	SiteFileServiceStoppedDuringChange = "stopped_during_change"
+	// SiteFileServiceUnchanged (A1b, review 3B RB3; additive): Apache's
+	// check, or its key pair check, refused the batch before any reload; the
+	// files were put back and Apache was not reloaded: it never loaded any
+	// of the batch and keeps serving what it loaded before.
+	SiteFileServiceUnchanged = "unchanged"
 )
 
 // Why a service was not reloaded after a put-back (SiteFileResult.ServiceReason).

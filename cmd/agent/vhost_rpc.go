@@ -139,15 +139,12 @@ func (a *Agent) applySiteFilesFor(webServer string, items []services.ManagedVhos
 	return applyManagedVhostsFor(a, items)
 }
 
-// applyApacheSiteFilesFor is Apache's batch write (a test seam). The default
-// HTTPS server is nginx's and is not touched for Apache's sites: Apache's
-// own is not written yet (A1b), which the journal says with its code.
+// applyApacheSiteFilesFor is Apache's batch write (a test seam). nginx's
+// default HTTPS server is not touched for Apache's sites: Apache's own is
+// part of readiness's configuration (A1b: the first virtual host on port 443,
+// zz-celikpanel.conf) and does not change with the sites.
 var applyApacheSiteFilesFor = func(a *Agent, web webServerAdapter, items []services.ManagedVhostItem) ([]transport.SiteFileResult, error) {
-	results, err := web.ApplyManagedVhosts(items)
-	if err == nil && siteFilesReloaded(results) {
-		log.Printf("%s: the default HTTPS server is not written for Apache yet; nginx's was not touched", transport.SiteWebServerFeatureRefused)
-	}
-	return results, err
+	return web.ApplyManagedVhosts(items)
 }
 
 // siteFilesReloaded: the call wrote a vhost and nginx reloaded it, so which

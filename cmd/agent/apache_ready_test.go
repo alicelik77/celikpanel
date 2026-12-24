@@ -1178,16 +1178,6 @@ func TestApacheReadinessTwoInstallJobsShareTheRecord(t *testing.T) {
 	}
 }
 
-// Review 1, R2 (A1b's to turn): today's answer to a name no site has on port
-// 443. CelikPanel's configuration has a default virtual host on port 80
-// only; on 443 the first HTTPS site in Apache's order answers such a name.
-// A1b adds the default HTTPS server and turns this test.
-func TestTodayAnUnknownNameOn443HasNoCelikPanelDefault_A1bTurnsThis(t *testing.T) {
-	if !strings.Contains(apacheReadyConf, "<VirtualHost *:80>") || strings.Contains(apacheReadyConf, ":443") {
-		t.Fatalf("today's configuration has its default host on port 80 only:\n%s", apacheReadyConf)
-	}
-}
-
 // Review 2, S5: the texts CelikPanel writes for Apache, pinned. Readiness,
 // the guard and the removal recognise CelikPanel's Apache by these exact
 // texts. From the release that opens Apache's row, changing one of these
@@ -1210,7 +1200,9 @@ func TestApacheCelikPanelTextsArePinned(t *testing.T) {
 		"the drop-in":        sum(dropIn),
 	} {
 		want := map[string]string{
-			"apacheReadyConf":    "0e2a9fd75fd5d279fcd8cbb72920a92dfe7f75600f8deb751c28d31a0ec2e460",
+			// A1b: the default HTTPS host added (no release with Apache's
+			// row open has published the earlier text).
+			"apacheReadyConf":    "59fe49d76e41a9da7d66056c5a4ba648f6b8f47f2406d55bc7c3e516785926d2",
 			"apacheLinkViewConf": "ee07dfdd004794c02875533697f815e94808b5cfc5a2efc1d87e3d5e5c620b37",
 			"the drop-in":        "f2aa2c36d6c4c31fb1419b1bf3e7300320fd68cb599e8982f45e9d87bc9382d2",
 		}[name]

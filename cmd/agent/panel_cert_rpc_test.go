@@ -285,6 +285,9 @@ func TestIssuePanelCertificateV2UsesExactCataloguedCertbotPackage(
 }
 
 func TestPanelCertificateChallengeUsesStandaloneWithoutNginx(t *testing.T) {
+	originalInstalled := installedWebServer
+	installedWebServer = func() string { return "" }
+	t.Cleanup(func() { installedWebServer = originalInstalled })
 	originalLookPath := panelCertLookPath
 	panelCertLookPath = func(name string) (string, error) {
 		if name != "nginx" {

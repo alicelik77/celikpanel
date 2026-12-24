@@ -180,6 +180,16 @@ func (a *Agent) resolvedSiteLifecycleOpsFor(webServer string) (siteLifecycleOps,
 	return ops, nil
 }
 
+// logSiteKeyPairForAdministrator puts what and where of a removal refused
+// for another site's certificate in the Agent's log, for the server's
+// administrator (A1b fix round 1, review B R1): the removal's own answer
+// names no other site.
+func logSiteKeyPairForAdministrator(domain string, err error) {
+	if detail := services.SiteKeyPairAdministratorDetail(err); detail != "" {
+		log.Printf("DeleteSite %s: %s", domain, detail)
+	}
+}
+
 // bindSiteWebServer makes the web server's adapter write and remove the
 // site's file (web_server.go).
 func bindSiteWebServer(ops *siteLifecycleOps, web webServerAdapter) {
@@ -190,6 +200,7 @@ func bindSiteWebServer(ops *siteLifecycleOps, web webServerAdapter) {
 		if backup != "" {
 			log.Printf("DeleteSite %s: the vhost was not CelikPanel's unchanged text; a copy is kept as %s", domain, backup)
 		}
+		logSiteKeyPairForAdministrator(domain, err)
 		return err
 	}
 }
@@ -282,6 +293,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			if backup != "" {
 				log.Printf("DeleteSite %s: the vhost was not CelikPanel's unchanged text; a copy is kept as %s", domain, backup)
 			}
+			logSiteKeyPairForAdministrator(domain, err)
 			return err
 		},
 		removeAppUnit: func(siteID int) error {

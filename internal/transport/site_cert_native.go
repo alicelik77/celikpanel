@@ -185,6 +185,16 @@ type SiteRenewalDeploy struct {
 	// a record without them.
 	Mail    string `json:"mail,omitempty"`
 	Dovecot string `json:"dovecot,omitempty"`
+	// WebServer and Web (A1b; additive, empty in nginx's records): the record
+	// of Apache's hook names its web server, "apache", and its outcome:
+	// Nginx's words, and check_unavailable (no openssl), key_pair_refused
+	// (the renewed pair failed the hook's check; nothing was reloaded) and
+	// not_shown_running (reloaded and active, but Apache did not show the
+	// reload taken within 15 seconds), stopped (A1b fix round 1: reloaded,
+	// and Apache is not active after the wait: it is down). Nginx is empty
+	// then.
+	WebServer string `json:"web_server,omitempty"`
+	Web       string `json:"web,omitempty"`
 }
 
 // SiteRenewalFailure is certbot's newest logged failure for the lineage.
@@ -206,7 +216,8 @@ type SiteCertificateRenewalStateResponse struct {
 	// 30 days before expiry).
 	RenewAfter time.Time            `json:"renew_after"`
 	Scheduler  SiteRenewalScheduler `json:"scheduler"`
-	// Hook: installed, missing, changed, unreadable.
+	// Hook: installed, missing, changed, unreadable; outdated (A1b):
+	// CelikPanel's hook for the other web server, read as hook_missing.
 	Hook       string              `json:"hook"`
 	LastDeploy *SiteRenewalDeploy  `json:"last_deploy,omitempty"`
 	LastFailed *SiteRenewalFailure `json:"last_failed,omitempty"`
