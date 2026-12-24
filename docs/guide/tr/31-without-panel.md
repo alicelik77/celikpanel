@@ -3,7 +3,7 @@ id: without-panel
 title: Sunucuyu CelikPanel olmadan işletmek
 roles: [admin]
 topics: []
-keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, cron, certbot, lisans, panel dışı, posta yedeği, doveadm import, restic, unlock]
+keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, clamav, virüs, clamd, cron, certbot, lisans, panel dışı, posta yedeği, doveadm import, restic, unlock]
 ---
 
 CelikPanel sunucuyu sizin adınıza işletir; hizmetlerinizin sahibi değildir. Hizmetler, işletim sisteminin olağan yapılandırma dosyalarıyla çalışan sıradan servisleridir; onlara standart araçlarla kendiniz bakabilirsiniz.
@@ -42,7 +42,17 @@ Postaların virüse karşı taranması da panel olmadan sürer: `celikpanel-viru
 sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
 ```
 
-Posta taranırken ClamAV'a yalnız root ve `clamav` grubu ulaşabilir. Kendi kurduğunuz bir program da ona soruyorsa, o programın hesabını bu gruba ekleyin ve programı yeniden başlatın.
+Posta taranırken ClamAV'a yalnız root ve `clamav` grubu ulaşabilir. Bir sitenin programına yolu kendi sayfasından açılır: **Bu program yüklenen dosyaları virüse karşı taratabilsin** kutusunu işaretleyin (bkz. [Yüklenen dosyaları virüse karşı taratmak](guide:domains-websites#program-scan)). Bir sitenin hesabını `clamav` grubuna eklemeyin: o gruptaki herkes tarayıcıyı durdurabilir ya da ona başka dosyaları okutabilir.
+
+Bu yol kendi başına bir servistir, adı `celikpanel-virus-door`; panel olmadan da çalışır. Yalnız gönderilen bir dosyanın denetimini geçirir, o da yalnız `/etc/celikpanel-virus-door/accounts` dosyasında yazan hesaplar için; her satırda bir ad vardır ve değişiklik hemen geçerli olur. Panelin dışında çalışan bir program da aynı yolu kullanabilir: hesabının adını ayrı bir satıra ekleyin, program `/run/celikpanel-virus-door/scan.sock` adresine sorsun. Panel yalnız kendi adıyla biten satırları değiştirir; son ad da gidince servisi kaldırır. Durumunu görmek, kalıcı olarak kapatmak ve yeniden açmak için:
+
+```
+sudo systemctl status celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl disable --now celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl enable --now celikpanel-virus-door.path
+```
+
+Siz kapattıysanız panel onu kapalı bırakır ve bunu programın sayfasında söyler.
 
 İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:
 

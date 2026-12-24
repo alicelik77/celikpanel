@@ -9653,6 +9653,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.domain.git.key': 'creó una clave de despliegue para un sitio', // b964dfe7
     'dashboard.audit.action.domain.git.deploy': 'inició un despliegue desde Git de un sitio', // 20b16785
     'dashboard.audit.action.domain.node.env': 'cambió las variables de entorno de un sitio Node.js', // 8924b4af
+    'dashboard.audit.action.domain.program.virus_scan': 'cambió si el programa de un sitio puede consultar el antivirus', // 03e56aef
     'dashboard.audit.action.nginx.directives.offer': 'cambió si se ofrecen las directivas adicionales de nginx', // c4a227de
     'pnow.site_crontab_outside.title': 'Se añadieron tareas programadas fuera de CelikPanel', // 51a8f7f6
     'pnow.site_crontab_outside.body': 'Líneas de los crontabs de estos sitios que no se crearon en CelikPanel: {value} ({domain}). Las añadió un programa del sitio o alguien que trabaja en el servidor, y no se comprobaron para ellas los límites de tareas del sitio. Abra las Tareas programadas de cada sitio: allí están marcadas. El administrador o el propietario del sitio quita las que nadie haya pedido; una línea que el propietario del servidor puso a propósito (como @reboot, MAILTO= o PATH=) la conserva el administrador con Conservar, y deja de aparecer en la lista.', // 906564d6

@@ -237,6 +237,7 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		if !gate(false) {
 			return nil
 		}
+		p.virusDoorBeforeStart(ctx, a.SiteID, transport.VirusDoorProgram{Domain: a.Domain, DomainID: a.DomainID, Unit: siteruntime.UnitName(a.ID)})
 		resp, err := native.control(ctx, a.control("restart"))
 		if err != nil {
 			p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppUnknown, "agent_unreachable", "the server did not answer: "+err.Error())
@@ -467,5 +468,6 @@ func (p *Panel) runRuntimeAppRemove(ctx context.Context, native runtimeAppNative
 	// R4a: the program is gone; its port leaves the reach table at the next
 	// sync (site_reach.go).
 	markReachChanged()
+	p.virusDoorAfterRemoval(ctx, a.SiteID)
 	return p.succeedRuntimeAppOperation(ctx, op.ID, message)
 }

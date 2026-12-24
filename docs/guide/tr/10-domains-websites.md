@@ -3,7 +3,7 @@ id: domains-websites
 title: Alan adları ve web siteleri
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [alan adı, domain, web sitesi, yönlendirme, alt alan adı, php sürümü, sertifika, https, ssl, lets encrypt, ad sunucusu, statik, node.js]
+keywords: [alan adı, domain, web sitesi, yönlendirme, alt alan adı, php sürümü, sertifika, https, ssl, lets encrypt, ad sunucusu, statik, node.js, virüs, clamd, dosya yükleme]
 ---
 
 Barındırdığınız her şey bir alan adının altında durur: web sitesi, e-postası, veritabanları ve DNS'i. Bu bölüm alan adı eklemeyi, alan adının sayfasını, site ayarlarını ve sertifikayı anlatır.
@@ -53,6 +53,16 @@ Yeni web sitesi statik başlar. PHP çalıştırmak için **Site** bölümünün
 ## Programlar {#programs}
 
 **Programlar** bölümü, planınız program ya da yapay zekâ uygulaması içeriyorsa veya sitede zaten biri çalışıyorsa görünür. Kendi derlediğiniz bir program ya da bir Python web uygulaması için **Programlar ve Python uygulamaları** ile **Yapay zekâ ve otomasyon** parçalarını tutar (bkz. [Yapay zekâ ve otomasyon uygulamaları](guide:ai-apps#ai-apps)). Program ya da uygulama alan adına HTTPS ile hizmet verir; kaldırıldığında site önceki türüne döner. Bir alan adında aynı anda bunlardan yalnız biri çalışır, Node.js sitesinde hiçbiri çalışmaz; bu yüzden bölüm orada yalnız sitenin zaten çalıştırdığını gösterir ya da hiç görünmez.
+
+## Yüklenen dosyaları virüse karşı taratmak {#program-scan}
+
+Ziyaretçilerden dosya alan bir program, bu dosyaları sunucunun virüs tarayıcısına sorabilir. Programın altındaki **Bu program yüklenen dosyaları virüse karşı taratabilsin** kutusunu işaretleyip **Kaydet** düğmesine basın; Node.js sitesinde kutu ortam değişkenlerinin altındadır. Siz açana kadar kapalıdır. Kaydedince çalışan program yeniden başlatılır.
+
+Soruyu programın kendisi sorar ve virüslü dosyaya ne olacağına kendisi karar verir. Panel ona tarayıcının adresini `CLAMD_SOCKET` değişkeninde verir; bu değişkeni kendiniz ayarladıysanız sizinki kalır. Adres clamd protokolünü konuşur (çoğu dilde hazır kitaplığı vardır): `PING`, `VERSION` ve en çok 25 MB'lık dosyalarla `INSTREAM`. Programınız yanıt bir hata olduğunda ne yapacağını da bilmelidir; çünkü sunucuda tarayıcı olmayabilir ya da tarayıcı o anda başlıyor olabilir.
+
+- İzin, sitenin hesabıyla çalışan her şey için geçerlidir: programı, PHP'si ve zamanlanmış görevleri. Başka siteler bu izni kullanamaz.
+- Programı yeniden kurduğunuzda izin kalır, site silinince gider. Sitenin bir yedeğini geri yüklemek izni değiştirmez; yeni oluşturulan bir sitede kapalı başlar.
+- Sunucuda virüs tarayıcısı yoksa sayfa bunu söyler. Program normal çalışır; yönetici ClamAV'ı kurduğunda tarama kendiliğinden geçerli olur.
 
 ## Sertifika ve HTTPS {#https}
 

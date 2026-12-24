@@ -3,7 +3,7 @@ id: without-panel
 title: Den Server ohne CelikPanel betreiben
 roles: [admin]
 topics: []
-keywords: [Unabhängigkeit, eigenständig, systemd, nginx, postfix, bind, powerdns, cron, certbot, Lizenz, außerhalb, Mail-Sicherung, doveadm import, restic, unlock]
+keywords: [Unabhängigkeit, eigenständig, systemd, nginx, postfix, bind, powerdns, clamav, Virus, clamd, cron, certbot, Lizenz, außerhalb, Mail-Sicherung, doveadm import, restic, unlock]
 ---
 
 CelikPanel bedient den Server für Sie; Ihre Dienste gehören ihm nicht. Es sind die gewöhnlichen Dienste des Betriebssystems mit ihren üblichen Konfigurationsdateien, und Sie können sie mit den Standardwerkzeugen pflegen.
@@ -42,7 +42,17 @@ Auch die Virenprüfung der Mail läuft ohne das Panel weiter: Die Dienste `celik
 sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local
 ```
 
-Solange Mail geprüft wird, können nur root und die Gruppe `clamav` ClamAV erreichen. Fragt auch ein eigenes Programm von Ihnen ClamAV, fügen Sie das Konto dieses Programms der Gruppe hinzu und starten Sie das Programm neu.
+Solange Mail geprüft wird, können nur root und die Gruppe `clamav` ClamAV erreichen. Das Programm einer Website erhält seinen Weg dorthin auf seiner eigenen Seite: Setzen Sie das Häkchen bei **Dieses Programm darf hochgeladene Dateien auf Viren prüfen lassen** (siehe [Hochgeladene Dateien auf Viren prüfen lassen](guide:domains-websites#program-scan)). Fügen Sie das Konto einer Website nicht der Gruppe `clamav` hinzu: Wer in ihr ist, kann den Scanner anhalten oder ihn andere Dateien lesen lassen.
+
+Dieser Weg ist ein eigener Dienst, `celikpanel-virus-door`, und funktioniert ohne das Panel. Er lässt nur die Prüfung einer gesendeten Datei durch, und nur für die Konten, die in `/etc/celikpanel-virus-door/accounts` stehen, ein Name je Zeile; eine Änderung dort gilt sofort. Ein Programm, das außerhalb des Panels läuft, erhält denselben Weg: Fügen Sie den Namen seines Kontos in einer eigenen Zeile hinzu und lassen Sie das Programm bei `/run/celikpanel-virus-door/scan.sock` fragen. Das Panel ändert nur die Zeilen, die mit seinem Namen enden, und entfernt den Dienst, wenn der letzte Name weg ist. So sehen Sie, wie es um ihn steht, schalten ihn dauerhaft aus und wieder ein:
+
+```
+sudo systemctl status celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl disable --now celikpanel-virus-door.path celikpanel-virus-door.service
+sudo systemctl enable --now celikpanel-virus-door.path
+```
+
+Das Panel lässt ihn aus, wenn Sie ihn ausgeschaltet haben, und sagt das auf der Seite des Programms.
 
 Die Suche in Nachrichten ist der eigene Index des Mailservers und funktioniert ohne das Panel. So indexieren Sie, solange sie eingeschaltet ist, ein Postfach von Hand oder löschen seinen Index:
 

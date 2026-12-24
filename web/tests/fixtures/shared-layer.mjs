@@ -54,6 +54,9 @@ const alpha128LazyParts = {
   // lines on its Components entry are their own chunks with their own mounted tests (dbmanager-*-s3.test.mjs).
   '../dbmanager/DBManagerServerOffer': ['DBManagerServerOffer'],
   './dbmanager/DBManagerEntryLines': ['DBManagerEntryLines'],
+  // 24 Dec 2026: whether a site's program may ask the virus scanner is its own chunk with its own mounted test
+  // (program-virus-scan.test.mjs).
+  './ProgramVirusScan': ['ProgramVirusScan'],
 };
 
 // 13 December 2026: the database card's "Enter current password" window is its own chunk with its own mounted test

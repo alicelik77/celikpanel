@@ -1971,6 +1971,51 @@ export const routes: Record<string, Record<string, string>> = {
         'pacc.failed': 'No se guardó el acceso al panel.', // b1576456
         'pacc.impersonating': 'Ha entrado como otra cuenta; vuelva a la suya para cambiar el acceso al panel.', // 64510842
     },
+    programVirusScan: {
+        'progscan.title': 'Análisis de virus de los archivos subidos', // e0c56d36
+        'progscan.switch': 'Este programa puede hacer analizar los archivos subidos en busca de virus', // e6ef52f2
+        'progscan.off': 'Desactivado: el programa no puede acceder al antivirus de este servidor. Si lo consulta, se le rechaza al momento. Nada más cambia para él.', // 84a9ee2c
+        'progscan.on': 'Activado: el propio programa envía un archivo al antivirus y decide qué hacer con la respuesta. Esta opción por sí sola no analiza los archivos del sitio.', // 1d6699c4
+        'progscan.account': 'El permiso vale para todo lo que se ejecuta con la cuenta de este sitio web: su programa, su PHP y sus tareas programadas.', // e4ece23c
+        'progscan.restart': 'Al guardar, el programa se reinicia si está en marcha; deja de responder un momento.', // 61a012c2
+        'progscan.address': 'La dirección del antivirus', // 03077c88
+        'progscan.socket': 'Socket', // a06def07
+        'progscan.variable': 'El programa encuentra esta dirección en la variable {name}.', // 77e4fd22
+        'progscan.ownVariable': 'La variable {name} se puso a mano para este programa. Ese valor se mantiene y es el que usa el programa; guardar aquí no lo reinicia. Para usar la dirección de arriba, quite su valor.', // 541edbc8
+        'progscan.protocol': 'La dirección habla el protocolo de clamd: PING, VERSION e INSTREAM. Un archivo puede tener hasta {mb} MB; a uno mayor se le responde «size limit exceeded».', // 66c47699
+        'progscan.answers': 'El antivirus responde ({program}).', // dde73b39
+        'progscan.checking': 'Leyendo el análisis de virus…', // 4b14cc32
+        'progscan.unread': 'No se pudo leer si este programa puede consultar el antivirus. El programa funciona como antes.', // ac693ac9
+        'progscan.serverUnread': 'No se pudo leer lo que vale en el servidor; la elección de arriba es la guardada.', // 45063820
+        'progscan.again': 'Leer de nuevo', // d8cb92fa
+        'progscan.notApplied': 'La elección guardada todavía no vale en el servidor.', // 25b00698
+        'progscan.apply': 'Reintentar', // d8b8392e
+        'progscan.none': 'Este servidor no tiene antivirus, así que al programa se le responde «no disponible» al momento. El programa en sí funciona con normalidad. Cuando el administrador del servidor instale {program} en Componentes, valdrá por sí sola; aquí no hay que volver a guardar nada.', // 9ad95f4c
+        'progscan.install': 'Instalar {program}', // 3c07122f
+        'progscan.getsReady': 'El antivirus se está preparando ({program}). Responderá por sí solo dentro de un rato; usted no tiene que hacer nada. Hasta entonces, al programa se le responde «no disponible».', // 008b6505
+        'progscan.stopped': 'El antivirus no está en marcha ({program}), así que al programa se le responde «no disponible» al momento. El administrador del servidor lo inicia en su página de Componentes; aquí no hay que volver a guardar nada.', // 6c1cfbc9
+        'progscan.openScanner': 'Abrir la página de {program}', // 029ed118
+        'progscan.scannerUnknown': 'No se pudo leer ahora mismo si el antivirus responde.', // 63ecc65c
+        'progscan.doorOff': 'El acceso al antivirus se desactivó a mano en este servidor, así que el programa no puede llegar a él. El administrador del servidor vuelve a activarlo.', // ecc177b3
+        'progscan.doorClosed': 'El antivirus está en marcha, pero el acceso a él no responde. Se vuelve a iniciar por sí solo cada pocos segundos; si esta línea sigue aquí, el administrador del servidor mira la causa.', // ac0916bd
+        'progscan.asRoot': 'Ejecute en el servidor:', // 2138f375
+        'progscan.progress': 'Análisis de virus de los archivos subidos · {name}', // e0cc38e3
+        'progscan.step.save': 'Guardando la elección', // 34706d9f
+        'progscan.step.server': 'Aplicándola en el servidor', // ecd754f3
+        'progscan.step.restart': 'Reiniciando el programa si está en marcha', // d894aef2
+        'progscan.done.on': 'El programa ya puede consultar el antivirus.', // d56a48a8
+        'progscan.done.off': 'El programa ya no puede acceder al antivirus.', // 372ef874
+        'progscan.done.restarted': 'Se reinició.', // 1392b31f
+        'progscan.lost': 'El servidor no respondió. La página se vuelve a leer y muestra la elección guardada.', // 997f2c44
+        'err.PROGRAM_VIRUS_SCAN': 'La elección no se guardó. La página muestra lo que está guardado ahora.', // e32daf4d
+        'err.PROGRAM_VIRUS_SCAN.invalid_request': 'La elección no se guardó: la solicitud estaba incompleta. Recargue la página y guarde de nuevo.', // 6063c8fb
+        'err.PROGRAM_VIRUS_SCAN.not_allowed': 'La elección no se guardó: solo el administrador del servidor puede cambiarla.', // d1ad14f7
+        'err.PROGRAM_VIRUS_SCAN.no_program': 'La elección no se guardó: este sitio web ya no tiene programa.', // cf0b2ae3
+        'err.PROGRAM_VIRUS_SCAN.busy': 'La elección no se guardó: otra operación de este programa sigue en curso. Termina por sí sola; guarde de nuevo después.', // 8ce6f439
+        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'La elección está guardada, pero el servidor no respondió, así que no se sabe si ya vale allí. La página lo indica y muestra «Reintentar».', // 25de03fb
+        'err.PROGRAM_VIRUS_SCAN.server_refused': 'La elección está guardada, pero el servidor no pudo aplicarla. La página muestra «Reintentar»; si vuelve a fallar, avise al administrador del servidor.', // 4bec7625
+        'err.PROGRAM_VIRUS_SCAN.restart': 'La elección está guardada y vale en el servidor, pero el programa no se pudo reiniciar, así que todavía no conoce el cambio. Reinícielo con su propio botón.', // e9e6b5f2
+    },
     saveWords: {
         'pendingOne': '1 cambio sin guardar. Nada cambia hasta que pulse Guardar.', // 8580bb2b
         'pending': '{n} cambios sin guardar. Nada cambia hasta que pulse Guardar.', // 87b5907e

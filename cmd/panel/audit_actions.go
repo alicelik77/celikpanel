@@ -185,6 +185,7 @@ var auditActionNames = []string{
 	"domain.git.key",
 	"domain.git.settings",
 	"domain.node.env",
+	"domain.program.virus_scan",
 	"domain.protect.add",
 	"domain.protect.remove",
 	"domain.protect.user.add",

@@ -78,6 +78,8 @@ var siteStepExceptions = map[string]string{
 	"GetPHPPoolConfig":                "reads the pool named by the site id",
 	"SetAppUnitSuspensionV1":          "acts on the unit named by the site id",
 	"SetEmergencyAppLockV1":           "acts on the unit named by the site id",
+	"SyncVirusDoorV1":                 "writes root's own list and unit drop-ins by the account's and the unit's names (virus_door.go); nothing in the site is touched",
+	"VirusDoorStateV1":                "reads the same list and unit",
 	"SitePageCacheClearV1":            "clears the cache folder named by the site id",
 	"ListBackups":                     "the backup store, keyed by the subscription's and the domain's ids",
 	"ReadBackupChunk":                 "the backup store, keyed by the subscription's and the domain's ids",

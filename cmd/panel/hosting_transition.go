@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/nodesite"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -652,6 +653,7 @@ func (p *Panel) applyHostingApp(ctx context.Context, state hostingRuntimeState, 
 	request.Trigger = trigger
 	request.RecordedSHA256 = p.recordedSiteFileSHA256(ctx, state.SiteID, transport.SiteFileKindAppUnit)
 	site := siteFileSite{SiteID: state.SiteID, DomainID: state.DomainID, Domain: state.DomainName, ProjectType: state.ProjectType}
+	p.virusDoorBeforeStart(ctx, state.SiteID, transport.VirusDoorProgram{Domain: state.DomainName, DomainID: state.DomainID, Unit: nodesite.UnitName(state.SiteID)})
 	_, err := p.applyAppUnit(ctx, site, request)
 	return err
 }
@@ -677,6 +679,7 @@ func (p *Panel) removeHostingApp(ctx context.Context, siteID int) error {
 	if response.Error != "" {
 		return fmt.Errorf("remove application unit rejected: %s", response.Error)
 	}
+	p.virusDoorAfterRemoval(ctx, siteID)
 	return nil
 }
 

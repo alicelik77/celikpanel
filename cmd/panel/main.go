@@ -388,6 +388,10 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 		// alpha.128: the Node.js site's environment variables. Not mapped
 		// for additional users: the values are the owner's secrets.
 		match.kind, match.methods = "app-env", getPost
+	case "program/virus-scan":
+		// beta.10: may the site's program ask the virus scanner. Not mapped
+		// for additional users, like the program's other settings.
+		match.kind, match.methods = "program-virus-scan", []string{http.MethodGet, http.MethodPut}
 	case "php":
 		match.kind, match.methods = "php", getPost
 	case "php/pool":
@@ -813,6 +817,8 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainWebSettings(w, r, match.domainID, match.kind)
 	case "app-env":
 		p.handleDomainNodeEnv(w, r, match.domainID)
+	case "program-virus-scan":
+		p.handleProgramVirusScan(w, r, match.domainID)
 	case "web-settings-cache-clear":
 		p.handleDomainPageCacheClear(w, r, match.domainID)
 	case "logs-retention":
@@ -1709,6 +1715,9 @@ func main() {
 	// would race the handlers that read it).
 	reachHeldPorts = panel.readReachHeld
 	panel.startReachStep()
+	// beta.10: the programs' door to the virus scanner, brought to this
+	// release and to the records (program_virus_scan.go).
+	panel.startVirusDoorStep()
 	// 8 Dec 2026: the VPN's forward filter brought to a server that already
 	// runs the VPN, once after the start (vpn_forward_filter.go).
 	panel.startVPNForwardFilter()

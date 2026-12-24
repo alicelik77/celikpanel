@@ -110,5 +110,6 @@ export const trSiteFeaturesScreens: Record<SiteFeaturesScreenKey, string> = {
     'dashboard.audit.action.domain.git.key': 'bir site için yayın anahtarı yaptı',
     'dashboard.audit.action.domain.git.deploy': 'bir sitenin Git yayınını başlattı',
     'dashboard.audit.action.domain.node.env': 'bir Node.js sitesinin ortam değişkenlerini değiştirdi',
+    'dashboard.audit.action.domain.program.virus_scan': 'bir sitenin programının virüs tarayıcısına sorma iznini değiştirdi',
     'dashboard.audit.action.nginx.directives.offer': 'ek nginx yönergelerinin sunulup sunulmadığını değiştirdi',
 };

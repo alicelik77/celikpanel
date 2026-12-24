@@ -1971,6 +1971,51 @@ export const routes: Record<string, Record<string, string>> = {
         'pacc.failed': 'Der Zugriff auf das Panel wurde nicht gespeichert.', // b1576456
         'pacc.impersonating': 'Sie sind als ein anderes Konto angemeldet; kehren Sie zu Ihrem eigenen Konto zurück, um den Zugriff auf das Panel zu ändern.', // 64510842
     },
+    programVirusScan: {
+        'progscan.title': 'Virenprüfung hochgeladener Dateien', // e0c56d36
+        'progscan.switch': 'Dieses Programm darf hochgeladene Dateien auf Viren prüfen lassen', // e6ef52f2
+        'progscan.off': 'Aus: Das Programm erreicht den Virenscanner dieses Servers nicht. Fragt es ihn, wird es sofort abgewiesen. Sonst ändert sich für das Programm nichts.', // 84a9ee2c
+        'progscan.on': 'Ein: Das Programm schickt eine Datei selbst an den Scanner und entscheidet selbst, was es mit der Antwort macht. Dieser Schalter allein prüft die Dateien der Website nicht.', // 1d6699c4
+        'progscan.account': 'Die Erlaubnis gilt für alles, was mit dem Konto dieser Website läuft: ihr Programm, ihr PHP und ihre geplanten Aufgaben.', // e4ece23c
+        'progscan.restart': 'Beim Speichern wird das Programm neu gestartet, falls es läuft; es antwortet einen Moment lang nicht.', // 61a012c2
+        'progscan.address': 'Die Adresse des Scanners', // 03077c88
+        'progscan.socket': 'Socket', // a06def07
+        'progscan.variable': 'Das Programm findet diese Adresse in der Variablen {name}.', // 77e4fd22
+        'progscan.ownVariable': 'Die Variable {name} wurde für dieses Programm von Hand gesetzt. Dieser Wert bleibt, und das Programm verwendet ihn; Speichern startet es hier nicht neu. Um die Adresse oben zu verwenden, entfernen Sie Ihren Wert.', // 541edbc8
+        'progscan.protocol': 'Die Adresse spricht das clamd-Protokoll: PING, VERSION und INSTREAM. Eine Datei darf höchstens {mb} MB haben; eine größere wird mit „size limit exceeded“ beantwortet.', // 66c47699
+        'progscan.answers': 'Der Scanner antwortet ({program}).', // dde73b39
+        'progscan.checking': 'Virenprüfung wird gelesen…', // 4b14cc32
+        'progscan.unread': 'Ob dieses Programm den Virenscanner fragen darf, konnte nicht gelesen werden. Das Programm läuft wie zuvor.', // ac693ac9
+        'progscan.serverUnread': 'Was auf dem Server gilt, konnte nicht gelesen werden; die Auswahl oben ist die gespeicherte.', // 45063820
+        'progscan.again': 'Erneut lesen', // d8cb92fa
+        'progscan.notApplied': 'Die gespeicherte Auswahl gilt auf dem Server noch nicht.', // 25b00698
+        'progscan.apply': 'Erneut versuchen', // d8b8392e
+        'progscan.none': 'Dieser Server hat keinen Virenscanner; das Programm erhält deshalb sofort die Antwort „nicht verfügbar“. Das Programm selbst funktioniert normal. Sobald der Administrator des Servers {program} unter Komponenten installiert, gilt die Auswahl von selbst; hier muss nichts erneut gespeichert werden.', // 9ad95f4c
+        'progscan.install': '{program} installieren', // 3c07122f
+        'progscan.getsReady': 'Der Scanner wird vorbereitet ({program}). Er antwortet in einer Weile von selbst; Sie müssen nichts tun. Bis dahin erhält das Programm die Antwort „nicht verfügbar“.', // 008b6505
+        'progscan.stopped': 'Der Scanner läuft nicht ({program}); das Programm erhält deshalb sofort die Antwort „nicht verfügbar“. Der Administrator des Servers startet ihn auf seiner Seite unter Komponenten; hier muss nichts erneut gespeichert werden.', // 6c1cfbc9
+        'progscan.openScanner': 'Seite von {program} öffnen', // 029ed118
+        'progscan.scannerUnknown': 'Ob der Scanner antwortet, konnte gerade nicht gelesen werden.', // 63ecc65c
+        'progscan.doorOff': 'Der Weg zum Scanner wurde auf diesem Server von Hand ausgeschaltet; das Programm erreicht ihn deshalb nicht. Der Administrator des Servers schaltet ihn wieder ein.', // ecc177b3
+        'progscan.doorClosed': 'Der Scanner läuft, aber der Weg zu ihm antwortet nicht. Er wird alle paar Sekunden von selbst neu gestartet; bleibt diese Zeile stehen, sieht der Administrator des Servers nach der Ursache.', // ac0916bd
+        'progscan.asRoot': 'Auf dem Server ausführen:', // 2138f375
+        'progscan.progress': 'Virenprüfung hochgeladener Dateien · {name}', // e0cc38e3
+        'progscan.step.save': 'Auswahl wird gespeichert', // 34706d9f
+        'progscan.step.server': 'Auswahl wird auf dem Server angewendet', // ecd754f3
+        'progscan.step.restart': 'Programm wird neu gestartet, falls es läuft', // d894aef2
+        'progscan.done.on': 'Das Programm darf jetzt den Virenscanner fragen.', // d56a48a8
+        'progscan.done.off': 'Das Programm erreicht den Virenscanner nicht mehr.', // 372ef874
+        'progscan.done.restarted': 'Es wurde neu gestartet.', // 1392b31f
+        'progscan.lost': 'Der Server hat nicht geantwortet. Die Seite wird erneut gelesen und zeigt die gespeicherte Auswahl.', // 997f2c44
+        'err.PROGRAM_VIRUS_SCAN': 'Die Auswahl wurde nicht gespeichert. Die Seite zeigt, was jetzt gespeichert ist.', // e32daf4d
+        'err.PROGRAM_VIRUS_SCAN.invalid_request': 'Die Auswahl wurde nicht gespeichert: Die Anfrage war unvollständig. Laden Sie die Seite neu und speichern Sie erneut.', // 6063c8fb
+        'err.PROGRAM_VIRUS_SCAN.not_allowed': 'Die Auswahl wurde nicht gespeichert: Nur der Administrator des Servers kann sie ändern.', // d1ad14f7
+        'err.PROGRAM_VIRUS_SCAN.no_program': 'Die Auswahl wurde nicht gespeichert: Diese Website hat kein Programm mehr.', // cf0b2ae3
+        'err.PROGRAM_VIRUS_SCAN.busy': 'Die Auswahl wurde nicht gespeichert: Ein anderer Vorgang dieses Programms läuft noch. Er endet von selbst; speichern Sie danach erneut.', // 8ce6f439
+        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'Die Auswahl ist gespeichert, aber der Server hat nicht geantwortet; deshalb ist nicht bekannt, ob sie dort schon gilt. Die Seite sagt das und zeigt „Erneut versuchen“.', // 25de03fb
+        'err.PROGRAM_VIRUS_SCAN.server_refused': 'Die Auswahl ist gespeichert, aber der Server konnte sie nicht umsetzen. Auf der Seite steht „Erneut versuchen“; schlägt es wieder fehl, sagen Sie es dem Administrator des Servers.', // 4bec7625
+        'err.PROGRAM_VIRUS_SCAN.restart': 'Die Auswahl ist gespeichert und gilt auf dem Server, aber das Programm konnte nicht neu gestartet werden und kennt die Änderung daher noch nicht. Starten Sie es mit seiner eigenen Schaltfläche neu.', // e9e6b5f2
+    },
     saveWords: {
         'pendingOne': '1 Änderung nicht gespeichert. Es ändert sich nichts, bis Sie auf „Speichern“ klicken.', // 8580bb2b
         'pending': '{n} Änderungen nicht gespeichert. Es ändert sich nichts, bis Sie auf „Speichern“ klicken.', // 87b5907e

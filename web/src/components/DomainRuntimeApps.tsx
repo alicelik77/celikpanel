@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ClipboardPaste, Cpu, ExternalLink, KeyRound, Loader2, Play, Plus, RefreshCw, Rocket, RotateCw, ScrollText, Settings2, Square, Trash2, X } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -46,6 +46,8 @@ import { useSaveWords } from './kit/save/words';
 import { answerWasLost } from '../lib/requestIdentity';
 import { CopyCommand } from './CopyCommand';
 import type { Place } from './domain/sections';
+
+const ProgramVirusScan = lazy(() => import('./ProgramVirusScan').then((module) => ({ default: module.ProgramVirusScan })));
 
 // The domain's "Programs" tab (alpha.119, docs/RUNTIME-APPS.md): a program the
 // customer uploads (Go, Rust, any program for this server) or a Python web app
@@ -615,7 +617,10 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload, 
                 </p>
             )}
             {app ? (
-                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} jitAsk={jitAsk} jit={jit} ops={ops} />
+                <>
+                    <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} jitAsk={jitAsk} jit={jit} ops={ops} />
+                    <Suspense fallback={null}><ProgramVirusScan domainId={upload.domainId} domainName={view.domain} /></Suspense>
+                </>
             ) : !blocker ? (
                 <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
                     <div className="font-semibold text-fg">{t(python ? 'runtime.python.create' : 'runtime.create.title')}</div>

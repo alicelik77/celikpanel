@@ -219,6 +219,11 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		// gone. A failure here is logged; the first unit of the site that needs
 		// them writes them again or refuses plainly.
 		createUser: func(username, home, password string) (bool, error) {
+			// A list the server's owner edits may still name a deleted
+			// account: a new site never finds itself on it (virus_door.go).
+			if err := forgetVirusDoorAccount(username); err != nil {
+				return false, fmt.Errorf("the list of accounts that may ask the virus scanner: %w", err)
+			}
 			made, err := a.userManager.CreateUser(username, home, password)
 			if err == nil {
 				if verr := prepareSiteAccountView(username); verr != nil {
@@ -232,6 +237,9 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			return made, err
 		},
 		deleteUser: func(username string) error {
+			if err := forgetVirusDoorAccount(username); err != nil {
+				return fmt.Errorf("the list of accounts that may ask the virus scanner: %w", err)
+			}
 			err := a.userManager.DeleteUser(username)
 			// R7: the same after userdel.
 			defer repairAccountViews("site account deleted")

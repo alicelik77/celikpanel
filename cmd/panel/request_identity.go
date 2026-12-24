@@ -346,6 +346,8 @@ func requestIdentityRouteFor(r *http.Request) (requestIdentityRoute, bool) {
 			return requestIdentityRouteWebSettings, true
 		case "app-env":
 			return requestIdentityRouteNodeEnv, true
+		case "program-virus-scan":
+			return requestIdentityRouteProgramVirusScan, true
 		case "web-settings-cache-clear":
 			return requestIdentityRoutePageCacheClear, true
 		case "logs-retention":

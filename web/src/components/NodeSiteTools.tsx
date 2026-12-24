@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { KeyRound, Play, Plus, Trash2 } from 'lucide-react';
 import { Button, inputClass } from './ui';
 import { PasswordInput } from './PasswordInput';
@@ -14,6 +14,8 @@ import { SaveBar, changedRowClass } from './kit/save/SaveBar';
 import { useLeaveGuard } from './kit/save/leaveGuard';
 import { useSaveRun } from './kit/save/saveRun';
 import { useSaveWords } from './kit/save/words';
+
+const ProgramVirusScan = lazy(() => import('./ProgramVirusScan').then((module) => ({ default: module.ProgramVirusScan })));
 
 // A Node.js site's environment variables and package scripts (alpha.128,
 // PLESK-GAP G19), on its Hosting tab once the application runs in the site
@@ -75,6 +77,7 @@ export function NodeSiteTools({ domainId, domainName }: { domainId: number; doma
     return (
         <div className="space-y-4">
             <NodeEnv domainId={domainId} domainName={domainName} />
+            <Suspense fallback={null}><ProgramVirusScan domainId={domainId} domainName={domainName} /></Suspense>
             <NodeScripts domainId={domainId} domainName={domainName} />
         </div>
     );

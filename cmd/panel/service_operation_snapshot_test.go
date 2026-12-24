@@ -1441,6 +1441,8 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse a program's virus scan switch (migration 91).
+        DROP TABLE program_virus_scan;
         -- Reverse the language of an account (migration 90).
         ALTER TABLE users DROP COLUMN language;
         -- Reverse the ready plans (migration 89).
