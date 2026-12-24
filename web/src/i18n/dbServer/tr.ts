@@ -138,7 +138,6 @@ export const trDbServer: Record<DbServerKey, string> = {
     'dbacc.intro': 'CelikPanel veritabanı ekleyip silerken bu hesabı kullanır. Kaldırılırsa panelden veritabanı eklenemez; var olan veritabanları ve siteler çalışmaya devam eder.',
     'dbacc.recorded': 'parolanın açılması Denetim günlüğüne yazılır',
     'dbacc.port': 'port {port}',
-    'dbacc.reading': 'CelikPanel’in hesabı okunuyor…',
     'dbacc.unread': 'CelikPanel’in bu hizmetteki hesabı şu an okunamadı. Hiçbir şey değişmedi.',
     'dbacc.retry': 'Tekrar dene',
     'dbacc.show': 'Parolayı göster',

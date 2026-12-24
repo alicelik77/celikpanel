@@ -568,7 +568,7 @@ const table = [
   {
     screen: 'Accounts (the plans an account is created with)', Component: UsersPage,
     read: '/api/v1/plans',
-    negative: ['users.form.noPlan'],
+    negative: [],
     checking: '', unknown: 'users.plansUnknown',
     known: null,
     alsoDisabled: 'users.add',
@@ -1281,7 +1281,7 @@ test('Settings: a certificate request whose poll gets no answer is never called 
   try {
     await mount(Settings);
     await act(async () => { await settled(); await settled(); });
-    assert.ok(!has('panelCert.failed') && !has('panelCert.failedDetail') && !has('panelCert.failedPlain') && !has('panelCert.failedTechnical'));
+    assert.ok(!has('panelCert.failed') && !has('panelCert.failedPlain') && !has('panelCert.failedTechnical'));
     assert.deepEqual(globalThis.currentTest.toasts.filter(([kind]) => kind === 'error'), []);
     assert.ok(buttons('panelCert.issu').every((node) => node.props.disabled), 'a second request is offered while the first is not known');
     assert.ok(globalThis.localStorage.getItem('celikpanel.panel-certificate-operation.v1'), 'the exact request was forgotten');
@@ -1871,7 +1871,7 @@ test('every text of the three states exists in both languages, and the could-not
     'databases.deleteDatabase',
     // The second batch: sentences that are not a row's checking or could-not-check line.
     'common.resultUnknown', 'settings.2fa.resultUnknown', 'panelCert.notReadable', 'panelCert.unconfirmed', 'panelCert.notRecorded',
-    'panelCert.failedDetail', 'panelCert.failedPlain', 'panelCert.failedTechnical', 'panelCert.checkAgain', 'panelCert.openSecure', 'panelCert.reopen.title',
+    'panelCert.failedPlain', 'panelCert.failedTechnical', 'panelCert.checkAgain', 'panelCert.openSecure', 'panelCert.reopen.title',
     'panelCert.reopen.body', 'panelCert.reopen.reload', 'panelCert.reopen.stay', 'panelCert.reopen.stayed', 'plans.checking',
     'files.contentUnknown', 'files.uploadUnreadable', 'ssl.rereading', 'import.checkingSubs', 'import.noSubs', 'import.inspectUnanswered',
     'import.runAgain', 'import.unknown.title', 'import.unknown.body', 'import.unknown.check', 'import.unknown.checkAgain',

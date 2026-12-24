@@ -101,7 +101,7 @@ for (const locale of ['en', 'tr']) {
                 tree = Renderer.create(React.createElement('div', null,
                     React.createElement(BlockingProblems, { id: 'demo-problems', problems: [{ code: 'demo_code:detail', what: 'What is wrong.', todo: 'Do this.', fix: { label: 'Fix it', onFix: () => { fixed++; } } }, { code: 'second', what: 'Second.', todo: 'Run sudo true.' }] }),
                     React.createElement('ul', { 'data-long-list': '' }, React.createElement('li', null, 'a long list')),
-                    React.createElement(BlockedReason, { id: 'demo-reason', target: 'demo-problems', text: c['problem.blocked.many'].replace('{count}', '2') }),
+                    React.createElement(BlockedReason, { id: 'demo-reason', target: 'demo-problems', text: c['setup.problem.blocked.many'].replace('{count}', '2') }),
                     React.createElement('button', { disabled: true, 'aria-describedby': 'demo-reason' }, 'Save')));
             });
             const page = textOf(tree.toJSON());
@@ -115,7 +115,7 @@ for (const locale of ['en', 'tr']) {
             // The disabled button is described by the visible reason.
             const reason = tree.root.findByProps({ id: 'demo-reason' });
             assert.equal(tree.root.findByProps({ 'aria-describedby': 'demo-reason' }).props.disabled, true);
-            assert.ok(textOf(reason).includes(fill(c['problem.blocked.many'], { count: 2 })));
+            assert.ok(textOf(reason).includes(fill(c['setup.problem.blocked.many'], { count: 2 })));
             await act(async () => reason.findByType('button').props.onClick());
             assert.deepEqual(focused, [['scroll', 'demo-problems', 'start'], ['focus', 'demo-problems']]);
             await act(async () => tree.root.findByProps({ 'data-problem-fix': 'demo_code:detail' }).props.onClick());

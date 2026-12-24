@@ -154,7 +154,6 @@ export const enDbServer = {
     'dbacc.intro': 'CelikPanel uses this account to add and delete databases. If it is removed, no database can be added from the panel; existing databases and websites keep working.',
     'dbacc.recorded': 'showing its password is written to the audit log',
     'dbacc.port': 'port {port}',
-    'dbacc.reading': 'Reading CelikPanel’s account…',
     'dbacc.unread': 'CelikPanel’s account on this service could not be read just now. Nothing was changed.',
     'dbacc.retry': 'Try again',
     'dbacc.show': 'Show password',

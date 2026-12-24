@@ -22,7 +22,6 @@ export const trComponentPagesScreens: Record<ComponentPagesScreenKey, string> = 
     'component.phpTool.cause.check_unreadable': 'PHP-FPM {version}, CelikPanel’in denetim dosyasını açamadı (HTTP {status}); Yeniden denetle dosyayı PHP-FPM’in okuyabileceği izinlerle yeniden koyar',
     'component.phpTool.cause.asset_unreadable': 'sayfası yanıt verdi, ama stil dosyası stil dosyası olarak gelmedi (HTTP {status}); düzeni olmadan açılırdı',
     'component.phpTool.cause.said': ' (sunucunun söylediği: {detail})',
-    'svc.coreService': 'Temel servis',
     'svc.notInstalled': 'Kurulu değil',
     'svc.notInstalledHint': '{name} bu sunucuda kurulu değil.',
     'svc.notCheckedHint': '{name} bileşenine bu sunucuda henüz bakılmadı; kurulu olup olmadığı bilinmiyor. Gerçekte ne olduğunu görmek için bir kontrol çalıştırın.',
@@ -37,7 +36,6 @@ export const trComponentPagesScreens: Record<ComponentPagesScreenKey, string> = 
     'svc.actionFailed': 'İşlem tamamlanamadı.',
     'svc.install': '{name} kur',
     'svc.installing': 'Kuruluyor… bir dakika sürebilir',
-    'svc.installed': '{name} kuruldu ve başlatıldı.',
 
     'postfix.tab.queue': 'Mail kuyruğu',
     'postfix.tab.logs': 'Mail logları',
@@ -114,7 +112,6 @@ export const trComponentPagesScreens: Record<ComponentPagesScreenKey, string> = 
     'mariadb.tip.logs': 'Servis başlamazsa hata günlüklerini kontrol edin.',
 
     'vsftpd.configTitle': 'FTP yapılandırması',
-    'vsftpd.configSoon': 'Panel içi FTP yapılandırması yakında geliyor.',
 
     'component.overview': 'Genel bakış',
     'component.kind': 'Tür',

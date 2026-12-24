@@ -30,7 +30,6 @@ export const enPasswordsScreens = {
     'pw.need.needs_upper': 'an uppercase letter',
     'pw.need.needs_lower': 'a lowercase letter',
     'pw.need.needs_special': 'a special character (for example - _ . !)',
-    'pw.mismatch': 'The two passwords are not the same.',
     // The server's refusal: the same sentences as passwordpolicy.Message.
     'err.PASSWORD_WEAK': 'Password does not meet the rule. Nothing was changed.',
     'err.PASSWORD_WEAK.invalid_text': 'Password cannot contain line breaks, tabs or other control characters. Nothing was changed.',

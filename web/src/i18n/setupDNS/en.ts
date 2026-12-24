@@ -2,11 +2,8 @@
 export const enSetupDNS = {
     "setup.blocker.mailEnrollmentBusy": "Mail renewal is running. Wait for it to finish, then review this setup plan again.",
     "setup.blocker.mailEnrollment": "Independent mail renewal could not be verified. The administrator must check the renewal service, timer settings and Panel/Agent build match, then review the plan again.",
-    "setup.infrastructure.title": "DNS for server addresses",
-    "setup.infrastructure.peerMail": "Paired server’s mail host name (optional)",
     "setup.infrastructure.peerMailOwnName": "The paired server’s mail host name must be its own name. It cannot be this server’s panel, mail or nameserver name, or the zone itself. Correct the name, then review the plan again.",
     "setup.infrastructure.peerMailOutsideZone": "The paired server’s mail host name must end with the DNS zone being prepared. Correct the name or leave it empty and add the record where that name is managed, then review the plan again.",
-    "setup.infrastructure.secondaryHelp": "This backup DNS server receives its DNS zones from {primary}. Prepare {name} → {ip} as an A record on that main DNS server; if you use its setup wizard, include this hostname as the backup DNS server’s panel hostname. This server verifies the public record before requesting its certificate. Native zone transfer does not require a remote panel.",
     "setup.infrastructure.reviewTitle": "Server address DNS records",
     "setup.infrastructure.reviewHelp": "These are infrastructure records for this setup. Matching records are kept; additions are shown below. Existing websites, mailboxes and unrelated DNS records are preserved. Conflicting owner changes require a new review.",
     "setup.infrastructure.recordName": "Name",

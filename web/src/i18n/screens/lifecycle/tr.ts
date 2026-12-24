@@ -32,8 +32,6 @@ export const trLifecycleScreens: Record<LifecycleScreenKey, string> = {
     'life.repo.state.unknown': 'Bu deponun kendi bileşeniyle sınırlı olup olmadığı bilinmiyor: bu sunucunun Agent’ı bunu bildirmiyor.',
     'life.repo.reason.lists_unreadable': 'Sınırlanamadı, çünkü apt bu deponun paket listesini henüz indirmedi. Sunucu yöneticisi sudo apt-get update çalıştırır, sonra Sınırla’ya yeniden basar.',
     'life.repo.reason.write_failed': 'Sınırlanamadı: kural dosyası yazılamadı ({detail}). Hiçbir şey değiştirilmedi. Yeniden denemek için Sınırla’ya basın.',
-    'life.repo.confine': 'Sınırla',
-    'life.repo.confining': 'Sınırlanıyor…',
     'life.repo.confineFailed': 'Depo sınırlanamadı. Hiçbir şey değiştirilmedi. Tekrar deneyin; nedeni bilindiğinde kart söyler.',
     'life.repo.kept': 'Bu depodan kurulmuş ve onu izlemeye devam eden, yani güncellemelerini almayı sürdüren paketler ({count}): {names}.',
     'life.repo.keptMore': '{names} ve {more} paket daha',

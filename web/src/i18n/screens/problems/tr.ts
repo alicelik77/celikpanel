@@ -18,8 +18,6 @@ export const trProblemsScreens: Record<ProblemsScreenKey, string> = {
     "kit.detail.adminOnly": "Sunucunun verdiği ayrıntıyı sunucu yöneticisi görebilir.",
     "problem.failedBecause": "{sentence}. Sunucunun yanıtı: {reason}",
     "problem.show": "Göster",
-    "problem.blocked.one": "Henüz devam edilemiyor: yukarıda 1 sorun var.",
-    "problem.blocked.many": "Henüz devam edilemiyor: yukarıda {count} sorun var.",
 
     "setup.problem.title.one": "Kurulum henüz başlatılamıyor: 1 sorun",
     "setup.problem.title.many": "Kurulum henüz başlatılamıyor: {count} sorun",

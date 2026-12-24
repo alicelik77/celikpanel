@@ -23,7 +23,6 @@ export const trWebmailAddressScreens: Record<WebmailAddressScreenKey, string> = 
     'life.addr.notManaged': 'Web sunucusunda bu ad için CelikPanel’in yazmadığı ya da elle değiştirilmiş bir yapılandırma var. CelikPanel ona dokunmaz. Kim işlem yapar: sunucu sahibi, sunucuda.',
     'life.addr.change': 'Adresi değiştir…',
     'life.addr.remove': 'Adresi kaldır…',
-    'life.addr.setAgain': 'Yeniden kur',
     'life.addr.hostLabel': 'Web postası için ana makine adı',
     'life.addr.hostHint': 'Yalın bir ana makine adı; örneğin mail.example.com. https:// ve yol olmadan.',
     'life.addr.check': 'Denetle',

@@ -492,7 +492,7 @@ test('the screens of the third batch read through the shared layer and are off t
 const freshScan = () => ({ ...good['/api/v1/managed-services'], scanned_at: new Date().toISOString() });
 const dashboard = () => React.createElement(Dashboard);
 const statusLabels = () => tree.root.findAll((node) => node.props.role === 'status' && typeof node.type === 'string').map((node) => node.props['aria-label']);
-const CLAIMS = ['dashboard.fwOffItem', 'dashboard.fwPersistenceItem', 'dashboard.attentionNone', 'dashboard.attentionNoneUnchecked', 'dashboard.allGood'];
+const CLAIMS = ['dashboard.fwOffItem', 'dashboard.fwPersistenceItem', 'dashboard.attentionNone', 'dashboard.attentionNoneUnchecked'];
 const AGENT_ERROR_AS_200 = () => answer({ error: 'agent unavailable' });
 const attentionReads = ['/api/v1/firewall', '/api/v1/dashboard', '/api/v1/domains', '/api/v1/managed-services'];
 

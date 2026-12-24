@@ -45,7 +45,6 @@ export const trRefusalsScreens: Record<RefusalsScreenKey, string> = {
     "ddb.type": "Veritabanı motoru",
     "ddb.password": "Parola",
     "ddb.passwordPlaceholder": "Güçlü bir parola",
-    "ddb.user": "Kullanıcı:",
     "ddb.createdAt": "Oluşturulma:",
     "ddb.namePasswordRequired": "Bir ad ve parola girin.",
     "ddb.created": "{name} veritabanı oluşturuldu",
