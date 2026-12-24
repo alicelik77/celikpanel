@@ -108,9 +108,10 @@ server taken before the update.
   [beta.9](RELEASE-NOTES-v0.1.0-beta.9.md#known-limits).
 - **The virus switch counts for everything that runs with the website's
   account:** its program, its PHP and its scheduled tasks. The page says so.
-- **One file at a time is scanned for each website.** Others wait their turn for
-  a short while; a program that sends many at once gets an error for some of
-  them and has to ask again.
+- **One file at a time is scanned for each website,** and two can be sent. Others
+  wait their turn for a short while; a program that sends many at once gets an
+  error for some of them and has to ask again. All websites together have one
+  scan for every two processors of the server, at least one and four at most.
 - **Some ClamAV libraries do not fit:** the program has to send the file itself
   (`INSTREAM`); a library that sends only the file's path is refused.
 - **Where mail is not scanned,** for example on a server without a mail server,

@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4187",
+        "cite": "docs/DECISIONS.md:4195",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -921,7 +921,7 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:494",
+        "cite": "docs/DECISIONS.md:502",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
@@ -991,7 +991,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4406",
+        "cite": "docs/DECISIONS.md:4414",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1171,11 +1171,11 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:494",
+        "cite": "docs/DECISIONS.md:502",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
-        "cite": "docs/DECISIONS.md:495",
+        "cite": "docs/DECISIONS.md:503",
         "says": "Release candidates are tried on Debian and Ubuntu only."
       },
       {
@@ -1263,7 +1263,7 @@
     ],
     "front.who.own.text": [
       {
-        "cite": "docs/guide/en/10-domains-websites.md:74",
+        "cite": "docs/guide/en/10-domains-websites.md:75",
         "says": "A free certificate renews by itself"
       },
       {
@@ -1517,7 +1517,7 @@
     ],
     "front.data.text": [
       {
-        "cite": "docs/DECISIONS.md:516",
+        "cite": "docs/DECISIONS.md:524",
         "says": "owner's separate Go program CelikDBManager"
       },
       {
@@ -1679,7 +1679,7 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:494",
+        "cite": "docs/DECISIONS.md:502",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
@@ -1733,27 +1733,27 @@
     ],
     "home.description": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       }
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:760",
+        "cite": "docs/DECISIONS.md:768",
         "says": "1. One flat price per server"
       }
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
@@ -1769,31 +1769,31 @@
     ],
     "licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1687",
+        "cite": "docs/DECISIONS.md:1695",
         "says": "D-039 · One successful license check"
       }
     ],
     "licence.ends.text": [
       {
-        "cite": "docs/DECISIONS.md:873",
+        "cite": "docs/DECISIONS.md:881",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:876",
+        "cite": "docs/DECISIONS.md:884",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "docs/DECISIONS.md:877",
+        "cite": "docs/DECISIONS.md:885",
         "says": "The server keeps working"
       }
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1803,27 +1803,27 @@
     ],
     "pricing.h1": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.title": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       },
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1833,11 +1833,11 @@
     ],
     "pricing.def": [
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       },
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1847,13 +1847,13 @@
     ],
     "pricing.get.features.text": [
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       }
     ],
     "pricing.get.unlimited.text": [
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       }
     ],
@@ -1865,7 +1865,7 @@
     ],
     "pricing.get.start.text": [
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       }
     ],
@@ -1887,33 +1887,33 @@
     ],
     "pricing.licence.check.text": [
       {
-        "cite": "docs/DECISIONS.md:1687",
+        "cite": "docs/DECISIONS.md:1695",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1687",
+        "cite": "docs/DECISIONS.md:1695",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.ends.sites": [
       {
-        "cite": "docs/DECISIONS.md:877",
+        "cite": "docs/DECISIONS.md:885",
         "says": "The server keeps working"
       },
       {
-        "cite": "docs/DECISIONS.md:823",
+        "cite": "docs/DECISIONS.md:831",
         "says": "What stays unchanged.** D-022: hosted services"
       }
     ],
     "pricing.ends.panel": [
       {
-        "cite": "docs/DECISIONS.md:873",
+        "cite": "docs/DECISIONS.md:881",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:876",
+        "cite": "docs/DECISIONS.md:884",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
@@ -1923,31 +1923,31 @@
     ],
     "front.free.button": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.title": [
       {
-        "cite": "docs/DECISIONS.md:991",
+        "cite": "docs/DECISIONS.md:999",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.all": [
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       }
     ],
     "front.free.all.text": [
       {
-        "cite": "docs/DECISIONS.md:761",
+        "cite": "docs/DECISIONS.md:769",
         "says": "unlimited. One edition with every feature"
       }
     ],
     "front.free.card": [
       {
-        "cite": "docs/DECISIONS.md:756",
+        "cite": "docs/DECISIONS.md:764",
         "says": "payment, invoice or reminder exists"
       }
     ],

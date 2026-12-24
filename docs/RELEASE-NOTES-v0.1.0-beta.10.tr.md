@@ -109,9 +109,10 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
   listelenir.
 - **Virüs denetimi izni, sitenin hesabıyla çalışan her şey için geçerlidir:**
   programı, PHP'si ve zamanlanmış görevleri. Sayfa bunu söyler.
-- **Her site için aynı anda bir dosya taranır.** Ötekiler kısa bir süre sıra
-  bekler; çok sayıda dosyayı birlikte gönderen bir program bazıları için hata
-  alır ve yeniden sormalıdır.
+- **Her site için aynı anda bir dosya taranır,** iki dosya gönderilebilir. Ötekiler
+  kısa bir süre sıra bekler; çok sayıda dosyayı birlikte gönderen bir program
+  bazıları için hata alır ve yeniden sormalıdır. Bütün siteler birlikte,
+  sunucunun her iki işlemcisi için bir tarama yapabilir: en az bir, en çok dört.
 - **Bazı ClamAV kitaplıkları uymaz:** programın dosyanın kendisini göndermesi
   gerekir (`INSTREAM`); yalnız dosyanın yolunu gönderen bir kitaplık reddedilir.
 - **Postanın taranmadığı yerde,** örneğin posta sunucusu olmayan bir sunucuda,
