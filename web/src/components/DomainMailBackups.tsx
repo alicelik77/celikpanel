@@ -67,8 +67,9 @@ export function DomainMailBackups({ domainId, readOnly = false, onBringBack, onR
     const read = useRemote(url, decodeDomainNights);
     const view = read.remote.state === 'known' ? read.remote.value : null;
     const underWay = view ? nightsUnderWay(view) : 0;
-    useRefreshEvery(read, 3000, underWay > 0 && !view?.paused);
-    useRefreshEvery(read, 60_000, view !== null && (underWay === 0 || view.paused !== null));
+    // Also after a read that failed (the panel restarting for its update): the
+    // page then asks again by itself, as the server's own page does.
+    useRefreshEvery(read, underWay > 0 && !view?.paused ? 3000 : 60_000);
     const starter = useSaveRun();
 
     // One request at a time, also for two quick presses (useSaveRun).

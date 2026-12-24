@@ -195,3 +195,32 @@ test('deleting all copies but the newest is offered only while the disk is nearl
     assert.equal(calls.find((call) => call.method === 'POST').url, '/api/v1/mail/backups/keep-newest');
   });
 });
+
+// 24 Dec 2026: a tab left open while the panel restarted for its update kept
+// the old answer until "Try again" was pressed: one failed read ended its polls.
+test('the tab asks again by itself after a read that failed', async () => {
+  const kept = { set: globalThis.setInterval, clear: globalThis.clearInterval };
+  const polls = new Map();
+  let made = 0;
+  globalThis.setInterval = (run, ms) => { made += 1; polls.set(made, { run, ms }); return made; };
+  globalThis.clearInterval = (id) => { polls.delete(id); };
+  let down = false;
+  try {
+    await mounted(tab, { domainId: 101 }, { answers: { GET: () => { if (down) throw new Error('the panel restarts'); return domainView(); } } }, async (tree, calls) => {
+      const own = () => [...polls.values()].filter((poll) => poll.ms === 60_000);
+      const tick = async () => { const reads = own(); await act(async () => { for (const poll of reads) poll.run(); for (let i = 0; i < 6; i++) await settled(); }); };
+      const stale = () => words(tree.toJSON()).includes('common.staleNotice');
+      down = true;
+      await tick();
+      assert.ok(stale(), 'the earlier answer is marked');
+      down = false;
+      const before = calls.length;
+      await tick();
+      assert.equal(calls.length, before + 1, 'read again without a press');
+      assert.ok(!stale());
+    });
+  } finally {
+    globalThis.setInterval = kept.set;
+    globalThis.clearInterval = kept.clear;
+  }
+});
