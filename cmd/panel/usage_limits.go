@@ -9,6 +9,8 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Plan limits made real (alpha.118, D-044; owner decisions of 3 Nov 2026).
@@ -326,73 +328,55 @@ func formatMB(bytes int64) string {
 	return fmt.Sprintf("%d MB", bytes/mib)
 }
 
-// usageNoticeSubject is a notice's mail subject and body (English and
-// Turkish, plain words: what happened, what keeps working, what to do).
-func usageNoticeMail(kind, audience string, body usageNoticeBody, baseURL string) (string, string) {
+// usageNoticeMail is a notice's mail subject and body in plain words: what
+// happened, what keeps working, what to do; in the reader's language, or in
+// English and Turkish when it is not known ("").
+func usageNoticeMail(language, kind, audience string, body usageNoticeBody, baseURL string) (string, string) {
 	// A subscription made from a ready plan is named by the plan alone.
 	who := strings.TrimPrefix(body.Subscription, readyPlanNameHead)
 	if body.Owner != "" && audience != audienceCustomer {
 		who += " (" + body.Owner + ")"
 	}
-	used, limit := formatMB(body.UsedBytes), formatMB(body.LimitBytes)
-	var subject, en, tr string
+	key, text := "", "text"
 	switch kind {
 	case noticeTraffic80:
-		pct := usagePercent(body.UsedBytes, body.LimitBytes)
-		subject = fmt.Sprintf("Traffic %d%% used / Trafik %%%d kullanıldı: ", pct, pct) + who
-		en = fmt.Sprintf("The websites of %s have used %s of their %s monthly traffic. At 100%% only the websites show \"traffic limit reached\" until the 1st of next month; mail and databases keep working. To avoid it, ask for a larger plan.", who, used, limit)
-		tr = fmt.Sprintf("%s web sitelerinin aylık %s trafiğinin %s kadarı kullanıldı. %%100 olunca gelecek ayın 1'ine dek yalnız web siteleri \"trafik sınırı doldu\" gösterir; posta ve veritabanları çalışır. Önlemek için daha büyük bir plan isteyin.", who, limit, used)
+		key = "usage.traffic80."
 	case noticeTraffic100:
-		subject = "Traffic limit reached / Trafik sınırı doldu: " + who
-		cause := "its own monthly traffic"
-		causeTR := "kendi aylık trafiği"
-		if body.Cause == trafficCausePool {
-			cause = "the shared traffic of its provider (reseller pool)"
-			causeTR = "sağlayıcısının ortak trafiği (bayi havuzu)"
-		}
+		key = "usage.traffic100."
 		if body.Cause == trafficCauseNotifyOnly {
 			// alpha.128: a "notify only" plan keeps the websites open.
-			en = fmt.Sprintf("%s has used all of its monthly traffic (%s of %s). The plan only notifies, so the websites keep running. Ask the provider for a larger plan if this happens often.", who, used, limit)
-			tr = fmt.Sprintf("%s aylık trafiğinin tamamını kullandı (%s / %s). Plan yalnız uyarır; web siteleri çalışmaya devam eder. Sık oluyorsa sağlayıcıdan daha büyük plan isteyin.", who, used, limit)
-			break
+			text = "notifyOnly"
 		}
-		en = fmt.Sprintf("The websites of %s now show \"traffic limit reached\": %s is used up (%s of %s). Mail, databases and file access keep working. The websites open again by themselves on the 1st of next month, or within minutes after the limit is raised. Who acts: the customer asks the provider for a larger plan; the provider or administrator raises the limit.", who, cause, used, limit)
-		tr = fmt.Sprintf("%s web siteleri artık \"trafik sınırı doldu\" gösteriyor: %s doldu (%s / %s). Posta, veritabanları ve dosya erişimi çalışır. Siteler gelecek ayın 1'inde ya da sınır yükseltildikten birkaç dakika sonra kendiliğinden açılır. Kim yapar: müşteri sağlayıcısından daha büyük plan ister; sağlayıcı ya da yönetici sınırı yükseltir.", who, causeTR, used, limit)
 	case noticePoolTraffic80:
-		subject = "Reseller traffic pool 80% used / Bayi trafik havuzu %80: " + body.Reseller
-		en = fmt.Sprintf("The customers of %s have used %s of the %s monthly traffic pool. At 100%% the websites of all of its customers show \"traffic limit reached\" until the 1st. The administrator can raise the pool.", body.Reseller, used, limit)
-		tr = fmt.Sprintf("%s müşterileri aylık %s trafik havuzunun %s kadarını kullandı. %%100 olunca 1'ine dek bütün müşterilerinin web siteleri \"trafik sınırı doldu\" gösterir. Yönetici havuzu yükseltebilir.", body.Reseller, limit, used)
+		key, who = "usage.pool80.", body.Reseller
 	case noticePoolTraffic100:
-		subject = "Reseller traffic pool used up / Bayi trafik havuzu doldu: " + body.Reseller
-		en = fmt.Sprintf("The customers of %s have used the whole %s monthly traffic pool (%s). Their websites show \"traffic limit reached\" until the 1st of next month or until the administrator raises the pool; mail and databases keep working.", body.Reseller, limit, used)
-		tr = fmt.Sprintf("%s müşterileri aylık %s trafik havuzunun tamamını kullandı (%s). Web siteleri gelecek ayın 1'ine ya da yönetici havuzu yükseltene dek \"trafik sınırı doldu\" gösterir; posta ve veritabanları çalışır.", body.Reseller, limit, used)
+		key, who = "usage.pool100.", body.Reseller
 	case noticeDisk80:
-		pct := usagePercent(body.UsedBytes, body.LimitBytes)
-		subject = fmt.Sprintf("Disk %d%% used / Disk %%%d dolu: ", pct, pct) + who
-		en = fmt.Sprintf("%s uses %s of its %s disk space (site files, mail and databases). At 100%% nothing new can be created or uploaded. Delete what is no longer needed, or ask for a larger plan.", who, used, limit)
-		tr = fmt.Sprintf("%s, %s disk alanının %s kadarını kullanıyor (site dosyaları, posta ve veritabanları). %%100 olunca yeni bir şey oluşturulamaz ve yüklenemez. Gerekmeyenleri silin ya da daha büyük plan isteyin.", who, limit, used)
+		key = "usage.disk80."
 	case noticeDisk100:
-		subject = "Disk full / Disk doldu: " + who
-		en = fmt.Sprintf("%s uses %s of its %s disk space. Nothing new can be created and uploads are refused; the websites keep running. If it stays over the limit, the subscription is suspended on %s. Delete files, mail or databases you no longer need, or ask the provider for a larger plan; it is measured again within hours.", who, used, limit, body.SuspendOn)
-		tr = fmt.Sprintf("%s, %s disk alanının %s kadarını kullanıyor. Yeni bir şey oluşturulamaz, yükleme reddedilir; web siteleri çalışmaya devam eder. Sınırın üstünde kalırsa abonelik %s tarihinde askıya alınır. Gerekmeyen dosya, posta ya da veritabanlarını silin veya sağlayıcıdan daha büyük plan isteyin; birkaç saat içinde yeniden ölçülür.", who, limit, used, body.SuspendOn)
+		key = "usage.disk100."
 		if body.SuspendOn == "" {
 			// alpha.128: a "notify only" plan suspends nothing.
-			en = fmt.Sprintf("%s uses %s of its %s disk space. Nothing new can be created and uploads are refused, to protect the server's disk; the websites keep running and nothing is suspended (the plan only notifies). Delete files, mail or databases you no longer need, or ask the provider for a larger plan; it is measured again within hours.", who, used, limit)
-			tr = fmt.Sprintf("%s, %s disk alanının %s kadarını kullanıyor. Sunucunun diskini korumak için yeni bir şey oluşturulamaz ve yükleme reddedilir; web siteleri çalışır, hiçbir şey askıya alınmaz (plan yalnız uyarır). Gerekmeyen dosya, posta ya da veritabanlarını silin veya sağlayıcıdan daha büyük plan isteyin; birkaç saat içinde yeniden ölçülür.", who, limit, used)
+			text = "notifyOnly"
 		}
 	case noticeDiskCountdown:
-		subject = "Suspension in 2 days: disk full / 2 gün sonra askı: disk dolu: " + who
-		en = fmt.Sprintf("%s has been over its %s disk space for 5 days (%s used). It is suspended on %s unless usage goes under the limit or the limit is raised.", who, limit, used, body.SuspendOn)
-		tr = fmt.Sprintf("%s beş gündür %s disk alanının üstünde (%s kullanılıyor). Kullanım sınırın altına inmez ya da sınır yükseltilmezse %s tarihinde askıya alınır.", who, limit, used, body.SuspendOn)
+		key = "usage.diskCountdown."
 	case noticeDiskSuspended:
-		subject = "Suspended: disk over the limit for 7 days / Askıya alındı: disk 7 gün sınır üstünde: " + who
-		en = fmt.Sprintf("%s was suspended because it used more than its %s disk space for 7 days (%s). Nothing was deleted. It resumes by itself when a measurement is under the limit: the provider raises the limit, or resumes it to give 7 more days to free space.", who, limit, used)
-		tr = fmt.Sprintf("%s, 7 gün boyunca %s disk alanını aştığı için askıya alındı (%s). Hiçbir şey silinmedi. Ölçüm sınırın altına inince kendiliğinden açılır: sağlayıcı sınırı yükseltir ya da yer açmak için 7 gün daha vermek üzere aboneliği açar.", who, limit, used)
+		key = "usage.diskSuspended."
 	default:
 		return "", ""
 	}
-	text := strings.Join([]string{en, "", tr, "", baseURL}, "\n")
-	return subject, text
+	subject := letterSubject(language, who, func(language string) string {
+		return languages.Text(language, key+"subject", "percent", fmt.Sprint(usagePercent(body.UsedBytes, body.LimitBytes)))
+	})
+	return subject, inReaderLanguage(language, "\n\n", func(language string) string {
+		cause := "usage.traffic100.own"
+		if body.Cause == trafficCausePool {
+			cause = "usage.traffic100.pool"
+		}
+		return languages.Text(language, key+text, "who", who, "used", formatMB(body.UsedBytes), "limit", formatMB(body.LimitBytes),
+			"cause", languages.Text(language, cause), "date", body.SuspendOn)
+	}) + "\n\n" + baseURL
 }
 
 // usageNoticeNeedsAction (alpha.128, G18): is this recipient the one who
@@ -422,7 +406,7 @@ func usageNoticeNeedsAction(kind, audience string) bool {
 func (p *Panel) sendPendingUsageNotices(ctx context.Context) error {
 	db := p.db.GetDB()
 	rows, err := db.QueryContext(ctx, `
-		SELECT n.id, n.user_id, n.kind, n.audience, n.body, COALESCE(u.email, ''),
+		SELECT n.id, n.user_id, n.kind, n.audience, n.body, COALESCE(u.email, ''), COALESCE(u.language, ''),
 		       n.id = (SELECT MIN(m.id) FROM usage_notices m WHERE m.kind = n.kind AND m.subscription_id = n.subscription_id
 		                AND m.reseller_id = n.reseller_id AND m.period = n.period)
 		FROM usage_notices n LEFT JOIN users u ON u.id = n.user_id
@@ -433,12 +417,13 @@ func (p *Panel) sendPendingUsageNotices(ctx context.Context) error {
 	type pending struct {
 		id, userID                  int
 		kind, audience, body, email string
+		language                    string
 		firstOfEvent                bool
 	}
 	var items []pending
 	for rows.Next() {
 		var item pending
-		if err := rows.Scan(&item.id, &item.userID, &item.kind, &item.audience, &item.body, &item.email, &item.firstOfEvent); err != nil {
+		if err := rows.Scan(&item.id, &item.userID, &item.kind, &item.audience, &item.body, &item.email, &item.language, &item.firstOfEvent); err != nil {
 			rows.Close()
 			return err
 		}
@@ -465,7 +450,7 @@ func (p *Panel) sendPendingUsageNotices(ctx context.Context) error {
 			continue
 		}
 		if item.firstOfEvent && groupCopy != "" {
-			if subject, text := usageNoticeMail(item.kind, audienceAdministrator, body, setup.baseURL); subject != "" {
+			if subject, text := usageNoticeMail("", item.kind, audienceAdministrator, body, setup.baseURL); subject != "" {
 				if err := p.sendAccountMail(ctx, setup, groupCopy, accountMailContent{kind: accountMailUsageNotice, subject: subject, body: text}); err != nil {
 					log.Printf("[usage] group copy of notice %d: %s", item.id, boundedAgentDiagnostic(err.Error()))
 				}
@@ -485,13 +470,13 @@ func (p *Panel) sendPendingUsageNotices(ctx context.Context) error {
 			mark(item.id, "no_address", "")
 			continue
 		}
-		subject, text := usageNoticeMail(item.kind, item.audience, body, setup.baseURL)
-		if subject == "" {
+		if subject, _ := usageNoticeMail("", item.kind, item.audience, body, setup.baseURL); subject == "" {
 			mark(item.id, "failed", "unknown notice kind")
 			continue
 		}
 		sent, failure := 0, ""
 		for _, to := range addresses {
+			subject, text := usageNoticeMail(letterLanguage(item.language, item.email, to), item.kind, item.audience, body, setup.baseURL)
 			if err := p.sendAccountMail(ctx, setup, to, accountMailContent{kind: accountMailUsageNotice, subject: subject, body: text}); err != nil {
 				failure = boundedAgentDiagnostic(err.Error())
 				continue

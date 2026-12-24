@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -1143,159 +1144,57 @@ const (
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
 // who acts, the next action and how it goes on (D-024).
-var dbToolsWords = map[dbToolsReason][2]string{
-	dbToolsReasonStart: {
-		"The database tools open from the panel. In the panel, open a domain's Databases and press Open phpMyAdmin or Open phpPgAdmin; the tool then opens here, in its own window.",
-		"Veritabanı araçları panelden açılır. Panelde bir alan adının Veritabanları bölümünü açın ve phpMyAdmin'i aç ya da phpPgAdmin'i aç düğmesine basın; araç burada, kendi penceresinde açılır.",
-	},
+var dbToolsWords = map[dbToolsReason]languages.Words{
+	dbToolsReasonStart: languages.In("dbtool.page.start"),
 	// Slice C1 (design addendum Point 5 (a)): the one cause, said only to the
 	// holder of that window's tools cookie (dbtool_ended.go).
-	dbToolsReasonEndedSignOut: {
-		"You signed out of the panel, so this tool window was closed too. Sign in to the panel, then open the tool again from Databases.",
-		"Panelden çıkış yaptınız; bu araç penceresi de kapandı. Panele giriş yapın, sonra aracı Veritabanları bölümünden yeniden açın.",
-	},
-	dbToolsReasonEndedLogInAs: {
-		"This window belonged to your own sign-in, which was set aside when you used Log in as, so it was closed. Open the tool from the account you are working in now, or return to your own account first.",
-		"Bu pencere kendi girişinize aitti; “Farklı giriş yap” kullandığınızda o giriş bir kenara alındı ve pencere kapatıldı. Aracı şu an çalıştığınız hesaptan açın ya da önce kendi hesabınıza dönün.",
-	},
-	dbToolsReasonEndedReturn: {
-		"This window was opened inside the account you left with Return to my account, so it was closed. Open the tool again from your own account: Databases, Open.",
-		"Bu pencere “Hesabıma dön” ile ayrıldığınız hesabın içinde açılmıştı; kapatıldı. Aracı kendi hesabınızdan yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonEndedIdle: {
-		"Nothing was done in this tool window for {n} minutes, the panel's idle setting, so it was closed. Open the tool again from the panel: Databases, Open.",
-		"Bu araç penceresinde {n} dakika (panelin boşta kalma süresi) hiçbir şey yapılmadı; kapatıldı. Aracı panelden yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonRestarted: {
-		"The panel was restarted (an update, the server's owner or the server itself), so every tool window was closed. Open the tool again from the panel; the tool asks for its database sign-in again.",
-		"Panel yeniden başlatıldı (bir güncelleme, sunucunun sahibi ya da sunucunun kendisi); bütün araç pencereleri kapandı. Aracı panelden yeniden açın; araç veritabanı girişini yeniden ister.",
-	},
-	dbToolsReasonEvicted: {
-		"More tool windows were opened in this sign-in than the panel keeps (five), so this one, unused the longest, was closed. Open the tool again from the panel.",
-		"Bu girişte panelin tuttuğundan (beş) fazla araç penceresi açıldı; en uzun süredir kullanılmayan bu pencere kapatıldı. Aracı panelden yeniden açın.",
-	},
-	dbToolsReasonEvictedAll: {
-		"The panel keeps a limited number of open tool windows on this server, and this one was unused the longest, so it was closed. Open the tool again from the panel: Databases, Open.",
-		"Panel bu sunucuda sınırlı sayıda açık araç penceresi tutar ve en uzun süredir kullanılmayan bu pencereydi; kapatıldı. Aracı panelden yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonUnknown: {
-		"This window's sign-in to the tool is not known to the panel, so it was not used. Open the tool again from the panel: Databases, Open.",
-		"Bu pencerenin araca girişi panelce bilinmiyor; kullanılmadı. Aracı panelden yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonNoPanelCookie: {
-		"This window's request came without the panel's sign-in cookie, so this tool window was closed. If you are still signed in to the panel, open the tool again from Databases; if not, sign in to the panel first.",
-		"Bu pencerenin isteği panelin giriş çerezi olmadan geldi; bu araç penceresi kapatıldı. Panele girişiniz sürüyorsa aracı Veritabanları bölümünden yeniden açın; sürmüyorsa önce panele giriş yapın.",
-	},
-	dbToolsReasonOtherSignin: {
-		"This window's sign-in to the tool belongs to another sign-in to the panel than this browser's, so it was not used. Open the tool again from the panel: Databases, Open.",
-		"Bu pencerenin araca girişi bu tarayıcınınkine değil, panele yapılmış başka bir girişe ait; kullanılmadı. Aracı panelden yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonPass: {
-		"This link to the tool was already used, is more than a minute old, or belongs to another sign-in, so it was not used. Open the tool again from the panel; every press of Open makes a new one.",
-		"Araca giden bu bağlantı zaten kullanılmış, bir dakikadan eski ya da başka bir girişe ait; kullanılmadı. Aracı panelden yeniden açın; Aç'a her basış yenisini oluşturur.",
-	},
-	dbToolsReasonCrossSite: {
-		"This request came from another website or another page of this server, not from the panel's Open button or the tool's own pages, so it was refused and nothing was changed. Open the tool from the panel.",
-		"Bu istek panelin Aç düğmesinden ya da aracın kendi sayfalarından değil, başka bir web sitesinden ya da bu sunucunun başka bir sayfasından geldi; reddedildi ve hiçbir şey değişmedi. Aracı panelden açın.",
-	},
-	dbToolsReasonSignedOut: {
-		"Your sign-in to the panel has ended, so the tool is closed too. Sign in to the panel, then open the tool again from Databases.",
-		"Panele girişiniz sona erdi; araç da kapandı. Panele giriş yapın, sonra aracı Veritabanları bölümünden yeniden açın.",
-	},
-	dbToolsReasonDuplicate: {
-		"This browser sent a sign-in cookie more than once, so none was used. Open the panel, sign in again there, then open the tool again.",
-		"Bu tarayıcı bir giriş çerezini birden çok kez gönderdi; hiçbiri kullanılmadı. Paneli açın, orada yeniden giriş yapın, sonra aracı yeniden açın.",
-	},
-	dbToolsReasonAddress: {
-		"This browser now reaches the server from another network address than when the tool was opened, so the tool's sign-in was not used. Open the tool again from the panel.",
-		"Bu tarayıcı sunucuya artık araç açıldığındakinden başka bir ağ adresinden ulaşıyor; aracın girişi kullanılmadı. Aracı panelden yeniden açın.",
-	},
+	dbToolsReasonEndedSignOut:  languages.In("dbtool.page.endedSignOut"),
+	dbToolsReasonEndedLogInAs:  languages.In("dbtool.page.endedLogInAs"),
+	dbToolsReasonEndedReturn:   languages.In("dbtool.page.endedReturn"),
+	dbToolsReasonEndedIdle:     languages.In("dbtool.page.endedIdle"),
+	dbToolsReasonRestarted:     languages.In("dbtool.page.restarted"),
+	dbToolsReasonEvicted:       languages.In("dbtool.page.evicted"),
+	dbToolsReasonEvictedAll:    languages.In("dbtool.page.evictedAll"),
+	dbToolsReasonUnknown:       languages.In("dbtool.page.unknown"),
+	dbToolsReasonNoPanelCookie: languages.In("dbtool.page.noPanelCookie"),
+	dbToolsReasonOtherSignin:   languages.In("dbtool.page.otherSignin"),
+	dbToolsReasonPass:          languages.In("dbtool.page.pass"),
+	dbToolsReasonCrossSite:     languages.In("dbtool.page.crossSite"),
+	dbToolsReasonSignedOut:     languages.In("dbtool.page.signedOut"),
+	dbToolsReasonDuplicate:     languages.In("dbtool.page.duplicate"),
+	dbToolsReasonAddress:       languages.In("dbtool.page.address"),
 	// Slice C1: one tool at a time in a browser (the one tools cookie), said
 	// as what happened (design addendum Point 5 (c)).
-	dbToolsReasonOtherTool: {
-		"This window was closed because the other database tool was opened in this browser; one tool at a time is open in a browser. Open this tool again from the panel: Databases, Open.",
-		"Bu tarayıcıda öteki veritabanı aracı açıldığı için bu pencere kapatıldı; bir tarayıcıda aynı anda tek araç açık olur. Bu aracı panelden yeniden açın: Veritabanları, Aç.",
-	},
-	dbToolsReasonLicence: {
-		"The panel's licence is not active, so the database tools are closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the tool again.",
-		"Panelin lisansı etkin değil; veritabanı araçları da her panel ekranı gibi kapalı. Web siteleri ve veritabanları çalışmaya devam eder. Sunucu yöneticisi lisansı panelde yeniler; sonra aracı yeniden açın.",
-	},
-	dbToolsReasonUnavailable: {
-		"The panel could not check your sign-in or its licence just now, so this request did not go to the tool. Reload this page in a moment; if it stays, open the tool again from the panel.",
-		"Panel girişinizi ya da lisansını şu anda denetleyemedi; bu istek araca gitmedi. Bir süre sonra bu sayfayı yenileyin; böyle kalırsa aracı panelden yeniden açın.",
-	},
-	dbToolsReasonSuspended: {
-		"This account is suspended, so the database tools are closed. The reseller or administrator named in the panel can lift the suspension.",
-		"Bu hesap askıya alındı; veritabanı araçları kapalı. Askıyı paneldeki bayi ya da yönetici kaldırabilir.",
-	},
-	dbToolsReasonTeamMember: {
-		"Team members cannot open the database tools. The account's owner opens them from the panel.",
-		"Ekip üyeleri veritabanı araçlarını açamaz. Hesabın sahibi onları panelden açar.",
-	},
-	dbToolsReasonAddressList: {
-		"Administrator sign-in is accepted only from the listed addresses, and this address is not one of them, so the tool did not open. Connect from a listed address and open the tool again from the panel.",
-		"Yönetici girişi yalnız listelenen adreslerden kabul edilir ve bu adres onlardan biri değil; araç açılmadı. Listelenen bir adresten bağlanın ve aracı panelden yeniden açın.",
-	},
-	dbToolsReasonRefused: {
-		"The panel refused this request for your sign-in, so it did not go to the tool. Open the panel: it says why and what to do.",
-		"Panel girişiniz için bu isteği reddetti; istek araca gitmedi. Paneli açın: nedenini ve ne yapılacağını orada söyler.",
-	},
+	dbToolsReasonOtherTool:   languages.In("dbtool.page.otherTool"),
+	dbToolsReasonLicence:     languages.In("dbtool.page.licence"),
+	dbToolsReasonUnavailable: languages.In("dbtool.page.unavailable"),
+	dbToolsReasonSuspended:   languages.In("dbtool.page.suspended"),
+	dbToolsReasonTeamMember:  languages.In("dbtool.page.teamMember"),
+	dbToolsReasonAddressList: languages.In("dbtool.page.addressList"),
+	dbToolsReasonRefused:     languages.In("dbtool.page.refused"),
 	// Fix round 1 after the first review, point 6: the limit is the tools'
 	// own web server's (the server owner's), not the door's.
-	dbToolsReasonTooLarge: {
-		"What this page sent is larger than this server's database tools take, so nothing was imported or changed. Import a larger file with the panel’s own Import: Databases, the database, Import. It takes large files in parts.",
-		"Bu sayfanın gönderdiği veri bu sunucunun veritabanı araçlarının aldığından büyük; hiçbir şey içe aktarılmadı ya da değişmedi. Daha büyük bir dosyayı panelin kendi İçe aktar düğmesiyle aktarın: Veritabanları, veritabanı, İçe aktar. Büyük dosyaları parça parça alır.",
-	},
-	dbToolsReasonUploadStopped: {
-		"What this page was sending stopped before it was complete (the connection broke or stayed too slow), so the tool did not receive it and nothing was imported or changed. Check the connection, then send it again from the tool.",
-		"Bu sayfanın gönderdiği veri tamamlanmadan kesildi (bağlantı koptu ya da fazla yavaş kaldı); araç onu almadı ve hiçbir şey içe aktarılmadı ya da değişmedi. Bağlantıyı denetleyin, sonra araçtan yeniden gönderin.",
-	},
+	dbToolsReasonTooLarge:      languages.In("dbtool.page.tooLarge"),
+	dbToolsReasonUploadStopped: languages.In("dbtool.page.uploadStopped"),
 	// Second fix round, point 4: true whether the Agent's removal call then
 	// went through or refused (the tool then stays installed), as the record
 	// keeps these words for a day.
-	dbToolsReasonRemoving: {
-		"The removal of this tool was started on this server, so its window was closed. If the tool still opens from Databases, open it again there; if it does not, the server administrator can install it again under Components.",
-		"Bu aracın kaldırılması bu sunucuda başlatıldı; penceresi kapatıldı. Araç Veritabanları bölümünden hâlâ açılıyorsa oradan yeniden açın; açılmıyorsa sunucu yöneticisi onu Bileşenler'de yeniden kurabilir.",
-	},
-	dbToolsReasonNotInstalled: {
-		"This tool is no longer installed on this server, so its window was closed. The server administrator installs it again under Components if it is needed.",
-		"Bu araç artık bu sunucuda kurulu değil; penceresi kapatıldı. Gerekirse sunucu yöneticisi onu Bileşenler'de yeniden kurar.",
-	},
-	dbToolsReasonTooMany: {
-		"Too many requests came from this address. Wait a minute, then open the tool again from the panel.",
-		"Bu adresten çok fazla istek geldi. Bir dakika bekleyin, sonra aracı panelden yeniden açın.",
-	},
-	dbToolsReasonServiceWorker: {
-		"The database tools' address does not allow background scripts, so this request was refused. The tool works without it.",
-		"Veritabanı araçlarının adresi arka plan betiklerine izin vermez; bu istek reddedildi. Araç onsuz çalışır.",
-	},
-	dbToolsReasonNotFound: {
-		"This is not an address of the database tools, so nothing was opened. Open the tool from the panel: Databases, Open.",
-		"Bu, veritabanı araçlarının bir adresi değil; hiçbir şey açılmadı. Aracı panelden açın: Veritabanları, Aç.",
-	},
+	dbToolsReasonRemoving:      languages.In("dbtool.page.removing"),
+	dbToolsReasonNotInstalled:  languages.In("dbtool.page.notInstalled"),
+	dbToolsReasonTooMany:       languages.In("dbtool.page.tooMany"),
+	dbToolsReasonServiceWorker: languages.In("dbtool.page.serviceWorker"),
+	dbToolsReasonNotFound:      languages.In("dbtool.page.notFound"),
 	// Slice C2 (dbtool_upstream_key.go): true at the moment the side doors
 	// step switches the tools' server (a request with a body sent then) and
 	// while the key file cannot be used; never names the key or whether the
 	// panel holds one.
-	dbToolsReasonKeyRefused: {
-		"The tools' own web server on this server and the panel do not agree yet on the key that lets only the panel in, so the tool could not open and nothing was sent to it. If CelikPanel changed that server in the last few minutes, reload this page; if this stays, the server administrator opens Problems now in the panel, which says what to do.",
-		"Bu sunucudaki araçların kendi web sunucusu ile panel, yalnız panelin girmesine izin veren anahtar üzerinde henüz anlaşmıyor; araç açılamadı ve ona hiçbir şey gönderilmedi. CelikPanel o sunucuyu son birkaç dakikada değiştirdiyse bu sayfayı yenileyin; böyle kalırsa sunucu yöneticisi paneldeki Şu anki sorunlar'ı açar, ne yapılacağını orada söyler.",
-	},
+	dbToolsReasonKeyRefused: languages.In("dbtool.page.keyRefused"),
 	// Slice C2, first fix round, point 3 (dbtool_upstream_key.go): nothing
 	// was forwarded to a listener that is not root's, or that could not be
 	// told.
-	dbToolsReasonForeignListener: {
-		"A program that is not this server's own web server (nginx) listens on the tools' local address 127.0.0.1:8306, so the panel sent nothing to it: no request, no sign-in, no cookie. The server administrator looks at what listens on port 8306 (sudo ss -ltnp 'sport = :8306'), stops it and makes sure nginx runs (sudo systemctl start nginx); then reload this page.",
-		"Araçların yerel adresi 127.0.0.1:8306'da bu sunucunun kendi web sunucusu (nginx) olmayan bir program dinliyor; panel ona hiçbir şey göndermedi: ne istek, ne giriş, ne çerez. Sunucu yöneticisi 8306 numaralı portta neyin dinlediğine bakar (sudo ss -ltnp 'sport = :8306'), onu durdurur ve nginx'in çalıştığından emin olur (sudo systemctl start nginx); sonra bu sayfayı yenileyin.",
-	},
-	dbToolsReasonListenerUnknown: {
-		"The panel could not read the kernel's list of listening sockets (/proc/net/tcp), so it cannot tell whether this server's own web server answers on the tools' local address, and it sent nothing there. The server administrator checks the panel's service: a ProcSubset=pid line added to celikpanel-panel.service hides that list; remove it and restart the panel (sudo systemctl restart celikpanel-panel); then reload this page.",
-		"Panel çekirdeğin dinleyen soketler listesini (/proc/net/tcp) okuyamadı; araçların yerel adresinde bu sunucunun kendi web sunucusunun yanıt verip vermediğini bilemiyor ve oraya hiçbir şey göndermedi. Sunucu yöneticisi panelin hizmetini denetler: celikpanel-panel.service dosyasına eklenmiş bir ProcSubset=pid satırı bu listeyi gizler; satırı kaldırıp paneli yeniden başlatır (sudo systemctl restart celikpanel-panel); sonra bu sayfayı yenileyin.",
-	},
-	dbToolsReasonToolDown: {
-		"The tools' own web server on this server did not answer, so the tool could not open. The server administrator checks the tool under Components (a stopped web server or PHP-FPM shows in Problems now); then reload this page.",
-		"Araçların bu sunucudaki kendi web sunucusu yanıt vermedi; araç açılamadı. Sunucu yöneticisi aracı Bileşenler'de denetler (durmuş web sunucusu ya da PHP-FPM Şu anki sorunlar'da görünür); sonra bu sayfayı yenileyin.",
-	},
+	dbToolsReasonForeignListener: languages.In("dbtool.page.foreignListener"),
+	dbToolsReasonListenerUnknown: languages.In("dbtool.page.listenerUnknown"),
+	dbToolsReasonToolDown:        languages.In("dbtool.page.toolDown"),
 }
 
 // writeDBToolsPage writes the door's one page: the reason in English and
@@ -1314,9 +1213,7 @@ func writeDBToolsPageN(w http.ResponseWriter, r *http.Request, status int, reaso
 	if minutes <= 0 {
 		minutes = sessionIdleDefault
 	}
-	for i := range words {
-		words[i] = strings.ReplaceAll(words[i], "{n}", strconv.Itoa(minutes))
-	}
+	words = words.Fill("n", strconv.Itoa(minutes))
 	link := ""
 	if host := dbToolsHostName(r.Host); host != "" {
 		link = "https://" + net.JoinHostPort(host, strconv.Itoa(panelPort())) + "/databases"
@@ -1325,28 +1222,23 @@ func writeDBToolsPageN(w http.ResponseWriter, r *http.Request, status int, reaso
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	var page strings.Builder
+	one := pageLanguage(r)
 	page.WriteString(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Database tools</title>
+<html ` + languages.HTML(one) + `><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>` + html.EscapeString(languages.Text(languages.Of(one), "dbtool.page.heading")) + `</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}a{color:#0969da}hr{border:0;border-top:1px solid #d0d7de;margin:1.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}a{color:#58a6ff}hr{border-top-color:#30363d}}</style>
 </head><body data-dbtools-reason="`)
 	page.WriteString(html.EscapeString(string(reason)))
 	page.WriteString(`">
-<h1>Database tools</h1>
-<p>`)
-	page.WriteString(html.EscapeString(words[0]))
-	page.WriteString("</p>\n")
-	if link != "" {
-		page.WriteString(`<p><a href="` + html.EscapeString(link) + `">Open the panel's Databases page</a></p>` + "\n")
-	}
-	page.WriteString(`<hr>
-<h1 lang="tr">Veritabanı araçları</h1>
-<p lang="tr">`)
-	page.WriteString(html.EscapeString(words[1]))
-	page.WriteString("</p>\n")
-	if link != "" {
-		page.WriteString(`<p lang="tr"><a href="` + html.EscapeString(link) + `">Panelin Veritabanları sayfasını açın</a></p>` + "\n")
-	}
+`)
+	writePageLanguages(&page, one, func(language, mark string) {
+		page.WriteString("<h1" + mark + ">" + html.EscapeString(languages.Text(language, "dbtool.page.heading")) + "</h1>\n<p" + mark + ">" +
+			html.EscapeString(words.Of(language)) + "</p>\n")
+		if link != "" {
+			page.WriteString("<p" + mark + "><a href=\"" + html.EscapeString(link) + "\">" +
+				html.EscapeString(languages.Text(language, "dbtool.page.databases")) + "</a></p>\n")
+		}
+	})
 	page.WriteString("</body></html>\n")
 	_, _ = w.Write([]byte(page.String()))
 }

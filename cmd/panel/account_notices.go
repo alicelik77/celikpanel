@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 )
 
@@ -159,13 +160,29 @@ func (pref notificationPreference) mailAddresses(own string) []string {
 	return out
 }
 
-// accountNoticeWords is one notice in plain words, English and Turkish: the
+// accountNoticeWords is one notice in plain words, by language: the
 // title says what happens, the text says when, who acts and how it resumes.
 type accountNoticeWords struct {
-	TitleEN string `json:"title_en"`
-	TextEN  string `json:"text_en"`
-	TitleTR string `json:"title_tr"`
-	TextTR  string `json:"text_tr"`
+	Title languages.Words
+	Text  languages.Words
+}
+
+// MarshalJSON writes title_<language> and text_<language>: the names a page of
+// an earlier release still open in a browser reads (title_en, text_tr).
+func (w accountNoticeWords) MarshalJSON() ([]byte, error) {
+	flat := make(map[string]string, len(w.Title)+len(w.Text))
+	for language, text := range w.Title {
+		flat["title_"+language] = text
+	}
+	for language, text := range w.Text {
+		flat["text_"+language] = text
+	}
+	return json.Marshal(flat)
+}
+
+// noticeWords is the notice whose title and text are the keys' texts.
+func noticeWords(title, text string, values ...string) accountNoticeWords {
+	return accountNoticeWords{Title: languages.In(title, values...), Text: languages.In(text, values...)}
 }
 
 // accountNoticeKind describes one kind: its event group (which
@@ -208,16 +225,11 @@ func accountNoticeGroup(kind string) string {
 // accountNoticeWordsFor: the registered words, or the safe default.
 func accountNoticeWordsFor(kind, audience string, body map[string]any) accountNoticeWords {
 	if spec, ok := accountNoticeKinds[kind]; ok && spec.Words != nil {
-		if words := spec.Words(audience, body); words.TitleEN != "" && words.TitleTR != "" {
+		if words := spec.Words(audience, body); words.Title["en"] != "" && words.Title["tr"] != "" {
 			return words
 		}
 	}
-	return accountNoticeWords{
-		TitleEN: "A notice about your account",
-		TextEN:  "Something about your account needs a look. Open the page with the button to see what happened and what to do.",
-		TitleTR: "Hesabınızla ilgili bir bildirim",
-		TextTR:  "Hesabınızla ilgili bir konuya bakılması gerekiyor. Ne olduğunu ve ne yapılacağını görmek için düğmeyle sayfayı açın.",
-	}
+	return noticeWords("notice.other.title", "notice.other.text")
 }
 
 func bodyString(body map[string]any, key string) string {
@@ -332,15 +344,14 @@ func (p *Panel) reviseAccountNotice(ctx context.Context, q sqlQueryer, recipient
 	p.raiseAccountNotice(ctx, q, recipients, kind, needsAction, subjectKey, period, body, fixPath)
 }
 
-// accountNoticeMailText is one notice as an email: English, then Turkish,
-// then the page to open.
-func accountNoticeMailText(words accountNoticeWords, baseURL, fixPath string) (string, string) {
-	subject := words.TitleEN + " / " + words.TitleTR
+// accountNoticeMailText is one notice as an email in the reader's language, or
+// in English and Turkish when it is not known (""), then the page to open.
+func accountNoticeMailText(language string, words accountNoticeWords, baseURL, fixPath string) (string, string) {
 	link := baseURL
 	if fixPath != "" && baseURL != "" {
 		link = strings.TrimRight(baseURL, "/") + fixPath
 	}
-	return subject, strings.Join([]string{words.TextEN, "", words.TextTR, "", link}, "\n")
+	return inReaderLanguage(language, " / ", words.Title.Of), inReaderLanguage(language, "\n\n", words.Text.Of) + "\n\n" + link
 }
 
 // sendPendingAccountNotices hands pending notices to the mail system, or
@@ -350,7 +361,7 @@ func accountNoticeMailText(words accountNoticeWords, baseURL, fixPath string) (s
 func (p *Panel) sendPendingAccountNotices(ctx context.Context) error {
 	db := p.db.GetDB()
 	rows, err := db.QueryContext(ctx, `
-		SELECT n.id, n.user_id, n.kind, n.audience, n.needs_action, n.body, n.fix_path, COALESCE(u.email, ''),
+		SELECT n.id, n.user_id, n.kind, n.audience, n.needs_action, n.body, n.fix_path, COALESCE(u.email, ''), COALESCE(u.language, ''),
 		       n.id = (SELECT MIN(m.id) FROM account_notices m WHERE m.kind = n.kind AND m.subject_key = n.subject_key AND m.period = n.period)
 		FROM account_notices n LEFT JOIN users u ON u.id = n.user_id
 		WHERE n.mail_state = 'pending' ORDER BY n.id LIMIT ?`, accountNoticeMailBatch)
@@ -360,12 +371,13 @@ func (p *Panel) sendPendingAccountNotices(ctx context.Context) error {
 	type pending struct {
 		id, userID                           int
 		kind, audience, body, fixPath, email string
+		language                             string
 		needsAction, firstOfEvent            bool
 	}
 	var items []pending
 	for rows.Next() {
 		var item pending
-		if err := rows.Scan(&item.id, &item.userID, &item.kind, &item.audience, &item.needsAction, &item.body, &item.fixPath, &item.email, &item.firstOfEvent); err != nil {
+		if err := rows.Scan(&item.id, &item.userID, &item.kind, &item.audience, &item.needsAction, &item.body, &item.fixPath, &item.email, &item.language, &item.firstOfEvent); err != nil {
 			rows.Close()
 			return err
 		}
@@ -398,7 +410,7 @@ func (p *Panel) sendPendingAccountNotices(ctx context.Context) error {
 				groupCopies[group] = to
 			}
 			if to != "" {
-				subject, text := accountNoticeMailText(accountNoticeWordsFor(item.kind, audienceAdministrator, body), setup.baseURL, "")
+				subject, text := accountNoticeMailText("", accountNoticeWordsFor(item.kind, audienceAdministrator, body), setup.baseURL, "")
 				if err := p.sendAccountMail(ctx, setup, to, accountMailContent{kind: accountMailAccountNotice, subject: subject, body: text}); err != nil {
 					log.Printf("[notices] group copy of notice %d: %s", item.id, boundedAgentDiagnostic(err.Error()))
 				}
@@ -418,9 +430,10 @@ func (p *Panel) sendPendingAccountNotices(ctx context.Context) error {
 			mark(item.id, "no_address", "")
 			continue
 		}
-		subject, text := accountNoticeMailText(accountNoticeWordsFor(item.kind, item.audience, body), setup.baseURL, item.fixPath)
+		words := accountNoticeWordsFor(item.kind, item.audience, body)
 		sent, failure := 0, ""
 		for _, to := range addresses {
+			subject, text := accountNoticeMailText(letterLanguage(item.language, item.email, to), words, setup.baseURL, item.fixPath)
 			if err := p.sendAccountMail(ctx, setup, to, accountMailContent{kind: accountMailAccountNotice, subject: subject, body: text}); err != nil {
 				failure = boundedAgentDiagnostic(err.Error())
 				continue
@@ -595,36 +608,33 @@ func expiryNoticeWords(audience string, body map[string]any, today bool) account
 	if owner != "" && !isOwner {
 		what = name + " (" + owner + ")"
 	}
-	happensEN := "On that date every service of it is suspended: its websites show \"This site has been suspended\"; mail, databases, file access and scheduled tasks stop. Nothing is deleted."
-	happensTR := "O tarihte bütün hizmetleri askıya alınır: web siteleri \"Bu site askıya alınmıştır\" gösterir; posta, veritabanları, dosya erişimi ve zamanlanmış görevler durur. Hiçbir şey silinmez."
-	if ownerIsReseller {
-		happensEN += " The subscriptions of the reseller's customers are suspended too."
-		happensTR += " Bayinin müşterilerinin abonelikleri de askıya alınır."
+	happens := func(language string) string {
+		text := languages.Text(language, "notice.expiry.happens")
+		if ownerIsReseller {
+			text += " " + languages.Text(language, "notice.expiry.customersToo")
+		}
+		return text
 	}
-	var w accountNoticeWords
-	if isOwner {
-		contactEN, contactTR := "the administrator of this server", "bu sunucunun yöneticisi"
+	title, last := "notice.expiry.title", "notice.expiry.titleToday"
+	text, contact := "notice.expiry.text", "notice.expiry.askAdministrator"
+	switch {
+	case isOwner:
+		title, last = "notice.expiry.own.title", "notice.expiry.own.titleToday"
+		text = "notice.expiry.own.text"
 		if reseller != "" && !ownerIsReseller {
-			contactEN, contactTR = "your provider ("+reseller+")", "sağlayıcınız ("+reseller+")"
+			contact = "notice.expiry.askProvider"
 		}
-		w.TitleEN, w.TitleTR = "Your subscription ends on "+when+": "+name, "Aboneliğiniz "+when+" tarihinde bitiyor: "+name
-		if today {
-			w.TitleEN, w.TitleTR = "Your subscription ends within a day ("+when+"): "+name, "Aboneliğiniz bir gün içinde bitiyor ("+when+"): "+name
-		}
-		w.TextEN = fmt.Sprintf("Your subscription %s ends on %s. %s Who acts: %s extends the end date; ask them before then. If it has been suspended, everything comes back as it was once the end date is moved later.", name, when, happensEN, contactEN)
-		w.TextTR = fmt.Sprintf("%s aboneliğiniz %s tarihinde bitiyor. %s Kim yapar: bitiş tarihini %s uzatır; o zamandan önce isteyin. Askıya alındıysa bitiş tarihi ileri alınınca her şey olduğu gibi geri gelir.", name, when, happensTR, contactTR)
-		return w
+	case audience == audienceAdministrator && reseller != "":
+		text = "notice.expiry.told.text"
 	}
-	w.TitleEN, w.TitleTR = "Subscription ends on "+when+": "+what, "Abonelik "+when+" tarihinde bitiyor: "+what
 	if today {
-		w.TitleEN, w.TitleTR = "Subscription ends within a day ("+when+"): "+what, "Abonelik bir gün içinde bitiyor ("+when+"): "+what
+		title = last
 	}
-	if audience == audienceAdministrator && reseller != "" {
-		w.TextEN = fmt.Sprintf("For your information: the subscription %s ends on %s. %s Its reseller %s manages the end date and was told; you can also change it in the account's rights.", what, when, happensEN, reseller)
-		w.TextTR = fmt.Sprintf("Bilginize: %s aboneliği %s tarihinde bitiyor. %s Bitiş tarihini bayisi %s yönetir ve bilgilendirildi; siz de hesabın haklarından değiştirebilirsiniz.", what, when, happensTR, reseller)
-		return w
+	return accountNoticeWords{
+		Title: languages.In(title, "date", when, "name", what),
+		Text: languages.Each(func(language string) string {
+			return languages.Text(language, text, "name", what, "date", when, "happens", happens(language),
+				"contact", languages.Text(language, contact, "reseller", reseller), "reseller", reseller)
+		}),
 	}
-	w.TextEN = fmt.Sprintf("The subscription %s ends on %s. %s Who acts: you. To keep it running, open the account's rights and change or clear its end date; the owner was told to contact you. If it has been suspended, moving the date later resumes it.", what, when, happensEN)
-	w.TextTR = fmt.Sprintf("%s aboneliği %s tarihinde bitiyor. %s Kim yapar: siz. Çalışmaya devam etmesi için hesabın haklarını açıp bitiş tarihini değiştirin ya da kaldırın; sahibine sizinle iletişime geçmesi söylendi. Askıya alındıysa tarihi ileri almak onu yeniden açar.", what, when, happensTR)
-	return w
 }

@@ -792,7 +792,7 @@ func TestDBManagerStatesTable(t *testing.T) {
 	}
 	// Turkish words carry no code names.
 	for code, words := range dbmWords {
-		if strings.Contains(words[1], "DBM_") || strings.Contains(words[0], "DBM_") {
+		if strings.Contains(words["tr"], "DBM_") || strings.Contains(words["en"], "DBM_") {
 			t.Fatalf("%s: a code name in the words", code)
 		}
 	}

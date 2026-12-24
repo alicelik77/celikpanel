@@ -48,8 +48,9 @@ func requireContentRefusal(t *testing.T, documentRoot, what string) {
 }
 
 func TestInspectInstallableDocumentRootAcceptsEveryStaticWelcomePage(t *testing.T) {
-	name, versions := celikPanelSitePlaceholders(staticWelcomeDomain, "static")
-	if name != "index.html" || len(versions) < 2 {
+	name, page := celikPanelSitePlaceholder(staticWelcomeDomain, "static")
+	versions := append([][]byte{page}, earlierSitePlaceholders(staticWelcomeDomain, "static")...)
+	if name != "index.html" || len(versions) != 3 {
 		t.Fatalf("static welcome pages = %q, %d versions", name, len(versions))
 	}
 	for index, content := range versions {

@@ -31,10 +31,11 @@ const compile = path => ts.transpileModule(readFileSync(new URL(path, import.met
     compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
 const remoteURL = dataURL(compile('../src/lib/remoteDNS.ts'));
 const componentLibURL = dataURL(compile('../src/lib/serverSetupComponents.ts').replace("from './serverSetup'", `from '${setupURL}'`));
 const componentNameURL = dataURL(compile('../src/lib/componentName.ts'));
-const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`));
+const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`));
 const dnsEnglishURL = dataURL(compile('../src/i18n/setupDNS/en.ts'));
 const dnsTurkishURL = dataURL(compile('../src/i18n/setupDNS/tr.ts'));
 const dnsCopyURL = dataURL(compile('../src/i18n/setupDNS.ts').replace("from './setupDNS/en'", `from '${dnsEnglishURL}'`).replace("from './setupDNS/tr'", `from '${dnsTurkishURL}'`).replace("from './routeWords.ts'", `from '${languageModule('./routeWords.ts')}'`));
@@ -74,7 +75,7 @@ export const SetupPlanProblems = () => null, SetupStartReason = () => null, setu
 const source = compile('../src/components/ServerSetup.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => {
     const url = path === 'react' ? reactURL : path.endsWith('/remoteDNS') ? remoteURL : path.endsWith('/componentName') ? componentNameURL : path.endsWith('/serverSetupComponents') ? componentLibURL
         : path.endsWith('/setupDNS') ? dnsCopyURL : path.endsWith('/visibleReads') ? visibleReadsURL : path.endsWith('/panelHandover') ? handoverURL : path.endsWith('/serverSetupGuidance') ? guidanceURL
-            : path.endsWith('/serverSetupOperation') ? operationURL : path.endsWith('/apiError') ? dataURL(compile('../src/lib/apiError.ts')) : path.endsWith('/serverSetup') ? setupURL : stub;
+            : path.endsWith('/serverSetupOperation') ? operationURL : path.endsWith('/serverWords') ? serverWordsURL : path.endsWith('/apiError') ? dataURL(compile('../src/lib/apiError.ts')) : path.endsWith('/serverSetup') ? setupURL : stub;
     return `from '${url}'`;
 });
 const { ServerSetup } = await import(dataURL(`import React from '${reactURL}';\n${source}`));

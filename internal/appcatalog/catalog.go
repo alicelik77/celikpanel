@@ -21,6 +21,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Kinds of catalog applications. A "php-site" lives in a PHP site's document
@@ -70,17 +72,28 @@ type Archive struct {
 	// Markers must exist after extraction (relative to the application root);
 	// a directory ends in "/".
 	Markers []string
-	// Upstream says where the digest was checked against the upstream's own
-	// published value, or that the upstream publishes none.
-	Upstream string
 }
 
-// Localized is one language's copy of an entry's reader texts. Product
-// names, versions, digests, dates and file names stay exactly as in English.
-type Localized struct {
-	Summary  string
-	Upstream string
-	Risk     string
+// Texts are an entry's reader texts in one language. Product names, versions,
+// digests, dates and file names stay exactly as in English.
+type Texts struct {
+	// Summary says what the application is.
+	Summary string
+	// Checked says where the archive's digest was checked against the
+	// upstream's own published value, or that the upstream publishes none.
+	Checked string
+	// Risk is a short note the administrator reads before offering it.
+	Risk string
+}
+
+// Texts are the application's reader texts in a language
+// (internal/languages/texts: app.<id>.summary, .checked and .risk).
+func (a App) Texts(language string) Texts {
+	return Texts{
+		Summary: languages.Text(language, "app."+a.ID+".summary"),
+		Checked: languages.Text(language, "app."+a.ID+".checked"),
+		Risk:    languages.Text(language, "app."+a.ID+".risk"),
+	}
 }
 
 // App is one catalog entry.
@@ -94,12 +107,7 @@ type App struct {
 	Version  string
 	License  string
 	Homepage string
-	Summary  string
 	Archive  Archive
-	// TR holds the Turkish Summary, Archive.Upstream and Risk. They live
-	// beside the pinned data so whoever moves a release updates both
-	// languages (a test refuses an entry without them).
-	TR Localized
 	// PHPMin and PHPMax are PHP version lines ("8.3"); PHPMax "" has no
 	// upper bound the upstream declares.
 	PHPMin string
@@ -112,8 +120,6 @@ type App struct {
 	// MinDiskMB is the free room the files need (the extracted size with a
 	// margin), checked against the subscription's disk limit.
 	MinDiskMB int64
-	// Risk is a short note the administrator reads before offering it.
-	Risk string
 	// Setup is the recipe that configures the application without a browser.
 	Setup string
 	// AdminPath is where the administrator signs in ("/administrator").

@@ -11,10 +11,12 @@ import (
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -947,55 +949,62 @@ func (p *Panel) resumeOutgoingAfterPasswordConfirmed(ctx context.Context, accoun
 
 // ---- Notices ----------------------------------------------------------------
 
-func outgoingNoticeMail(kind, audience string, body outgoingNoticeBody, baseURL string) (string, string) {
-	subject, _, _, en, tr := outgoingNoticeTexts(kind, body)
-	if subject == "" {
+// outgoingNoticeMail is one notice's email in the reader's language, or in
+// English and Turkish when it is not known ("").
+func outgoingNoticeMail(language, kind string, body outgoingNoticeBody, baseURL string) (string, string) {
+	words, ok := outgoingNoticeWords(kind, body)
+	if !ok {
 		return "", ""
 	}
-	_ = audience
-	return subject, strings.Join([]string{en, "", tr, "", baseURL}, "\n")
+	subject := letterSubject(language, body.Address, func(language string) string {
+		return languages.Text(language, "outgoing."+outgoingNoticeKeys[kind]+".subject")
+	})
+	return subject, inReaderLanguage(language, "\n\n", words.Text.Of) + "\n\n" + baseURL
 }
 
-// outgoingNoticeTexts is one notice's words: the mail subject (both
-// languages), the title in each language and the text in each language. The
-// mail and the panel's one notifications list (notifications_handlers.go)
-// read the same words.
-func outgoingNoticeTexts(kind string, body outgoingNoticeBody) (subject, titleEN, titleTR, en, tr string) {
+// outgoingNoticeKeys name each kind's texts.
+var outgoingNoticeKeys = map[string]string{outgoingNoticeLimit: "limit", outgoingNoticePaused: "paused"}
+
+// outgoingNoticeWords is one notice's title and text; false for a kind it
+// does not know. The mail and the panel's one notifications list
+// (notifications_handlers.go) read the same words.
+func outgoingNoticeWords(kind string, body outgoingNoticeBody) (accountNoticeWords, bool) {
 	who := body.Address
-	limitWhatEN, limitWhatTR := "this mailbox", "bu posta kutusu"
-	switch body.LimitKind {
-	case "domain":
-		limitWhatEN, limitWhatTR = "all mailboxes of this domain together", "bu alan adının bütün posta kutuları birlikte"
-	case "subscription":
-		limitWhatEN, limitWhatTR = "all mailboxes of this hosting account together", "bu barındırma hesabının bütün posta kutuları birlikte"
+	title := func(key string) languages.Words {
+		return languages.Each(func(language string) string {
+			return languages.Text(language, "letter.subjectOf", "what", languages.Text(language, key), "who", who)
+		})
 	}
 	switch kind {
 	case outgoingNoticeLimit:
-		subject = "Hourly sending limit reached / Saatlik gönderim sınırı doldu: " + who
-		titleEN, titleTR = "Hourly sending limit reached: "+who, "Saatlik gönderim sınırı doldu: "+who
-		en = fmt.Sprintf("%s reached the hourly sending limit (%d recipients per hour for %s). Further messages were refused temporarily (%d so far); nothing is lost, the mail program sends them again when the hour is over. If this mailbox did not send that much, change its password now: someone else may be using it. A larger limit is set by the provider or administrator.", who, body.Limit, limitWhatEN, body.Refused)
-		tr = fmt.Sprintf("%s saatlik gönderim sınırına ulaştı (%s için saatte %d alıcı). Sonraki iletiler geçici olarak reddedildi (şimdiye dek %d); hiçbiri kaybolmaz, saat dolunca posta programı yeniden gönderir. Bu kutu bu kadar göndermediyse parolasını hemen değiştirin: başkası kullanıyor olabilir. Daha yüksek sınırı sağlayıcı ya da yönetici verir.", who, limitWhatTR, body.Limit, body.Refused)
-	case outgoingNoticePaused:
-		subject = "Mailbox sending stopped for security / Posta kutusunun gönderimi güvenlik için durduruldu: " + who
-		titleEN, titleTR = "Sending stopped for security: "+who, "Gönderim güvenlik için durduruldu: "+who
-		why := fmt.Sprintf("it sent to %d recipients in one hour, far more than its normal hour (%d)", body.Recipients, body.Normal)
-		whyTR := fmt.Sprintf("bir saatte %d alıcıya gönderdi; normal saatinin (%d) çok üstünde", body.Recipients, body.Normal)
-		if body.Reason == "refusals" {
-			why = fmt.Sprintf("its hourly limit refused %d messages in one hour", body.Refused)
-			whyTR = fmt.Sprintf("saatlik sınırı bir saatte %d iletiyi reddetti", body.Refused)
+		what := "outgoing.limit.mailbox"
+		switch body.LimitKind {
+		case "domain":
+			what = "outgoing.limit.domain"
+		case "subscription":
+			what = "outgoing.limit.subscription"
 		}
-		en = fmt.Sprintf("Sending from %s was stopped for security because %s. This usually means someone else knows its password. Receiving mail keeps working. Every message it tries to send is refused until its password is changed; the mail program keeps the messages. Next step: change the mailbox password in the panel (Mail > the mailbox > Change password), then update it in the mail programs that use it. Sending reopens within a minute after the change.", who, why)
-		tr = fmt.Sprintf("%s adresinden gönderim güvenlik için durduruldu, çünkü %s. Bu çoğunlukla parolasını başkasının bildiği anlamına gelir. Posta almak çalışmaya devam eder. Parola değişene dek göndermeye çalıştığı her ileti reddedilir; iletiler posta programında kalır. Sonraki adım: paneldeki posta kutusunun parolasını değiştirin (Posta > posta kutusu > Parolayı değiştir), sonra onu kullanan posta programlarında da güncelleyin. Değişiklikten sonra bir dakika içinde gönderim yeniden açılır.", who, whyTR)
-	default:
-		return "", "", "", "", ""
+		return accountNoticeWords{Title: title("outgoing.limit.subject"), Text: languages.Each(func(language string) string {
+			return languages.Text(language, "outgoing.limit.text", "who", who, "limit", strconv.Itoa(body.Limit),
+				"what", languages.Text(language, what), "refused", strconv.Itoa(body.Refused))
+		})}, true
+	case outgoingNoticePaused:
+		why := "outgoing.paused.many"
+		if body.Reason == "refusals" {
+			why = "outgoing.paused.refusals"
+		}
+		return accountNoticeWords{Title: title("outgoing.paused.title"), Text: languages.Each(func(language string) string {
+			return languages.Text(language, "outgoing.paused.text", "who", who, "why", languages.Text(language, why,
+				"recipients", strconv.Itoa(body.Recipients), "normal", strconv.Itoa(body.Normal), "refused", strconv.Itoa(body.Refused)))
+		})}, true
 	}
-	return subject, titleEN, titleTR, en, tr
+	return accountNoticeWords{}, false
 }
 
 func (p *Panel) sendPendingOutgoingNotices(ctx context.Context) error {
 	db := p.db.GetDB()
 	rows, err := db.QueryContext(ctx, `
-		SELECT n.id, n.kind, n.audience, n.body, COALESCE(u.email, '')
+		SELECT n.id, n.kind, n.body, COALESCE(u.email, ''), COALESCE(u.language, '')
 		FROM mail_outgoing_notices n LEFT JOIN users u ON u.id = n.user_id
 		WHERE n.mail_state = 'pending' ORDER BY n.id LIMIT 200`)
 	if err != nil {
@@ -1003,12 +1012,12 @@ func (p *Panel) sendPendingOutgoingNotices(ctx context.Context) error {
 	}
 	type pending struct {
 		id                          int
-		kind, audience, body, email string
+		kind, body, email, language string
 	}
 	var items []pending
 	for rows.Next() {
 		var item pending
-		if err := rows.Scan(&item.id, &item.kind, &item.audience, &item.body, &item.email); err != nil {
+		if err := rows.Scan(&item.id, &item.kind, &item.body, &item.email, &item.language); err != nil {
 			rows.Close()
 			return err
 		}
@@ -1038,7 +1047,7 @@ func (p *Panel) sendPendingOutgoingNotices(ctx context.Context) error {
 			mark(item.id, "failed", "the notice could not be read")
 			continue
 		}
-		subject, text := outgoingNoticeMail(item.kind, item.audience, body, setup.baseURL)
+		subject, text := outgoingNoticeMail(languages.Offered(item.language), item.kind, body, setup.baseURL)
 		if subject == "" {
 			mark(item.id, "failed", "unknown notice kind")
 			continue

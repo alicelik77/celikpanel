@@ -7,11 +7,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -22,7 +24,7 @@ import (
 //   - Every state leaves the panel in one shape (the planner's decision 1):
 //     its code, kind, who acts, the fix as a named action for THIS reader
 //     (a customer never receives an administrator's action), and the
-//     sentence for this reader in English and Turkish.
+//     sentence for this reader in every language of the panel.
 //   - GET .../databases/tool-state (the list, one request per domain) and
 //     GET .../databases/{id}/tool-state (one row) read the card's states:
 //     the target function's query and the door's memory only. Reading never
@@ -82,19 +84,13 @@ func dbmReaderOf(caller *Caller) dbmReader {
 	return dbmReaderCustomer
 }
 
-// dbmWordsOut is a sentence in both interface languages.
-type dbmWordsOut struct {
-	EN string `json:"en"`
-	TR string `json:"tr"`
-}
-
 // dbmStateOut is one state in the shape of the planner's decision 1.
 type dbmStateOut struct {
-	Code  string      `json:"code"`
-	Kind  string      `json:"kind"`
-	Who   string      `json:"who"`
-	Next  string      `json:"next"`
-	Words dbmWordsOut `json:"words"`
+	Code  string          `json:"code"`
+	Kind  string          `json:"kind"`
+	Who   string          `json:"who"`
+	Next  string          `json:"next"`
+	Words languages.Words `json:"words"`
 }
 
 // dbmAdminActs: the rows whose action only the administrator (or the
@@ -143,23 +139,20 @@ func dbmStateOf(code dbmCode, reader dbmReader, minutes int, sub int64, vars ...
 	}
 	words := dbmCardWordsOf(code, reader, minutes, sub)
 	for i := 0; i+1 < len(vars); i += 2 {
-		if vars[i+1] == "" {
-			continue
-		}
-		for j := range words {
-			words[j] = strings.ReplaceAll(words[j], "{"+vars[i]+"}", vars[i+1])
+		if vars[i+1] != "" {
+			words = words.Fill(vars[i], vars[i+1])
 		}
 	}
 	// Fix round 1 of S3 (decision 6): a name the reading did not give is
 	// never a placeholder or "not named": the sentence without the name.
 	words = dbmWithoutHoles(code, words)
-	return dbmStateOut{Code: string(code), Kind: row.Kind, Who: row.Who, Next: next, Words: dbmWordsOut{EN: words[0], TR: words[1]}}
+	return dbmStateOut{Code: string(code), Kind: row.Kind, Who: row.Who, Next: next, Words: words}
 }
 
 // dbmCardWordsOf is the card's sentence: its own copy where the card says
 // more than the door's page (an action on this screen), otherwise the door's
 // words for the same reader.
-func dbmCardWordsOf(code dbmCode, reader dbmReader, minutes int, sub int64) [2]string {
+func dbmCardWordsOf(code dbmCode, reader dbmReader, minutes int, sub int64) languages.Words {
 	if reader == dbmReaderAdmin {
 		if words, ok := dbmCardAdminWords[code]; ok {
 			return words
@@ -182,114 +175,45 @@ const (
 )
 
 // dbmCardWords are the card's sentences for every reader (design G.3).
-var dbmCardWords = map[dbmCode][2]string{
+var dbmCardWords = map[dbmCode]languages.Words{
 	// Design G.3's own words; the card draws [Enter current password] beside
 	// them and the smaller "set a new password" offer under them.
-	dbmCodeNoPassword: {
-		"This user's password is not stored in the panel, so the tool cannot open as it. Enter the user's current password; the panel checks it and keeps it.",
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcının şu anki parolasını girin; panel onu dener ve saklar.",
-	},
-	dbmCodePasswordRefused: {
-		"The database did not accept this user's stored password. Set a new password for the user, so the panel stores the one the database takes; then Open works. " + dbmSetNewPasswordWarningEN,
-		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi. Kullanıcıya yeni bir parola verin, böylece panel veritabanının kabul ettiği parolayı saklar; sonra Aç'a basabilirsiniz. " + dbmSetNewPasswordWarningTR,
-	},
-	dbmCodeInstalling: {
-		"CelikDBManager is being turned on on this server right now. Nothing to do; Open works as soon as it is ready.",
-		"CelikDBManager şu anda bu sunucuda çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
-	},
-	dbmCodeRemoving: {
-		"CelikDBManager is being turned off on this server right now. Nothing to do here.",
-		"CelikDBManager şu anda bu sunucuda kapatılıyor. Burada yapılacak bir şey yok.",
-	},
-	dbmCodeOff: {
-		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
-	},
-	dbmCodePartlyInstalled: {
-		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
-	},
-	dbmCodeStarting: {
-		"CelikDBManager is getting ready. Nothing to do; Open works in a moment.",
-		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
-	},
+	dbmCodeNoPassword:      languages.In("dbm.card.noPassword"),
+	dbmCodePasswordRefused: languages.In("dbm.card.passwordRefused"),
+	dbmCodeInstalling:      languages.In("dbm.card.installing"),
+	dbmCodeRemoving:        languages.In("dbm.card.removing"),
+	dbmCodeOff:             languages.In("dbm.card.off"),
+	dbmCodePartlyInstalled: languages.In("dbm.card.partlyInstalled"),
+	dbmCodeStarting:        languages.In("dbm.card.starting"),
 }
 
 // dbmCardAdminWords are the administrator's card sentences (design G.3's
 // administrator column; the actions named are on this screen or on
 // Components, and what no screen shows is the server's own log, named with
 // its command).
-var dbmCardAdminWords = map[dbmCode][2]string{
-	dbmCodeOff: {
-		"CelikDBManager, the panel's database tool, is turned off. Turn it on here; then Open works.",
-		"Panelin veritabanı aracı CelikDBManager kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
-	},
-	dbmCodePartlyInstalled: {
-		"CelikDBManager is only partly turned on: some of its files are missing, so its door is closed. Turn it on again to complete it; then Open works. Or turn it off in Components.",
-		"CelikDBManager yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik; bu yüzden kapısı kapalı. Tamamlamak için yeniden çalıştırın; sonra Aç'a basabilirsiniz. Ya da Bileşenler'den kapatın.",
-	},
-	dbmCodeNoScreens: {
-		"This panel was built without CelikDBManager's screens, so the tool cannot be turned on or opened. Install a published CelikPanel release; then Open works.",
-		"Bu panel CelikDBManager'ın ekranları olmadan derlenmiş; bu yüzden araç çalıştırılamıyor ve açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra Aç'a basabilirsiniz.",
-	},
-	dbmCodeNotCarried: {
-		"This panel was built without CelikDBManager's program, so the tool cannot be turned on. Install a published CelikPanel release; then turn the tool on.",
-		"Bu panel CelikDBManager'ın programı olmadan derlenmiş; bu yüzden araç çalıştırılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra aracı çalıştırın.",
-	},
-	dbmCodeNoEngine: {
-		"CelikDBManager needs MariaDB or PostgreSQL on this server. Install one of them first; then turn the tool on.",
-		"CelikDBManager bu sunucuda MariaDB ya da PostgreSQL ister. Önce birini kurun; sonra aracı çalıştırın.",
-	},
-	dbmCodePortInUse: {
-		"Port 1925, which the tool uses, is taken by another program on this server (or is the panel's own port). Stop that program or move it to another port; the panel tries again by itself every 30 seconds.",
-		"Aracın kullandığı 1925 portunu bu sunucuda başka bir program tutuyor (ya da panelin kendi portu). O programı durdurun ya da başka bir porta taşıyın; panel 30 saniyede bir kendiliğinden yeniden dener.",
-	},
-	dbmCodePortSite: {
-		"Port 1925, which the tool uses, is the port of the site {site}. Move the site to another port; the panel tries again by itself every 30 seconds.",
-		"Aracın kullandığı 1925 portu {site} sitesinin portu. Siteyi başka bir porta taşıyın; panel 30 saniyede bir kendiliğinden yeniden dener.",
-	},
-	dbmCodePortUnchecked: {
-		"The panel could not read whether a site uses port 1925, so the tool's door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds.",
-		"Panel 1925 portunu bir sitenin kullanıp kullanmadığını okuyamadı; bu yüzden aracın kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur.",
-	},
-	dbmCodeNotHTTPS: {
-		"The tool opens only at the panel's secure address, and this panel runs without HTTPS. Give the panel its certificate (CELIKPANEL_TLS=1) and restart the panel; then Open works.",
-		"Araç yalnız panelin güvenli adresinde açılır ve bu panel HTTPS olmadan çalışıyor. Panele sertifikasını verin (CELIKPANEL_TLS=1) ve paneli yeniden başlatın; sonra Aç'a basabilirsiniz.",
-	},
-	dbmCodeStarting: {
-		"CelikDBManager is getting ready. Nothing to do; Open works in a moment.",
-		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
-	},
-	dbmCodeStopFailed: {
-		"The panel has not yet been able to close CelikDBManager's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool's door when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel, CelikDBManager'ın önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracın kapısını açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeStateUnknown: {
-		"The panel could not read whether CelikDBManager is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel CelikDBManager'ın çalışıp çalışmadığını okuyamadı; bu yüzden kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeInstalling: {
-		"CelikDBManager is being turned on. Nothing to do; Open works as soon as it is ready.",
-		"CelikDBManager çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
-	},
-	dbmCodeRemoving: {
-		"CelikDBManager is being turned off. Its open windows were closed; nothing to do.",
-		"CelikDBManager kapatılıyor. Açık pencereleri kapatıldı; bir şey yapmanız gerekmez.",
-	},
+var dbmCardAdminWords = map[dbmCode]languages.Words{
+	dbmCodeOff:             languages.In("dbm.cardAdmin.off"),
+	dbmCodePartlyInstalled: languages.In("dbm.cardAdmin.partlyInstalled"),
+	dbmCodeNoScreens:       languages.In("dbm.cardAdmin.noScreens"),
+	dbmCodeNotCarried:      languages.In("dbm.cardAdmin.notCarried"),
+	dbmCodeNoEngine:        languages.In("dbm.cardAdmin.noEngine"),
+	dbmCodePortInUse:       languages.In("dbm.cardAdmin.portInUse"),
+	dbmCodePortSite:        languages.In("dbm.cardAdmin.portSite"),
+	dbmCodePortUnchecked:   languages.In("dbm.cardAdmin.portUnchecked"),
+	dbmCodeNotHTTPS:        languages.In("dbm.cardAdmin.notHTTPS"),
+	dbmCodeStarting:        languages.In("dbm.cardAdmin.starting"),
+	dbmCodeStopFailed:      languages.In("dbm.cardAdmin.stopFailed"),
+	dbmCodeStateUnknown:    languages.In("dbm.cardAdmin.stateUnknown"),
+	dbmCodeInstalling:      languages.In("dbm.cardAdmin.installing"),
+	dbmCodeRemoving:        languages.In("dbm.cardAdmin.removing"),
 	// Fix round 1 of S3 (decision 7): the tool-wide reading names a setting
 	// of the owner's on the template units that breaks the tool.
-	dbmCodeBreaking: {
-		"A setting made on this server ({setting} in {file}) breaks CelikDBManager's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it, then Open works.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu kaldırır, sonra Aç'a basabilirsiniz.",
-	},
+	dbmCodeBreaking: languages.In("dbm.cardAdmin.breaking"),
 }
 
 // dbmTryAgainSoon is the customer's words for an unknown result inside the
 // server (the administrator reads its own copy).
-var dbmTryAgainSoon = [2]string{
-	"CelikDBManager could not get ready just now. Nothing to do; press Open again in a moment. If it happens again, tell the server's administrator.",
-	"CelikDBManager az önce hazırlanamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa sunucu yöneticisine söyleyin.",
-}
+var dbmTryAgainSoon = languages.In("dbm.tryAgainSoon")
 
 // Slice S3 (brief item 6): the Agent's states and findings that had no
 // words. The customer reads "cannot open now" or "try again soon" (no path,
@@ -315,138 +239,45 @@ func init() {
 
 // dbmAgentAdminWords are the administrator's words for the Agent's states and
 // findings ({file}, {setting}, {unit}: the finding's own; never a secret).
-var dbmAgentAdminWords = map[dbmCode][2]string{
-	dbmCodeTemplateChanged: {
-		"CelikDBManager's file {file} was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
-		"CelikDBManager'ın {file} dosyası bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
-	},
-	dbmCodeReducedProt: {
-		"On this server CelikDBManager's address rules are not enforced, so its instances can open network connections beyond this server; the rest of their sandbox is in force. The panel cannot change this; it checks again after every start of its agent.",
-		"Bu sunucuda CelikDBManager'ın adres kuralları uygulanmıyor; bu yüzden örnekleri bu sunucunun dışına ağ bağlantısı açabilir. Korumalı alanlarının geri kalanı yürürlüktedir. Panel bunu değiştiremez; ajanı her başladıktan sonra yeniden denetler.",
-	},
-	dbmCodeProtUnknown: {
-		"The panel has not yet been able to confirm that CelikDBManager's address rules are enforced on this server, so it treats them as not enforced; the rest of the instances' sandbox is in force. Nothing to do; it checks again after every start of its agent.",
-		"Panel, CelikDBManager'ın adres kurallarının bu sunucuda uygulandığını henüz doğrulayamadı; bu yüzden onları uygulanmıyor sayar. Örneklerin korumalı alanının geri kalanı yürürlüktedir. Bir şey yapmanız gerekmez; ajanı her başladıktan sonra yeniden denetler.",
-	},
-	dbmCodeReducedByOwner: {
-		"A setting made on this server ({setting} in {file}) lowers CelikDBManager's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
-	},
-	dbmCodeOwnerSetting: {
-		"A setting made on this server ({setting} in {file}) changes CelikDBManager's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
-	},
-	dbmCodeSettingUnread: {
-		"The panel did not read {file}, where settings of CelikDBManager's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
-		"Panel, CelikDBManager'ın birimlerinin ayarlarının bulunabileceği {file} yolunu okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
-	},
-	dbmCodeSettingsMore: {
-		"The folder {file} holds more settings than the panel reads here, so the panel read only some of the settings made on this server for CelikDBManager's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
-		"{file} klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda CelikDBManager'ın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
-	},
-	dbmCodeOwnerFile: {
-		"A file of the server owner's is at {file}, where CelikDBManager keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
-		"CelikDBManager'ın kendi dosyalarından birini tuttuğu {file} yolunda sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
-	},
-	dbmCodeAgentAway: {
-		"The panel's agent did not answer about CelikDBManager just now, so its state is not known. Nothing to do; the panel asks again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panelin ajanı CelikDBManager hakkında az önce yanıt vermedi; bu yüzden durumu bilinmiyor. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden sorar. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeHostUnreadable: {
-		"The agent could not read this server's state for CelikDBManager just now. Nothing to do; press Open again in a moment. If it happens again, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Ajan bu sunucunun CelikDBManager için durumunu az önce okuyamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeRecordUnread: {
-		"The agent cannot read CelikDBManager's own record on this server, so it changes nothing of the tool. The agent's message in the server's log names the file (sudo journalctl -u celikpanel-agent); the server's owner checks or removes it, then you turn the tool on again in Components.",
-		"Ajan bu sunucuda CelikDBManager'ın kendi kaydını okuyamıyor; bu yüzden araçta hiçbir şeyi değiştirmez. Dosyanın adı sunucunun günlüğündeki ajan iletisinde (sudo journalctl -u celikpanel-agent); sunucunun sahibi onu denetler ya da kaldırır, sonra siz aracı Bileşenler'den yeniden çalıştırırsınız.",
-	},
-	dbmCodeWriteFailed: {
-		"The agent could not write CelikDBManager's files on this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
-		"Ajan bu sunucuda CelikDBManager'ın dosyalarını yazamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
-	},
-	dbmCodeReloadFailed: {
-		"The agent wrote CelikDBManager's files, but the service manager did not take them yet. The agent asks it again the next time the tool is opened or turned on; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Ajan CelikDBManager'ın dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında yeniden ister; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeRenderFailed: {
-		"The agent could not prepare CelikDBManager's settings for this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
-		"Ajan CelikDBManager'ın ayarlarını bu sunucu için hazırlayamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
-	},
-	dbmCodeLeaseUnknown: {
-		"The agent could not confirm that it may change CelikDBManager right now. Nothing to do; press Open again in a moment.",
-		"Ajan şu an CelikDBManager'ı değiştirebileceğini doğrulayamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
-	},
-	dbmCodeStopUnknown: {
-		"The agent has not confirmed that CelikDBManager's instance stopped. Nothing to do; the panel asks again by itself.",
-		"Ajan CelikDBManager'ın örneğinin durduğunu henüz doğrulamadı. Bir şey yapmanız gerekmez; panel kendiliğinden yeniden sorar.",
-	},
-	dbmCodeInvalidSub: {
-		"The panel asked the agent about CelikDBManager with a subscription number the agent does not take. Press Open again; if it happens again, the agent's message is in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel ajana CelikDBManager'ı, ajanın kabul etmediği bir abonelik numarasıyla sordu. Aç'a yeniden basın; yine olursa ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodeUnitFailed: {
-		"A unit of CelikDBManager failed on this server ({unit}). The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u {unit}.",
-		"CelikDBManager'ın bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u {unit}.",
-	},
-	dbmCodeUnitsDiffer: {
-		"A setting of CelikDBManager's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
-		"CelikDBManager'ın birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
-	},
-	dbmCodeRunsNoTemplate: {
-		"An instance of CelikDBManager ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
-		"CelikDBManager'ın bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sunucuda durdurur: sudo systemctl stop {unit}.",
-	},
+var dbmAgentAdminWords = map[dbmCode]languages.Words{
+	dbmCodeTemplateChanged: languages.In("dbm.agentAdmin.templateChanged"),
+	dbmCodeReducedProt:     languages.In("dbm.agentAdmin.reducedProt"),
+	dbmCodeProtUnknown:     languages.In("dbm.agentAdmin.protUnknown"),
+	dbmCodeReducedByOwner:  languages.In("dbm.agentAdmin.reducedByOwner"),
+	dbmCodeOwnerSetting:    languages.In("dbm.agentAdmin.ownerSetting"),
+	dbmCodeSettingUnread:   languages.In("dbm.agentAdmin.settingUnread"),
+	dbmCodeSettingsMore:    languages.In("dbm.agentAdmin.settingsMore"),
+	dbmCodeOwnerFile:       languages.In("dbm.agentAdmin.ownerFile"),
+	dbmCodeAgentAway:       languages.In("dbm.agentAdmin.agentAway"),
+	dbmCodeHostUnreadable:  languages.In("dbm.agentAdmin.hostUnreadable"),
+	dbmCodeRecordUnread:    languages.In("dbm.agentAdmin.recordUnread"),
+	dbmCodeWriteFailed:     languages.In("dbm.agentAdmin.writeFailed"),
+	dbmCodeReloadFailed:    languages.In("dbm.agentAdmin.reloadFailed"),
+	dbmCodeRenderFailed:    languages.In("dbm.agentAdmin.renderFailed"),
+	dbmCodeLeaseUnknown:    languages.In("dbm.agentAdmin.leaseUnknown"),
+	dbmCodeStopUnknown:     languages.In("dbm.agentAdmin.stopUnknown"),
+	dbmCodeInvalidSub:      languages.In("dbm.agentAdmin.invalidSub"),
+	dbmCodeUnitFailed:      languages.In("dbm.agentAdmin.unitFailed"),
+	dbmCodeUnitsDiffer:     languages.In("dbm.agentAdmin.unitsDiffer"),
+	dbmCodeRunsNoTemplate:  languages.In("dbm.agentAdmin.runsNoTemplate"),
 }
 
 // dbmUnnamedWords are the administrator's sentences of the codes above for a
 // reading that did not give the file, setting, unit or site its sentence
 // names (fix round 1 of S3, decision 6): the same facts and the same next
 // step, without the name, never a placeholder.
-var dbmUnnamedWords = map[dbmCode][2]string{
-	dbmCodePortSite: {
-		"Port 1925, which the tool uses, is the port of a site on this server. Move the site to another port; the panel tries again by itself every 30 seconds.",
-		"Aracın kullandığı 1925 portu bu sunucudaki bir sitenin portu. Siteyi başka bir porta taşıyın; panel 30 saniyede bir kendiliğinden yeniden dener.",
-	},
-	dbmCodeTemplateChanged: {
-		"One of CelikDBManager's files was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
-		"CelikDBManager'ın dosyalarından biri bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
-	},
-	dbmCodeReducedByOwner: {
-		"A setting made on this server lowers CelikDBManager's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
-		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
-	},
-	dbmCodeOwnerSetting: {
-		"A setting made on this server changes CelikDBManager's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
-		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
-	},
-	dbmCodeSettingUnread: {
-		"The panel did not read one of the places where settings of CelikDBManager's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
-		"Panel, CelikDBManager'ın birimlerinin ayarlarının bulunabileceği yerlerden birini okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
-	},
-	dbmCodeSettingsMore: {
-		"A folder of CelikDBManager's unit settings holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
-		"CelikDBManager'ın birim ayarlarının bir klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda aracın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
-	},
-	dbmCodeOwnerFile: {
-		"A file of the server owner's is where CelikDBManager keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
-		"CelikDBManager'ın kendi dosyalarından birini tuttuğu yerde sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
-	},
-	dbmCodeUnitFailed: {
-		"A unit of CelikDBManager failed on this server. The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u 'celikpanel-dbmanager*'.",
-		"CelikDBManager'ın bir birimi bu sunucuda başarısız oldu. Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u 'celikpanel-dbmanager*'.",
-	},
-	dbmCodeUnitsDiffer: {
-		"A setting of CelikDBManager's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
-		"CelikDBManager'ın birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
-	},
-	dbmCodeBreaking: {
-		"A setting made on this server breaks CelikDBManager's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it from the tool's unit files in /etc/systemd/system, then Open works.",
-		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu /etc/systemd/system içindeki aracın birim dosyalarından kaldırır, sonra Aç'a basabilirsiniz.",
-	},
-	dbmCodeRunsNoTemplate: {
-		"An instance of CelikDBManager runs on this server although its unit file is gone. The server's owner finds it with sudo systemctl list-units 'celikpanel-dbmanager*' and stops it with sudo systemctl stop followed by its name.",
-		"CelikDBManager'ın bir örneği birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sudo systemctl list-units 'celikpanel-dbmanager*' ile bulur ve sudo systemctl stop ile adını yazarak durdurur.",
-	},
+var dbmUnnamedWords = map[dbmCode]languages.Words{
+	dbmCodePortSite:        languages.In("dbm.unnamed.portSite"),
+	dbmCodeTemplateChanged: languages.In("dbm.unnamed.templateChanged"),
+	dbmCodeReducedByOwner:  languages.In("dbm.unnamed.reducedByOwner"),
+	dbmCodeOwnerSetting:    languages.In("dbm.unnamed.ownerSetting"),
+	dbmCodeSettingUnread:   languages.In("dbm.unnamed.settingUnread"),
+	dbmCodeSettingsMore:    languages.In("dbm.unnamed.settingsMore"),
+	dbmCodeOwnerFile:       languages.In("dbm.unnamed.ownerFile"),
+	dbmCodeUnitFailed:      languages.In("dbm.unnamed.unitFailed"),
+	dbmCodeUnitsDiffer:     languages.In("dbm.unnamed.unitsDiffer"),
+	dbmCodeBreaking:        languages.In("dbm.unnamed.breaking"),
+	dbmCodeRunsNoTemplate:  languages.In("dbm.unnamed.runsNoTemplate"),
 }
 
 // dbmNamedHoles are the names a sentence may hold for a finding.
@@ -455,13 +286,16 @@ var dbmNamedHoles = []string{"{site}", "{file}", "{setting}", "{unit}"}
 // dbmWithoutHoles: words that still hold a name the reading did not give are
 // the code's sentence without the name (decision 6); any other words as they
 // are.
-func dbmWithoutHoles(code dbmCode, words [2]string) [2]string {
+func dbmWithoutHoles(code dbmCode, words languages.Words) languages.Words {
 	for _, hole := range dbmNamedHoles {
-		if strings.Contains(words[0], hole) || strings.Contains(words[1], hole) {
+		for _, text := range words {
+			if !strings.Contains(text, hole) {
+				continue
+			}
 			if unnamed, ok := dbmUnnamedWords[code]; ok {
 				return unnamed
 			}
-			break
+			return words
 		}
 	}
 	return words
@@ -482,7 +316,7 @@ func dbmNotListedState(reader dbmReader, rights []string) dbmStateOut {
 		}
 	}
 	if words, ok := dbmNotListedWords[cause]; ok {
-		state.Words = dbmWordsOut{EN: words[0], TR: words[1]}
+		state.Words = words
 		if cause == "unread" {
 			state.Kind, state.Who, state.Next = dbmKindUnknown, dbmWhoAnyone, "try_again"
 		}
@@ -490,40 +324,19 @@ func dbmNotListedState(reader dbmReader, rights []string) dbmStateOut {
 	return state
 }
 
-var dbmNotListedOwnUser = [2]string{
-	"This database's first user has a right on a database that is not this subscription's own, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-	"Bu veritabanının ilk kullanıcısının bu aboneliğe ait olmayan bir veritabanında hakkı var; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-}
+var dbmNotListedOwnUser = languages.In("dbm.notListedOwnUser")
 
-var dbmNotListedWords = map[string][2]string{
-	"schema":  dbmNotListedOwnUser,
-	"table":   dbmNotListedOwnUser,
-	"column":  dbmNotListedOwnUser,
-	"routine": dbmNotListedOwnUser,
-	"shown_database": {
-		"The database server shows this database's first user a database that is not this subscription's own, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-		"Veritabanı sunucusu bu veritabanının ilk kullanıcısına bu aboneliğe ait olmayan bir veritabanını gösteriyor; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-	},
-	"global": {
-		"This database's first user has a right across the whole database server, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-		"Bu veritabanının ilk kullanıcısının bütün veritabanı sunucusunda geçerli bir hakkı var; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-	},
-	"role": {
-		"This database's first user holds a role that reaches beyond its own databases, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-		"Bu veritabanının ilk kullanıcısı kendi veritabanlarının ötesine uzanan bir role sahip; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-	},
-	"proxy": {
-		"This database's first user may act as another user of the database server, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-		"Bu veritabanının ilk kullanıcısı veritabanı sunucusunun başka bir kullanıcısı gibi davranabiliyor; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-	},
-	"other": {
-		"This database's first user has a right the tool does not take for a user of one subscription, so the tool does not open as it. Give this database a user of its own in the panel's databases; then press Open again.",
-		"Bu veritabanının ilk kullanıcısının, aracın tek bir aboneliğin kullanıcısı için kabul etmediği bir hakkı var; bu yüzden araç onunla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
-	},
-	"unread": {
-		"The tool could not read this user's rights on the database server, so it did not open as it. Press Open again in a moment; if it happens again, tell the server's administrator.",
-		"Araç bu kullanıcının veritabanı sunucusundaki haklarını okuyamadı; bu yüzden onunla açılmadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
-	},
+var dbmNotListedWords = map[string]languages.Words{
+	"schema":         dbmNotListedOwnUser,
+	"table":          dbmNotListedOwnUser,
+	"column":         dbmNotListedOwnUser,
+	"routine":        dbmNotListedOwnUser,
+	"shown_database": languages.In("dbm.notListed.shown_database"),
+	"global":         languages.In("dbm.notListed.global"),
+	"role":           languages.In("dbm.notListed.role"),
+	"proxy":          languages.In("dbm.notListed.proxy"),
+	"other":          languages.In("dbm.notListed.other"),
+	"unread":         languages.In("dbm.notListed.unread"),
 }
 
 // ---- the tool's state for the card (no Agent call) ----
@@ -598,13 +411,13 @@ func (p *Panel) dbmOwnerFileStanding() (transport.DBManagerFinding, bool) {
 
 // dbmCardTool is the answer's "tool".
 type dbmCardTool struct {
-	Offered      bool         `json:"offered"`
-	Listening    bool         `json:"listening"`
-	Turning      string       `json:"turning"`
-	CanTurnOn    bool         `json:"can_turn_on"`
-	State        *dbmStateOut `json:"state"`
-	IdleHint     bool         `json:"idle_hint"`
-	FirewallNote *dbmWordsOut `json:"firewall_note"`
+	Offered      bool            `json:"offered"`
+	Listening    bool            `json:"listening"`
+	Turning      string          `json:"turning"`
+	CanTurnOn    bool            `json:"can_turn_on"`
+	State        *dbmStateOut    `json:"state"`
+	IdleHint     bool            `json:"idle_hint"`
+	FirewallNote languages.Words `json:"firewall_note"`
 	// FirewallAction: the action the note offers ("let_port_in",
 	// "firewall_page", or "" for none; administrator only; fix round 2 of
 	// S3, decision 1).
@@ -850,8 +663,9 @@ func dbmEngineName(name string) string {
 // ---- the pass body (the planner's decision 3) ----
 
 // dbmPassBodyLanguage reads the pass request's body: empty, or one JSON
-// object whose only field is "language", "en" or "tr". ok is false for
-// anything else (nothing is minted).
+// object whose only field is "language". CelikDBManager speaks English and
+// Turkish: for a person who reads the panel in another of its languages it
+// opens in English. ok is false for anything else (nothing is minted).
 func dbmPassBodyLanguage(r *http.Request) (string, bool) {
 	if r.Body == nil {
 		return "", true
@@ -876,10 +690,15 @@ func dbmPassBodyLanguage(r *http.Request) (string, bool) {
 			return "", false
 		}
 	}
-	if _, present := fields["language"]; present && language != "en" && language != "tr" {
-		return "", false
+	if _, present := fields["language"]; !present || language == "en" || language == "tr" {
+		return language, true
 	}
-	return language, true
+	for _, known := range languages.All {
+		if known.Code == language {
+			return "en", true
+		}
+	}
+	return "", false
 }
 
 // ---- the opening page (the planner's decision 5) ----
@@ -939,44 +758,38 @@ type dbmComponentBlock struct {
 	// CanTurnOff (fix round 1 of S3, decision 2): the tool is verified partly
 	// installed and nothing is turning, so its entry offers Turn off beside
 	// Turn on (the entry of an installed tool always offers it).
-	CanTurnOff   bool          `json:"can_turn_off"`
-	State        *dbmStateOut  `json:"state"`
-	Protection   *dbmStateOut  `json:"protection"`
-	Findings     []dbmStateOut `json:"findings"`
-	Owed         []dbmStateOut `json:"owed"`
-	FirewallNote *dbmWordsOut  `json:"firewall_note"`
+	CanTurnOff   bool            `json:"can_turn_off"`
+	State        *dbmStateOut    `json:"state"`
+	Protection   *dbmStateOut    `json:"protection"`
+	Findings     []dbmStateOut   `json:"findings"`
+	Owed         []dbmStateOut   `json:"owed"`
+	FirewallNote languages.Words `json:"firewall_note"`
 	// FirewallAction: the action the note offers ("let_port_in",
 	// "firewall_page", or "" for none; fix round 2 of S3, decision 1).
-	FirewallAction string      `json:"firewall_action"`
-	RemovalNote    dbmWordsOut `json:"removal_note"`
-	ServicesLine   dbmWordsOut `json:"services_line"`
+	FirewallAction string          `json:"firewall_action"`
+	RemovalNote    languages.Words `json:"removal_note"`
+	ServicesLine   languages.Words `json:"services_line"`
 	// PHPToolsNote (slice S4, design G.5): while phpMyAdmin or phpPgAdmin is
 	// installed, the administrator's Databases card says that the database
 	// tool replaces it and that it is removed in Components (the existing
 	// removal). It names only the installed tool(s); null otherwise, and in
 	// a build without the tool. The entry is the administrator's alone.
-	PHPToolsNote *dbmWordsOut `json:"php_tools_note"`
+	PHPToolsNote languages.Words `json:"php_tools_note"`
 }
 
 // dbmPHPToolsNote is the note of design G.5 for the PHP tools installed now,
 // naming only those (nil when none is). The words for both are the design's.
 // Kurulu PHP araçları için G.5 notu; yalnız kurulu olanı adlandırır.
-func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) *dbmWordsOut {
+func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) languages.Words {
 	switch {
 	case phpMyAdmin && phpPgAdmin:
-		return &dbmWordsOut{
-			EN: "phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them.",
-			TR: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
-		}
+		return languages.In("dbm.phpTools.both")
 	case phpMyAdmin, phpPgAdmin:
 		name := "phpMyAdmin"
 		if phpPgAdmin {
 			name = "phpPgAdmin"
 		}
-		return &dbmWordsOut{
-			EN: name + " is still installed on this server. CelikDBManager replaces it; remove it in Components when you no longer use it.",
-			TR: name + " bu sunucuda hâlâ kurulu. CelikDBManager onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
-		}
+		return languages.In("dbm.phpTools.one", "name", name)
 	}
 	return nil
 }
@@ -984,11 +797,8 @@ func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) *dbmWordsOut {
 var (
 	// The lab's D4 (alpha.169): an open window is not closed; it keeps its
 	// last page and says that its next request got no answer.
-	dbmRemovalNote = dbmWordsOut{
-		EN: "Turning the tool off stops every open CelikDBManager window at once: each keeps its last page, and what is done there next gets no answer.",
-		TR: "Aracı kapatmak açık olan bütün CelikDBManager pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.",
-	}
-	dbmListeningLine = dbmWordsOut{EN: "Listening on port 1925.", TR: "1925 portunda dinliyor."}
+	dbmRemovalNote   = languages.In("dbm.removalNote")
+	dbmListeningLine = languages.In("dbm.listeningLine")
 )
 
 // dbmComponentBlockFor builds the block for the administrator's Components
@@ -1047,7 +857,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 				}
 				continue
 			}
-			if block.State != nil && state == *block.State {
+			if block.State != nil && reflect.DeepEqual(state, *block.State) {
 				// The entry's state already says it (decision 3 of fix round 2:
 				// an owner's file in the tool's place); not said twice.
 				continue
@@ -1073,32 +883,20 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 // the words no longer say "by itself").
 const dbmCodeWorkOwed dbmCode = "DBM_WORK_OWED"
 
-var dbmOwedWords = map[string][2]string{
-	"reload": {
-		"The service manager has not yet taken CelikDBManager's latest files. The agent has it take them the next time the tool is opened or turned on; nothing to do now.",
-		"Hizmet yöneticisi CelikDBManager'ın son dosyalarını henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında onları aldırır; şimdi bir şey yapmanız gerekmez.",
-	},
-	"stop_sockets": {
-		"Some of CelikDBManager's sockets from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
-		"CelikDBManager'ın son değişiklikten önceki soketlerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
-	},
-	"stop_instances": {
-		"Some of CelikDBManager's instances from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
-		"CelikDBManager'ın son değişiklikten önceki örneklerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
-	},
+var dbmOwedWords = map[string]languages.Words{
+	"reload":         languages.In("dbm.owed.reload"),
+	"stop_sockets":   languages.In("dbm.owed.stop_sockets"),
+	"stop_instances": languages.In("dbm.owed.stop_instances"),
 }
 
 // dbmOwedState is one owed work's state for the administrator.
 func dbmOwedState(work string) dbmStateOut {
 	words, ok := dbmOwedWords[work]
 	if !ok {
-		words = [2]string{
-			"An earlier change of CelikDBManager's files still owes some work. The agent does it the next time the tool is opened or turned on; nothing to do now.",
-			"CelikDBManager'ın dosyalarındaki önceki bir değişikliğin hâlâ yapılacak bir işi var. Ajan onu, araç bir sonraki kez açıldığında ya da çalıştırıldığında yapar; şimdi bir şey yapmanız gerekmez.",
-		}
+		words = languages.In("dbm.owed.other")
 	}
 	row := dbmStateFor(dbmCodeWorkOwed)
-	return dbmStateOut{Code: string(dbmCodeWorkOwed), Kind: row.Kind, Who: row.Who, Next: row.Next, Words: dbmWordsOut{EN: words[0], TR: words[1]}}
+	return dbmStateOut{Code: string(dbmCodeWorkOwed), Kind: row.Kind, Who: row.Who, Next: row.Next, Words: words}
 }
 
 // dbmDecorateServices adds the block to the "dbmanager" entry, and closes its
@@ -1126,7 +924,7 @@ func (p *Panel) dbmDecorateServices(ctx context.Context, services []ManagedServi
 			words := dbmCardAdminWords[refusal]
 			services[i].NotOffered = true
 			services[i].NotOfferedKind = core.ManagedServiceInstallBlockIntegration
-			services[i].NotOfferedReason = words[0]
+			services[i].NotOfferedReason = words["en"]
 		}
 	}
 	return services

@@ -131,7 +131,7 @@ test('the window points to the banner’s Details and the banner keeps them for 
 });
 
 test('the server notification uses the guide’s words for the unresolved check record', () => {
-  const notice = readFileSync(new URL('../../cmd/panel/dns_pending_publication.go', import.meta.url), 'utf8').replaceAll('’', "'");
+  const notice = ['en', 'tr'].map((language) => readFileSync(new URL(`../../internal/languages/texts/${language}.json`, import.meta.url), 'utf8')).join('').replaceAll('’', "'");
   const plain = (text) => text.replaceAll('’', "'");
   const enWhy = plain(en['domains.deletionGuide.journalUnresolved.why']).split(', but ')[1].replace(/\.$/, '');
   const trWhy = plain(tr['domains.deletionGuide.journalUnresolved.why']).split('; ancak ')[1].replace(/\.$/, '');

@@ -1,0 +1,23 @@
+-- 090: the language each account reads the panel in, for the letters the
+-- panel writes to it (more languages, 24 December 2026).
+--
+-- users.language: the language last used on the panel's screens by the person
+-- themselves (GET and PUT /api/v1/me/language). '' is not known: the account
+-- gets the letter with both languages it got before. A language gets the
+-- letter in that language only. Nothing but the wording of such a letter
+-- reads this column; sign-in, rights and sessions do not.
+--
+-- The column holds no list of languages: the panel checks a language when it
+-- is saved, and a stored one it does not offer reads as ''. So a further
+-- language needs no schema step.
+--
+-- Additive only: one column with an empty default on the old table users; no
+-- row is rewritten. The release before this one refuses a ledger that carries
+-- entry 90; going back is the pre-update snapshot restore, as for every
+-- migration. Hosted services read nothing here.
+--
+-- Her hesabın paneli okuduğu dil; panelin o hesaba yazdığı mektuplar içindir.
+-- Boş, bilinmiyor demektir: hesap eskisi gibi iki dilli mektubu alır. Yalnız
+-- bir sütun eklenir, hiçbir satır değişmez.
+
+ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT '' CHECK (length(language) <= 16);

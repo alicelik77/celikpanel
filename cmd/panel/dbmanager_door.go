@@ -695,7 +695,7 @@ func (p *Panel) dbmUnknownCounted(r *http.Request) bool {
 // panic in it is caught (dbmRecover) and the panel runs on.
 func (p *Panel) dbManagerHandler() http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		w := &dbmWriter{ResponseWriter: rw}
+		w := &dbmWriter{ResponseWriter: rw, language: pageLanguage(r)}
 		defer p.dbmRecover(w)
 		// No service worker on the door's origin (design A): refused before
 		// anything else; such a fetch carries no window key, so it ends
@@ -772,6 +772,8 @@ func (p *Panel) dbManagerHandler() http.Handler {
 type dbmWriter struct {
 	http.ResponseWriter
 	wrote bool
+	// language is the one language of the door's own pages (pageLanguage).
+	language string
 	// sent is the door's note that this request was, or may have been,
 	// handed to the tool: set by the proxy's client trace (dbmNoteSent) and
 	// by an Open's registration (serveDBManagerEnter, dbmRefuseSeam); never

@@ -225,20 +225,26 @@ func TestWebmailAddressEnableIsOneCheckedDurableOperation(t *testing.T) {
 func TestPanelWebmailPathOnlyRedirectsToItsOwnAddress(t *testing.T) {
 	panel, _, _, _ := newServiceStateAtomicPanel(t)
 	handler := securityHeaders(true, http.HandlerFunc(panel.handleWebmailEntry))
+	asks := ""
 	get := func(path string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "https://panel.example.test:2083"+path, nil)
+		request.Header.Set("Accept-Language", asks)
 		request.RemoteAddr = "192.0.2.47:1234"
 		handler.ServeHTTP(recorder, request)
 		return recorder
 	}
 	// Without an address: a short page under the panel's strict policy,
-	// with no script, saying where the address is set.
-	page := get("/webmail/")
-	csp := page.Result().Header.Get("Content-Security-Policy")
-	if page.Code != http.StatusOK || !strings.Contains(csp, "script-src 'self'") || strings.Contains(page.Body.String(), "<script") ||
-		!strings.Contains(page.Body.String(), "Webmail address") || !strings.Contains(page.Body.String(), "Web postası adresi") {
-		t.Fatalf("no address: %d %q %s", page.Code, csp, page.Body.String())
+	// with no script, saying where the address is set, in the language the
+	// visitor's browser asks for, else in English.
+	for _, want := range [][3]string{{"", "Webmail address", "Web postası adresi"}, {"xx", "Webmail address", "Web postası adresi"}, {"tr-TR,tr;q=0.9,en;q=0.8", "Web postası adresi", "Webmail address"}} {
+		asks = want[0]
+		page := get("/webmail/")
+		csp := page.Result().Header.Get("Content-Security-Policy")
+		if page.Code != http.StatusOK || !strings.Contains(csp, "script-src 'self'") || strings.Contains(page.Body.String(), "<script") ||
+			!strings.Contains(page.Body.String(), want[1]) || strings.Contains(page.Body.String(), want[2]) {
+			t.Fatalf("no address, %q: %d %q %s", asks, page.Code, csp, page.Body.String())
+		}
 	}
 	if err := panel.saveWebmailAddress(context.Background(), "mail.celikhost.com"); err != nil {
 		t.Fatal(err)

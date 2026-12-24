@@ -256,11 +256,11 @@ func TestDeletionNotificationOpensDomains(t *testing.T) {
 		words := dnsPublicationStuckNoticeWords(audienceAdministrator, map[string]any{
 			"zone": lease.ZoneName, "reason": tc.reason, "delete": tc.action == "delete",
 		})
-		if tc.want == "/domains" && (!strings.Contains(words.TextEN, "On Domains") || strings.Contains(words.TextEN, "Server → DNS and peer servers")) {
-			t.Fatalf("%s: text does not send the reader to Domains: %s", tc.reason, words.TextEN)
+		if tc.want == "/domains" && (!strings.Contains(words.Text["en"], "On Domains") || strings.Contains(words.Text["en"], "Server → DNS and peer servers")) {
+			t.Fatalf("%s: text does not send the reader to Domains: %s", tc.reason, words.Text["en"])
 		}
-		if tc.want == "/dns-infrastructure" && strings.Contains(words.TextEN, "On Domains, the waiting notice") {
-			t.Fatalf("%s: a DNS change's text sends the reader to Domains: %s", tc.reason, words.TextEN)
+		if tc.want == "/dns-infrastructure" && strings.Contains(words.Text["en"], "On Domains, the waiting notice") {
+			t.Fatalf("%s: a DNS change's text sends the reader to Domains: %s", tc.reason, words.Text["en"])
 		}
 	}
 }

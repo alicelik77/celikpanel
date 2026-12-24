@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Finishing a deletion whose DNS removal is confirmed, when it keeps failing
@@ -232,22 +234,19 @@ func init() {
 
 func domainDeletionStuckNoticeWords(audience string, body map[string]any) accountNoticeWords {
 	domain := bodyString(body, "domain")
-	stepEN, stepTR := "removing its certificates", "sertifikalarını kaldırma"
+	step, text := "notice.domainDeletion.certificates", "notice.domainDeletion.customer"
 	if bodyString(body, "stage") == "ledger_delete" {
-		stepEN, stepTR = "removing it from the panel's list", "panelin listesinden kaldırma"
-	}
-	w := accountNoticeWords{
-		TitleEN: "The deletion of " + domain + " cannot finish",
-		TitleTR: domain + " silmesi bitemiyor",
+		step = "notice.domainDeletion.list"
 	}
 	if audience == audienceAdministrator {
-		w.TextEN = fmt.Sprintf("The domain %s is removed from DNS, but %s failed three times in a row, so its deletion is not finished. Its website, mail and DNS are already gone. CelikPanel now tries again only every 6 hours. Who acts: you. Open Domains, read the error shown for %s, fix its cause on the server, then use “Retry this deletion”.", domain, stepEN, domain)
-		w.TextTR = fmt.Sprintf("%s alan adı DNS'ten kaldırıldı, ancak %s adımı üst üste üç kez başarısız oldu; bu yüzden silme bitmedi. Web sitesi, postası ve DNS kayıtları zaten kaldırıldı. CelikPanel artık yalnız 6 saatte bir yeniden dener. Kim yapar: siz. Alan adları sayfasında %s için gösterilen hatayı okuyun, nedenini sunucuda giderin, sonra “Bu silme işlemini tekrar dene” düğmesini kullanın.", domain, stepTR, domain)
-		return w
+		text = "notice.domainDeletion.administrator"
 	}
-	w.TextEN = fmt.Sprintf("The domain %s is removed from DNS and its website and mail are gone, but the last step of its deletion keeps failing on the server, so it is still listed. Nothing of it is served any more. Who acts: your provider (the administrator of this server) was told and fixes it; you do not need to do anything.", domain)
-	w.TextTR = fmt.Sprintf("%s alan adı DNS'ten kaldırıldı, web sitesi ve postası da kaldırıldı; ancak silmenin son adımı sunucuda başarısız olmayı sürdürüyor, bu yüzden hâlâ listede görünüyor. Artık hiçbir şeyi sunulmuyor. Kim yapar: sağlayıcınız (bu sunucunun yöneticisi) bilgilendirildi ve sorunu giderir; sizin bir şey yapmanız gerekmiyor.", domain)
-	return w
+	return accountNoticeWords{
+		Title: languages.In("notice.domainDeletion.title", "domain", domain),
+		Text: languages.Each(func(language string) string {
+			return languages.Text(language, text, "domain", domain, "step", languages.Text(language, step))
+		}),
+	}
 }
 
 // domainDeletionFinishStatus is the status of a deletion whose DNS removal

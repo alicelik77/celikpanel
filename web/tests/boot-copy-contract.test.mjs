@@ -103,6 +103,8 @@ const eagerModules = [
   'src/lib/api.ts',
   'src/lib/apiError.ts',
   'src/lib/remote.ts',
+  // 24 Dec 2026: the language of the person's letters, saved after sign-in (no copy).
+  'src/lib/accountLanguage.ts',
   'src/lib/requestIdentity.ts',
   // 19 Dec 2026: the gate's "own user name changed" announcement (no copy).
   'src/lib/ownIdentity.ts',

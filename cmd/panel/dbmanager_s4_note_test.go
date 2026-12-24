@@ -14,8 +14,8 @@ import (
 
 func TestS4PHPToolsNoteNamesOnlyTheInstalledToolsAndOnlyWithTheTool(t *testing.T) {
 	both := dbmPHPToolsNote(true, true)
-	if both == nil || both.EN != "phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them." ||
-		both.TR != "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın." {
+	if both == nil || both["en"] != "phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them." ||
+		both["tr"] != "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın." {
 		t.Fatalf("both: %+v", both)
 	}
 	for _, c := range []struct {
@@ -23,8 +23,8 @@ func TestS4PHPToolsNoteNamesOnlyTheInstalledToolsAndOnlyWithTheTool(t *testing.T
 		name, gone string
 	}{{true, false, "phpMyAdmin", "phpPgAdmin"}, {false, true, "phpPgAdmin", "phpMyAdmin"}} {
 		note := dbmPHPToolsNote(c.my, c.pg)
-		if note == nil || !strings.HasPrefix(note.EN, c.name+" is still installed") || !strings.HasPrefix(note.TR, c.name+" bu sunucuda") ||
-			strings.Contains(note.EN+note.TR, c.gone) || !strings.Contains(note.EN, "Components") || !strings.Contains(note.TR, "Bileşenler") {
+		if note == nil || !strings.HasPrefix(note["en"], c.name+" is still installed") || !strings.HasPrefix(note["tr"], c.name+" bu sunucuda") ||
+			strings.Contains(note["en"]+note["tr"], c.gone) || !strings.Contains(note["en"], "Components") || !strings.Contains(note["tr"], "Bileşenler") {
 			t.Fatalf("%s: %+v", c.name, note)
 		}
 	}
@@ -38,7 +38,7 @@ func TestS4PHPToolsNoteNamesOnlyTheInstalledToolsAndOnlyWithTheTool(t *testing.T
 	yes, no := true, false
 	services := f.panel.dbmDecorateServices(context.Background(), []ManagedServiceResponse{
 		{ID: "phpmyadmin", IsInstalled: &yes}, {ID: "phppgadmin", IsInstalled: &no}, {ID: core.DBManagerServiceID, IsInstalled: &no}})
-	if services[2].DBManager == nil || services[2].DBManager.PHPToolsNote == nil || !strings.HasPrefix(services[2].DBManager.PHPToolsNote.EN, "phpMyAdmin is still installed") {
+	if services[2].DBManager == nil || services[2].DBManager.PHPToolsNote == nil || !strings.HasPrefix(services[2].DBManager.PHPToolsNote["en"], "phpMyAdmin is still installed") {
 		t.Fatalf("the card's note with phpMyAdmin installed: %+v", services[2].DBManager)
 	}
 	if services[0].DBManager != nil || services[1].DBManager != nil {

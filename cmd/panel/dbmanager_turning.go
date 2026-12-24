@@ -14,6 +14,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -257,7 +258,7 @@ func (p *Panel) refuseDBManagerInstall(w http.ResponseWriter, r *http.Request, s
 		return false
 	}
 	state := dbmStateOf(code, dbmReaderAdmin, 0, 0)
-	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words.EN, Code: string(code), State: &state})
+	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words["en"], Code: string(code), State: &state})
 	return true
 }
 
@@ -281,13 +282,13 @@ func dbmWriteRemovalRefusal(w http.ResponseWriter, serviceID, pkg, code, detail 
 	log.Printf("database tool: turning it off was refused (%s): %s", code, detail)
 	state := dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0)
 	state.Words = dbmTurnOffWordsOf(dbmCode(code))
-	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words.EN, Code: code, State: &state})
+	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words["en"], Code: code, State: &state})
 	return true
 }
 
 // dbmTurnOffWordsOf is the administrator's sentence for a turn-off the Agent
 // refused with code: dbmTurnOffWords' own, or the general one.
-func dbmTurnOffWordsOf(code dbmCode) dbmWordsOut {
+func dbmTurnOffWordsOf(code dbmCode) languages.Words {
 	if words, ok := dbmTurnOffWords[code]; ok {
 		return words
 	}
@@ -299,35 +300,17 @@ func dbmTurnOffWordsOf(code dbmCode) dbmWordsOut {
 // stop, the removal of the files, the owed work after it): what is true now,
 // what was or was not changed, and the way on. Where the cause is only in the
 // Agent's message, the panel's log holds it (dbmWriteRemovalRefusal).
-var dbmTurnOffWords = map[dbmCode]dbmWordsOut{
-	dbmCodeStopFailed: {
-		EN: "CelikDBManager was not turned off: some of its programs on this server did not stop, so it may still be running. The panel's log names them: sudo journalctl -u celikpanel-panel. When their cause is gone, turn the tool off again.",
-		TR: "CelikDBManager kapatılmadı: bu sunucudaki programlarından bazıları durmadı; bu yüzden araç hâlâ çalışıyor olabilir. Panelin günlüğü onları adlandırır: sudo journalctl -u celikpanel-panel. Nedenleri ortadan kalkınca aracı yeniden kapatın.",
-	},
-	dbmCodeStopUnknown: {
-		EN: "CelikDBManager was not turned off: whether all of its programs on this server stopped could not be read, so the panel stopped there. Turn the tool off again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-		TR: "CelikDBManager kapatılmadı: bu sunucudaki programlarının hepsinin durup durmadığı okunamadı; bu yüzden panel orada durdu. Aracı yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
-	},
-	dbmCodeRecordUnread: {
-		EN: "CelikDBManager's programs were stopped, but it was not turned off completely: the agent cannot read the tool's own record on this server. The panel's log names the file: sudo journalctl -u celikpanel-panel. The server's owner checks it; then turn the tool off again.",
-		TR: "CelikDBManager'ın programları durduruldu, ama araç tamamen kapatılmadı: ajan bu sunucuda aracın kendi kaydını okuyamıyor. Dosyanın adı panelin günlüğünde: sudo journalctl -u celikpanel-panel. Sunucunun sahibi onu denetler; sonra aracı yeniden kapatın.",
-	},
-	dbmCodeWriteFailed: {
-		EN: "CelikDBManager's programs were stopped, but it was not turned off completely: not all of its files could be removed, or recorded as removed. The panel's log says which: sudo journalctl -u celikpanel-panel. Turn the tool off again; that completes it.",
-		TR: "CelikDBManager'ın programları durduruldu, ama araç tamamen kapatılmadı: dosyalarının hepsi kaldırılamadı ya da kaldırıldığı kaydedilemedi. Hangisi olduğunu panelin günlüğü söyler: sudo journalctl -u celikpanel-panel. Aracı yeniden kapatın; bu işi tamamlar.",
-	},
-	dbmCodeReloadFailed: {
-		EN: "CelikDBManager's programs were stopped and its files removed, but the service manager did not take the change yet, so the tool is not completely off. Turn the tool off again; that asks the service manager again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-		TR: "CelikDBManager'ın programları durduruldu ve dosyaları kaldırıldı, ama hizmet yöneticisi değişikliği henüz almadı; bu yüzden araç tamamen kapalı değil. Aracı yeniden kapatın; bu, hizmet yöneticisine yeniden sorar. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
-	},
+var dbmTurnOffWords = map[dbmCode]languages.Words{
+	dbmCodeStopFailed:   languages.In("dbm.turnOff.stopFailed"),
+	dbmCodeStopUnknown:  languages.In("dbm.turnOff.stopUnknown"),
+	dbmCodeRecordUnread: languages.In("dbm.turnOff.recordUnread"),
+	dbmCodeWriteFailed:  languages.In("dbm.turnOff.writeFailed"),
+	dbmCodeReloadFailed: languages.In("dbm.turnOff.reloadFailed"),
 }
 
 // dbmTurnOffGeneralWords: a code of the tool's that the Agent's Remove does
 // not answer today (an Agent of another release, for example).
-var dbmTurnOffGeneralWords = dbmWordsOut{
-	EN: "CelikDBManager was not turned off. Turn it off again in a moment. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-	TR: "CelikDBManager kapatılmadı. Birazdan yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
-}
+var dbmTurnOffGeneralWords = languages.In("dbm.turnOffGeneral")
 
 // dbmRefusalBody is apiErrorBody with the state of design decision 1.
 type dbmRefusalBody struct {
@@ -807,33 +790,21 @@ func dbmFirewallOnlyPortExtra(status FirewallStatusResp, desiredTCP, desiredUDP 
 // and CelikPanel's firewall is off (brief item 2; the planner's addition of
 // 13 December 2026): information beside the state, never a state, because
 // the panel cannot see the owner's own firewall.
-var dbmFirewallOffWords = dbmWordsOut{
-	EN: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for CelikDBManager. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
-	TR: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel CelikDBManager için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
-}
+var dbmFirewallOffWords = languages.In("dbm.firewallOff")
 
 // dbmFirewallLetInWords is the administrator's note while the door listens,
 // CelikPanel's firewall is on and does not let 1925 in (fix round 2 of S3,
 // decision 1): shown together with "ready", with the action beside it.
-var dbmFirewallLetInWords = dbmWordsOut{
-	EN: "CelikDBManager is on, but CelikPanel's firewall does not let port 1925 in, so browsers cannot reach it. Press 'Let port 1925 in'.",
-	TR: "CelikDBManager çalışıyor, ama CelikPanel'in güvenlik duvarı 1925 portuna izin vermiyor; bu yüzden tarayıcılar araca ulaşamıyor. '1925 portuna izin ver' düğmesine basın.",
-}
+var dbmFirewallLetInWords = languages.In("dbm.firewallLetIn")
 
 // dbmFirewallLeftInWords is the administrator's note while the door is
 // closed (not getting ready), CelikPanel's firewall is on and still lets 1925
 // in, and the door's step did not take it out because the firewall differs
 // from CelikPanel's own rules in more than that port (or 1925 was let in
 // after the step); dbmFirewallLeftInTriedWords when its tries were used up.
-var dbmFirewallLeftInWords = dbmWordsOut{
-	EN: "CelikDBManager's door is closed, but CelikPanel's firewall still lets port 1925 in. The panel does not change the firewall by itself here, so that changes made to it on this server are kept. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
-	TR: "CelikDBManager'ın kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor. Bu sunucuda güvenlik duvarında yapılan değişiklikler korunsun diye panel burada onu kendiliğinden değiştirmez. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
-}
+var dbmFirewallLeftInWords = languages.In("dbm.firewallLeftIn")
 
-var dbmFirewallLeftInTriedWords = dbmWordsOut{
-	EN: "CelikDBManager's door is closed, but CelikPanel's firewall still lets port 1925 in: the panel tried to take it out and could not. The reason is in the panel's log: sudo journalctl -u celikpanel-panel. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
-	TR: "CelikDBManager'ın kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor: panel onu kaldırmayı denedi ve başaramadı. Nedeni panelin günlüğünde: sudo journalctl -u celikpanel-panel. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
-}
+var dbmFirewallLeftInTriedWords = languages.In("dbm.firewallLeftInTried")
 
 // dbmFirewallNote is the note for the administrator and the action it offers
 // (nil and "" for anyone else), from CelikPanel's firewall as last read (the
@@ -845,7 +816,7 @@ var dbmFirewallLeftInTriedWords = dbmWordsOut{
 //     in";
 //   - the door is closed (not getting ready), the firewall still lets 1925 in
 //     and the door's step ended without taking it out: the Firewall page.
-func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed bool) (*dbmWordsOut, string) {
+func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed bool) (languages.Words, string) {
 	if !admin {
 		return nil, ""
 	}
@@ -855,12 +826,10 @@ func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed bool) (*db
 	switch {
 	case seen == dbToolsFirewallOff:
 		if installed {
-			note := dbmFirewallOffWords
-			return &note, ""
+			return dbmFirewallOffWords, ""
 		}
 	case listening && seen == dbToolsFirewallNotApplied:
-		note := dbmFirewallLetInWords
-		return &note, dbmFirewallActionLetIn
+		return dbmFirewallLetInWords, dbmFirewallActionLetIn
 	case !listening && view.Code != string(dbmCodeStarting) && seen == dbToolsFirewallApplied:
 		left, outcome := p.dbManager.fwFollow.leftIn()
 		if !left {
@@ -870,7 +839,7 @@ func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed bool) (*db
 		if outcome == dbmTakeOutExhausted {
 			note = dbmFirewallLeftInTriedWords
 		}
-		return &note, dbmFirewallActionPage
+		return note, dbmFirewallActionPage
 	}
 	return nil, ""
 }

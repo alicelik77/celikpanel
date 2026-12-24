@@ -177,6 +177,9 @@ MIGRATIONS = {
     # their rights and mail limits. Three of them are added rows of the old
     # service_plans; no old table gets a column, no old row is changed.
     89: '8f8cbaa1471c9919f9145e10d6ff56c39d8f94ebe94fc8b6a5cffb7d78e6ba54',
+    # The language of an account (24 December 2026): 90 adds the column language
+    # to the old table users, '' in every old row. No table is added.
+    90: '49a4003999b13ca3f6682b1217eaac21ee02011f024aac1df76ee124fbc8d4ee',
 }
 # Exact sqlite_schema SQL from the released SQL, including triggers and indexes.
 # Tests reconstruct it from unmodified migration bytes, never a downgraded ledger.
@@ -230,6 +233,7 @@ SCHEMAS = {
     87: '0287661ba86be8104eb563d797ab3c1c51c893dee7944e22d7129afa224496f4',
     88: '6c56c10964cf31f828377929a02c8412f8deeecd585e9a3a364ca266fc3aa52d',
     89: '4a68d1536c300848a23e0bbf4062beda627593c0eada49c3d3f8a75a14d7cb5a',
+    90: '7f44b6a09e9c97b7095bc75a907b53dc9384c73a3aafbbbc807052a37aea4e57',
 }
 ADMISSION_SCHEMA = 'celikpanel/lab-populated-database-admission/v1'
 MANIFEST_SCHEMA = 'celikpanel/lab-populated-database-manifest/v1'
@@ -311,6 +315,8 @@ NEW_TABLES_87 = NEW_TABLES_86 | {'mail_night_settings', 'mail_night_copies'}
 NEW_TABLES_88 = NEW_TABLES_87 | {'mail_remote_plans', 'mail_remote_stores', 'mail_remote_copies', 'mail_remote_engine'}
 # Migration 89 (the ready plans) adds no table.
 NEW_TABLES_89 = NEW_TABLES_88
+# Migration 90 (the language of an account) adds no table.
+NEW_TABLES_90 = NEW_TABLES_89
 # Columns a pinned schema added to an old table, left out of the old-row
 # proof and required to be NULL in every old row (52 leaves ends_at NULL even
 # where the unused expires_at is set).
@@ -332,7 +338,8 @@ ADDED_DEFAULT_COLUMNS = {66: {'service_plans': (('overuse_policy', 'close'), ('n
                               'subscriptions': (('overuse_policy', 'close'), ('notify_percent_disk', 80),
                                                 ('notify_percent_traffic', 80))},
                          78: {'domains': (('mail_clients_use_own_name', 0),)},
-                         85: {'email_forwardings': (('keep_in_mailbox', 0),)}}
+                         85: {'email_forwardings': (('keep_in_mailbox', 0),)},
+                         90: {'users': (('language', ''),)}}
 # Migration 78 (alpha.134) sets its new domains column to 1, not to the
 # default, exactly for a domain whose active certificate secured mail before
 # (ssl_certificates.secure_mail = 1, an old table proved unchanged).
@@ -351,7 +358,7 @@ NEW_TABLES = {42: NEW_TABLES_42, 43: NEW_TABLES_43, 44: NEW_TABLES_44, 45: NEW_T
               79: NEW_TABLES_79, 80: NEW_TABLES_80, 81: NEW_TABLES_81, 82: NEW_TABLES_82,
               83: NEW_TABLES_83, 84: NEW_TABLES_84, 85: NEW_TABLES_85,
               86: NEW_TABLES_86, 87: NEW_TABLES_87, 88: NEW_TABLES_88,
-              89: NEW_TABLES_89}
+              89: NEW_TABLES_89, 90: NEW_TABLES_90}
 # Migration 57 resets bandwidth_quota_mb of these old tables to 0. The old
 # value is only inside the sealed row digest, so a reset row is accepted only
 # when its digest is reproduced with one of these old values (NULL in 001's
