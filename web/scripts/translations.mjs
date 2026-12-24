@@ -41,7 +41,7 @@
 // edited by hand:
 //   web/src/i18n/more/<code>/{shell,screens,routes,help}.ts   the screens
 //   web/src/i18n/more/offline.ts                              the recovery page
-//   internal/languages/texts/<code>.json                      the server's letters
+//   internal/languages/texts/<code>.json                      the server's own texts
 //   docs/guide/<code>/                                        the guide
 // Every translation carries the fingerprint of the English sentence it was made
 // from. When that sentence changes, the fingerprint no longer fits: `status` and
@@ -433,7 +433,7 @@ function placeFinder(at) {
     return (key) => places.get(key) ?? KEY_KINDS.find(([pattern]) => pattern.test(key))?.[1] ?? null;
 }
 
-const area = ({ file, catalogue }) => ({ shell: 'sign-in, menu and frame', help: 'help of a component', offline: 'recovery page', server: 'letters', guide: `guide, ${catalogue}` })[file] ?? catalogue;
+const area = ({ file, catalogue }) => ({ shell: 'sign-in, menu and frame', help: 'help of a component', offline: 'recovery page', server: 'said by the server: screens, pages and letters', guide: `guide, ${catalogue}` })[file] ?? catalogue;
 
 /** Writes the portions of what is not translated and not out yet; returns their names and words. */
 export async function out(code, { at = root, work, guide = false, words = 6000, again = false } = {}) {

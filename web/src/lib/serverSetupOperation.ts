@@ -1,4 +1,5 @@
 import { setupPurposes, type ServerSetupCheck, type SetupPurpose } from './serverSetup';
+import { decodeServerWords, type ServerWords } from './serverWords';
 
 export interface SetupPlanStep { id: string; kind: 'infrastructure_dns' | 'access_dns' | 'dns' | 'dns_publisher' | 'dns_readiness' | 'service' | 'runtime' | 'mail_profile' | 'mail_enrollment' | 'mail_dns' | 'peer_join' | 'peer_names' | 'firewall' | 'panel_certificate' | 'mail_certificate' | 'main_site' | 'database_tool' | 'verify'; target: string; qualifier?: string }
 export interface SetupInfrastructureDNSPlan {
@@ -55,18 +56,18 @@ export function setupMainSiteOutcome(execution: ServerSetupExecution | null | un
     return step ? decodeSetupMainSiteOutcome(step.main_site) : null;
 }
 // What the database tool's turn-on step came to (slice S4, a new server only); never fails setup. Off carries the
-// panel's sentence (why, and the action) in both languages. Unknown: the step ended with an error and nothing shows
+// panel's sentence (why, and the action) in every language it offers. Unknown: the step ended with an error and nothing shows
 // whether the tool was turned on (never said as off; 14 December 2026).
 // The antivirus of a setup with mail could not be installed (23 Dec 2026): mail works, unscanned.
 export function setupAntivirusLeftOut(execution: ServerSetupExecution | null | undefined): boolean {
     return !!execution?.steps.some(item => item.kind === 'service' && isRecord(item.antivirus) && item.antivirus.state === 'failed');
 }
-export interface SetupDatabaseToolOutcome { state: 'on' | 'off' | 'unknown'; listening: boolean; code?: string; words?: { en: string; tr: string } }
+export interface SetupDatabaseToolOutcome { state: 'on' | 'off' | 'unknown'; listening: boolean; code?: string; words?: ServerWords }
 export function setupDatabaseToolOutcome(execution: ServerSetupExecution | null | undefined): SetupDatabaseToolOutcome | null {
     const value = execution?.steps.find(item => item.kind === 'database_tool' && item.status === 'succeeded')?.database_tool;
     if (!isRecord(value) || !['on', 'off', 'unknown'].includes(String(value.state))) return null;
-    const words = value.words;
-    const said = isRecord(words) && typeof words.en === 'string' && typeof words.tr === 'string' && words.en !== '' && words.tr !== '' && words.en.length <= 600 && words.tr.length <= 600 ? { en: words.en, tr: words.tr } : undefined;
+    const words = decodeServerWords(value.words);
+    const said = words && Object.values(words).every(sentence => sentence.length <= 600) ? words : undefined;
     return { state: value.state as SetupDatabaseToolOutcome['state'], listening: value.listening === true, ...(typeof value.code === 'string' ? { code: value.code.slice(0, 64) } : {}), ...(said ? { words: said } : {}) };
 }
 // component/step/detail are optional install-failure guidance; detail is one

@@ -1,11 +1,12 @@
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from './router';
-import { Component, Suspense, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { navItems, canAccessPath, componentsAddress, settingsRedirect, type NavAccessContext } from './nav';
 import { Layout } from './components/Layout';
 import { ComponentOperationProvider, useOperationNoteOpener } from './components/ComponentOperation';
 import { ServerSetupGate } from './components/ServerSetupGate';
 import { useI18n } from './i18n';
+import { keepAccountLanguage } from './lib/accountLanguage';
 import { lazyNamed, PageLoading } from './lazyNamed';
 
 // The signed-in part (19 December 2026): what every signed-in page is drawn
@@ -324,7 +325,20 @@ function AppRoutes() {
 
 // What App.tsx draws for a verified session, under the licence gate.
 // Doğrulanmış oturum için App.tsx'in lisans kapısı altında çizdiği bölüm.
+// The language the person reads the panel in follows them to the letters the
+// server writes. Someone signed in as them ("Log in as") changes nothing.
+// Kişinin dili, sunucunun ona yazdığı mektuplara da geçer.
+function useKeptAccountLanguage() {
+  const { user } = useAuth();
+  const { locale } = useI18n();
+  const own = user.impersonating !== true;
+  useEffect(() => {
+    if (own) void keepAccountLanguage(locale);
+  }, [own, locale]);
+}
+
 export function SignedInPart() {
+  useKeptAccountLanguage();
   return (
     <ComponentOperationProvider>
       <ServerSetupGate><AppRoutes /></ServerSetupGate>

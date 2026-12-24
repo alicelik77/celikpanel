@@ -34,7 +34,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const providerSource = read('../src/components/ComponentOperation.tsx');
 const decoderURL = dataURL(compile(providerSource.slice(providerSource.indexOf('export function operationError('), providerSource.indexOf('function restoredOperation('))));
 const guidanceURL = dataURL(compile(read('../src/lib/componentOperationGuidance.ts')));
-const stateURL = dataURL(compile(read('../src/lib/dbManagerState.ts')));
+const stateURL = dataURL(compile(read('../src/lib/dbManagerState.ts')).replace("from './serverWords.ts'", `from '${dataURL(compile(read('../src/lib/serverWords.ts')))}'`));
 const enURL = dataURL(compile(read('../src/i18n/dbManager/en.ts')));
 const trURL = dataURL(compile(read('../src/i18n/dbManager/tr.ts')));
 const wordsURL = dataURL(compile(read('../src/i18n/dbManager.ts')).replace(/from ['"]\.\/dbManager\/(en|tr)['"]/g, (_, half) => `from '${half === 'en' ? enURL : trURL}'`).replace("from './routeWords.ts'", `from '${languageModule('./routeWords.ts')}'`));

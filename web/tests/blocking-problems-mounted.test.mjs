@@ -28,9 +28,10 @@ const compile = path => ts.transpileModule(readFileSync(new URL(path, import.met
 }).outputText;
 const remoteURL = dataURL(compile('../src/lib/remoteDNS.ts'));
 const setupURL = dataURL(compile('../src/lib/serverSetup.ts'));
+const serverWordsURL = dataURL(compile('../src/lib/serverWords.ts'));
 const componentLibURL = dataURL(compile('../src/lib/serverSetupComponents.ts').replace("from './serverSetup'", `from '${setupURL}'`));
 const componentNameURL = dataURL(compile('../src/lib/componentName.ts'));
-const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`));
+const operationURL = dataURL(compile('../src/lib/serverSetupOperation.ts').replace("from './serverSetup'", `from '${setupURL}'`).replace("from './serverWords'", `from '${serverWordsURL}'`));
 const dnsEnglishURL = dataURL(compile('../src/i18n/setupDNS/en.ts'));
 const dnsTurkishURL = dataURL(compile('../src/i18n/setupDNS/tr.ts'));
 const dnsCopyURL = dataURL(compile('../src/i18n/setupDNS.ts').replace("from './setupDNS/en'", `from '${dnsEnglishURL}'`).replace("from './setupDNS/tr'", `from '${dnsTurkishURL}'`).replace("from './routeWords.ts'", `from '${languageModule('./routeWords.ts')}'`));
@@ -75,7 +76,7 @@ const blockingURL = load('../src/components/BlockingProblems.tsx');
 const planProblemsURL = load('../src/components/SetupPlanProblems.tsx', { setupProblems: problemsLibURL, BlockingProblems: blockingURL });
 const { BlockingProblems, BlockedReason } = await import(blockingURL);
 // alpha.132: the setup leads are the shared guidance block (components/kit/rows/Guidance.tsx).
-const libs = { Guidance: kitModules(stub, stub).guidance, dateFormat: dataURL(compile('../src/lib/dateFormat.ts')), remoteDNS: remoteURL, componentName: componentNameURL, serverSetupComponents: componentLibURL, setupDNS: dnsCopyURL, visibleReads: visibleReadsURL, panelHandover: handoverURL, serverSetupGuidance: guidanceURL, serverSetupOperation: operationURL, serverSetup: setupURL, setupProblems: problemsLibURL, SetupPlanProblems: planProblemsURL, BlockingProblems: blockingURL };
+const libs = { serverWords: serverWordsURL, Guidance: kitModules(stub, stub).guidance, dateFormat: dataURL(compile('../src/lib/dateFormat.ts')), remoteDNS: remoteURL, componentName: componentNameURL, serverSetupComponents: componentLibURL, setupDNS: dnsCopyURL, visibleReads: visibleReadsURL, panelHandover: handoverURL, serverSetupGuidance: guidanceURL, serverSetupOperation: operationURL, serverSetup: setupURL, setupProblems: problemsLibURL, SetupPlanProblems: planProblemsURL, BlockingProblems: blockingURL };
 const wizardStepsURL = load('../src/components/ServerSetupWizardSteps.tsx', { ...libs, remote: dataURL(compile('../src/lib/remote.ts').replace(/from ['"]([^'"]+)['"]/g, (_, from) => `from '${from === 'react' ? reactURL : dataURL(compile('../src/lib/apiError.ts'))}'`)) });
 const componentUIURL = load('../src/components/ServerSetupComponents.tsx', { ...libs, ServerSetupWizardSteps: wizardStepsURL });
 const stepsURL = load('../src/components/ServerSetupSteps.tsx');
