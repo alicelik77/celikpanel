@@ -16,6 +16,14 @@
 //       checks the whole portion and writes it into the catalogues. When a line
 //       is wrong, nothing of the portion is written and every wrong line is named.
 //
+//   node scripts/translations.mjs fix es corrections.txt
+//       corrects sentences that were taken in already: a line per sentence,
+//       number or key<TAB>translation. The number is the portion's; the key may
+//       have its catalogue before it (sites/domains.action.visit), and a line of the
+//       guide is named by chapter and line: 12-mail.md:41. The checks are those of
+//       `in`, and a wrong line keeps the whole file out. A sentence that stands in
+//       several places is corrected in all of them.
+//
 //   out es --guide      the same for the user guide (docs/guide/en); after `in`,
 //                       run `npm run guide`
 //   out es --words 3000 smaller portions
@@ -215,6 +223,9 @@ export function countForms(code) {
 const COUNTED = /\{(n|count|total|days|hours|minutes|seconds|months|weeks|limit|max|min|value|covered|tables|databases|domains|customers|sites|used|left|files|items|packages|messages|mailboxes)\}(?: (?!(?:is|was|has|does|this|its|unless|as|less)\b)\p{Ll}[\p{L}-]*){0,2}? (?!(?:is|was|has|does|this|its|unless|as|less)\b)\p{Ll}{2,}(?:s|ies)(?:\(s\))?(?!\p{L})|\(s\)/u;
 export const countsThings = (english) => COUNTED.test(english);
 
+// Where "root" is the top of a site or of a zone, not the account: it is translated.
+const ROOT_PLACES = /\b(?:document|zone|domain) roots?\b|\broot of (?:the|a|this) (?:zone|domain)\b|@ for root\b/giu;
+
 /** What is wrong with a translation; empty when nothing is. */
 export function problemsOf({ en, tr }, translation, code, { names, forbidden }, accepted = false) {
     const found = [];
@@ -242,7 +253,7 @@ export function problemsOf({ en, tr }, translation, code, { names, forbidden }, 
     const added = [...code2].filter((piece) => !code1.has(piece) && !en.includes(piece));
     if (lost.length) found.push(`lost: ${lost.join(' ')}`);
     if (added.length) found.push(`added: ${added.join(' ')}`);
-    const lostNames = names.filter((name) => wholeWord(name).test(codeOf(en).rest) && !translation.includes(name));
+    const lostNames = names.filter((name) => wholeWord(name).test(codeOf(en).rest.replace(ROOT_PLACES, ' ')) && !translation.includes(name));
     if (lostNames.length) found.push(`names that stay as they are: ${lostNames.join(', ')}`);
     if (!accepted) {
         const [n1, n2] = [numbersOf(en), numbersOf(translation)];
@@ -484,15 +495,52 @@ export async function out(code, { at = root, work, guide = false, words = 6000, 
 }
 
 // The names of buttons and pages as they stand on the translated screens.
-async function namesOnScreen(code, at) {
+async function namesOnScreen(code, at, extra) {
     const sentences = (await panelSentences(at)).filter(({ en }) => en.length < 60);
-    const { texts } = await compare(code, sentences, at);
+    const { texts } = await compare(code, sentences, at, extra);
     const names = new Map();
     for (const sentence of sentences) {
         const entry = texts.get(addressOf(sentence));
         if (entry) names.set(sentence.en, (names.get(sentence.en) ?? new Set()).add(entry.text));
     }
     return names;
+}
+
+/**
+ * Reads and checks a file of translations. `find` gives the sentence a line's first
+ * column names, or says what is wrong with it. `answers` is by askedAs.
+ */
+function readAnswers(code, path, find, words, screen) {
+    const problems = [];
+    const answers = new Map();
+    read(path).replace(/^\ufeff/, '').split('\n').forEach((row, i) => {
+        if (!row.trim() || row.startsWith('#') || row.startsWith('```')) return;
+        const [first, text, mark] = row.split('\t');
+        const name = first.trim();
+        if (text === undefined) {
+            problems.push(`line ${i + 1}: no number, tab and translation`);
+            return;
+        }
+        const line = find(name);
+        if (typeof line === 'string') problems.push(`line ${i + 1}: ${line}`);
+        else if (answers.has(askedAs(line))) problems.push(`${name}: is there twice`);
+        else {
+            const edges = [/^\s*/.exec(line.en)[0], /\s*$/.exec(line.en)[0]];
+            const stays = text.trim() === '=';
+            const translation = stays ? line.en : edges[0] + severalLines(text.trim()) + edges[1];
+            answers.set(askedAs(line), translation);
+            const wrong = stays ? [] : problemsOf(line, translation, code, words, mark?.trim() === 'ok');
+            if (line.file === 'guide') {
+                for (const bold of new Set([...line.en.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]))) {
+                    const known = screen.get(bold);
+                    if (known && ![...known].some((shown) => translation.includes(`**${shown}**`))) wrong.push(`**${bold}** is on the screen as ${[...known].join(' or ')}`);
+                }
+                if (count(line.en, /(?<!\\)\|/g).length !== count(translation, /(?<!\\)\|/g).length) wrong.push('the cells of the table differ');
+            }
+            for (const problem of wrong) problems.push(`${name}: ${problem}`);
+        }
+    });
+    return { problems, answers };
 }
 
 /** Takes the answer to a portion in: { problems } when it is refused, { taken } when it is written. */
@@ -502,39 +550,72 @@ export async function take(code, path, { at = root, work } = {}) {
     if (!name) return { problems: [`${basename(path)}: no such portion is out; name the file after its portion (${Object.keys(state.out).join(', ') || 'none is out'})`] };
     const { guide, lines } = state.out[name];
     const byNumber = new Map(lines.map((line) => [String(line.n), line]));
-    const words = glossary(at);
-    const screen = guide ? await namesOnScreen(code, at) : new Map();
-    const problems = [];
-    const answers = new Map();
-    read(path).replace(/^\ufeff/, '').split('\n').forEach((row, i) => {
-        if (!row.trim() || row.startsWith('#') || row.startsWith('```')) return;
-        const [number, text, mark] = row.split('\t');
-        const line = byNumber.get(number.trim());
-        if (text === undefined) problems.push(`line ${i + 1}: no number, tab and translation`);
-        else if (!line) problems.push(`line ${i + 1}: ${number} is not in ${name}`);
-        else if (answers.has(line.n)) problems.push(`${line.n}: is there twice`);
-        else {
-            const edges = [/^\s*/.exec(line.en)[0], /\s*$/.exec(line.en)[0]];
-            const stays = text.trim() === '=';
-            const translation = stays ? line.en : edges[0] + severalLines(text.trim()) + edges[1];
-            answers.set(line.n, translation);
-            const wrong = stays ? [] : problemsOf(line, translation, code, words, mark?.trim() === 'ok');
-            for (const [, bold] of line.en.matchAll(/\*\*([^*]+)\*\*/g)) {
-                const known = screen.get(bold);
-                if (known && ![...known].some((shown) => translation.includes(`**${shown}**`))) wrong.push(`**${bold}** is on the screen as ${[...known].join(' or ')}`);
-            }
-            if (guide && count(line.en, /(?<!\\)\|/g).length !== count(translation, /(?<!\\)\|/g).length) wrong.push('the cells of the table differ');
-            for (const problem of wrong) problems.push(`${line.n}: ${problem}`);
-        }
-    });
-    for (const { n } of lines) if (!answers.has(n)) problems.push(`${n}: is missing`);
+    const { problems, answers } = readAnswers(code, path, (number) => byNumber.get(number) ?? `${number} is not in ${name}`,
+        glossary(at), guide ? await namesOnScreen(code, at) : new Map());
+    for (const line of lines) if (!answers.has(askedAs(line))) problems.push(`${line.n}: is missing`);
     if (problems.length) return { problems };
-    const extra = new Map(lines.map((line) => [askedAs(line), answers.get(line.n)]));
-    const { asks } = await writeAll(code, guide, await sentencesOf(guide, at), extra, at);
+    const { asks } = await writeAll(code, guide, await sentencesOf(guide, at), answers, at);
     delete state.out[name];
+    // The numbers stay known, for a later correction.
+    state.taken = { ...state.taken, ...Object.fromEntries(lines.map((line) => [line.n, addressOf(line)])) };
     write(portionsFile(work), `${JSON.stringify(state)}\n`);
     rmSync(join(work, `${name}.tsv`), { force: true });
     return { taken: lines.length, left: asks.length, guide };
+}
+
+/** The answers to the portions as they were given, by number: they name the sentences of portions taken before numbers were kept. */
+function givenAnswers(code, work) {
+    const given = new Map();
+    if (!existsSync(work)) return given;
+    for (const name of readdirSync(work).filter((file) => new RegExp(`^${code}-\\d+\\.txt$`).test(file))) {
+        for (const row of read(join(work, name)).replace(/^\ufeff/, '').split('\n')) {
+            const [number, text] = row.split('\t');
+            if (text !== undefined && /^\s*\d+\s*$/.test(number)) given.set(number.trim(), severalLines(text.trim()));
+        }
+    }
+    return given;
+}
+
+/** Corrects sentences that were taken in: { problems } when the file is refused, { fixed, places, guide } when it is written. */
+export async function fix(code, path, { at = root, work } = {}) {
+    const state = readPortions(work);
+    const taken = { ...state.taken };
+    const have = await translated(code, at);
+    const [panel, book] = [await panelSentences(at), guideSentences(at)];
+    const sentences = [...panel, ...book];
+    const nameOf = ({ file, catalogue, key }) => (file === 'guide' ? `${catalogue}:${Number(key) + 1}` : `${catalogue}/${key}`);
+    const given = givenAnswers(code, work);
+    const byNumber = (number) => {
+        const portion = Object.keys(state.out).find((name) => state.out[name].lines.some(({ n }) => String(n) === number));
+        if (portion) return `${number} is still out in ${portion}; answer that portion`;
+        if (taken[number]) return sentences.filter((sentence) => addressOf(sentence) === taken[number]).slice(0, 1);
+        if (!given.has(number)) return [];
+        const found = sentences.filter((sentence) => have.get(addressOf(sentence))?.text.trim() === given.get(number));
+        return [...new Map(found.map((sentence) => [askedAs(sentence), sentence])).values()];
+    };
+    const find = (name) => {
+        const number = /^\d+$/.test(name);
+        const found = number ? byNumber(name) : sentences.filter((sentence) => nameOf(sentence) === name || (sentence.file !== 'guide' && sentence.key === name));
+        if (typeof found === 'string') return found;
+        if (!found.length) return number ? `the sentence of ${name} is not found; give its key` : `there is no sentence ${name}`;
+        if (found.length > 1) return `${name} is not one sentence; give one of ${found.slice(0, 5).map(nameOf).join(', ')}`;
+        const [sentence] = found;
+        if (have.get(addressOf(sentence))?.of !== fingerprint(sentence.en)) return `${name} is not translated, or its English changed; it comes with out`;
+        if (number) taken[name] = addressOf(sentence);
+        return sentence;
+    };
+    const words = glossary(at);
+    let { problems, answers } = readAnswers(code, path, find, words, new Map());
+    const places = sentences.filter((sentence) => answers.has(askedAs(sentence)) && have.has(addressOf(sentence)));
+    const guide = places.some(({ file }) => file === 'guide');
+    // A line of the guide names the buttons as the screens do once this file is in.
+    if (guide) ({ problems, answers } = readAnswers(code, path, find, words, await namesOnScreen(code, at, answers)));
+    if (!answers.size && !problems.length) problems.push(`${basename(path)}: has no line`);
+    if (problems.length) return { problems };
+    if (places.some(({ file }) => file !== 'guide')) await writeAll(code, false, panel, answers, at);
+    if (guide) await writeAll(code, true, book, answers, at);
+    write(portionsFile(work), `${JSON.stringify({ ...state, taken })}\n`);
+    return { fixed: answers.size, places: places.length, guide };
 }
 
 /** The keys a language lacks or has from an older English sentence; a ready language has none. */
@@ -562,8 +643,8 @@ async function main([command, code, ...rest]) {
         }
         return 0;
     }
-    if (!['out', 'in'].includes(command) || !languages.some((language) => language.code === code) || HAND_WRITTEN.includes(code)) {
-        console.error('Usage: node scripts/translations.mjs status | tidy | out <language> [--guide] [--words 6000] [--again] | in <language> <file>');
+    if (!['out', 'in', 'fix'].includes(command) || !languages.some((language) => language.code === code) || HAND_WRITTEN.includes(code)) {
+        console.error('Usage: node scripts/translations.mjs status | tidy | out <language> [--guide] [--words 6000] [--again] | in <language> <file> | fix <language> <file>');
         return 2;
     }
     const work = join(root, 'web/translate', code);
@@ -573,13 +654,14 @@ async function main([command, code, ...rest]) {
         console.log(`${made.length} new portions; ${waiting.length} are out.`);
         return 0;
     }
-    const result = await take(code, rest[0], { work });
+    const result = await (command === 'fix' ? fix : take)(code, rest[0], { work });
     if (result.problems) {
         for (const problem of result.problems) console.error(problem);
         console.error(`Refused: ${result.problems.length} problems. Nothing was written.`);
         return 1;
     }
-    console.log(`Taken: ${result.taken} lines. ${result.left} sentences are still to be translated.${result.guide ? ' Now run: npm run guide' : ''}`);
+    if (command === 'fix') console.log(`Corrected: ${result.fixed} sentences, in ${result.places} places.${result.guide ? ' Now run: npm run guide' : ''}`);
+    else console.log(`Taken: ${result.taken} lines. ${result.left} sentences are still to be translated.${result.guide ? ' Now run: npm run guide' : ''}`);
     return 0;
 }
 

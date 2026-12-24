@@ -46,9 +46,11 @@ TLS, HSTS, SSH, SFTP, FTP, FTPS, SMTP, IMAP, POP3, SPF, DKIM, DMARC, MX, CNAME, 
 TXT, SOA, SRV, CAA, PTR, TTL, API, JSON, SQL, CSV, UTF-8, S3, `.htaccess`, `php.ini`,
 root, sudo
 
-"root" and "sudo" are the server's own words. Go, the programming language, stays "Go" too;
-"Go to …" is the ordinary verb. "Let's Encrypt", "Problems now" and other
-names with an ordinary word in them are translated or kept as the table says.
+"root" and "sudo" are the server's own words; the root of a site or a zone
+("Document root", "@ for root") is not the account and is translated. Go, the
+programming language, stays "Go" too; "Go to …" is the ordinary verb. "Let's Encrypt",
+"Problems now" and other names with an ordinary word in them are translated or kept as
+the table says.
 
 ## Terms
 
