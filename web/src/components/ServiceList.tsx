@@ -66,6 +66,7 @@ import { answerBody, decodePHPToolMoveFailure, phpToolForService, readPHPTools, 
 import { storageArea } from '../lib/browserStorage';
 import { decodeServerWords, wordsIn } from '../lib/serverWords';
 import { decodeMailServerRemoval, decodeSetupMailRemovalPreview, mailQueueSentence, mailServerVars, type MailServerRemoval, type SetupMailRemovalPreview } from '../lib/mailServerRemoval';
+import { fixed } from '../lib/decimal.ts';
 
 // One installed copy of a runtime (B3b): php8.3-fpm is an instance, a Node
 // tree under /opt/celikpanel/runtimes is an instance. `unit` empty means the
@@ -3331,7 +3332,7 @@ function ActionIcon({
 // Local until B4 unifies the 5+ copies across the app. / B4 uygulamadaki 5+
 // kopyayı tekleştirene dek yerel.
 function fmtBytes(n: number): string {
-    if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+    if (n >= 1024 * 1024 * 1024) return `${fixed(n / (1024 * 1024 * 1024), 1)} GB`;
     if (n >= 1024 * 1024) return `${Math.round(n / (1024 * 1024))} MB`;
     return `${Math.max(1, Math.round(n / 1024))} KB`;
 }

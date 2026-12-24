@@ -28,7 +28,7 @@ El acceso se da por áreas: **Archivos**, **Bases de datos**, **Correo**, **DNS*
 - **Acceso a dominios** añade acceso a un solo dominio.
 - **Ver todo**, **Gestionar todo** y **Borrar** ajustan todas las áreas a la vez.
 
-Los permisos se suman: cuenta el más amplio de los concedidos. Un miembro que solo puede ver encuentra en las páginas una nota de “Acceso de solo lectura” y no puede cambiar nada.
+Los permisos se suman: cuenta el más amplio de los concedidos. Un miembro que solo puede consultar ve las páginas con la nota “Aquí solo puede consultar” y no puede cambiar nada.
 
 Algunas partes nunca están abiertas a los miembros del equipo: el **Resumen** del dominio, **FTP, SFTP y SSH**, **Aplicaciones**, **IA y automatización**, **Programas**, el análisis de software malicioso, las herramientas de WordPress y los destinos de copias remotas. Un miembro del equipo ve solo las secciones de un dominio a las que se le dio acceso.
 

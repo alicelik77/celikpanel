@@ -9,6 +9,7 @@ import { overLimitText, stateName } from '../lib/rights';
 import { ResellerPoolNotices } from './RightsNotices';
 import { formatBytes } from '../lib/usage';
 import { planText } from '../lib/readyPlans';
+import { fixed } from '../lib/decimal.ts';
 
 // alpha.128: notices of lowered site limits, a chunk of their own.
 
@@ -22,7 +23,7 @@ import { planText } from '../lib/readyPlans';
 // kullandığı canlı kullanım; daha büyük plan için kime başvurulacağı.
 
 function fmtMB(mb: number): string {
-    return mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB` : `${mb} MB`;
+    return mb >= 1024 ? `${fixed(mb / 1024, mb % 1024 === 0 ? 0 : 1)} GB` : `${mb} MB`;
 }
 
 function Meter({ label, used, limit, usedText, limitText }: { label: string; used: number; limit: number; usedText: string; limitText: string }) {

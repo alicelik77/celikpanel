@@ -5,6 +5,7 @@ import { planText } from './readyPlans';
 import type { ApiError } from './apiError';
 import { readApiError, refusalText } from './apiError';
 import type { OperationStep } from './confirmAction';
+import { fixed } from './decimal.ts';
 
 // Plans and rights (alpha.117, D-042, docs/PLANS-AND-RIGHTS.md). Every
 // account's rights are Unlimited, bound to a plan, or Custom; a rights set is
@@ -820,7 +821,7 @@ export const NO_LIMITS: Numbers = { max_customers: 0, max_domains: 0, max_databa
 /** A limit in words: the number, or "Unlimited". */
 export function limitWords(n: number, t: Say, unit = ''): string {
     if (n <= 0) return t('rights.unlimitedShort');
-    if (unit === 'MB') return n >= 1024 ? `${(n / 1024).toFixed(n % 1024 === 0 ? 0 : 1)} GB` : `${n} MB`;
+    if (unit === 'MB') return n >= 1024 ? `${fixed(n / 1024, n % 1024 === 0 ? 0 : 1)} GB` : `${n} MB`;
     return String(n);
 }
 

@@ -19,6 +19,7 @@ import { lastKnown, useInvalidation, useRemote } from '../lib/remote';
 import { useDomainOpsWords, isDomainOpsKey } from '../i18n/domainOps';
 import type { DomainOpsKey } from '../i18n/domainOps/en';
 import { decodeConnection } from './DomainConnection';
+import { fixed } from '../lib/decimal.ts';
 
 export type HealthState = 'ok' | 'problem' | 'waiting' | 'unknown';
 export type HealthContact = 'administrator' | 'provider' | 'owner';
@@ -76,7 +77,7 @@ function formatBytes(bytes = 0): string {
     let value = bytes / 1024;
     let unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-    return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+    return `${fixed(value, value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 type Say = (key: DomainOpsKey, values?: Record<string, string | number>) => string;

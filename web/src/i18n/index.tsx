@@ -1,3 +1,4 @@
+import { setDecimalMark } from '../lib/decimal.ts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { TranslationKey } from './en';
 import { fill } from './fill.ts';
@@ -218,6 +219,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // olur. İlk katalog gelmeden açılış ekranı hedef dilde çizilir; dil
     // değişince yeni katalog gelene dek eski dil kalır, çünkü metin de kalır.
     const drawnLocale = loaded?.locale ?? targetLocale;
+    // Set while drawing, before any size on the page is written.
+    setDecimalMark(drawnLocale);
     useEffect(() => {
         if (typeof document === 'undefined' || !document.documentElement) return;
         document.documentElement.lang = drawnLocale;

@@ -64,6 +64,7 @@ const eagerModules = [
   'src/i18n/languages.ts',
   'src/i18n/fill.ts',
   'src/i18n/routeWords.ts',
+  'src/lib/decimal.ts',
   'src/main.tsx',
   'src/App.tsx',
   // 19 Dec 2026: lazyNamed and the start-up indicator, shared with the signed-in part (no copy).

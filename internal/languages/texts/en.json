@@ -452,7 +452,7 @@
   "malwareFound.text": "A malware scan found infected files on these sites (number of files):\n{sites}\n\nNothing was deleted or moved. What to do: sign in to the panel, open the site's Malware scan section, look at the files and move them to quarantine; a quarantined file can be put back. Then change the site's passwords and update its software.",
   "notice.other.title": "A notice about your account",
   "notice.other.text": "Something about your account needs a look. Open the page with the button to see what happened and what to do.",
-  "notice.expiry.happens": "On that date every service of it is suspended: its websites show \"This site has been suspended\"; mail, databases, file access and scheduled tasks stop. Nothing is deleted.",
+  "notice.expiry.happens": "On that date every service of it is suspended: its websites show \"This site is suspended\"; mail, databases, file access and scheduled tasks stop. Nothing is deleted.",
   "notice.expiry.customersToo": "The subscriptions of the reseller's customers are suspended too.",
   "notice.expiry.askAdministrator": "the administrator of this server",
   "notice.expiry.askProvider": "your provider ({reseller})",

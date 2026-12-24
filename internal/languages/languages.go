@@ -35,8 +35,8 @@ type Language struct {
 var All = []Language{
 	{Code: "tr", Ready: true},
 	{Code: "en", Ready: true},
-	{Code: "es"},
-	{Code: "de"},
+	{Code: "es", Ready: true},
+	{Code: "de", Ready: true},
 	{Code: "fr"},
 	{Code: "pt"},
 	{Code: "ru"},

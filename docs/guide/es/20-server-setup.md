@@ -21,7 +21,7 @@ Al iniciar sesión por primera vez, el panel pregunta cómo preparar el servidor
 5. **Dónde está la lista DNS:** consulte [Opciones de DNS](#dns).
 6. **Resumen:** lo que se va a configurar y lo que no se tocará. Marque la confirmación y pulse **Iniciar la configuración revisada**.
 
-Otros pasos aparecen solo cuando corresponden, por ejemplo si hay registros existentes que asumir. Lo que impide empezar aparece en primer lugar, con un botón para corregirlo o comprobarlo de nuevo.
+Otros pasos aparecen solo cuando corresponden, por ejemplo si hay registros existentes de los que hacerse cargo. Lo que impide empezar aparece en primer lugar, con un botón para corregirlo o comprobarlo de nuevo.
 
 ## Opciones de DNS {#dns}
 

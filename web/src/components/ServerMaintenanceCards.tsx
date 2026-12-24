@@ -8,6 +8,7 @@ import { readRemote, useRemote } from '../lib/remote';
 import { formatBytes } from '../lib/usage';
 import { Button, KeepWords, RemoteGate } from './ui';
 import { LifeLine, lifeDate } from './LifeLine';
+import { fixed } from '../lib/decimal.ts';
 
 // Server → Maintenance for the administrator (alpha.128, G29): the server's
 // clock, its busiest processes and restarting it. The reads change nothing
@@ -125,7 +126,7 @@ function ProcessList({ title, lines, kind }: { title: string; lines: ProcessLine
                             <tr key={line.pid} className="border-t border-border/60">
                                 <td className="truncate py-1 font-mono text-fg" title={`PID ${line.pid}`}>{line.name}</td>
                                 <td className="truncate py-1 text-fg-muted">{line.user ?? ''}</td>
-                                <td className="py-1 text-right tabular-nums text-fg">{kind === 'cpu' ? t('mproc.cpu', { value: line.cpu.toFixed(1) }) : formatBytes(line.rss)}</td>
+                                <td className="py-1 text-right tabular-nums text-fg">{kind === 'cpu' ? t('mproc.cpu', { value: fixed(line.cpu, 1) }) : formatBytes(line.rss)}</td>
                             </tr>
                         ))}
                     </tbody>

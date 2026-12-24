@@ -12,6 +12,7 @@ import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
 import { PageHeader } from './PageHeader';
 import { REQUEST_ID_HEADER, newRequestId } from '../lib/requestIdentity';
 import { unansweredCause, type LostCause } from '../lib/lostAnswer';
+import { fixed } from '../lib/decimal.ts';
 
 // cPanel import wizard (roadmap 3B): source → preview → result. Nothing is
 // applied until the operator sees the honest preview and confirms; the
@@ -763,7 +764,7 @@ function Note({ text }: { text: string }) {
 
 function fmtBytes(n: number): string {
     if (n < 1024) return `${n} B`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (n < 1024 * 1024) return `${fixed(n / 1024, 1)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${fixed(n / (1024 * 1024), 1)} MB`;
+    return `${fixed(n / (1024 * 1024 * 1024), 2)} GB`;
 }

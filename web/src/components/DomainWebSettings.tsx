@@ -13,6 +13,7 @@ import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
 import type { SaveOutcome } from './kit/save/saveRun';
 import { useSaveWords } from './kit/save/words';
+import { fixed } from '../lib/decimal.ts';
 
 // A domain's Hosting → Web server screen (alpha.128, PLESK-GAP G3, G19): index
 // files, browser caching, extra file types, response headers, access by
@@ -513,7 +514,7 @@ function DirectivesCard({ domainId, directives, disabled, readOnly, t, onSave, o
                     <ServerMovedNote value={draft.base.text.length > 60 ? `${draft.base.text.slice(0, 60)}…` : draft.base.text || '—'} onTake={() => draft.take('text')} />
                 )}
             </div>
-            <p className={`mt-2 text-xs ${bytes > directives.max_size ? 'text-danger' : 'text-fg-subtle'}`}>{t('web.directives.size', { used: (bytes / 1024).toFixed(1), max: directives.max_size / 1024 })}</p>
+            <p className={`mt-2 text-xs ${bytes > directives.max_size ? 'text-danger' : 'text-fg-subtle'}`}>{t('web.directives.size', { used: fixed(bytes / 1024, 1), max: directives.max_size / 1024 })}</p>
             {!readOnly && (
                 <SaveBar
                     className="-mx-4 px-4 pb-0"

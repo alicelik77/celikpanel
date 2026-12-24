@@ -10,7 +10,7 @@ Alles, was Sie hosten, gehört zu einer Domain: die Website, ihre Mail, ihre Dat
 
 ## Die Domainliste {#domain-list}
 
-**Domains** im Menü listet Ihre Domains mit Typ, belegtem Speicherplatz, Datenverkehr und Status auf. Klicken Sie auf eine Domain oder auf **Verwalten**, um ihre Seite zu öffnen. **Website öffnen** öffnet die Website; **Löschen** entfernt die Domain mit ihrer Website und Mail endgültig, sobald Sie ihren Namen eingegeben haben; in der Rückfrage steht, was verschwindet und was bleibt. Ihre Datenbanken bleiben auf dem Datenbankserver, verschwinden aber aus dem Panel; löschen Sie sie also vorher, wenn auch sie weg sollen. Erstellen Sie zuerst eine Sicherung (siehe [Sicherungen](guide:backups#backups)).
+**Domains** im Menü listet Ihre Domains mit Art, belegtem Speicherplatz, Datenverkehr und Status auf. Wählen Sie eine Domain oder **Verwalten**, um ihre Seite zu öffnen. **Website öffnen** öffnet die Website; **Löschen** entfernt die Domain mit ihrer Website und Mail endgültig, sobald Sie ihren Namen eingegeben haben; die Frage zählt auf, was verschwindet und was bleibt. Ihre Datenbanken bleiben auf dem Datenbankserver, verlassen aber das Panel; löschen Sie sie vorher, wenn auch sie verschwinden sollen. Erstellen Sie zuerst eine Sicherung (siehe [Sicherungen](guide:backups#backups)).
 
 ## Eine Domain hinzufügen {#adding}
 

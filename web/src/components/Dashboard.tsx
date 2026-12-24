@@ -48,6 +48,7 @@ import {
     decodeManagedMailProfiles,
     type ManagedMailProfile,
 } from './ComponentOperation';
+import { fixed } from '../lib/decimal.ts';
 
 // Admin dashboard (Claude Design'dan uyarlandı): one glance answers "is my
 // server healthy?" and "does anything need me?". Every number is real — the
@@ -1984,7 +1985,7 @@ function pct(used?: number, total?: number): number {
 }
 
 function fmtBytes(bytes: number): string {
-    if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    if (bytes >= 1024 ** 3) return `${fixed(bytes / 1024 ** 3, 1)} GB`;
     if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
     if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
     return `${bytes} B`;

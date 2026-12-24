@@ -36,7 +36,7 @@ export const enServerMaintenance = {
     'mproc.colName': 'Program',
     'mproc.colUser': 'User',
     'mproc.colValue': 'Use',
-    'mproc.noKill': 'To stop a process, restart its service on the Services page, or use `sudo kill <PID>` from a terminal.',
+    'mproc.noKill': 'To stop a process, restart its service on the Components page, or use `sudo kill <PID>` from a terminal.',
 
     'mreboot.title': 'Restart the server',
     'mreboot.desc': 'Restarts the operating system, for example after a kernel update. Every site, mailbox, database and this panel stop for a minute or two and start again by themselves.',

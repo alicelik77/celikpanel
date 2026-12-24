@@ -151,7 +151,7 @@ export const shell: Record<string, string> = {
     'panelUpdate.steps.retryingPlain': 'Repitiéndose automáticamente', // d78d4d71
     'panelUpdate.steps.repeated': 'Un paso se repitió automáticamente; no hay que hacer nada.', // 7dac2c4e
     'panelUpdate.canonicalChecking': 'Comprobando si hay actualizaciones sin terminar...', // 5b0f042e
-    'panelUpdate.interactionLocked': 'La navegación está bloqueada temporalmente mientras se comprueba esta actualización. Se desbloquea por sí sola a los dos minutos; si para entonces el panel todavía se está reiniciando, cuando vuelva a responder y, como máximo, seis minutos después del inicio. El seguimiento continúa.', // 589d52ae
+    'panelUpdate.interactionLocked': 'La navegación está bloqueada temporalmente mientras se comprueba esta actualización. Se desbloquea por sí sola a los dos minutos; mientras se sepa que la actualización está en curso, sigue bloqueada hasta que termine y, como máximo, seis minutos después del inicio. El seguimiento continúa.', // b472b151
     'panelUpdate.ambiguous': 'La respuesta al inicio no es clara. Esta solicitud no se repetirá; se seguirá su estado exacto en el servidor.', // b191cc8a
     'panelUpdate.outcome.rolledBackTitle': 'Actualización no completada; versión anterior restaurada', // cd20f0e0
     'panelUpdate.outcome.rolledBack': 'La actualización a {target} no se completó. El servidor volvió automáticamente a {previous} y la está ejecutando ahora. Los datos del panel se recuperan de la copia hecha antes de la actualización, así que no se conservan los cambios hechos en el panel después de que comenzara.', // be9fcd53
@@ -195,7 +195,7 @@ export const shell: Record<string, string> = {
     'nav.expand': 'Expandir el menú', // cbe9ba79
     'common.sudoNote': 'Si ha iniciado sesión como root, omita sudo.', // 558f545f
     'nav.monitoring': 'Supervisión', // 1dc83f60
-    'nav.serverSetup': 'Configuración inicial del servidor', // 69cac9ff
+    'nav.serverSetup': 'Configuración del servidor', // 69cac9ff
     'nav.dnsPeers': 'DNS y servidores asociados', // c4fc6cd6
     'nav.security': 'Seguridad', // 8f6fb4eb
     'nav.maintenance': 'Mantenimiento', // 17ccfa5b

@@ -17,7 +17,7 @@ Am schnellsten geht es von der Domain aus. Öffnen Sie die Domain, dann ihren Be
 3. Wählen Sie ein **Passwort**.
 4. Klicken Sie auf **Datenbank erstellen**.
 
-Ein Benutzer mit demselben Namen und `_user` am Ende, hier `example_com_shop_user`, wird mit vollem Zugriff angelegt. Ihre Anwendung verbindet sich mit `localhost` und verwendet diesen Namen, diesen Benutzer und dieses Passwort.
+Ein Benutzer mit demselben Namen und `_user` am Ende, hier `magaza_celikpanel_net_shop_user`, wird mit vollem Zugriff erstellt. Ihre Anwendung verbindet sich mit diesem Namen, Benutzer und Passwort mit `localhost`.
 
 ## Die Seite „Datenbanken“ {#databases-page}
 

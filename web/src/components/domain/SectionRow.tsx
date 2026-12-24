@@ -26,7 +26,10 @@ export function SectionRow({ sections, active, onSelect }: {
     active: SectionId;
     onSelect: (id: SectionId) => void;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
+    // Longer words than the row was sized for: at desk width they keep one line
+    // without the icons. / Uzun sözcüklü dillerde geniş ekranda simgeler çizilmez.
+    const words = locale !== 'en' && locale !== 'tr';
     const tabs = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
 
     useEffect(() => revealTabInRow(tabs.current[active]), [active]);
@@ -73,7 +76,7 @@ export function SectionRow({ sections, active, onSelect }: {
                                   : 'border-transparent text-fg-muted hover:text-fg'
                         }`}
                     >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <Icon className={`h-4 w-4 shrink-0${words ? ' lg:hidden' : ''}`} aria-hidden="true" />
                         {t(SECTION_LABELS[section.id])}
                         {faded && (
                             <>

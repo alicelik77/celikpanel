@@ -18,6 +18,7 @@ import { useAuth } from '../auth/AuthContext';
 import { formatDateTime } from '../lib/dateFormat';
 import { decodeTaskLines, decodeTaskRun, taskOutputFor, TASK_STATES, type TaskLine, type TaskRun, type TaskState } from '../lib/siteTasks';
 import { newMoveRequestID } from '../lib/siteLimits';
+import { fixed } from '../lib/decimal.ts';
 
 interface CronJob {
     id: string;
@@ -757,7 +758,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
 function TaskRunLine({ run, locale, admin }: { run: TaskRun; locale: string; admin: boolean }) {
     const { t } = useI18n();
     const time = run.started_at ? formatDateTime(run.started_at, locale) : '';
-    const seconds = run.seconds !== undefined ? (run.seconds < 10 ? run.seconds.toFixed(1) : String(Math.round(run.seconds))) : '0';
+    const seconds = run.seconds !== undefined ? (run.seconds < 10 ? fixed(run.seconds, 1) : String(Math.round(run.seconds))) : '0';
     const said = run.state === 'never' ? t('stasks.run.never')
         : run.state === 'running' ? t('stasks.run.running', { time })
             : run.state === 'succeeded' ? t('stasks.run.succeeded', { time, seconds })

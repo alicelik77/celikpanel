@@ -657,7 +657,7 @@ export const routes: Record<string, Record<string, string>> = {
         'dbgf.state.convert_failed': 'Einige Rechte konnten nach drei Versuchen nicht umgeschrieben werden.', // 8032c320
         'dbgf.state.convert_failed.next': 'Der Grund steht im Protokoll von CelikPanel (suchen Sie nach „database rights“). Sie können sie auch mit der Anweisung unter „Details“ von Hand begrenzen.', // 42dd44db
         'dbgf.state.credential_refused': 'Der Datenbankserver hat das Konto abgelehnt, das CelikPanel dafür verwendet.', // 94a94b1e
-        'dbgf.state.credential_refused.next': 'Geben Sie dem Konto von CelikPanel auf dieser Seite ein neues Passwort: „Das Konto, mit dem CelikPanel sich mit diesem Dienst verbindet“ › „Mehr“ › „Neues Passwort…“.', // 4f2f5f02
+        'dbgf.state.credential_refused.next': 'Geben Sie dem Konto von CelikPanel auf dieser Seite ein neues Passwort: „Das Konto, mit dem CelikPanel sich mit diesem Dienst verbindet“ › „Mehr“ › „Neues Passwort…“.', // ee4b65b0
         'dbgf.state.credential_refused.nextRegistered': 'Geben Sie im Eintrag dieses Datenbankservers das aktuelle Passwort des Kontos ein.', // f5750716
         'dbgf.state.credential_unreadable': 'Das Konto, das CelikPanel für diesen Datenbankserver verwendet, konnte nicht geöffnet werden.', // 1bac14b5
         'dbgf.state.engine_unreachable': 'Der Datenbankserver hat nicht geantwortet.', // 2648b377
@@ -1112,7 +1112,7 @@ export const routes: Record<string, Record<string, string>> = {
         'msearch.doneOff': 'Die Suche in Nachrichten ist ausgeschaltet. Die Indexdateien werden im Hintergrund gelöscht.', // e6c0e1e4
         'msearch.state.unknown': 'Die Sucheinstellungen des Servers konnten gerade nicht gelesen werden. Angezeigt wird, was CelikPanel gespeichert hat; die Seite liest sie von selbst erneut. Es ist nichts zu tun.', // 1a24faa7
         'msearch.state.off': 'Die Suche in Nachrichten ist ausgeschaltet: Bei jeder Suche werden die Nachrichten selbst gelesen, was in großen Postfächern langsam ist. Als Administrator können Sie auf „Einschalten“ klicken: Zuerst werden die Postfächer vorbereitet, dann schaltet sie sich von selbst ein.', // 017c0baf
-        'msearch.state.on': 'Die Suche in Nachrichten ist eingeschaltet. Mail, die der Mailserver zustellt, wird bei ihrer ersten Suche indexiert; jedes Postfach wird einmal am Tag und nach jeder Mailkopie erneut durchgesehen. Muss eine Suche länger als zwei Minuten auf den Index eines Postfachs warten (zum Beispiel direkt nach einer großen Kopie), antwortet das Mailprogramm „versuchen Sie es in Kürze erneut“: Es ist nichts zu tun, versuchen Sie es etwas später erneut.', // 34343e56
+        'msearch.state.on': 'Die Suche in Nachrichten ist eingeschaltet. Mail, die der Mailserver zustellt, wird bei ihrer ersten Suche indexiert; jedes Postfach wird einmal am Tag und nach jeder Mailkopie erneut durchgesehen. Muss eine Suche länger als zwei Minuten auf den Index eines Postfachs warten (zum Beispiel direkt nach einer großen Kopie), schlägt sie im Mailprogramm fehl, solange die Indexierung läuft: Es ist nichts zu tun, versuchen Sie es etwas später erneut.', // 9da322bc
         'msearch.state.preparing': 'Wird vorbereitet: {done} / {total} Postfächer. Bis das fertig ist, funktioniert die Suche wie bisher (sie liest die Nachrichten); sie schaltet sich von selbst ein, wenn alle Postfächer fertig sind. Es ist nichts zu tun.', // 7911a385
         'msearch.state.preparingNow': 'Wird vorbereitet: {done} / {total} Postfächer; jetzt: {current}. Bis das fertig ist, funktioniert die Suche wie bisher (sie liest die Nachrichten); sie schaltet sich von selbst ein, wenn alle Postfächer fertig sind. Es ist nichts zu tun.', // 8fdd264f
         'msearch.state.looking': 'Die Suche in Nachrichten ist eingeschaltet. Neue Mail wird indexiert: {done} / {total} Postfächer durchgesehen. Es ist nichts zu tun.', // 07859503
@@ -1126,7 +1126,7 @@ export const routes: Record<string, Record<string, string>> = {
         'msearch.state.outside': 'Der Mailserver sucht bereits über einen Index, nach Einstellungen, die CelikPanel nicht geschrieben hat. {detail} Die Mail funktioniert. Wenn Sie die Limits von CelikPanel wollen, klicken Sie auf „Einschalten“: CelikPanel schreibt seine Einstellungen nach diesen und bereitet zuerst die Postfächer vor.', // 0b41eed6
         'msearch.state.removing': 'Die Suche in Nachrichten ist ausgeschaltet. Die Indexdateien werden gelöscht: {done} / {total} Postfächer. Keine Nachricht wird angerührt. Es ist nichts zu tun.', // 48aedc8f
         'msearch.state.removeHeld': 'Das Löschen der Indexdateien wartet: {done} / {total} Postfächer sind fertig. Klicken Sie als Administrator auf „Fortfahren“, um weiterzumachen.', // 182e3c0a
-        'msearch.state.failed': '{failed} Postfächer konnten in diesem Durchlauf nicht indexiert werden: {detail} Andere Postfächer sind nicht betroffen. Bis die Suche eingeschaltet ist, liest sie in diesen Postfächern wie bisher die Nachrichten; ist sie eingeschaltet, kann eine Suche in einem davon dem eigenen Benutzer „versuchen Sie es in Kürze erneut“ antworten, während der Mailserver dieses Postfach indexiert. Bei der nächsten täglichen Durchsicht wird es erneut versucht; bleibt die Zahl gleich, liest der Serveradministrator das Protokoll des Mailservers.', // 0db6aa3e
+        'msearch.state.failed': '{failed} Postfächer konnten in diesem Durchlauf nicht indexiert werden: {detail} Andere Postfächer sind nicht betroffen. Bis die Suche eingeschaltet ist, liest sie in diesen Postfächern wie bisher die Nachrichten; ist sie eingeschaltet, kann eine Suche in einem davon für den eigenen Benutzer fehlschlagen, während der Mailserver dieses Postfach indexiert; etwas später funktioniert sie. Bei der nächsten täglichen Durchsicht wird es erneut versucht; bleibt die Zahl gleich, liest der Serveradministrator das Protokoll des Mailservers.', // 429bb074
         'msearch.state.askedAgain': 'Der Server hat zu dem Postfach, das gerade indexiert wird, nicht geantwortet; er wird in einer Minute erneut gefragt. Es ist nichts zu tun.', // 013463f0
         'msearch.hold.unchanged': 'Es wurde nichts geändert: Der Status hatte sich inzwischen bereits geändert. Die Seite zeigt den aktuellen Status.', // 6efefe7b
         'msearch.hold.stopUnknown': 'Der Durchlauf wartet, aber der Server hat die Anforderung zum Stoppen nicht beantwortet; CelikPanel sendet sie innerhalb einer Minute erneut. Es ist nichts zu tun.', // ff2a3deb
@@ -1268,7 +1268,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mcopy.code.MAIL_COPY_SIGN_IN_LIMIT': 'Der alte Server hat in den letzten Minuten zu viele Anmeldungen abgelehnt; deshalb wird ihm vorerst nichts mehr gesendet. Prüfen Sie die Passwörter und versuchen Sie es in {minutes} Minuten erneut.', // d32bdf07
         'mcopy.code.MAIL_COPY_CHECK_FIRST': 'In den letzten Minuten wurden zu viele Anmeldungen ohne Prüfung an den alten Server gesendet; deshalb hat dieses Postfach nicht begonnen. Klicken Sie auf „Erneut kopieren“, prüfen Sie es und starten Sie dann.', // f01be8e3
         'mcopy.code.MAIL_COPY_ADDRESS_INVALID': 'Das ist keine gültige Adresse dieser Domain. Prüfen Sie den Namen vor dem @.', // 784bf8fb
-        'mcopy.code.MAIL_COPY_SIZE_INVALID': 'Diese Größe kann nicht verwendet werden. Geben Sie eine Größe in GB ein, die Ihr Plan erlaubt, oder wählen Sie „Kein Limit“.', // b26b3607
+        'mcopy.code.MAIL_COPY_SIZE_INVALID': 'Diese Größe kann nicht verwendet werden. Geben Sie eine Größe in GB ein, die Ihr Tarif erlaubt, oder wählen Sie „Kein Limit“.', // b26b3607
         'mcopy.code.MAIL_COPY_SIGN_IN_INVALID': 'Der Benutzername oder das Passwort auf dem alten Server ist leer, zu lang oder enthält ein Zeichen, das nicht gesendet werden kann. Geben Sie es erneut ein und prüfen Sie dann erneut.', // ce3e01ca
         'mcopy.code.MAIL_COPY_LINES_INVALID': 'Die Liste der Postfächer wurde nicht angenommen: höchstens 200 Postfächer dieser Domain, jedes einmal. Schließen Sie dieses Fenster, öffnen Sie es wieder und prüfen Sie erneut.', // b8498b3d
         'mcopy.code.MAIL_COPY_REQUEST_INVALID': 'Die Anforderung wurde nicht angenommen. Laden Sie die Seite neu und versuchen Sie es dann erneut.', // 7728be89
@@ -1279,7 +1279,7 @@ export const routes: Record<string, Record<string, string>> = {
     mailNights: {
         'mnight.sameDisk': 'Diese Mail wird nur auf diesem Server aufbewahrt. Eine gelöschte Nachricht kann zurückgeholt werden, aber wenn der Datenträger des Servers verloren geht, gehen die Mail und diese Kopien zusammen verloren.', // 89fa1166
         'mnight.sameDiskServer': 'Für den ganzen Server ist keine entfernte Kopie eingerichtet. Sendet eine Domain ihre eigene Mail nicht an einen entfernten Ort, sind ihre Mail und diese Kopien nur auf diesem Server: Geht der Datenträger des Servers verloren, gehen sie zusammen verloren.', // 2a2b0dd9
-        'mnight.intro': 'Jedes Postfach wird einmal pro Nacht von selbst kopiert. Die letzten {n} Nächte werden aufbewahrt; ältere werden von selbst gelöscht. Die Kopien zählen nicht zum Speicherplatz des Plans.', // 27808530
+        'mnight.intro': 'Jedes Postfach wird einmal pro Nacht von selbst kopiert. Die letzten {n} Nächte werden aufbewahrt; ältere werden von selbst gelöscht. Die Kopien zählen nicht zum Speicherplatz des Tarifs.', // 27808530
         'mnight.next': 'Nächste Nacht: {date}.', // 054196ae
         'mnight.runningNow': 'Die Kopien dieser Nacht werden gerade erstellt.', // d8862a9d
         'mnight.reading': 'Die Mail-Sicherungen werden gelesen…', // abe7c918
@@ -1443,23 +1443,23 @@ export const routes: Record<string, Record<string, string>> = {
         'mout.report.mismatchHint': 'Falscher Absender: Die Absenderadresse der Nachricht war nicht das angemeldete Postfach; deshalb hat Postfix sie abgelehnt. Diese Prüfung ist eingeschaltet, seit das Senden von Mail eingerichtet wurde.', // 8c704532
         'mout.report.reading': 'Es wird gelesen, wer Mail gesendet hat…', // 4d7c85ab
         'mout.report.failed': 'Wer Mail gesendet hat, konnte nicht gelesen werden.', // 13792d6a
-        'mout.plans.title': 'Mail-Limits der Hosting-Pläne', // 9da759d8
+        'mout.plans.title': 'Mail-Limits der Hosting-Tarife', // 9da759d8
         'mout.plans.desc': 'Leer bedeutet den Wert des Servers. Der Wert für das Postfach ist das Höchste, was ein Kunde für ein Postfach wählen darf (0 = beliebig, auch kein Limit). Das größte Postfach ist das Größenlimit, das ein Kunde einem Postfach geben kann.', // c8bf1297
         'mout.plans.plan': 'Tarif', // fa8ed0bd
         'mout.plans.size': 'Größtes Postfach (GB)', // 177f33db
-        'mout.plans.none': 'Noch keine Hosting-Pläne.', // f06d8b63
-        'mout.plans.saved': 'Plan {name} gespeichert.', // 915abe6d
+        'mout.plans.none': 'Noch keine Hosting-Tarife.', // f06d8b63
+        'mout.plans.saved': 'Tarif {name} gespeichert.', // 915abe6d
         'mout.reading': 'Die Limits für ausgehende Mail werden gelesen…', // 12b15d76
         'mout.failed': 'Die Limits für ausgehende Mail konnten nicht gelesen werden.', // 96055a14
-        'mout.dom.offAdmin': 'Sendelimits sind auf diesem Server ausgeschaltet.', // e757acc3
-        'mout.dom.notEnforcedAdmin': 'Sendelimits gelten auf diesem Server gerade nicht. Unter „Mailserver-Einstellungen“ steht, warum und was zu tun ist.', // 96302a1f
-        'mout.dom.pending': 'Sendelimits werden auf diesem Server eingerichtet; sie gelten in wenigen Minuten.', // 72fd05f4
+        'mout.dom.offAdmin': 'Versandlimits sind auf diesem Server ausgeschaltet.', // e757acc3
+        'mout.dom.notEnforcedAdmin': 'Versandlimits gelten auf diesem Server gerade nicht. Unter „Mailserver-Einstellungen“ steht, warum und was zu tun ist.', // 96302a1f
+        'mout.dom.pending': 'Versandlimits werden auf diesem Server eingerichtet; sie gelten in wenigen Minuten.', // 72fd05f4
         'mout.dom.openSettings': 'Mailserver-Einstellungen öffnen', // bb8e7424
         'mout.dom.mode.default': 'Standard ({n} pro Stunde)', // 6e4cebcb
         'mout.dom.mode.defaultNone': 'Standard (kein Limit)', // ead9afce
         'mout.dom.mode.custom': 'Eigenes', // 494ca78f
         'mout.dom.mode.unlimited': 'Kein Limit', // f7fcff0d
-        'mout.dom.ceiling': 'Dieser Hosting-Plan erlaubt für ein Postfach höchstens {n} pro Stunde.', // b681663b
+        'mout.dom.ceiling': 'Dieser Hosting-Tarif erlaubt für ein Postfach höchstens {n} pro Stunde.', // b681663b
         'mout.dom.paused': 'Das Senden wurde aus Sicherheitsgründen gestoppt ({reason}). Der Empfang funktioniert weiter. Ändern Sie das Passwort, um wieder zu senden.', // 4e178490
         'mout.dom.pausedManual.manager': 'Das Senden wurde von einem Administrator oder Reseller von Hand gestoppt. Der Empfang funktioniert weiter. Eine Passwortänderung gibt es nicht wieder frei; das tut, wer es gestoppt hat.', // fc4a250b
         'mout.dom.pausedManual.customer': 'Das Senden wurde von Ihrem Anbieter von Hand gestoppt. Der Empfang funktioniert weiter. Eine Passwortänderung gibt es nicht wieder frei; bitten Sie Ihren Anbieter darum.', // a5fc17c0
@@ -1468,7 +1468,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mout.dom.savedPending': 'Gespeichert. Der Server übernimmt es innerhalb weniger Minuten.', // 9d00675c
         'mout.dom.invalid': 'Das Stundenlimit muss eine ganze Zahl von 1 bis {max} sein.', // cc05fbc9
         'mout.row.limit': 'Höchstens {n} Empfänger pro Stunde', // 2e845ba4
-        'mout.row.none': 'Kein Sendelimit', // d7628ec7
+        'mout.row.none': 'Kein Versandlimit', // d7628ec7
         'mout.row.new': 'Neues Postfach: höchstens {n} Empfänger pro Stunde bis {time}', // e00ad774
         'mout.row.hour': '{n} in dieser Stunde', // 09b359c3
         'mout.row.refused': '{n} in den letzten 7 Tagen abgelehnt', // e987b149
@@ -1479,9 +1479,9 @@ export const routes: Record<string, Record<string, string>> = {
         'mout.near.domainRefused': 'In den letzten 7 Tagen durch das Stundenlimit der Domain abgelehnt: {n}.', // 67d5db68
         'mout.near.accountRefused': 'In den letzten 7 Tagen durch das Stundenlimit des Hosting-Kontos abgelehnt: {n}.', // 19b830ca
         'mout.near.next': 'Warten Sie, bis die Stunde endet; wird ein höheres Limit gebraucht, fragen Sie Ihren Anbieter.', // 073e74c2
-        'mout.near.nextAdmin': 'Warten Sie, bis die Stunde endet, oder erhöhen Sie das Stundenlimit des Plans.', // 8730fe68
-        'mout.near.openPlans': 'Mail-Limits der Pläne öffnen', // 56ee8552
-        'mout.dlg.title': 'Sendelimit', // 68d8bcc1
+        'mout.near.nextAdmin': 'Warten Sie, bis die Stunde endet, oder erhöhen Sie das Stundenlimit des Tarifs.', // 8730fe68
+        'mout.near.openPlans': 'Mail-Limits der Tarife öffnen', // 56ee8552
+        'mout.dlg.title': 'Versandlimit', // 68d8bcc1
         'mout.dlg.label': 'Stundenlimit', // 03150596
         'mout.dlg.now': 'Jetzt: {line}.', // 434004c0
         'mout.dlg.gone': 'Dieses Postfach steht nicht mehr in der Liste; deshalb kann sein Limit hier nicht geändert werden.', // 1b3eb90a
@@ -1800,7 +1800,7 @@ export const routes: Record<string, Record<string, string>> = {
         'err.mailbox_recovery_login_disabled': 'Dieses Postfach kann sich im Moment nicht anmelden (es ist gesperrt oder ausgeschaltet); deshalb wurde sein Passwort nicht geändert. Fragen Sie Ihren Anbieter.', // 6399e8f0
         'err.mailbox_recovery_result_unknown': 'Es ist nicht bekannt, ob das neue Passwort gesetzt wurde: Der Server hat nicht rechtzeitig geantwortet. Versuchen Sie, sich mit dem neuen Passwort anzumelden; funktioniert es nicht, fordern Sie einen neuen Link an.', // 4d2accbb
         'err.mailbox_recovery_busy': 'Auf dem Server läuft gerade eine andere Mail-Änderung; deshalb wurde das Passwort nicht geändert, und der Link funktioniert weiterhin. Versuchen Sie es in einer Minute erneut.', // fc068d05
-        'err.mailbox_recovery_mail_not_sent': 'Die Wiederherstellungsadresse wurde gespeichert, aber das Mailsystem des Servers hat die Bestätigungsnachricht nicht angenommen; deshalb wurde sie nicht gesendet. Klicken Sie in einigen Minuten auf „Bestätigung erneut senden“; schlägt es weiter fehl, prüft der Administrator den Maildienst.', // 12037a33
+        'err.mailbox_recovery_mail_not_sent': 'Die Wiederherstellungsadresse wurde gespeichert, aber das Mailsystem des Servers hat die Bestätigungsnachricht nicht angenommen; deshalb wurde sie nicht gesendet. Klicken Sie in einigen Minuten auf „Bestätigung erneut senden“; schlägt es weiter fehl, prüft der Administrator den Maildienst.', // f0a0191f
     },
     monitoringAlerts: {
         'malert.title': 'Warnmeldungen', // f62e9267
@@ -1955,7 +1955,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pacc.idle': 'Nach dieser Zeit ohne Nutzung abmelden', // 511e25c9
         'pacc.idleHint': 'Tippen, Klicken und Änderungen zählen als Nutzung; Seiten, die sich von selbst aktualisieren, nicht.', // 95543c31
         'pacc.minutes': '{n} Minuten', // 9a36ae74
-        'pacc.hours': '{n} Stunden', // e2f49aad
+        'pacc.hours': '{n} {n|one=Stunde|other=Stunden}', // e2f49aad
         'pacc.list': 'Adressen der Administratoren', // ebd0d844
         'pacc.listHint': 'Eine IP-Adresse oder ein Netzwerk pro Zeile (zum Beispiel 203.0.113.7 oder 203.0.113.0/24). Leer: Administratoren dürfen sich von überall anmelden.', // c27c8eed
         'pacc.yourAddress': 'Ihre jetzige Adresse: {address}', // 21dd5837
@@ -2030,7 +2030,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mproc.colName': 'Programm', // 90920d93
         'mproc.colUser': 'Benutzer', // b512d97e
         'mproc.colValue': 'Nutzung', // c36d819e
-        'mproc.noKill': 'Um einen Prozess zu stoppen, starten Sie seinen Dienst auf der Seite „Dienste“ neu, oder verwenden Sie `sudo kill <PID>` in einem Terminal.', // 347c88f0
+        'mproc.noKill': 'Um einen Prozess zu stoppen, starten Sie seinen Dienst auf der Seite „Komponenten“ neu, oder verwenden Sie `sudo kill <PID>` in einem Terminal.', // fc9c58ce
         'mreboot.title': 'Server neu starten', // 976274f6
         'mreboot.desc': 'Startet das Betriebssystem neu, zum Beispiel nach einer Kernel-Aktualisierung. Alle Websites, Postfächer, Datenbanken und dieses Panel stehen ein bis zwei Minuten still und starten von selbst wieder.', // f10aa479
         'mreboot.button': 'Server neu starten…', // eea4f05e
@@ -2298,7 +2298,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pnow.site_limits_unapplied.title_mixed': 'Neue Website-Limits haben nicht alle Websites erreicht', // 9c850fb2
         'pnow.site_limits_unapplied.body_mixed': 'Nach einer Änderung der Limits ({domain}) gelten die früheren Limits noch für {lacking} ({other}); für {unknown} ist nicht bekannt, ob die neuen angekommen sind ({why}). CelikPanel versucht es jede Stunde erneut; dieser Hinweis verschwindet von selbst, sobald alle Websites die neuen haben.', // 9406d1f4
         'slim.sites.one': '1 Website', // ab62b342
-        'slim.sites.many': '{n} sites', // 54a7deb8
+        'slim.sites.many': '{n} {n|one=Website|other=Websites}', // 54a7deb8
         'slim.applyReason.unchecked': 'was ihre laufenden Programme belegen, konnte nicht gelesen werden', // 8505e4f7
         'slim.applyReason.kernel_differs': 'der Kernel hält noch die früheren Werte', // 2a5ab6dd
         'slim.applyReason.write_failed': 'ihre Limitdatei konnte nicht geschrieben werden', // 1d4ff685
@@ -2321,7 +2321,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pnow.site_auto_move_failed.action': 'Erneut versuchen', // d8b8392e
         'slim.auto.outside': 'Diese Website läuft außerhalb ihrer Limits, und das Panel übernimmt sie nicht noch einmal von selbst.', // 44d3cf77
         'slim.auto.why.outside_again': 'Sie lief innerhalb ihrer Limits und läuft jetzt wieder außerhalb davon; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 9ee75eed
-        'slim.auto.why.outside': 'Für sie läuft keine Übernahme des Panels; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 0ce40582
+        'slim.auto.why.outside': 'Das Panel arbeitet gerade nicht daran; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 0ce40582
         'slim.auto.why.notFinished': 'Die Übernahme brach ab, bevor die Website innerhalb ihrer Limits war, und meldete nicht, dass sie zurückgesetzt wurde; die Karte zeigt, wo jedes Programm jetzt läuft. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // 8f9a8c23
         'slim.auto.why.programsBack': 'Ihre geplanten Aufgaben wurden in ihre Limits übernommen, aber ihre Programme liefen dort nicht an und wurden dorthin zurückgelegt, wo sie liefen. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // dbb07218
         'slim.auto.why.tasksRefused': 'Ihre geplanten Aufgaben wurden nicht übernommen und laufen unverändert weiter über cron. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // e37b5fa5
