@@ -1,0 +1,77 @@
+{
+  "version": "v0.1.0-beta.10",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.10.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:5",
+    "says": "**This is a correction release, with one new switch.**"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "A website’s program can have the files its visitors upload checked for viruses, on a server with ClamAV. The switch is on the program’s page and off until you turn it on. The program sends the file itself and decides what happens to it.",
+        "tr": "Bir sitenin programı, ziyaretçilerin yüklediği dosyaları virüse karşı taratabilir; bunun için sunucuda ClamAV kurulu olmalıdır. Anahtar programın sayfasındadır ve siz açana kadar kapalıdır. Dosyayı programın kendisi gönderir ve ona ne olacağına kendisi karar verir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:30",
+        "says": "**A switch on the program's page:**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Every mailbox, existing ones included, has an Archive folder, marked so that mail programs find it. No message and no existing folder is changed.",
+        "tr": "Var olanlar dahil her posta kutusunda, posta programlarının bulacağı biçimde işaretli bir Archive (Arşiv) klasörü vardır. Hiçbir ileti ve var olan hiçbir klasör değişmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:62",
+        "says": "**Every mailbox has an Archive folder,**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A domain that has subdomains is not deleted until they are deleted; the screen names them. Until now the subdomains stopped working and the deletion never ended.",
+        "tr": "Alt alan adı olan bir alan adı, onlar silinmeden silinmez; ekran onları adlarıyla gösterir. Şimdiye kadar alt alan adları çalışmaz oluyor, silme işlemi de hiç bitmiyordu."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:53",
+        "says": "**A domain that has subdomains is not deleted**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The optional limits on outgoing mail count as soon as the limiter is installed, not minutes later.",
+        "tr": "Giden posta sınırları (isteğe bağlı), sınırlayıcı kurulur kurulmaz geçerli olur; dakikalar sonra değil."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:59",
+        "says": "**Limits on outgoing mail count as soon as the limiter is installed,**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "Smaller corrections: the buttons of a domain’s mail page stand in one row, the subject of an alert letter ends with a whole word, and the audit log says a plan’s rights and limits in words.",
+        "tr": "Küçük düzeltmeler: alan adının e-posta sayfasındaki düğmeler tek satırda durur, uyarı mektubunun konusu tam bir sözcükle biter, denetim günlüğü bir planın haklarını ve sınırlarını sözle yazar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:69",
+        "says": "**The audit log** says a plan's rights and limits in words"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "The virus switch counts for everything that runs with the website’s account: its program, its PHP and its scheduled tasks. Files up to 25 MB are checked, one at a time for each website.",
+        "tr": "Virüs denetimi izni, sitenin hesabıyla çalışan her şey için geçerlidir: programı, PHP’si ve zamanlanmış görevleri. 25 MB’a kadar olan dosyalar, her site için aynı anda bir tane olmak üzere denetlenir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:109",
+        "says": "**The virus switch counts for everything that runs with the website's"
+      }
+    }
+  ]
+}

@@ -60,8 +60,8 @@ canlı yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenm
 **Karar.**
 
 1. Panelin kendisi 1.0 sürümünden önce, sitesinin dokuz dilini konuşur. Türkçe ve İngilizce vardır;
-   İspanyolca ve Almanca beta.9'da, Fransızca, Portekizce, Rusça ve Çince beta.10'da, sağdan sola
-   yazılan Arapça beta.11'de gelir.
+   İspanyolca ve Almanca beta.9'da gelir. Fransızca, Portekizce, Rusça, Çince ve sağdan sola yazılan
+   Arapça beta.10'dan sonra, birer birer gelir.
 2. Tek bir dil listesi vardır: `web/src/i18n/languages.ts`; sunucunun aynı listesi
    `internal/languages` içindedir ve ikisini bir test bir arada tutar. Dile bağlı her şey bu listeye
    sorar. Hiçbir ekran, mektup ya da sayfa kendi dillerini saymaz.

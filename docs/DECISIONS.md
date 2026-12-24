@@ -60,8 +60,8 @@ authorizes no live configuration or assistant-side update of an installed panel.
 **Decision.**
 
 1. The panel itself speaks the nine languages of its website before version 1.0. Turkish and English
-   are there; Spanish and German come in beta.9, French, Portuguese, Russian and Chinese in beta.10,
-   Arabic, which is written from right to left, in beta.11.
+   are there; Spanish and German come in beta.9. French, Portuguese, Russian, Chinese and Arabic, which
+   is written from right to left, come after beta.10, one at a time.
 2. There is one list of languages: `web/src/i18n/languages.ts`, with the same list for the server in
    `internal/languages`; a test holds the two together. Whatever depends on the language asks it. No
    screen, letter or page names languages of its own.
