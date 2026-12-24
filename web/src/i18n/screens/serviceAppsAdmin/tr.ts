@@ -21,7 +21,7 @@ export const trServiceAppsAdminScreens: Record<ServiceAppsAdminScreenKey, string
     'svcapps.sandbox.needs': '{count} uygulama önceki korumayla çalışıyor ({running} tanesi açık). Uygulamak her çalışanı bir kez yeniden başlatır ve korumasını kanıtlar; durmuş olanlar durur kalır. Kim yapar: siz.',
     'svcapps.sandbox.apply': 'Yeni korumayı {count} uygulamaya uygula',
     'svcapps.sandbox.busy': 'Yeni koruma uygulanıyor. Bir şey yapmanız gerekmiyor; sayfa kendiliğinden güncellenir.',
-    'svcapps.sandbox.result': 'Yeniden başlatılan: {started}. Durmuş bırakılan: {rewritten}. Dokunulmayan: {skipped}.',
+    'svcapps.sandbox.result': 'Yeniden başlatılıyor: {started}. Durmuş bırakılan: {rewritten}. Dokunulmayan: {skipped}.',
     'svcapps.sandbox.skip.unit_edited': 'hizmet dosyası değiştirilmiş',
     'svcapps.sandbox.skip.update_first': 'önce güncelleyin',
     'svcapps.sandbox.skip.busy': 'başka işlemi sürüyor',

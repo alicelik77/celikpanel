@@ -196,7 +196,7 @@ export const enDnsCertificatesScreens = {
     'dns.requestedByPeer': 'Requested by the other server over the DNS connection',
     'dns.checking': 'Checking DNS…',
 	'dns.statusUnavailable': 'DNS server status could not be checked. Records are not being presented as published until this check succeeds.',
-    'dns.teamServerStatusUnavailable': 'Server-wide DNS service status is hidden for team members. The domain zone, records and DNSSEC status below come from tenant-scoped endpoints.',
+    'dns.teamServerStatusUnavailable': 'Server-wide DNS service status is hidden for team members. The domain zone, records and DNSSEC status below show only what this account may see.',
     'dns.noRecords': 'No records yet',
     'ssl.secureMail': 'Secure mail with this certificate',
     'ssl.secureMailHint': 'The certificate covers {name}; mail (IMAP, POP3, SMTP) answers on that name with it. What mail programs are told does not change.',

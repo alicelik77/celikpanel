@@ -220,7 +220,7 @@ export const enDbServer = {
     'dbgf.state.convert_failed': 'Some rights could not be rewritten after three tries.',
     'dbgf.state.convert_failed.next': 'The reason is in CelikPanel’s log (search for “database rights”). You can also narrow them by hand with the statement under Details.',
     'dbgf.state.credential_refused': 'The database server refused the account CelikPanel uses for it.',
-    'dbgf.state.credential_refused.next': 'Give CelikPanel’s account a new password on this page: “The account CelikPanel connects to this service with” › Other › New password….',
+    'dbgf.state.credential_refused.next': 'Give CelikPanel’s account a new password on this page: “The account CelikPanel connects to this service with” › More › New password….',
     'dbgf.state.credential_refused.nextRegistered': 'Enter the account’s current password in the record of this database server.',
     'dbgf.state.credential_unreadable': 'The account CelikPanel uses for this database server could not be opened.',
     'dbgf.state.engine_unreachable': 'The database server did not answer.',

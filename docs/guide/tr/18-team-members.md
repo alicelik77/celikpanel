@@ -28,7 +28,7 @@ Erişim alan alan verilir: **Dosyalar**, **Veritabanları**, **E-posta**, **DNS*
 - **Alan adı erişimi** yalnız tek bir alan adına ek erişim verir.
 - **Tümü görüntüle**, **Tümü yönet** ve **Temizle** bütün alanları bir kerede ayarlar.
 
-İzinler birleşir: verilenlerin en güçlüsü geçerlidir. Yalnız görüntüleyebilen üye sayfalarda "Salt görüntüleme yetkisi" notunu görür ve hiçbir şeyi değiştiremez.
+İzinler birleşir: verilenlerin en güçlüsü geçerlidir. Yalnız görüntüleyebilen üye sayfalarda "Burayı yalnız görebilirsiniz" notunu görür ve hiçbir şeyi değiştiremez.
 
 Bazı bölümler ekip üyelerine hiç açılmaz: alan adının **Genel Bakış** bölümü, **FTP, SFTP ve SSH**, **Uygulamalar**, **Yapay zekâ ve otomasyon**, **Programlar**, zararlı yazılım taraması, WordPress araçları ve uzak yedek hedefleri. Ekip üyesi bir alan adının yalnız kendisine açılan bölümlerini görür.
 

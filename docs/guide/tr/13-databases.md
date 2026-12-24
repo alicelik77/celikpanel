@@ -17,7 +17,7 @@ En kısa yol alan adının kendisidir. Alan adını, sonra **Veritabanları** b�
 3. Bir **Parola** belirleyin.
 4. **Veritabanı oluştur** düğmesine basın.
 
-Aynı adın sonuna `_user` eklenmiş, tam yetkili bir kullanıcı da oluşturulur; burada `example_com_magaza_user`. Uygulamanız `localhost` adresine bu ad, kullanıcı ve parolayla bağlanır.
+Aynı adın sonuna `_user` eklenmiş, tam yetkili bir kullanıcı da oluşturulur; burada `magaza_celikpanel_net_siparis_user`. Uygulamanız `localhost` adresine bu ad, kullanıcı ve parolayla bağlanır.
 
 ## Veritabanları sayfası {#databases-page}
 
