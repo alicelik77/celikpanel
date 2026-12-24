@@ -487,6 +487,7 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 	if service == "php-fpm" {
 		pkg = "php" + version + "-fpm"
 	}
+	defer p.outgoingLimiterChanged(service)
 	var resp transport.UninstallServiceResponse
 	err := p.withStandaloneAgentMutation(ctx, "service_uninstall", service, pkg, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{ServiceMutationBinding: binding, ID: service, Package: pkg}

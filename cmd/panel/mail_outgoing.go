@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -377,6 +380,9 @@ type outgoingMailWorker struct {
 	once  sync.Once
 	kick  chan struct{}
 	apply sync.Mutex
+	// changed: the limiter was installed or removed, so what the row says the
+	// server holds is not known any more; the next apply asks the Agent.
+	changed atomic.Bool
 }
 
 var outgoingWorkers sync.Map // *Panel -> *outgoingMailWorker
@@ -392,6 +398,22 @@ func (p *Panel) requestOutgoingApply() {
 	select {
 	case p.outgoingWorker().kick <- struct{}{}:
 	default:
+	}
+}
+
+// componentLimitsOutgoingMail: the component is the program that counts
+// outgoing mail, as the component rules say.
+func componentLimitsOutgoingMail(id string) bool {
+	return slices.Contains(core.RuleFor(id).Stops, core.StopOutgoingLimits)
+}
+
+// outgoingLimiterChanged: an installation or a removal of components ended.
+// When the limiter was one of them the worker asks the server at once, not at
+// the next five-minute round (24 Dec 2026).
+func (p *Panel) outgoingLimiterChanged(components ...string) {
+	if slices.ContainsFunc(components, componentLimitsOutgoingMail) {
+		p.outgoingWorker().changed.Store(true)
+		p.requestOutgoingApply()
 	}
 }
 
@@ -424,6 +446,9 @@ func (p *Panel) applyOutgoingMail(ctx context.Context, force bool) (transport.Ou
 	}
 	spec := buildOutgoingSpec(settings, mailboxes, limits, newMailLimitChains(ctx, db), time.Now())
 	hash := outgoingSpecHash(spec)
+	if worker.changed.Swap(false) && settings.Enabled {
+		force = true
+	}
 	if !force {
 		switch {
 		case !settings.Enabled && record.hash == "" && record.State == "":

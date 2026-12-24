@@ -1412,6 +1412,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mout.state.off': 'Empfohlen: Schalten Sie Limits für ausgehende Mail ein, damit ein gestohlenes Postfachpasswort diesen Server nicht auf Spam-Sperrlisten bringen kann. Bis dahin wird Mail genau wie bisher gesendet.', // 4d01719f
         'mout.state.notInstalled': 'Der Begrenzer (postfwd) ist nicht installiert; deshalb wird noch nichts begrenzt. Die Mail läuft wie bisher.', // 14b419a3
         'mout.state.install': 'Begrenzer installieren', // c5ad12f4
+        'mout.state.applying': 'Der Begrenzer ist installiert; der Server übernimmt die Limits jetzt. Diese Zeile ändert sich von selbst, wenn es fertig ist.', // d5d66cf2
         'mout.state.owner': '{path} wurde auf dem Server geändert; deshalb behält CelikPanel die Datei und schreibt die Limits nicht. Um die Limits von CelikPanel zu verwenden, verschieben Sie Ihre eigenen Regeln an einen anderen Ort, löschen die Datei und speichern erneut.', // 258605bd
         'mout.state.ownerWiring': 'Postfix hat beim Senden bereits eigene Prüfungen am Ende der Nachricht, die auf dem Server festgelegt wurden. CelikPanel behält sie und fügt das Limit dort nicht hinzu.', // d2e14d30
         'mout.state.failed': 'Der Server hat die Limits nicht übernommen: {detail} Die Mail läuft ohne das Limit weiter. Beheben Sie die Ursache und speichern Sie erneut; es wird auch innerhalb von 30 Minuten erneut versucht.', // 8f3351e7

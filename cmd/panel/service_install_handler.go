@@ -944,6 +944,9 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// However it ends, the outgoing mail limits are read again when their
+	// program was the one to go.
+	defer p.outgoingLimiterChanged(req.ServiceID)
 	reportOperationStep(r.Context(), "remove")
 	var resp transport.UninstallServiceResponse
 	err = p.withStandaloneAgentMutation(r.Context(), "service_uninstall", req.ServiceID, req.Package, func(callCtx context.Context, binding agentMutationBinding) error {

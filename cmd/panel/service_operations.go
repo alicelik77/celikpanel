@@ -1231,6 +1231,7 @@ func (p *Panel) launchServiceOperationWithAuditMode(
 				}
 			}
 			release()
+			p.outgoingLimiterChanged(serviceOperationComponents(op)...)
 			auditWriter(withAuditDetails(terminalCtx, operationAuditDetails(op, result)), actor, serviceOperationFailureAudit(failureAudit, result)+" — "+failure.Code)
 			return
 		}
@@ -1247,8 +1248,19 @@ func (p *Panel) launchServiceOperationWithAuditMode(
 			return
 		}
 		release()
+		p.outgoingLimiterChanged(serviceOperationComponents(op)...)
 		auditWriter(withAuditDetails(terminalCtx, operationAuditDetails(op, result)), actor, successAudit)
 	}()
+}
+
+// serviceOperationComponents: every component the operation installs or
+// removes: its own, and the ones confirmed to go together with it.
+func serviceOperationComponents(op serviceOperation) []string {
+	components := []string{op.ServiceID}
+	if op.Kind == serviceOperationKindInstallTogether || op.Kind == serviceOperationKindRemoveTogether {
+		components = append(components, strings.Split(op.PackageName, ",")...)
+	}
+	return components
 }
 
 // runServiceOperationRunner converts a runner panic into the same sanitized
@@ -2488,6 +2500,7 @@ func (p *Panel) reconcileInterruptedServiceOperationLocked(
 		); err != nil {
 			return 0, false, afterSync(err)
 		}
+		p.outgoingLimiterChanged(serviceOperationComponents(*op)...)
 		return 1, false, nil
 	}
 	if !agentMutationCanResume(job) {
