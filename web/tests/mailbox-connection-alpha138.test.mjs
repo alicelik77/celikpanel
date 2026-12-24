@@ -79,7 +79,7 @@ const managerText = source('components/DomainMailManager.tsx')
   .replaceAll("import('./OutgoingMailboxLimits')", `import('${shared.compile('components/OutgoingMailboxLimits.tsx')}')`)
   .replace("import('./MailDeliveryLookup')", `import('${none}')`)
   .replace("import('./DomainMailOptions')", `import('${none}')`)
-  .replace("import('./MailCopy')", `import('${none}')`)
+  .replaceAll("import('./MailCopy')", "import('data:text/javascript,export default () => null; export const MailCopyOpen = () => null; export const MailCopyHint = () => null;')")
   .replace("import('./MailboxRecoveryDialog')", `import('${none}')`)
   .replace("import('./MailboxConnectionDialog')", `import('${windowURL}')`);
 assert.ok(managerText.includes(windowURL), 'the window is not loaded lazily by the mailbox list');
