@@ -252,6 +252,9 @@ const ownDeletionReasons = new Set([
     // The DNS removal is confirmed but finishing the deletion failed three
     // times in a row: the error line and the owner's retry are shown.
     'deletion_finish_failed',
+    // 24 Dec 2026: begun by an earlier release although the domain has a
+    // subdomain; it ends once that is deleted. The detail names them.
+    'deletion_waits_for_subdomains',
 ]);
 
 // Reasons whose next step CelikPanel takes by itself: the page reads again
@@ -447,6 +450,10 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     }
     if (ownReason(pending) === 'remote_dns_removed_finishing') {
         return { reason: 'remote_dns_removed_finishing', detail: '', ...finishRetry(pending) };
+    }
+    if (ownReason(pending) === 'deletion_waits_for_subdomains') {
+        const names = typeof pending.detail === 'string' && /^[a-z0-9.,-]{1,6000}$/.test(pending.detail) ? pending.detail : '';
+        return { reason: 'deletion_waits_for_subdomains', detail: names };
     }
     if (ownReason(pending)) return { reason: ownReason(pending), detail: '' };
     if (pending.stage !== 'dns_cleanup') return { reason: '', detail: '' };

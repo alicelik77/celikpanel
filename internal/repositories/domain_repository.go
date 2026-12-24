@@ -3,11 +3,16 @@ package repositories
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostname"
 )
+
+// ErrParentDomainUnavailable: the parent a new subdomain names is not active,
+// or its deletion has begun; nothing was written.
+var ErrParentDomainUnavailable = errors.New("the parent domain is not active")
 
 type PostgresDomainRepository struct {
 	db *sql.DB
@@ -35,16 +40,30 @@ func (r *PostgresDomainRepository) Create(ctx context.Context, domain *core.Doma
 			subscription_id, name, parent_domain_id, ip_address_id,
 			is_temporary, temporary_suffix, status, dns_management, dns_remote_connection_id
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+		WHERE ? IS NULL OR EXISTS (
+			SELECT 1 FROM domains parent
+			WHERE parent.id = ? AND parent.status = 'active'
+			  AND NOT EXISTS (SELECT 1 FROM domain_deletion_operations op WHERE op.domain_id = parent.id)
+		)
 	`
+	// A subdomain is written only while its parent stays: a deletion marker is
+	// written only while the domain has no subdomain, and both are one write
+	// each, so neither can slip in beside the other.
 	var parentID any
 	if domain.ParentDomainID != nil {
 		parentID = *domain.ParentDomainID
 	}
 	result, err := r.db.ExecContext(ctx, query,
-		domain.SubscriptionID, domain.Name, parentID, 1, 0, nil, domain.Status, domain.DNSManagement, domain.DNSRemoteConnectionID)
+		domain.SubscriptionID, domain.Name, parentID, 1, 0, nil, domain.Status, domain.DNSManagement, domain.DNSRemoteConnectionID,
+		parentID, parentID)
 	if err != nil {
 		return err
+	}
+	if written, err := result.RowsAffected(); err != nil {
+		return err
+	} else if written != 1 {
+		return ErrParentDomainUnavailable
 	}
 
 	id, err := result.LastInsertId()

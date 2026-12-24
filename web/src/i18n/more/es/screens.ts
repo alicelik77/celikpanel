@@ -3123,6 +3123,17 @@ export const screens: Record<string, string> = {
     'domain.notInPlan.ask.reseller': 'El permiso “{right}”.', // 18ad6a87
     'domain.notInPlan.then': 'Esta sección se abre aquí. No hay que instalar nada.', // f1204f7d
     'domain.notInPlan.openUsers': 'Abrir Usuarios', // c8c051b2
+    'domains.subdomains.title': '{name} no se puede eliminar ahora', // ae622df0
+    'domains.subdomains.show': 'Mostrar en la lista', // b3f0068c
+    'domains.subdomains.more': '{names} y {n} más', // c9878992
+    'err.DOMAIN_HAS_SUBDOMAINS.dns': 'La dirección de {names} está en el DNS de este dominio; si se elimina {domain}, también deja de funcionar. Elimine primero {names}.', // 85e0ee53
+    'err.DOMAIN_HAS_SUBDOMAINS.dns_many': 'Este dominio tiene {count} subdominios: {names}. Sus direcciones están en el DNS de este dominio; si se elimina {domain}, también dejan de funcionar. Elimínelos primero.', // 5861067c
+    'err.DOMAIN_HAS_SUBDOMAINS.linked': '{names} es un subdominio de este dominio, y {domain} solo se puede eliminar después de él. Elimine primero {names}.', // 4e30c639
+    'err.DOMAIN_HAS_SUBDOMAINS.linked_many': 'Este dominio tiene {count} subdominios: {names}. {domain} solo se puede eliminar después de ellos. Elimínelos primero.', // bdc91b54
+    'err.DOMAIN_HAS_SUBDOMAINS.hidden': 'No se eliminó nada: bajo {domain} hay subdominios de otra cuenta ({count}). Hay que eliminarlos primero; consulte al administrador del servidor.', // 5a34996c
+    'err.PARENT_DOMAIN_UNAVAILABLE': 'No se creó nada: el dominio que está por encima de {domain} se está eliminando o todavía no está listo. Mire su estado en la página Dominios y vuelva a intentarlo.', // 7f209b61
+    'domains.deletionReason.deletion_waits_for_subdomains': 'Esta eliminación se inició, pero no puede terminar mientras el dominio tenga un subdominio: {names}. Elimine primero el subdominio; después, esta eliminación continúa sola. Si el dominio sigue en la lista pasados unos minutos, use “Reintentar esta eliminación”.', // bee9e9bc
+    'domains.deletionReason.deletion_waits_for_subdomains.hidden': 'Esta eliminación se inició, pero no puede terminar mientras el dominio tenga un subdominio de otra cuenta. El administrador del servidor lo elimina primero; después, esta eliminación continúa sola.', // 78b51548
     'emg.title': 'Emergencia de seguridad', // 32dac6af
     'emg.toolsTitle': 'Emergencia de seguridad', // 32dac6af
     'emg.toolsHint': 'Ahora no hay ningún problema. Solo para un fallo de seguridad en {name} que todavía no tenga corrección: puede retirarlo, detenerlo, pasar sus sitios a otra versión y desinstalarlo, paso a paso.', // 5b00f305

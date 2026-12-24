@@ -69,7 +69,8 @@ func readLocalSubdomainDeletionDNS(ctx context.Context, tx *sql.Tx, snapshot *do
 	var zoneID int
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM pdns_domains WHERE name = ?`, parentName).Scan(&zoneID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+			snapshot.dnsRemoved, err = parentZoneRemovedByItsDeletion(ctx, tx, parentName)
+			return err
 		}
 		return err
 	}

@@ -383,7 +383,7 @@ func (p *Panel) reconcileRemoteDNSDeletionsOnce(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if p.deletionsRunning.isRunning(c.id) || !scheduler.due(c.id) {
+		if p.deletionsRunning.isRunning(c.id) || !scheduler.due(c.id) || p.domainDeletionHeldBySubdomains(ctx, c.id, c.name) {
 			continue
 		}
 		attemptCtx, cancel := context.WithTimeout(ctx, remoteDNSDeletionAttemptLimit)
@@ -435,7 +435,7 @@ func (p *Panel) reconcileLocalDNSDeletionsOnce(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if p.deletionsRunning.isRunning(c.id) {
+		if p.deletionsRunning.isRunning(c.id) || p.domainDeletionHeldBySubdomains(ctx, c.id, c.name) {
 			continue
 		}
 		// alpha.129: a failing finish waits 5 min, 15 min, 1 h, then 6 h

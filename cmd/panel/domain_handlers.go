@@ -50,6 +50,11 @@ type DomainResponse struct {
 	// never shown those cards.
 	HoldsProgram bool `json:"holds_program,omitempty"`
 	HoldsApp     bool `json:"holds_app,omitempty"`
+	// SubdomainsKeepDNS: the domain has subdomains, and deleting it would not
+	// take their addresses out of DNS (another provider keeps the records, or
+	// the zone stays); the window that refuses its deletion says so
+	// (domain_subdomains.go). Absent when false.
+	SubdomainsKeepDNS bool `json:"subdomains_keep_dns,omitempty"`
 }
 
 // domainAppRecords is which domains hold a program record and which an AI
@@ -206,6 +211,13 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 		closedRights = p.newClosedPermissionsCache()
 	}
 
+	hasSubdomains := map[int]bool{}
+	for _, domain := range domains {
+		if domain.ParentDomainID != nil {
+			hasSubdomains[*domain.ParentDomainID] = true
+		}
+	}
+
 	// Build response with proper field names for frontend
 	response := make([]DomainResponse, 0, len(domains))
 	for _, domain := range domains {
@@ -281,6 +293,16 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 			parentID = nil
 		}
 
+		subdomainsKeepDNS := false
+		if hasSubdomains[domain.ID] {
+			usesDNS, err := p.subdomainsUseDomainDNS(r.Context(), domain.DNSManagement, domain.Name)
+			if err != nil {
+				writeServerError(w, err)
+				return
+			}
+			subdomainsKeepDNS = !usesDNS
+		}
+
 		response = append(response, DomainResponse{
 			ID:           domain.ID,
 			DomainName:   domain.Name,
@@ -297,6 +319,8 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 			RightsClosed: domainRightsClosed(r.Context(), closedRights, domain.SubscriptionID),
 			HoldsProgram: appRecords.programs[domain.ID],
 			HoldsApp:     appRecords.apps[domain.ID],
+
+			SubdomainsKeepDNS: subdomainsKeepDNS,
 		})
 	}
 
@@ -402,7 +426,11 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	if prospectiveSubscription != 0 {
 		_, parentName, child, err := p.resolveParentDomain(r.Context(), prospectiveSubscription, req.Domain)
 		if err != nil {
-			writeClientError(w, http.StatusConflict, "the parent domain is not available")
+			if errors.Is(err, errParentDomainUnavailable) {
+				writeParentDomainUnavailable(w, req.Domain)
+				return
+			}
+			writeServerError(w, err)
 			return
 		}
 		if child {
@@ -672,7 +700,7 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		if errors.Is(err, errParentDomainUnavailable) {
-			writeClientError(w, http.StatusConflict, "the parent domain is not active")
+			writeParentDomainUnavailable(w, req.Domain)
 			return
 		}
 		writeServerError(w, err)
@@ -726,6 +754,11 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			// The database refused the name (migrations 018, 042, 080)
 			// although the check above passed: the same answer.
 			writeHostnameClaimRefusal(w, caller, genericHostnameClaimRefusal(req.Domain))
+			return
+		}
+		if errors.Is(err, repositories.ErrParentDomainUnavailable) {
+			// Its parent's deletion began after the check above.
+			writeParentDomainUnavailable(w, req.Domain)
 			return
 		}
 		if errors.Is(err, services.ErrSiteAccountTaken) {
@@ -920,6 +953,11 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "domain not found", http.StatusNotFound)
 		return
 	}
+	// A domain that has subdomains is not deleted; nothing has changed yet
+	// (domain_subdomains.go).
+	if p.refuseDomainDeleteWithSubdomains(w, r, domainID, domain.Name, domain.DNSManagement) {
+		return
+	}
 	// A joined server's deletion that waits only for the main DNS server
 	// continues by itself; a press repeats nothing.
 	if continues, name, err := p.domainDeletionContinuesByItself(ctx, domainID); err != nil {
@@ -1075,7 +1113,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	firstDeletionAttempt, err := p.markDomainDeletionPending(ctx, domainID)
 	if err != nil {
 		p.mailMutationMu.Unlock()
-		writeServerError(w, err)
+		// A subdomain added since the check above is a refusal, not an error.
+		p.writeDomainSubdomainsRefusal(w, r, domain.Name, domain.DNSManagement, err)
 		return
 	}
 
