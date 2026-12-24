@@ -1974,7 +1974,7 @@ export const routes: Record<string, Record<string, string>> = {
     programVirusScan: {
         'progscan.title': 'Virenprüfung hochgeladener Dateien', // e0c56d36
         'progscan.switch': 'Dieses Programm darf hochgeladene Dateien auf Viren prüfen lassen', // e6ef52f2
-        'progscan.off': 'Aus: Das Programm erreicht den Virenscanner dieses Servers nicht. Fragt es ihn, wird es sofort abgewiesen. Sonst ändert sich für das Programm nichts.', // 84a9ee2c
+        'progscan.off': 'Aus: CelikPanel lässt dieses Programm nicht zum Virenscanner dieses Servers durch. Fragt es unter der Adresse, die das Panel angibt, weist der Server die Verbindung sofort ab. Sonst ändert sich für das Programm nichts.', // 466df02b
         'progscan.on': 'Ein: Das Programm schickt eine Datei selbst an den Scanner und entscheidet selbst, was es mit der Antwort macht. Dieser Schalter allein prüft die Dateien der Website nicht.', // 1d6699c4
         'progscan.account': 'Die Erlaubnis gilt für alles, was mit dem Konto dieser Website läuft: ihr Programm, ihr PHP und ihre geplanten Aufgaben.', // e4ece23c
         'progscan.restart': 'Beim Speichern wird das Programm neu gestartet, falls es läuft; es antwortet einen Moment lang nicht.', // 61a012c2
@@ -1989,6 +1989,8 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.serverUnread': 'Was auf dem Server gilt, konnte nicht gelesen werden; die Auswahl oben ist die gespeicherte.', // 45063820
         'progscan.again': 'Erneut lesen', // d8cb92fa
         'progscan.notApplied': 'Die gespeicherte Auswahl gilt auf dem Server noch nicht.', // 25b00698
+        'progscan.byOwner': 'Der Administrator des Servers hat das Konto dieser Website von Hand zugelassen; deshalb darf ihr Programm den Scanner fragen, obwohl der Schalter aus ist. Nur der Administrator kann das zurücknehmen.', // de6ff99d
+        'progscan.byOwnerLine': 'Nehmen Sie die Zeile des Kontos aus der Liste auf dem Server:', // 607ee6b9
         'progscan.apply': 'Erneut versuchen', // d8b8392e
         'progscan.none': 'Dieser Server hat keinen Virenscanner; das Programm erhält deshalb sofort die Antwort „nicht verfügbar“. Das Programm selbst funktioniert normal. Sobald der Administrator des Servers {program} unter Komponenten installiert, gilt die Auswahl von selbst; hier muss nichts erneut gespeichert werden.', // 9ad95f4c
         'progscan.install': '{program} installieren', // 3c07122f
@@ -1996,7 +1998,7 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.stopped': 'Der Scanner läuft nicht ({program}); das Programm erhält deshalb sofort die Antwort „nicht verfügbar“. Der Administrator des Servers startet ihn auf seiner Seite unter Komponenten; hier muss nichts erneut gespeichert werden.', // 6c1cfbc9
         'progscan.openScanner': 'Seite von {program} öffnen', // 029ed118
         'progscan.scannerUnknown': 'Ob der Scanner antwortet, konnte gerade nicht gelesen werden.', // 63ecc65c
-        'progscan.doorOff': 'Der Weg zum Scanner wurde auf diesem Server von Hand ausgeschaltet; das Programm erreicht ihn deshalb nicht. Der Administrator des Servers schaltet ihn wieder ein.', // ecc177b3
+        'progscan.doorOff': 'Der Weg von CelikPanel zum Scanner wurde auf diesem Server von Hand ausgeschaltet; deshalb wird das Programm nicht durchgelassen. Der Administrator des Servers schaltet ihn wieder ein.', // b61d01e5
         'progscan.doorClosed': 'Der Scanner läuft, aber der Weg zu ihm antwortet nicht. Er wird alle paar Sekunden von selbst neu gestartet; bleibt diese Zeile stehen, sieht der Administrator des Servers nach der Ursache.', // ac0916bd
         'progscan.asRoot': 'Auf dem Server ausführen:', // 2138f375
         'progscan.progress': 'Virenprüfung hochgeladener Dateien · {name}', // e0cc38e3
@@ -2004,7 +2006,7 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.step.server': 'Auswahl wird auf dem Server angewendet', // ecd754f3
         'progscan.step.restart': 'Programm wird neu gestartet, falls es läuft', // d894aef2
         'progscan.done.on': 'Das Programm darf jetzt den Virenscanner fragen.', // d56a48a8
-        'progscan.done.off': 'Das Programm erreicht den Virenscanner nicht mehr.', // 372ef874
+        'progscan.done.off': 'Das Programm wird nicht mehr zum Virenscanner durchgelassen.', // 11a5c8b1
         'progscan.done.restarted': 'Es wurde neu gestartet.', // 1392b31f
         'progscan.lost': 'Der Server hat nicht geantwortet. Die Seite wird erneut gelesen und zeigt die gespeicherte Auswahl.', // 997f2c44
         'err.PROGRAM_VIRUS_SCAN': 'Die Auswahl wurde nicht gespeichert. Die Seite zeigt, was jetzt gespeichert ist.', // e32daf4d
@@ -2012,7 +2014,7 @@ export const routes: Record<string, Record<string, string>> = {
         'err.PROGRAM_VIRUS_SCAN.not_allowed': 'Die Auswahl wurde nicht gespeichert: Nur der Administrator des Servers kann sie ändern.', // d1ad14f7
         'err.PROGRAM_VIRUS_SCAN.no_program': 'Die Auswahl wurde nicht gespeichert: Diese Website hat kein Programm mehr.', // cf0b2ae3
         'err.PROGRAM_VIRUS_SCAN.busy': 'Die Auswahl wurde nicht gespeichert: Ein anderer Vorgang dieses Programms läuft noch. Er endet von selbst; speichern Sie danach erneut.', // 8ce6f439
-        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'Die Auswahl ist gespeichert, aber der Server hat nicht geantwortet; deshalb ist nicht bekannt, ob sie dort schon gilt. Die Seite sagt das und zeigt „Erneut versuchen“.', // 25de03fb
+        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'Die Auswahl ist gespeichert, aber der Server hat nicht geantwortet; deshalb ist nicht bekannt, ob sie dort schon gilt. Die Seite zeigt es, sobald der Server antwortet. Lief das Programm, starten Sie es mit seiner eigenen Schaltfläche neu, damit es die Änderung kennt.', // 6b3ad065
         'err.PROGRAM_VIRUS_SCAN.server_refused': 'Die Auswahl ist gespeichert, aber der Server konnte sie nicht umsetzen. Auf der Seite steht „Erneut versuchen“; schlägt es wieder fehl, sagen Sie es dem Administrator des Servers.', // 4bec7625
         'err.PROGRAM_VIRUS_SCAN.restart': 'Die Auswahl ist gespeichert und gilt auf dem Server, aber das Programm konnte nicht neu gestartet werden und kennt die Änderung daher noch nicht. Starten Sie es mit seiner eigenen Schaltfläche neu.', // e9e6b5f2
     },

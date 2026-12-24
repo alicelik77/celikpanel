@@ -468,6 +468,6 @@ func (p *Panel) runRuntimeAppRemove(ctx context.Context, native runtimeAppNative
 	// R4a: the program is gone; its port leaves the reach table at the next
 	// sync (site_reach.go).
 	markReachChanged()
-	p.virusDoorAfterRemoval(ctx, a.SiteID)
+	p.virusDoorAfterChange(ctx, a.SiteID)
 	return p.succeedRuntimeAppOperation(ctx, op.ID, message)
 }

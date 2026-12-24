@@ -62,6 +62,7 @@ Das Programm fragt selbst und entscheidet selbst, was mit einer Datei mit Virus 
 
 - Die Erlaubnis gilt für alles, was mit dem Konto der Website läuft: ihr Programm, ihr PHP und ihre geplanten Aufgaben. Andere Websites können sie nicht nutzen.
 - Sie bleibt, wenn Sie das Programm erneut installieren, und verschwindet, wenn die Website gelöscht wird. Das Wiederherstellen einer Sicherung der Website ändert sie nicht; eine neu angelegte Website beginnt ohne sie.
+- Ohne die Erlaubnis weist der Server die Verbindung des Programms ab („permission denied“), und die Datei wird nicht geprüft. Ihr Programm sollte das und jede Antwort, die mit `ERROR` endet, als „nicht geprüft“ behandeln, niemals als „sauber“.
 - Hat der Server keinen Virenscanner, sagt die Seite das. Das Programm funktioniert normal; die Prüfung gilt von selbst, sobald der Administrator ClamAV installiert hat.
 
 ## Zertifikate und HTTPS {#https}

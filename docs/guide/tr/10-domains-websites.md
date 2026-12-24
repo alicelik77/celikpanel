@@ -62,6 +62,7 @@ Soruyu programın kendisi sorar ve virüslü dosyaya ne olacağına kendisi kara
 
 - İzin, sitenin hesabıyla çalışan her şey için geçerlidir: programı, PHP'si ve zamanlanmış görevleri. Başka siteler bu izni kullanamaz.
 - Programı yeniden kurduğunuzda izin kalır, site silinince gider. Sitenin bir yedeğini geri yüklemek izni değiştirmez; yeni oluşturulan bir sitede kapalı başlar.
+- İzin yoksa sunucu programın bağlantısını reddeder (“permission denied”) ve dosya denetlenmez. Programınız bunu ve `ERROR` ile biten her yanıtı “denetlenmedi” saymalı, hiçbir zaman “temiz” saymamalıdır.
 - Sunucuda virüs tarayıcısı yoksa sayfa bunu söyler. Program normal çalışır; yönetici ClamAV'ı kurduğunda tarama kendiliğinden geçerli olur.
 
 ## Sertifika ve HTTPS {#https}

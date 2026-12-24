@@ -1974,7 +1974,7 @@ export const routes: Record<string, Record<string, string>> = {
     programVirusScan: {
         'progscan.title': 'Análisis de virus de los archivos subidos', // e0c56d36
         'progscan.switch': 'Este programa puede hacer analizar los archivos subidos en busca de virus', // e6ef52f2
-        'progscan.off': 'Desactivado: el programa no puede acceder al antivirus de este servidor. Si lo consulta, se le rechaza al momento. Nada más cambia para él.', // 84a9ee2c
+        'progscan.off': 'Desactivado: CelikPanel no deja pasar este programa al antivirus de este servidor. Si consulta en la dirección que da el panel, el servidor rechaza la conexión al momento. Nada más cambia para él.', // 466df02b
         'progscan.on': 'Activado: el propio programa envía un archivo al antivirus y decide qué hacer con la respuesta. Esta opción por sí sola no analiza los archivos del sitio.', // 1d6699c4
         'progscan.account': 'El permiso vale para todo lo que se ejecuta con la cuenta de este sitio web: su programa, su PHP y sus tareas programadas.', // e4ece23c
         'progscan.restart': 'Al guardar, el programa se reinicia si está en marcha; deja de responder un momento.', // 61a012c2
@@ -1989,6 +1989,8 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.serverUnread': 'No se pudo leer lo que vale en el servidor; la elección de arriba es la guardada.', // 45063820
         'progscan.again': 'Leer de nuevo', // d8cb92fa
         'progscan.notApplied': 'La elección guardada todavía no vale en el servidor.', // 25b00698
+        'progscan.byOwner': 'El administrador del servidor permitió a mano la cuenta de este sitio web; por eso su programa puede consultar al antivirus aunque la opción esté desactivada. Solo el administrador puede retirar ese permiso.', // de6ff99d
+        'progscan.byOwnerLine': 'Quite la línea de la cuenta de la lista en el servidor:', // 607ee6b9
         'progscan.apply': 'Reintentar', // d8b8392e
         'progscan.none': 'Este servidor no tiene antivirus, así que al programa se le responde «no disponible» al momento. El programa en sí funciona con normalidad. Cuando el administrador del servidor instale {program} en Componentes, valdrá por sí sola; aquí no hay que volver a guardar nada.', // 9ad95f4c
         'progscan.install': 'Instalar {program}', // 3c07122f
@@ -1996,7 +1998,7 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.stopped': 'El antivirus no está en marcha ({program}), así que al programa se le responde «no disponible» al momento. El administrador del servidor lo inicia en su página de Componentes; aquí no hay que volver a guardar nada.', // 6c1cfbc9
         'progscan.openScanner': 'Abrir la página de {program}', // 029ed118
         'progscan.scannerUnknown': 'No se pudo leer ahora mismo si el antivirus responde.', // 63ecc65c
-        'progscan.doorOff': 'El acceso al antivirus se desactivó a mano en este servidor, así que el programa no puede llegar a él. El administrador del servidor vuelve a activarlo.', // ecc177b3
+        'progscan.doorOff': 'El acceso de CelikPanel al antivirus se desactivó a mano en este servidor; por eso no se deja pasar al programa. El administrador del servidor lo vuelve a activar.', // b61d01e5
         'progscan.doorClosed': 'El antivirus está en marcha, pero el acceso a él no responde. Se vuelve a iniciar por sí solo cada pocos segundos; si esta línea sigue aquí, el administrador del servidor mira la causa.', // ac0916bd
         'progscan.asRoot': 'Ejecute en el servidor:', // 2138f375
         'progscan.progress': 'Análisis de virus de los archivos subidos · {name}', // e0cc38e3
@@ -2004,7 +2006,7 @@ export const routes: Record<string, Record<string, string>> = {
         'progscan.step.server': 'Aplicándola en el servidor', // ecd754f3
         'progscan.step.restart': 'Reiniciando el programa si está en marcha', // d894aef2
         'progscan.done.on': 'El programa ya puede consultar el antivirus.', // d56a48a8
-        'progscan.done.off': 'El programa ya no puede acceder al antivirus.', // 372ef874
+        'progscan.done.off': 'El programa ya no pasa al antivirus.', // 11a5c8b1
         'progscan.done.restarted': 'Se reinició.', // 1392b31f
         'progscan.lost': 'El servidor no respondió. La página se vuelve a leer y muestra la elección guardada.', // 997f2c44
         'err.PROGRAM_VIRUS_SCAN': 'La elección no se guardó. La página muestra lo que está guardado ahora.', // e32daf4d
@@ -2012,7 +2014,7 @@ export const routes: Record<string, Record<string, string>> = {
         'err.PROGRAM_VIRUS_SCAN.not_allowed': 'La elección no se guardó: solo el administrador del servidor puede cambiarla.', // d1ad14f7
         'err.PROGRAM_VIRUS_SCAN.no_program': 'La elección no se guardó: este sitio web ya no tiene programa.', // cf0b2ae3
         'err.PROGRAM_VIRUS_SCAN.busy': 'La elección no se guardó: otra operación de este programa sigue en curso. Termina por sí sola; guarde de nuevo después.', // 8ce6f439
-        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'La elección está guardada, pero el servidor no respondió, así que no se sabe si ya vale allí. La página lo indica y muestra «Reintentar».', // 25de03fb
+        'err.PROGRAM_VIRUS_SCAN.server_unknown': 'La elección está guardada, pero el servidor no respondió, así que no se sabe si ya vale allí. La página lo muestra en cuanto el servidor responda. Si el programa estaba en marcha, reinícielo con su propio botón para que conozca el cambio.', // 6b3ad065
         'err.PROGRAM_VIRUS_SCAN.server_refused': 'La elección está guardada, pero el servidor no pudo aplicarla. La página muestra «Reintentar»; si vuelve a fallar, avise al administrador del servidor.', // 4bec7625
         'err.PROGRAM_VIRUS_SCAN.restart': 'La elección está guardada y vale en el servidor, pero el programa no se pudo reiniciar, así que todavía no conoce el cambio. Reinícielo con su propio botón.', // e9e6b5f2
     },

@@ -28,7 +28,7 @@ import (
 // records together (syncVirusDoor), so one lost answer is put right by the
 // next change, by the switch's "try again" or by the step after the panel's
 // next start. A program that is started or removed takes the switch with it
-// through virusDoorBeforeStart and virusDoorAfterRemoval; neither ever keeps
+// through virusDoorBeforeStart and virusDoorAfterChange; neither ever keeps
 // a program from starting.
 //
 // "Bu program yüklenen dosyaları virüse karşı taratabilsin": izin sitenindir;
@@ -109,8 +109,9 @@ func scanSiteProgram(row interface{ Scan(...any) error }) (siteProgram, error) {
 	return out, nil
 }
 
-// allowedPrograms are the programs that may pass now, starting among them:
-// a Node.js app is started before its site's record names it.
+// allowedPrograms are the programs that may pass now. starting stands in for
+// its site's program, for a Node.js app is started before its site's record
+// names it; like every other it passes only while the switch is on.
 func (p *Panel) allowedPrograms(ctx context.Context, starting *transport.VirusDoorProgram) ([]transport.VirusDoorProgram, error) {
 	rows, err := p.db.GetDB().QueryContext(ctx, siteProgramsQuery+` JOIN program_virus_scan v ON v.site_id = s.id ORDER BY s.id`)
 	if err != nil {
@@ -123,13 +124,12 @@ func (p *Panel) allowedPrograms(ctx context.Context, starting *transport.VirusDo
 		if err != nil {
 			return nil, err
 		}
-		if program.Unit == "" || (starting != nil && program.DomainID == starting.DomainID) {
-			continue
+		if starting != nil && program.DomainID == starting.DomainID {
+			program.VirusDoorProgram = *starting
 		}
-		out = append(out, program.VirusDoorProgram)
-	}
-	if starting != nil {
-		out = append(out, *starting)
+		if program.Unit != "" {
+			out = append(out, program.VirusDoorProgram)
+		}
 	}
 	return out, rows.Err()
 }
@@ -185,9 +185,11 @@ func (p *Panel) virusDoorBeforeStart(ctx context.Context, siteID int, program tr
 	}
 }
 
-// virusDoorAfterRemoval takes back what a program that is gone was given. The
-// site's switch stays for the next program.
-func (p *Panel) virusDoorAfterRemoval(ctx context.Context, siteID int) {
+// virusDoorAfterChange follows a site's record that changed: it takes back what
+// a program that is gone was given (the site's switch stays for the next one),
+// and gives a Node.js app again what another site's sync took while the record
+// did not name it yet.
+func (p *Panel) virusDoorAfterChange(ctx context.Context, siteID int) {
 	if p == nil || p.db == nil {
 		return
 	}
@@ -196,7 +198,7 @@ func (p *Panel) virusDoorAfterRemoval(ctx context.Context, siteID int) {
 		err = p.syncVirusDoor(ctx, nil)
 	}
 	if err != nil {
-		log.Printf("virus door: after the removal of site %d's program: %v", siteID, err)
+		log.Printf("virus door: after the change of site %d's program: %v", siteID, err)
 	}
 }
 
@@ -295,7 +297,10 @@ type programVirusScanView struct {
 	// Known: the server answered; the fields below are its answer.
 	Known bool `json:"known"`
 	// Applied: the server does what the switch says.
-	Applied        bool   `json:"applied"`
+	Applied bool `json:"applied"`
+	// AllowedByOwner: the server's owner put the account on the door's list by
+	// hand, so it passes whatever the switch says.
+	AllowedByOwner bool   `json:"allowed_by_owner"`
 	Socket         string `json:"socket,omitempty"`
 	Variable       string `json:"variable,omitempty"`
 	OwnVariable    bool   `json:"own_variable"`
@@ -323,7 +328,7 @@ func (p *Panel) programVirusScan(ctx context.Context, r *http.Request, program s
 		return view
 	}
 	view.Known = true
-	view.Applied = virusDoorDoes(state, allowed)
+	view.Applied, view.AllowedByOwner = virusDoorDoes(state, allowed), state.AllowedByOwner
 	view.Socket, view.Variable, view.OwnVariable, view.FileLimitBytes = state.Socket, state.Variable, state.OwnVariable, state.FileLimitBytes
 	view.Door, view.Scanner, view.ScannerProgram, view.ScannerComponent = state.Door, state.Scanner, state.Program, state.Component
 	return view
@@ -376,6 +381,12 @@ func (p *Panel) handleProgramVirusScan(w http.ResponseWriter, r *http.Request, d
 	reportOperationStep(ctx, "save")
 	opCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*agentRPCMutationTimeout)
 	defer cancel()
+	// What the program was given is asked before the record changes: from then
+	// on another site's sync carries this choice out too.
+	before, beforeErr := transport.VirusDoorState{}, error(nil)
+	if program.Unit != "" {
+		before, beforeErr = virusDoorStateCall(p, opCtx, program.VirusDoorProgram)
+	}
 	statement := `DELETE FROM program_virus_scan WHERE site_id = ?`
 	if *req.Allowed {
 		statement = `INSERT INTO program_virus_scan (site_id) VALUES (?) ON CONFLICT(site_id) DO NOTHING`
@@ -388,10 +399,6 @@ func (p *Panel) handleProgramVirusScan(w http.ResponseWriter, r *http.Request, d
 		p.auditDetailed(r, "domain.program.virus_scan", "domain", domainID, map[string]any{"allowed": *req.Allowed})
 	}
 	reportOperationStep(ctx, "server")
-	before, beforeErr := transport.VirusDoorState{}, error(nil)
-	if program.Unit != "" {
-		before, beforeErr = virusDoorStateCall(p, opCtx, program.VirusDoorProgram)
-	}
 	if err := p.syncVirusDoor(opCtx, nil); err != nil {
 		var refused *virusDoorRefused
 		if errors.As(err, &refused) {
@@ -407,7 +414,7 @@ func (p *Panel) handleProgramVirusScan(w http.ResponseWriter, r *http.Request, d
 			if errors.As(err, &refused) {
 				reason, message = "server_refused", "The choice is saved, but the server could not carry it out ("
 			}
-			writeProgramVirusScanRefusal(w, r, http.StatusConflict, reason, message+firstLineOf(err.Error())+"). Try again on this page.")
+			writeProgramVirusScanRefusal(w, r, http.StatusConflict, reason, message+firstLineOf(err.Error())+"). Look at this page again; a running program needs a restart.")
 			return
 		}
 	}

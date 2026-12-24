@@ -34,6 +34,7 @@ export interface ProgramVirusScanView {
     may_change: boolean;
     known: boolean;
     applied: boolean;
+    allowed_by_owner?: boolean;
     own_variable: boolean;
     socket?: string;
     variable?: string;
@@ -98,9 +99,13 @@ export function ProgramVirusScan({ domainId, domainName }: { domainId: number; d
                         const said = apiErrorText(error, t as Plain, 'err.PROGRAM_VIRUS_SCAN' as TranslationKey);
                         return { state: kept ? 'failed' : 'blocked', reason: error.message && role === 'admin' && said !== error.message ? `${said} (${error.message})` : said };
                     }
-                    const restarted = ((await res.json()) as { restarted?: boolean }).restarted === true;
+                    const now = (await res.json()) as ProgramVirusScanView & { restarted?: boolean };
+                    const restarted = now.restarted === true;
                     ended.outcome = 'saved';
                     setDraft(null);
+                    // "Done" is said only of what the server does.
+                    if (!now.known) return { state: 'unknown', reason: t('progscan.serverUnread') };
+                    if (!now.applied) return { state: 'failed', reason: t(!allowed && now.allowed_by_owner ? 'progscan.byOwner' : 'progscan.notApplied') };
                     return { state: 'done', message: t(allowed ? 'progscan.done.on' : 'progscan.done.off') + (restarted ? ' ' + t('progscan.done.restarted') : '') };
                 } catch {
                     return { state: 'unknown', reason: t('progscan.lost') };
@@ -143,18 +148,26 @@ function Switch({ view, draft, changed, locked, reading, admin, t, onPick, onApp
     onPick: (on: boolean) => void; onApply: () => void; onRead: () => void;
 }) {
     const variable = view.variable ?? '';
+    // Off, and it passes all the same: the sentence of "off" would be untrue.
+    const byOwner = !draft && view.known && !!view.allowed_by_owner;
     return (
         <div className="mt-2 max-w-[75ch] space-y-3 text-sm">
             <label className="flex items-start gap-2 text-fg max-sm:min-h-11">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={draft} disabled={locked || !view.may_change} onChange={(e) => onPick(e.target.checked)} data-program-virus-scan-switch="" />
                 {t('progscan.switch')}
             </label>
-            <p className="text-xs text-fg-muted">{t(draft ? 'progscan.on' : 'progscan.off')}{draft && <> {t('progscan.account')}</>}</p>
+            {!byOwner && <p className="text-xs text-fg-muted">{t(draft ? 'progscan.on' : 'progscan.off')}{draft && <> {t('progscan.account')}</>}</p>}
             {changed && !view.own_variable && <p className="text-xs text-fg">{t('progscan.restart')}</p>}
             {!view.known ? (
                 <Line tone="info" state="server-unread">
                     <p>{t('progscan.serverUnread')}</p>
                     <Button className="mt-2" loading={reading} onClick={onRead}>{t('progscan.again')}</Button>
+                </Line>
+            ) : byOwner ? (
+                <Line tone="info" state="by-owner">
+                    <p>{t('progscan.byOwner')}</p>
+                    {admin && <CopyCommand label={t('progscan.byOwnerLine')} command="sudo nano /etc/celikpanel-virus-door/list/accounts" />}
+                    {admin && <SudoNote />}
                 </Line>
             ) : !changed && !view.applied ? (
                 <Line tone="warning" state="not-applied">

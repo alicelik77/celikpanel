@@ -62,6 +62,7 @@ El propio programa hace la consulta y decide qué pasa con un archivo con virus.
 
 - El permiso vale para todo lo que se ejecuta con la cuenta del sitio web: su programa, su PHP y sus tareas programadas. Los demás sitios web no pueden usarlo.
 - Se mantiene cuando vuelve a instalar el programa y desaparece cuando se elimina el sitio web. Restaurar una copia de seguridad del sitio web no lo cambia; un sitio web creado de nuevo empieza sin él.
+- Sin el permiso, el servidor rechaza la conexión del programa («permission denied») y el archivo no se analiza. Su programa debe tratar eso, y toda respuesta que termine en `ERROR`, como «no analizado», nunca como «limpio».
 - Si el servidor no tiene antivirus, la página lo indica. El programa funciona con normalidad; el análisis vale por sí solo en cuanto el administrador instala ClamAV.
 
 ## Certificados y HTTPS {#https}

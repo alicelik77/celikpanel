@@ -50,6 +50,9 @@ type VirusDoorState struct {
 	FileLimitBytes int64
 	// Allowed: the program's account is on the door's list.
 	Allowed bool
+	// AllowedByOwner: it stands there on a line of the server's owner, which no
+	// switch takes away.
+	AllowedByOwner bool
 	// Given: CelikPanel's own file gives the unit the variable.
 	Given bool
 	// Kept: that file was changed by hand, so it stays whatever is saved.

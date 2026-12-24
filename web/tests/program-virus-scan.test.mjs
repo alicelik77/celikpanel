@@ -136,6 +136,30 @@ test('a refusal after the choice was saved shows the saved choice, not an unsave
   }, { put: refuse('busy', 409) });
 });
 
+test('an account the owner listed by hand is said, and switching off is not called done', async () => {
+  const listed = { ...off, applied: false, allowed_by_owner: true };
+  for (const role of ['customer', 'admin']) {
+    await mounted(listed, ({ text, find }) => {
+      assert.ok(text().includes('progscan.byOwner') && !text().includes('progscan.off') && !text().includes('progscan.notApplied') && !find('data-program-virus-scan-apply'), text());
+      assert.equal(text().includes('/etc/celikpanel-virus-door/list/accounts'), role === 'admin');
+    }, { role });
+  }
+  for (const [answer, state, reason] of [
+    [listed, 'failed', 'progscan.byOwner'],
+    [{ ...off, applied: false }, 'failed', 'progscan.notApplied'],
+    [{ ...off, known: false, applied: false }, 'unknown', 'progscan.serverUnread'],
+    [off, 'done', undefined],
+  ]) {
+    await mounted(on, async ({ pick, press }) => {
+      await pick(false);
+      await press('data-save');
+      const end = globalThis.operationEnds.at(-1);
+      assert.equal(end.state, state);
+      if (reason) assert.equal(end.reason, reason);
+    }, { put: (kept) => { kept.answer = answer; return Response.json({ ...answer, restarted: false }); } });
+  }
+});
+
 test('a value of the program’s own is said and announces no restart', async () => {
   await mounted({ ...on, own_variable: true }, async ({ text, pick }) => {
     assert.ok(text().includes('progscan.ownVariable[CLAMD_SOCKET]') && !text().includes('progscan.variable['), text());

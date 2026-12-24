@@ -1,12 +1,12 @@
 // Package virusdoor is the door to the server's virus scanner for the
 // programs of sites (beta.10, 24 December 2026; D-058).
 //
-// The scanner's own socket is closed to every site while mail is scanned, and
+// While mail is scanned the scanner's own socket is closed to every site, and
 // stays closed: whoever connects to it can stop an older clamd, have it read
 // files by path, or keep it so busy that mail passes unscanned. The door is a
 // second socket with a small filter behind it. The filter lets three commands
 // through (protocol.go), only from the accounts on its list (accounts.go), and
-// only so many at a time that mail always finds the scanner free.
+// only so many at a time that mail finds the scanner free.
 //
 // It is a program of its own, started by systemd from its own unit with an
 // account of its own (cmd/agent/virus_door.go writes both). It asks nothing of
@@ -17,22 +17,34 @@
 //
 //   - a command that harms the scanner: refused here, the scanner never sees
 //     it, and what it does see is composed here;
-//   - a site that is not switched on: SO_PEERCRED, asked of the kernel once at
-//     the connection; the list is read again twice a second for connections
-//     that are open, so switching off cuts them too;
-//   - a site that opens many connections or sends slowly: Limits.PerAccount
-//     and the time limits. Slow sending occupies no scanning thread, for the
-//     scan starts only with the closing zero;
+//   - a site that is not switched on: the socket's own access list holds the
+//     numbers of the listed accounts, so the kernel refuses everybody else
+//     before they stand in the queue (acl_linux.go). SO_PEERCRED, asked of the
+//     kernel once at the connection, is the check that counts, and the only
+//     one where the access list cannot be set. The list is read again twice a
+//     second, so switching off cuts open connections too;
+//   - a site that opens many connections or sends slowly: the limits of one
+//     account and the time limits. Slow sending occupies no scanning thread,
+//     for the scan starts only with the closing zero;
+//   - a customer whose many sites take every place: an account that has none
+//     gets one from the account that holds most (makeRoom), and a scan's place
+//     goes to the account that scanned least recently (hand). Accounts are
+//     what the kernel tells apart, not customers, so many sites of one
+//     customer still get more turns than one site of another;
 //   - a site that keeps the scanner scanning: one scan at a time for each
-//     account and Limits.Scans in all, counted until the scanner has
-//     answered, also when the program has gone away meanwhile. clamd scans
-//     ten or twelve files side by side, so mail has the rest;
+//     account and Limits.Scans in all, one for every two processors, counted
+//     until the scanner has closed its side: also when the program has gone
+//     away, and for Limits.Hold after an answer that did not come in time;
 //   - a scanner that is missing or hangs: an answer at once, or after the
 //     time limits.
 //
-// Sitelerin programları için virüs tarayıcısının kapısı: tarayıcının kendi
-// soketi kapalı kalır; bu küçük süzgeç üç komutu, yalnız listedeki hesaplardan
-// ve postaya her zaman yer kalacak sayıda geçirir. CelikPanel'den bağımsızdır.
+// Root is outside every limit, so the panel's question whether the door
+// answers never competes with a program.
+//
+// Sitelerin programları için virüs tarayıcısının kapısı: posta taranırken
+// tarayıcının kendi soketi sitelere kapalıdır; bu küçük süzgeç üç komutu,
+// yalnız listedeki hesaplardan ve postaya yer kalacak sayıda geçirir.
+// CelikPanel'den bağımsızdır.
 package virusdoor
 
 import (
@@ -44,8 +56,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"os"
+	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -57,34 +72,47 @@ type Limits struct {
 	File int64
 	// Connections in all, and of one account.
 	Connections, PerAccount int
+	// Uploads are files on their way to the scanner or in it, of one account
+	// and in all.
+	Uploads, PerAccountUploads int
 	// Scans that run at once in all; one account has one.
 	Scans int
 	// Command is the time for the command, Idle for each next bytes of the
 	// file, Upload for the whole file.
 	Command, Idle, Upload time.Duration
-	// Turn is how long a file waits for its scan. clamd gives up on a
-	// connection that is silent for 30 seconds.
+	// Turn is how long a file waits to be sent, and then for its scan. clamd
+	// gives up on a connection that is silent for 30 seconds.
 	Turn time.Duration
 	// Ready is the time for the scanner to say that it is there: it says
 	// nothing for about ten seconds while it renews its signatures. Answer is
 	// the time for a scan, more than clamd's own MaxScanTime.
 	Ready, Answer time.Duration
+	// Hold is how long a scan that did not answer in time still counts, unless
+	// the scanner closes before.
+	Hold time.Duration
 	// Linger is how long the rest of a refused file is read and dropped, so
 	// that a program that sends everything first still reads the answer.
 	Linger time.Duration
-	// Recheck is how often open connections are held against the list.
+	// Recheck is how often the list is read for the socket's access list and
+	// the open connections.
 	Recheck time.Duration
 }
 
 // DefaultLimits are the ones the door runs with.
 func DefaultLimits() Limits {
 	return Limits{
-		File: 25 << 20, Connections: 16, PerAccount: 4, Scans: 4,
+		File: 25 << 20, Connections: 16, PerAccount: 4, Uploads: 8, PerAccountUploads: 2,
+		Scans:   scansFor(runtime.NumCPU()),
 		Command: 10 * time.Second, Idle: 20 * time.Second, Upload: 5 * time.Minute,
 		Turn: 25 * time.Second, Ready: 15 * time.Second, Answer: 130 * time.Second,
-		Linger: 10 * time.Second, Recheck: 500 * time.Millisecond,
+		Hold: 10 * time.Minute, Linger: 10 * time.Second, Recheck: 500 * time.Millisecond,
 	}
 }
+
+// scansFor leaves half of the processors to everything else on the server. It
+// is asked with the server's processors; the unit's GOMAXPROCS is the door's
+// own.
+func scansFor(processors int) int { return min(4, max(1, processors/2)) }
 
 // The door's own answers. They end as clamd's errors do, so a program's ClamAV
 // library reads them as an error and never as a clean file.
@@ -108,13 +136,21 @@ type Door struct {
 	limits   Limits
 	// peer is peerUID; tests give accounts of their own.
 	peer func(*net.UnixConn) (uint32, error)
+	// letIn tells the kernel which accounts may connect at all; nil leaves
+	// that to the socket's mode. Only Serve calls it.
+	letIn     func([]uint32) error
+	letInNow  map[uint32]bool
+	letInSaid bool
 
-	mu       sync.Mutex
-	open     map[*net.UnixConn]uint32
-	counts   map[uint32]int
+	mu sync.Mutex
+	// open are the connections that have a place, uploads the files that have
+	// one, scanning the accounts whose scan runs. Root is in none of them.
+	open     map[*visit]bool
+	uploads  map[*upload]bool
 	scanning map[uint32]bool
-	// freed is closed, and made anew, when a scan ends.
-	freed chan struct{}
+	waiting  []*waiter
+	// scanned is when an account's last scan ended.
+	scanned map[uint32]time.Time
 	// readyAt is when the scanner last said that it is there.
 	readyAt time.Time
 	// lost is told when the scanner's socket refuses the door's own account.
@@ -123,13 +159,44 @@ type Door struct {
 	refusedAt time.Time
 }
 
+// visit is one connection. Its fields below since belong to Door.mu.
+type visit struct {
+	conn  *net.UnixConn
+	uid   uint32
+	since time.Time
+	// end is what ends an answer.
+	end    byte
+	upload *upload
+	// sent: the whole file is there and waits for its scan.
+	sent bool
+	// answered: its one answer is being written; gone: put out, and nothing
+	// above changes any more.
+	answered, gone bool
+}
+
+// upload is one file's place, kept until its scan has ended.
+type upload struct {
+	uid      uint32
+	since    time.Time
+	scanning bool
+}
+
+// waiter is a visit that waits for its upload's or its scan's place.
+type waiter struct {
+	visit   *visit
+	scan    bool
+	granted bool
+	// over is closed when the place is granted or the visit was put out.
+	over chan struct{}
+}
+
 // New is a door to the scanner at a socket path, for the accounts named in a
 // list, whose numbers stand in a passwd file.
 func New(scanner, list, passwd string, limits Limits) *Door {
 	return &Door{
 		scanner: scanner, accounts: &accountList{list: list, passwd: passwd}, limits: limits, peer: peerUID,
-		open: map[*net.UnixConn]uint32{}, counts: map[uint32]int{}, scanning: map[uint32]bool{},
-		freed: make(chan struct{}), lost: make(chan struct{}, 1),
+		open: map[*visit]bool{}, uploads: map[*upload]bool{}, scanning: map[uint32]bool{}, scanned: map[uint32]time.Time{},
+		lost: make(chan struct{}, 1),
 	}
 }
 
@@ -156,13 +223,10 @@ func Main(args []string, stderr io.Writer) int {
 		log.Print(err)
 		return 1
 	}
-	// Everybody may knock; who may pass is decided by the account.
-	if err := os.Chmod(*socket, 0o666); err != nil {
-		log.Print(err)
-		return 1
-	}
+	door := New(*scanner, *accounts, "/etc/passwd", DefaultLimits())
+	door.letIn = func(uids []uint32) error { return letIn(*socket, uids) }
 	log.Printf("the door is open at %s; the scanner is %s", *socket, *scanner)
-	log.Print(New(*scanner, *accounts, "/etc/passwd", DefaultLimits()).Serve(context.Background(), listener))
+	log.Print(door.Serve(context.Background(), listener))
 	return 1
 }
 
@@ -173,6 +237,7 @@ func (d *Door) Serve(ctx context.Context, listener *net.UnixListener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ended := make(chan error, 1)
+	d.follow()
 	go func() {
 		for {
 			conn, err := listener.AcceptUnix()
@@ -199,8 +264,37 @@ func (d *Door) Serve(ctx context.Context, listener *net.UnixListener) error {
 		case <-d.lost:
 			return errors.New("the scanner's socket is closed to the door's account; starting again")
 		case <-recheck.C:
-			d.cutRevoked()
+			d.follow()
 		}
+	}
+}
+
+// follow brings the socket and the open connections to today's list, the
+// socket first: who is cut finds it closed.
+func (d *Door) follow() {
+	uids := d.accounts.now()
+	if d.letIn != nil && (d.letInNow == nil || !maps.Equal(d.letInNow, uids)) {
+		if err := d.letIn(slices.Sorted(maps.Keys(uids))); err != nil && !d.letInSaid {
+			d.letInSaid = true
+			log.Printf("the socket is open to every account, and only listed ones are answered: %v", err)
+		}
+		if d.letInNow = uids; uids == nil {
+			d.letInNow = map[uint32]bool{}
+		}
+	}
+	d.mu.Lock()
+	var out []*visit
+	uids = d.accounts.now() // whoever was let in since then stands on it
+	for v := range d.open {
+		if !uids[v.uid] {
+			out = append(out, v)
+			d.putOut(v)
+		}
+	}
+	d.hand()
+	d.mu.Unlock()
+	for _, v := range out {
+		_ = v.conn.Close()
 	}
 }
 
@@ -208,6 +302,7 @@ func (d *Door) Serve(ctx context.Context, listener *net.UnixListener) error {
 // this and never a place.
 func (d *Door) admit(conn *net.UnixConn) {
 	uid, err := d.peer(conn)
+	v := &visit{conn: conn, uid: uid, since: time.Now(), end: '\n'}
 	say := ""
 	switch {
 	case err != nil || !d.accounts.allowed(uid):
@@ -216,48 +311,203 @@ func (d *Door) admit(conn *net.UnixConn) {
 			d.refusedAt = now
 			log.Printf("account %d is not on the list and was refused", uid)
 		}
-	default:
+	case uid != 0:
+		var out *visit
 		d.mu.Lock()
+		connections, _ := d.holds(uid)
+		if connections == 0 && len(d.open) >= d.limits.Connections {
+			out = d.makeRoom(false)
+		}
 		switch {
-		case d.counts[uid] >= d.limits.PerAccount:
+		case connections >= d.limits.PerAccount:
 			say = sayManyOfYours
 		case len(d.open) >= d.limits.Connections:
 			say = sayManyInAll
 		default:
-			d.open[conn] = uid
-			d.counts[uid]++
+			d.open[v] = true
 		}
 		d.mu.Unlock()
+		out.refuse()
 	}
 	if say != "" {
-		_ = conn.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
-		_, _ = conn.Write([]byte(say + "\n"))
-		_ = conn.Close()
+		refuse(conn, say, '\n')
 		return
 	}
 	go func() {
 		defer func() {
 			_ = conn.Close()
 			d.mu.Lock()
-			delete(d.open, conn)
-			if d.counts[uid]--; d.counts[uid] <= 0 {
-				delete(d.counts, uid)
-			}
+			delete(d.open, v)
 			d.mu.Unlock()
 		}()
-		d.serve(conn, uid)
+		d.serve(v)
 	}()
 }
 
-// cutRevoked closes every open connection whose account may no longer pass.
-func (d *Door) cutRevoked() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for conn, uid := range d.open {
-		if !d.accounts.allowed(uid) {
-			_ = conn.Close()
+func refuse(conn *net.UnixConn, say string, end byte) {
+	_ = conn.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+	_, _ = conn.Write(append([]byte(say), end))
+	_ = conn.Close()
+}
+
+// refuse tells a visit that was put out to make room why, unless it has its
+// answer already.
+func (v *visit) refuse() {
+	switch {
+	case v == nil:
+	case v.answered:
+		_ = v.conn.Close()
+	default:
+		refuse(v.conn, sayManyInAll, v.end)
+	}
+}
+
+// holds counts an account's connections and uploads. The caller has d.mu, as
+// for everything down to wait.
+func (d *Door) holds(uid uint32) (connections, uploads int) {
+	for v := range d.open {
+		if v.uid == uid {
+			connections++
 		}
 	}
+	for u := range d.uploads {
+		if u.uid == uid {
+			uploads++
+		}
+	}
+	return connections, uploads
+}
+
+// putOut ends a visit's right to its places. A running scan keeps its own
+// until the scanner is done.
+func (d *Door) putOut(v *visit) {
+	v.gone = true
+	delete(d.open, v)
+	if v.upload != nil && !v.upload.scanning {
+		delete(d.uploads, v.upload)
+	}
+	d.waiting = slices.DeleteFunc(d.waiting, func(w *waiter) bool {
+		if w.visit == v {
+			close(w.over)
+		}
+		return w.visit == v
+	})
+}
+
+// makeRoom puts out one visit of the account that holds most, for an account
+// that has nothing: its longest, one that is still sending before one whose
+// file is there, and never one whose scan runs. It is the caller who then
+// calls refuse, without the lock.
+func (d *Door) makeRoom(uploads bool) *visit {
+	var out *visit
+	var most int
+	var since time.Time
+	for v := range d.open {
+		if v.upload != nil && v.upload.scanning || uploads && v.upload == nil {
+			continue
+		}
+		held, files := d.holds(v.uid)
+		at := v.since
+		if v.upload != nil {
+			at = v.upload.since
+		}
+		if uploads {
+			held = files
+		}
+		if out == nil || held > most || held == most && (out.sent && !v.sent || out.sent == v.sent && at.Before(since)) {
+			out, most, since = v, held, at
+		}
+	}
+	if out != nil {
+		d.putOut(out)
+	}
+	return out
+}
+
+// hand gives each free place to one waiter: a scan's to the account that
+// scanned least recently, an upload's to the account that has fewest, and
+// between equals to the one that waits longest.
+func (d *Door) hand() {
+	for {
+		var next *waiter
+		var nextFiles int
+		for _, w := range d.waiting {
+			uid := w.visit.uid
+			_, files := d.holds(uid)
+			if w.scan && (d.scanning[uid] || len(d.scanning) >= d.limits.Scans) ||
+				!w.scan && (files >= d.limits.PerAccountUploads || len(d.uploads) >= d.limits.Uploads) {
+				continue
+			}
+			if next == nil || w.scan == next.scan &&
+				(w.scan && d.scanned[uid].Before(d.scanned[next.visit.uid]) || !w.scan && files < nextFiles) {
+				next, nextFiles = w, files
+			}
+		}
+		if next == nil {
+			return
+		}
+		if v := next.visit; next.scan {
+			v.upload.scanning = true
+			d.scanning[v.uid] = true
+		} else {
+			v.upload = &upload{uid: v.uid, since: time.Now()}
+			d.uploads[v.upload] = true
+		}
+		next.granted = true
+		close(next.over)
+		d.waiting = slices.DeleteFunc(d.waiting, func(w *waiter) bool { return w == next })
+	}
+}
+
+// wait waits for the place of an upload, or of its scan; false is a visit that
+// got none in time or was put out.
+func (d *Door) wait(v *visit, scan bool) bool {
+	if v.uid == 0 {
+		return true
+	}
+	w := &waiter{visit: v, scan: scan, over: make(chan struct{})}
+	var out *visit
+	d.mu.Lock()
+	if v.gone {
+		d.mu.Unlock()
+		return false
+	}
+	if v.sent = scan; !scan && len(d.uploads) >= d.limits.Uploads {
+		if _, files := d.holds(v.uid); files == 0 {
+			out = d.makeRoom(true)
+		}
+	}
+	d.waiting = append(d.waiting, w)
+	d.hand()
+	d.mu.Unlock()
+	out.refuse()
+	timeout := time.NewTimer(d.limits.Turn)
+	defer timeout.Stop()
+	select {
+	case <-w.over:
+	case <-timeout.C:
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.waiting = slices.DeleteFunc(d.waiting, func(other *waiter) bool { return other == w })
+	return w.granted
+}
+
+// leave gives back the place of a visit's upload and of its scan.
+func (d *Door) leave(v *visit) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if v.upload == nil {
+		return
+	}
+	if now := time.Now(); v.upload.scanning {
+		delete(d.scanning, v.uid)
+		d.scanned[v.uid] = now
+		maps.DeleteFunc(d.scanned, func(_ uint32, at time.Time) bool { return now.Sub(at) > 10*time.Minute })
+	}
+	delete(d.uploads, v.upload)
+	v.upload = nil
+	d.hand()
 }
 
 // client is a connection whose reads have both time limits of a file.
@@ -276,9 +526,15 @@ func (c client) Read(p []byte) (int, error) {
 	return c.UnixConn.Read(p)
 }
 
-func (d *Door) serve(conn *net.UnixConn, uid uint32) {
+func (d *Door) serve(v *visit) {
+	conn := v.conn
 	r := bufio.NewReaderSize(client{conn, d.limits.Command, time.Now().Add(d.limits.Command)}, 4<<10)
 	command, end, err := readCommand(r)
+	d.mu.Lock()
+	if !v.gone {
+		v.end = end
+	}
+	d.mu.Unlock()
 	say, rest := "", false
 	switch {
 	case errors.Is(err, errRefused):
@@ -286,15 +542,19 @@ func (d *Door) serve(conn *net.UnixConn, uid uint32) {
 	case err != nil:
 		return
 	case command == commandScan:
-		// What the reader already holds is the start of the file.
-		held, _ := r.Peek(r.Buffered())
-		file := client{conn, d.limits.Idle, time.Now().Add(d.limits.Upload)}
-		say, rest = d.scan(uid, bufio.NewReaderSize(io.MultiReader(bytes.NewReader(held), file), 4<<10))
+		say, rest = d.scan(v, r)
 	default:
 		if say = d.ask(command); say == "" {
 			say = sayUnavailable
 		}
 	}
+	d.mu.Lock()
+	if v.gone {
+		d.mu.Unlock()
+		return
+	}
+	v.answered = true
+	d.mu.Unlock()
 	_ = conn.SetWriteDeadline(time.Now().Add(d.limits.Linger))
 	if _, err := conn.Write(append([]byte(say), end)); err != nil || !rest {
 		return
@@ -356,7 +616,18 @@ func readAnswer(conn net.Conn) string {
 
 // scan hands one file to the scanner. rest says that the client may still be
 // sending.
-func (d *Door) scan(uid uint32, file io.Reader) (say string, rest bool) {
+func (d *Door) scan(v *visit, r *bufio.Reader) (say string, rest bool) {
+	// Until the file has its place nothing of it is read, and the scanner does
+	// not know of it.
+	if !d.wait(v, false) {
+		return sayBusy, true
+	}
+	held := false
+	defer func() {
+		if !held {
+			d.leave(v)
+		}
+	}()
 	if !d.ready() {
 		return sayUnavailable, true
 	}
@@ -364,11 +635,19 @@ func (d *Door) scan(uid uint32, file io.Reader) (say string, rest bool) {
 	if err != nil {
 		return sayUnavailable, true
 	}
-	defer conn.Close()
+	defer func() {
+		if !held {
+			_ = conn.Close()
+		}
+	}()
 	scanner := deadlineWriter{conn, d.limits.Idle}
 	if _, err := scanner.Write([]byte("z" + commandScan + "\x00")); err != nil {
 		return sayUnavailable, true
 	}
+	// What the reader already holds is the start of the file.
+	start, _ := r.Peek(r.Buffered())
+	file := bufio.NewReaderSize(io.MultiReader(bytes.NewReader(start),
+		client{v.conn, d.limits.Idle, time.Now().Add(d.limits.Upload)}), 4<<10)
 	switch err := copyFile(scanner, file, d.limits.File, make([]byte, 4+chunkSize), 5*time.Second); err {
 	case nil:
 	case errTooLarge:
@@ -383,19 +662,26 @@ func (d *Door) scan(uid uint32, file io.Reader) (say string, rest bool) {
 	default:
 		return sayMalformed, false
 	}
-	done, ok := d.turn(uid)
-	if !ok {
+	if !d.wait(v, true) {
 		return sayBusy, false
 	}
-	defer done()
 	if _, err := scanner.Write([]byte{0, 0, 0, 0}); err != nil {
 		return sayUnavailable, false
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(d.limits.Answer))
-	if say = readAnswer(conn); say == "" {
-		return sayNoAnswer, false
+	if say = readAnswer(conn); say != "" {
+		return say, false
 	}
-	return say, false
+	// The scanner may still be at it: the program gets its answer, the places
+	// are given back when the scanner has closed its side.
+	held = true
+	go func() {
+		_ = conn.SetReadDeadline(time.Now().Add(d.limits.Hold))
+		_, _ = io.Copy(io.Discard, conn)
+		_ = conn.Close()
+		d.leave(v)
+	}()
+	return sayNoAnswer, false
 }
 
 type deadlineWriter struct {
@@ -406,32 +692,4 @@ type deadlineWriter struct {
 func (w deadlineWriter) Write(p []byte) (int, error) {
 	_ = w.SetWriteDeadline(time.Now().Add(w.limit))
 	return w.Conn.Write(p)
-}
-
-// turn waits until this account may scan: it has no other scan running, and
-// fewer than Limits.Scans run in all.
-func (d *Door) turn(uid uint32) (done func(), ok bool) {
-	timeout := time.NewTimer(d.limits.Turn)
-	defer timeout.Stop()
-	for {
-		d.mu.Lock()
-		if !d.scanning[uid] && len(d.scanning) < d.limits.Scans {
-			d.scanning[uid] = true
-			d.mu.Unlock()
-			return func() {
-				d.mu.Lock()
-				delete(d.scanning, uid)
-				close(d.freed)
-				d.freed = make(chan struct{})
-				d.mu.Unlock()
-			}, true
-		}
-		freed := d.freed
-		d.mu.Unlock()
-		select {
-		case <-freed:
-		case <-timeout.C:
-			return nil, false
-		}
-	}
 }
