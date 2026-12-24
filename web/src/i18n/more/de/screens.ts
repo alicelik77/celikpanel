@@ -9040,7 +9040,7 @@ export const screens: Record<string, string> = {
     'setup.v2.name.suggested': 'Aus dem Hostnamen dieses Rechners vorgeschlagen ({host}). Sie können ihn ändern.', // 93939fcd
     'setup.v2.name.optional': 'Optional. Ohne Kurznamen steht auf den Seiten „Dieser Server“, und die Paneladresse beginnt mit „panel“.', // 08cd7901
     'setup.v2.name.invalid': 'Verwenden Sie nur Buchstaben, Ziffern und Bindestriche, keine Punkte.', // 92f68784
-    'setup.v2.roles.title': 'Was wird {server} tun?', // cbcc2065
+    'setup.v2.roles.title': '{server}: Was soll er tun?', // cbcc2065
     'setup.v2.roles.help': 'Wählen Sie eine oder mehrere. Jede Aufgabe wählt die nötigen Komponenten vor; sie stehen darunter.', // 01800a0f
     'setup.v2.role.web': 'Websites', // bec8768f
     'setup.v2.role.web.help': 'Ihre Websites und Datenbanken laufen auf diesem Server.', // 6471f740

@@ -204,7 +204,7 @@ export const shell: Record<string, string> = {
     'nav.help': 'Benutzerhandbuch', // 86a2a9ba
     'nav.group.hosting': 'Hosting', // b4ec9bba
     'nav.group.server': 'Server', // aef7de28
-    'login.subtitle': 'Melden Sie sich bei Ihrem Control Panel an', // f3f98056
+    'login.subtitle': 'Melden Sie sich bei Ihrem Panel an', // f3f98056
     'login.username': 'Benutzername', // e3b89e9d
     'login.password': 'Passwort', // e7cf3ef4
     'login.showPassword': 'Passwort anzeigen', // 6aeaa6a5

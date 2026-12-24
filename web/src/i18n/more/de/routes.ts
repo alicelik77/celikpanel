@@ -2321,7 +2321,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pnow.site_auto_move_failed.action': 'Erneut versuchen', // d8b8392e
         'slim.auto.outside': 'Diese Website läuft außerhalb ihrer Limits, und das Panel übernimmt sie nicht noch einmal von selbst.', // 44d3cf77
         'slim.auto.why.outside_again': 'Sie lief innerhalb ihrer Limits und läuft jetzt wieder außerhalb davon; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 9ee75eed
-        'slim.auto.why.outside': 'Für sie läuft keine Übernahme des Panels; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 0ce40582
+        'slim.auto.why.outside': 'Das Panel arbeitet gerade nicht daran; es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“.', // 0ce40582
         'slim.auto.why.notFinished': 'Die Übernahme brach ab, bevor die Website innerhalb ihrer Limits war, und meldete nicht, dass sie zurückgesetzt wurde; die Karte zeigt, wo jedes Programm jetzt läuft. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // 8f9a8c23
         'slim.auto.why.programsBack': 'Ihre geplanten Aufgaben wurden in ihre Limits übernommen, aber ihre Programme liefen dort nicht an und wurden dorthin zurückgelegt, wo sie liefen. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // dbb07218
         'slim.auto.why.tasksRefused': 'Ihre geplanten Aufgaben wurden nicht übernommen und laufen unverändert weiter über cron. Das Journal des Agents sagt, warum (sudo journalctl -u celikpanel-agent); klicken Sie dann auf „Erneut versuchen“.', // e37b5fa5
