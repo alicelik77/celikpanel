@@ -185,7 +185,7 @@ func TestEmergencyAdminMoveNotifiesCustomerAndReseller(t *testing.T) {
 	if moved := read(9704); len(moved) != 0 {
 		t.Fatalf("a site its customer moved got an administrator's move notice: %+v", moved)
 	}
-	subject, body := securityNoticeMail("moved", "customer", customer[0].Body, "https://panel.example.test")
+	subject, body := securityNoticeMail("", "moved", "customer", customer[0].Body, "https://panel.example.test")
 	if !strings.Contains(subject, "Your site was moved") || !strings.Contains(body, "php85.matrix.test -> PHP 8.4") || !strings.Contains(body, "Nothing was deleted") {
 		t.Fatalf("moved mail: %s\n%s", subject, body)
 	}

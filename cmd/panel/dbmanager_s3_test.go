@@ -13,6 +13,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -223,7 +224,7 @@ func TestDBManagerCardStateShapes(t *testing.T) {
 	// Since 13 December 2026 (design G.3): "Enter current password" first;
 	// the card draws "set a new password" with its warning under it.
 	if row.Database.Open || state == nil || state.Code != dbmRefuseNoPassword || state.Next != dbmNextEnterCurrentPassword || state.Who != dbmWhoPerson ||
-		!strings.Contains(state.Words.EN, "Enter the user's current password") || !strings.Contains(state.Words.TR, "şu anki parolasını girin") {
+		!strings.Contains(state.Words["en"], "Enter the user's current password") || !strings.Contains(state.Words["tr"], "şu anki parolasını girin") {
 		t.Fatalf("no password: %+v", row.Database)
 	}
 	if !row.Tool.Offered || !row.Tool.Listening || row.Tool.State != nil || row.Tool.Turning != "" {
@@ -250,7 +251,7 @@ func TestDBManagerCardStateShapes(t *testing.T) {
 		fingerprint: dbmTargetFingerprint(target)})
 	_, list = b.cardList(t, doorCustomerID)
 	if maria, _ := dbmCardRowOf(list, dbmTMaria); maria.Open || maria.State == nil || maria.State.Code != string(dbmCodeDatabaseNotListed) ||
-		!strings.Contains(maria.State.Words.EN, "across the whole database server") {
+		!strings.Contains(maria.State.Words["en"], "across the whole database server") {
 		t.Fatalf("not listed: %+v", maria)
 	}
 	b.panel.dbManager.keepEnterRefusal(session, dbmTMaria, dbmEnterRefusal{Code: string(dbmCodeCapAll), At: time.Now(), fingerprint: dbmTargetFingerprint(target)})
@@ -278,7 +279,7 @@ func TestDBManagerCardToolStateByReader(t *testing.T) {
 	}
 	_, admin := b.cardList(t, doorAdminID)
 	if admin.Tool.State == nil || admin.Tool.State.Next != "turn_on" || !admin.Tool.CanTurnOn ||
-		!strings.Contains(admin.Tool.State.Words.EN, "Turn it on here") {
+		!strings.Contains(admin.Tool.State.Words["en"], "Turn it on here") {
 		t.Fatalf("admin tool %+v", admin.Tool)
 	}
 	// No engine, or no program: the administrator cannot turn it on here.
@@ -295,10 +296,10 @@ func TestDBManagerCardToolStateByReader(t *testing.T) {
 	b.setListener(dbmListenerClosed, string(dbmCodePortSite), "node.example.test")
 	_, admin = b.cardList(t, doorAdminID)
 	_, customer = b.cardList(t, doorCustomerID)
-	if admin.Tool.State == nil || !strings.Contains(admin.Tool.State.Words.EN, "node.example.test") || admin.Tool.State.Next != "move_site" {
+	if admin.Tool.State == nil || !strings.Contains(admin.Tool.State.Words["en"], "node.example.test") || admin.Tool.State.Next != "move_site" {
 		t.Fatalf("admin port site %+v", admin.Tool.State)
 	}
-	if customer.Tool.State == nil || strings.Contains(customer.Tool.State.Words.EN, "node.example.test") || customer.Tool.State.Next != "none" {
+	if customer.Tool.State == nil || strings.Contains(customer.Tool.State.Words["en"], "node.example.test") || customer.Tool.State.Next != "none" {
 		t.Fatalf("customer port site %+v", customer.Tool.State)
 	}
 	// Being turned off: the removal's mark.
@@ -352,7 +353,7 @@ func TestDBManagerPassLanguage(t *testing.T) {
 	if got := dbmPassLanguage(dbmPass{}, request); got != "en" {
 		t.Fatalf("fallback %q", got)
 	}
-	for _, body := range []string{`{"language":"de"}`, `{"language":"en","database":9863}`, `{"language":1}`, `not json`, `[]`, `{"language":"` + strings.Repeat("e", 2000) + `"}`} {
+	for _, body := range []string{`{"language":"xx"}`, `{"language":"en","database":9863}`, `{"language":1}`, `not json`, `[]`, `{"language":"` + strings.Repeat("e", 2000) + `"}`} {
 		got := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, body)
 		if got.Code != http.StatusBadRequest || dbmPassCode(got) != errCodeDBMBadLanguage {
 			t.Fatalf("%.30s: %d %s", body, got.Code, dbmPassCode(got))
@@ -507,42 +508,42 @@ func TestDBManagerEveryStateHasWordsForEveryReader(t *testing.T) {
 			}
 			row := dbmStateFor(want)
 			state := dbmStateOf(code, reader, 0, 0, "site", "", "file", "", "setting", "", "unit", "")
-			if state.Words.EN == "" || state.Words.TR == "" || state.Kind != row.Kind || state.Who != row.Who || state.Code != string(want) {
+			if state.Words["en"] == "" || state.Words["tr"] == "" || state.Kind != row.Kind || state.Who != row.Who || state.Code != string(want) {
 				t.Fatalf("%s for %d: %+v", code, reader, state)
 			}
-			if want == dbmCodeNotAvailable && reader == dbmReaderCustomer && (state.Words.EN != dbmCannotOpenNow[0] || state.Words.TR != dbmCannotOpenNow[1]) {
-				t.Fatalf("%s: a customer's not-available words %q", code, state.Words.EN)
+			if want == dbmCodeNotAvailable && reader == dbmReaderCustomer && (state.Words["en"] != dbmCannotOpenNow["en"] || state.Words["tr"] != dbmCannotOpenNow["tr"]) {
+				t.Fatalf("%s: a customer's not-available words %q", code, state.Words["en"])
 			}
 			if reader == dbmReaderCustomer {
 				if dbmAdminActs[row.Who] && state.Next != "none" {
 					t.Fatalf("%s: a customer is given %q", code, state.Next)
 				}
 				for _, word := range forbidden {
-					if strings.Contains(state.Words.EN, word) || strings.Contains(state.Words.TR, word) {
+					if strings.Contains(state.Words["en"], word) || strings.Contains(state.Words["tr"], word) {
 						t.Fatalf("%s: the customer's words hold %q", code, word)
 					}
 				}
 			}
-			if strings.Contains(state.Words.EN, "{") || strings.Contains(state.Words.TR, "{") {
-				t.Fatalf("%s: a placeholder left: %q", code, state.Words.EN)
+			if strings.Contains(state.Words["en"], "{") || strings.Contains(state.Words["tr"], "{") {
+				t.Fatalf("%s: a placeholder left: %q", code, state.Words["en"])
 			}
 		}
 	}
 	// Every rights word the tool names has its own words.
 	for _, word := range []string{"global", "role", "proxy", "other", "unread", "schema", "table", "column", "routine", "shown_database"} {
 		state := dbmNotListedState(dbmReaderCustomer, []string{word})
-		if state.Words.EN == dbmStateOf(dbmCodeDatabaseNotListed, dbmReaderCustomer, 0, 0).Words.EN {
+		if state.Words["en"] == dbmStateOf(dbmCodeDatabaseNotListed, dbmReaderCustomer, 0, 0).Words["en"] {
 			t.Fatalf("%s: the generic words", word)
 		}
 	}
 	// The firewall note and the Components words in both languages.
-	for _, words := range []dbmWordsOut{dbmFirewallOffWords, dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords, dbmRemovalNote, dbmListeningLine} {
-		if words.EN == "" || words.TR == "" {
+	for _, words := range []languages.Words{dbmFirewallOffWords, dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords, dbmRemovalNote, dbmListeningLine} {
+		if words["en"] == "" || words["tr"] == "" {
 			t.Fatalf("%+v", words)
 		}
 	}
 	for _, work := range []string{"reload", "stop_sockets", "stop_instances", "other"} {
-		if state := dbmOwedState(work); state.Words.EN == "" || state.Words.TR == "" || state.Next != "wait" {
+		if state := dbmOwedState(work); state.Words["en"] == "" || state.Words["tr"] == "" || state.Next != "wait" {
 			t.Fatalf("%s: %+v", work, state)
 		}
 	}
@@ -838,7 +839,7 @@ func TestDBManagerComponentsEntry(t *testing.T) {
 	services = f.panel.dbmDecorateServices(context.Background(), services)
 	block := services[1].DBManager
 	if services[0].DBManager != nil || block == nil || !block.Carried || !block.Screens || !block.Listening || block.State != nil ||
-		block.FirewallNote == nil || block.RemovalNote.EN == "" || block.ServicesLine != dbmListeningLine || block.CanTurnOn {
+		block.FirewallNote == nil || block.RemovalNote["en"] == "" || !sameWords(block.ServicesLine, dbmListeningLine) || block.CanTurnOn {
 		t.Fatalf("block %+v", block)
 	}
 	if len(block.Findings) != 4 || block.Protection == nil || block.Protection.Code != string(dbmCodeReducedProt) || len(block.Owed) != 1 {
@@ -849,8 +850,8 @@ func TestDBManagerComponentsEntry(t *testing.T) {
 		name string
 	}{{dbmCodeUnitFailed, "celikpanel-dbmanager@4.service"}, {dbmCodeTemplateChanged, template}, {dbmCodeOwnerSetting, ""}, {dbmCodeBreaking, "Accept in " + accept}} {
 		got := block.Findings[i]
-		if got.Code != string(want.code) || !strings.Contains(got.Words.EN, want.name) || strings.Contains(got.Words.EN+got.Words.TR, "{") ||
-			got.Words.TR == "" || got.Words.EN == dbmCannotOpenNowAdmin[0] {
+		if got.Code != string(want.code) || !strings.Contains(got.Words["en"], want.name) || strings.Contains(got.Words["en"]+got.Words["tr"], "{") ||
+			got.Words["tr"] == "" || got.Words["en"] == dbmCannotOpenNowAdmin["en"] {
 			t.Fatalf("finding %d: %+v", i, got)
 		}
 	}

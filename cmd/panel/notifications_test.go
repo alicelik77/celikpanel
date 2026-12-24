@@ -126,7 +126,7 @@ func TestNotificationsListIsTheCallersOwnWithWhoActsAndTheFix(t *testing.T) {
 			usage = item
 		}
 	}
-	if account == nil || account.NeedsAction || account.FixPath != "/account" || account.Words == nil || !strings.Contains(account.Words.TextEN, "your provider (matrix-reseller)") {
+	if account == nil || account.NeedsAction || account.FixPath != "/account" || account.Words == nil || !strings.Contains(account.Words.Text["en"], "your provider (matrix-reseller)") {
 		t.Fatalf("customer's account notice %+v", account)
 	}
 	if usage == nil || usage.Kind != noticeTraffic100 || usage.NeedsAction || usage.Usage == nil {
@@ -276,8 +276,8 @@ func TestNotificationsListReadsTheLimitAndOutgoingMailStores(t *testing.T) {
 		clampItem.FixPath != "/domains/matrix-customer.example?tab=php" {
 		t.Fatalf("the lowered-limit notice %+v", clampItem)
 	}
-	if mailItem == nil || !mailItem.NeedsAction || mailItem.Words == nil || !strings.Contains(mailItem.Words.TitleEN, "a@matrix-customer.example") ||
-		!strings.Contains(mailItem.Words.TextTR, "parolasını değiştirin") || mailItem.FixPath != "/domains/matrix-customer.example?tab=mail" {
+	if mailItem == nil || !mailItem.NeedsAction || mailItem.Words == nil || !strings.Contains(mailItem.Words.Title["en"], "a@matrix-customer.example") ||
+		!strings.Contains(mailItem.Words.Text["tr"], "parolasını değiştirin") || mailItem.FixPath != "/domains/matrix-customer.example?tab=mail" {
 		t.Fatalf("the outgoing mail notice %+v", mailItem)
 	}
 	// The reseller's own lowered-limit notice has no link (it cannot open the site's PHP page).

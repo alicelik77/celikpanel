@@ -820,7 +820,7 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	if stateCode == dbmCodeDatabaseNotListed {
 		state = dbmNotListedState(dbmReaderOf(caller), rights)
 	}
-	writeDBToolsJSON(w, status, dbmRefusalBody{Error: words[0], Code: code, Details: rights, State: &state})
+	writeDBToolsJSON(w, status, dbmRefusalBody{Error: words["en"], Code: code, Details: rights, State: &state})
 }
 
 // dbmAuditOpen is the one audit record of an Open (design H): action

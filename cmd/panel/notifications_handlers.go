@@ -301,12 +301,12 @@ func (p *Panel) readOutgoingMailNotifications(r *http.Request, caller *Caller, r
 		if json.Unmarshal([]byte(raw), &body) != nil {
 			continue
 		}
-		_, titleEN, titleTR, en, tr := outgoingNoticeTexts(item.Kind, body)
-		if titleEN == "" {
+		words, ok := outgoingNoticeWords(item.Kind, body)
+		if !ok {
 			continue
 		}
 		item.Source = "mail_outgoing"
-		item.Words = &accountNoticeWords{TitleEN: titleEN, TextEN: en, TitleTR: titleTR, TextTR: tr}
+		item.Words = &words
 		item.NeedsAction = item.Kind == outgoingNoticePaused
 		if body.Domain != "" {
 			item.FixPath = validNoticeFixPath("/domains/" + url.PathEscape(body.Domain) + "?tab=mail")

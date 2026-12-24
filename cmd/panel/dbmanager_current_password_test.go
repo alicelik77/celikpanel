@@ -133,7 +133,7 @@ func refusalOf(t *testing.T, got *httptest.ResponseRecorder) dbmRefusalBody {
 	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil || body.State == nil {
 		t.Fatalf("not a refusal with its state: %d", got.Code)
 	}
-	if body.Code != body.State.Code || body.Error != body.State.Words.EN {
+	if body.Code != body.State.Code || body.Error != body.State.Words["en"] {
 		t.Fatalf("the refusal and its state disagree: %s / %s", body.Code, body.State.Code)
 	}
 	return body
@@ -192,9 +192,9 @@ func TestCurrentPasswordIsKeptOnlyWhenTheDatabaseAcceptsIt(t *testing.T) {
 	if body.Code != string(dbmCodePasswordNotAccepted) || body.State.Kind != dbmKindVerified || body.State.Who != dbmWhoPerson {
 		t.Fatalf("wrong password: %+v", body.State)
 	}
-	if body.State.Words.EN != "The database did not accept this password. Check it and try again." ||
-		body.State.Words.TR != "Veritabanı bu parolayı kabul etmedi. Denetleyip yeniden deneyin." {
-		t.Fatalf("not design G.3's words: %q / %q", body.State.Words.EN, body.State.Words.TR)
+	if body.State.Words["en"] != "The database did not accept this password. Check it and try again." ||
+		body.State.Words["tr"] != "Veritabanı bu parolayı kabul etmedi. Denetleyip yeniden deneyin." {
+		t.Fatalf("not design G.3's words: %q / %q", body.State.Words["en"], body.State.Words["tr"])
 	}
 	if f.stored(t, 9941) != "" {
 		t.Fatal("a refused password was kept")
@@ -270,7 +270,7 @@ func TestCurrentPasswordLimitsGuessingPerDatabaseUser(t *testing.T) {
 	}
 	body := refusalOf(t, limited)
 	if body.Code != string(dbmCodePasswordTries) || body.State.Kind != dbmKindVerified || body.State.Who != dbmWhoPerson ||
-		!strings.Contains(body.State.Words.EN, "Wait 10 minutes") || !strings.Contains(body.State.Words.TR, "10 dakika bekleyin") {
+		!strings.Contains(body.State.Words["en"], "Wait 10 minutes") || !strings.Contains(body.State.Words["tr"], "10 dakika bekleyin") {
 		t.Fatalf("the limit's words: %+v", body.State)
 	}
 	if f.agent.count() != dbmCurrentPasswordUserLimit {
@@ -288,8 +288,8 @@ func TestCurrentPasswordLimitsGuessingPerDatabaseUser(t *testing.T) {
 	if len(rows) != 1 || !strings.Contains(rows[0], `"limit":"user"`) {
 		t.Fatalf("limited rows %q", rows)
 	}
-	if strings.Contains(body.State.Words.EN, "You tried") {
-		t.Fatalf("the user's limit gave the person's words: %q", body.State.Words.EN)
+	if strings.Contains(body.State.Words["en"], "You tried") {
+		t.Fatalf("the user's limit gave the person's words: %q", body.State.Words["en"])
 	}
 	noPassword(t, f, logs, append(answers, other)...)
 }
@@ -313,9 +313,9 @@ func TestCurrentPasswordLimitsEachPerson(t *testing.T) {
 	// no refused password at all), with when to try again; the audit row
 	// names the person's limit.
 	words := refusalOf(t, got).State.Words
-	if words.EN != "You tried many passwords in the last ten minutes, for this or other database users, so the panel did not ask the database this time. Nothing was kept. Wait 10 minutes, then try again." ||
-		words.TR != "Son on dakikada bu ya da başka veritabanı kullanıcıları için çok sayıda parola denediniz; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. 10 dakika bekleyin, sonra yeniden deneyin." {
-		t.Fatalf("the person's limit's words: %q / %q", words.EN, words.TR)
+	if words["en"] != "You tried many passwords in the last ten minutes, for this or other database users, so the panel did not ask the database this time. Nothing was kept. Wait 10 minutes, then try again." ||
+		words["tr"] != "Son on dakikada bu ya da başka veritabanı kullanıcıları için çok sayıda parola denediniz; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. 10 dakika bekleyin, sonra yeniden deneyin." {
+		t.Fatalf("the person's limit's words: %q / %q", words["en"], words["tr"])
 	}
 	if rows := f.audit(t, "database_user_password_limited:wp_user"); len(rows) != 1 || !strings.Contains(rows[0], `"limit":"person"`) {
 		t.Fatalf("limited rows %q", rows)
@@ -373,8 +373,8 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 			if body.State.Next != want {
 				t.Fatalf("%s (%d): next %q, want %q", c.name, reader, body.State.Next, want)
 			}
-			if reader == authzMatrixCustomerID && (strings.Contains(body.State.Words.EN, "journalctl") || strings.Contains(body.State.Words.EN, "DBM_")) {
-				t.Fatalf("%s: a customer reads %q", c.name, body.State.Words.EN)
+			if reader == authzMatrixCustomerID && (strings.Contains(body.State.Words["en"], "journalctl") || strings.Contains(body.State.Words["en"], "DBM_")) {
+				t.Fatalf("%s: a customer reads %q", c.name, body.State.Words["en"])
 			}
 		}
 		if f.stored(t, 9941) != "" {
@@ -383,8 +383,8 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 	}
 	// The older Agent's words say the update is not finished.
 	f.agent.set(cases[len(cases)-1].answer)
-	if words := refusalOf(t, f.send(t, authzMatrixAdminID, currentPasswordPath, currentPasswordRight)).State.Words; !strings.Contains(words.EN, "update is not finished") || !strings.Contains(words.TR, "güncellemesi bitmedi") {
-		t.Fatalf("older Agent: %q", words.EN)
+	if words := refusalOf(t, f.send(t, authzMatrixAdminID, currentPasswordPath, currentPasswordRight)).State.Words; !strings.Contains(words["en"], "update is not finished") || !strings.Contains(words["tr"], "güncellemesi bitmedi") {
+		t.Fatalf("older Agent: %q", words["en"])
 	}
 	// This window's own words, for every reader: an administrator account
 	// says nothing was kept and nothing of opening the tool; a name the
@@ -393,9 +393,9 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 	for _, reader := range []int{authzMatrixCustomerID, authzMatrixAdminID} {
 		f.agent.set(outcome(transport.PasswordCheckPrivileged))
 		words := refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State.Words
-		if words.EN != "This user has rights over the whole database server, and the panel does not keep the password of such a user. Nothing was kept." ||
-			words.TR != "Bu kullanıcı bütün veritabanı sunucusu üzerinde yetkili ve panel böyle bir kullanıcının parolasını saklamaz. Hiçbir şey saklanmadı." {
-			t.Fatalf("privileged (%d): %q / %q", reader, words.EN, words.TR)
+		if words["en"] != "This user has rights over the whole database server, and the panel does not keep the password of such a user. Nothing was kept." ||
+			words["tr"] != "Bu kullanıcı bütün veritabanı sunucusu üzerinde yetkili ve panel böyle bir kullanıcının parolasını saklamaz. Hiçbir şey saklanmadı." {
+			t.Fatalf("privileged (%d): %q / %q", reader, words["en"], words["tr"])
 		}
 		f.agent.set(outcome(transport.PasswordCheckInvalid))
 		invalid := refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State
@@ -403,10 +403,10 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 		// The Agent answers "invalid" for a database name it cannot use as
 		// well (the small last round of 14 December 2026): the sentence names
 		// both, and the next action stays a new password.
-		if words.EN != "The panel cannot check a password for this user and this database, because the user's or the database's name is one it cannot use here. Nothing was kept. Set a new password for this user instead." ||
-			words.TR != "Panel bu kullanıcı ve bu veritabanı için parola deneyemiyor, çünkü kullanıcının ya da veritabanının adı panelin burada kullanamadığı bir ad. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin." ||
+		if words["en"] != "The panel cannot check a password for this user and this database, because the user's or the database's name is one it cannot use here. Nothing was kept. Set a new password for this user instead." ||
+			words["tr"] != "Panel bu kullanıcı ve bu veritabanı için parola deneyemiyor, çünkü kullanıcının ya da veritabanının adı panelin burada kullanamadığı bir ad. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin." ||
 			invalid.Next != "set_new_password" {
-			t.Fatalf("invalid (%d): %q / %q", reader, words.EN, words.TR)
+			t.Fatalf("invalid (%d): %q / %q", reader, words["en"], words["tr"])
 		}
 	}
 	// None of them counted toward the user's limit: the database is still asked.
@@ -675,15 +675,15 @@ func TestCurrentPasswordStatesAndWords(t *testing.T) {
 	for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
 		state := dbmStateOf(dbmCodeNoPassword, reader, 0, 0)
 		if state.Next != dbmNextEnterCurrentPassword ||
-			state.Words.EN != "This user's password is not stored in the panel, so the tool cannot open as it. Enter the user's current password; the panel checks it and keeps it." ||
-			state.Words.TR != "Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcının şu anki parolasını girin; panel onu dener ve saklar." {
+			state.Words["en"] != "This user's password is not stored in the panel, so the tool cannot open as it. Enter the user's current password; the panel checks it and keeps it." ||
+			state.Words["tr"] != "Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcının şu anki parolasını girin; panel onu dener ve saklar." {
 			t.Fatalf("not stored (%d): %+v", reader, state)
 		}
 	}
 	for minutes, want := range map[int][2]string{0: {"Wait a few minutes", "birkaç dakika bekleyin"}, 1: {"Wait 1 minute,", "1 dakika bekleyin"}, 7: {"Wait 7 minutes", "7 dakika bekleyin"}} {
 		words := dbmPasswordTriesWords(minutes)
-		if !strings.Contains(words[0], want[0]) || !strings.Contains(strings.ToLower(words[1]), want[1]) {
-			t.Fatalf("%d: %q / %q", minutes, words[0], words[1])
+		if !strings.Contains(words["en"], want[0]) || !strings.Contains(strings.ToLower(words["tr"]), want[1]) {
+			t.Fatalf("%d: %q / %q", minutes, words["en"], words["tr"])
 		}
 	}
 	policy, err := agentRPCPolicyForMethod(dbmCurrentPasswordAgentMethod)
@@ -701,14 +701,14 @@ func TestCurrentPasswordNotCheckableWordsFitEveryState(t *testing.T) {
 	for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
 		words := dbmStateOf(dbmCodePasswordNotCheckable, reader, 0, 0).Words
 		for _, blame := range []string{"does not check", "without checking", "denetlemiyor", "denetlemeden"} {
-			if strings.Contains(words.EN, blame) || strings.Contains(words.TR, blame) {
+			if strings.Contains(words["en"], blame) || strings.Contains(words["tr"], blame) {
 				t.Fatalf("reader %d blames the database server's check (%q): %+v", reader, blame, words)
 			}
 		}
-		if reader == dbmReaderAdmin && (!strings.Contains(words.EN, "not to this database") || !strings.Contains(words.TR, "bu veritabanına")) {
+		if reader == dbmReaderAdmin && (!strings.Contains(words["en"], "not to this database") || !strings.Contains(words["tr"], "bu veritabanına")) {
 			t.Fatalf("the administrator's sentence does not name the database: %+v", words)
 		}
-		if reader == dbmReaderCustomer && (strings.Contains(strings.ToLower(words.EN), "set a new password") || strings.Contains(words.TR, "yeni bir parola")) {
+		if reader == dbmReaderCustomer && (strings.Contains(strings.ToLower(words["en"]), "set a new password") || strings.Contains(words["tr"], "yeni bir parola")) {
 			t.Fatalf("the customer's sentence offers a new password: %+v", words)
 		}
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"crypto/rand"
 	"crypto/sha1"
@@ -272,20 +271,13 @@ func documentRootFailureKind(err error) string {
 }
 
 // installableWelcomePages are the welcome pages CelikPanel itself writes into
-// a new site's public folder, by file name: index.php on a PHP site and
-// index.html on a static one (every version celikPanelSitePlaceholders lists).
-// A site created as static and changed to PHP still holds index.html; the
-// installer accepts it too, byte for byte, and nothing else.
+// a new site's public folder, by file name, with the kind of site each is of:
+// index.php on a PHP site and index.html on a static one. A site created as
+// static and changed to PHP still holds index.html; the installer accepts it
+// too, when isCelikPanelSitePlaceholder knows it, and nothing else.
 // CelikPanel'in kendi karşılama sayfaları; statik olarak açılıp PHP yapılan
-// sitede index.html kalır, o da bayt bayt tanınır.
-func installableWelcomePages(domain string) map[string][][]byte {
-	pages := map[string][][]byte{}
-	for _, projectType := range []string{"php", "static"} {
-		name, versions := celikPanelSitePlaceholders(domain, projectType)
-		pages[name] = append(pages[name], versions...)
-	}
-	return pages
-}
+// sitede index.html kalır, o da tanınır.
+var installableWelcomePages = map[string]string{"index.php": "php", "index.html": "static"}
 
 func validWordPressOperationID(value string) bool {
 	if len(value) != 32 || value != strings.ToLower(value) {
@@ -314,27 +306,19 @@ func inspectInstallableDocumentRoot(
 	}
 	// Exactly one entry, named like one of CelikPanel's welcome pages; both
 	// pages together, or anything beside one, is the site's own content.
-	expectedContents, known := installableWelcomePages(domain)[entries[0].Name()]
+	projectType, known := installableWelcomePages[entries[0].Name()]
 	if len(entries) != 1 || !known {
 		return wordpressDocumentRootSnapshot{},
 			documentRootContent("document root contains customer content; existing content was not changed")
 	}
 	expectedName := entries[0].Name()
-	maximum := 0
-	for _, expected := range expectedContents {
-		maximum = max(maximum, len(expected))
-	}
 	// A bounded regular file opened without following a link: a link, a
 	// FIFO or anything larger than the largest page is refused here.
 	content, fileInfo, err := readWordPressPlaceholder(
 		filepath.Join(docRoot, expectedName),
-		int64(maximum),
+		sitePlaceholderMaxBytes,
 	)
-	recognised := false
-	for _, expected := range expectedContents {
-		recognised = recognised || bytes.Equal(content, expected)
-	}
-	if err != nil || !fileInfo.Mode().IsRegular() || !recognised {
+	if err != nil || !fileInfo.Mode().IsRegular() || !isCelikPanelSitePlaceholder(content, domain, projectType) {
 		return wordpressDocumentRootSnapshot{},
 			documentRootContent("document root placeholder is not the exact CelikPanel placeholder; existing content was not changed")
 	}

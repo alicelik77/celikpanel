@@ -5,14 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
 	"github.com/alicelik/celikpanel/internal/recoveryobs"
 	"github.com/alicelik/celikpanel/internal/repositories"
@@ -918,36 +919,25 @@ func databaseRightsWaitingNoticeWords(_ string, body map[string]any) accountNoti
 	if n, ok := body["rows"].(int); ok {
 		rows = float64(n)
 	}
-	why, whyTR := "it is blocked (the reason is on Components → MariaDB)", "engellendi (nedeni Bileşenler → MariaDB sayfasında)"
-	next := "Open Components → MariaDB: it says what blocks the narrowing and what to do."
-	nextTR := "Bileşenler → MariaDB sayfasını açın: daraltmayı neyin engellediğini ve ne yapacağınızı söyler."
-	updates, updatesTR := "Open Settings → Updates and look at the last update; finish or repeat it.", "Ayarlar → Güncellemeler sayfasını açıp son güncellemeye bakın; bitirin ya da yineleyin."
+	why, next := "blocked", "blocked"
 	switch body["reason"] {
 	case grantFormsReasonUpdate:
-		why = "the result of the last CelikPanel update is not confirmed yet (it is still finishing its checks, failed, or is being rolled back)"
-		whyTR = "son CelikPanel güncellemesinin sonucu henüz doğrulanmadı (denetimlerini bitiriyor, başarısız oldu ya da geri alınıyor)"
-		next, nextTR = updates, updatesTR
+		why, next = "update", "update"
 	case grantFormsReasonUpdateUnknown:
-		why, whyTR = "the record of the last CelikPanel update could not be read", "son CelikPanel güncellemesinin kaydı okunamadı"
-		next, nextTR = updates, updatesTR
+		why, next = "updateUnknown", "update"
 	case grantFormsReasonAgentUnreached:
-		why, whyTR = "the CelikPanel Agent does not answer", "CelikPanel Agent yanıt vermiyor"
-		next = "Restart the Agent on the server: sudo systemctl restart celikpanel-agent (as root, leave out sudo)."
-		nextTR = "Agent’ı sunucuda yeniden başlatın: sudo systemctl restart celikpanel-agent (root olarak oturum açtıysanız sudo yazmayın)."
+		why, next = "agentUnreached", "agentUnreached"
 	case grantFormsReasonAgentVersion:
-		why, whyTR = "the CelikPanel Agent is another build than the panel", "CelikPanel Agent panelden farklı bir derleme"
-		next, nextTR = "Open Settings → Updates and finish the update, so the panel and its Agent are the same build.", "Ayarlar → Güncellemeler sayfasında güncellemeyi bitirin; panel ve Agent aynı derleme olsun."
+		why, next = "agentVersion", "agentVersion"
 	case grantFormsReasonRecordsUnread:
-		why, whyTR = "CelikPanel could not read its own records", "CelikPanel kendi kayıtlarını okuyamadı"
-		next, nextTR = "Look at CelikPanel’s log for why its database could not be read.", "CelikPanel günlüğünde veritabanının neden okunamadığına bakın."
+		why, next = "recordsUnread", "recordsUnread"
 	}
 	return accountNoticeWords{
-		TitleEN: "Database rights have waited more than a day",
-		TextEN: fmt.Sprintf("For more than a day CelikPanel has not been able to narrow %d database rights it gave to their exact database names, because %s. Nothing was changed meanwhile. "+
-			"You act: %s The narrowing then goes on by itself; this notice is cleared when the wait ends.", int(rows), why, next),
-		TitleTR: "Veritabanı hakları bir günden uzun süredir bekliyor",
-		TextTR: fmt.Sprintf("CelikPanel bir günden uzun süredir verdiği %d veritabanı hakkını tam veritabanı adlarına daraltamıyor; çünkü %s. Bu sürede hiçbir şey değiştirilmedi. "+
-			"Siz yaparsınız: %s Daraltma ardından kendiliğinden sürer; bekleme bitince bu bildirim kaldırılır.", int(rows), whyTR, nextTR),
+		Title: languages.In("notice.rights.waiting.title"),
+		Text: languages.Each(func(language string) string {
+			return languages.Text(language, "notice.rights.waiting.text", "n", strconv.Itoa(int(rows)),
+				"why", languages.Text(language, "notice.rights.why."+why), "next", languages.Text(language, "notice.rights.next."+next))
+		}),
 	}
 }
 
@@ -974,36 +964,23 @@ func databasePatternRightsNoticeWords(_ string, body map[string]any) accountNoti
 		}
 		return int(n)
 	}
-	var en, tr []string
-	if n := count(grantFormsReasonNotProvable); n > 0 {
-		en = append(en, fmt.Sprintf("%d that CelikPanel did not give", n))
-		tr = append(tr, fmt.Sprintf("CelikPanel’in vermediği %d hak", n))
-	}
-	if n := count(grantFormsReasonOwnerRow); n > 0 {
-		en = append(en, fmt.Sprintf("%d that carry rights CelikPanel never gives (such as passing rights on)", n))
-		tr = append(tr, fmt.Sprintf("CelikPanel’in hiç vermediği yetkiler (hak verme yetkisi gibi) taşıyan %d hak", n))
-	}
-	if n := count(grantFormsReasonNotMariaDB); n > 0 {
-		en = append(en, fmt.Sprintf("%d on a database server that is not MariaDB", n))
-		tr = append(tr, fmt.Sprintf("MariaDB olmayan bir veritabanı sunucusundaki %d hak", n))
-	}
-	if n := count(grantFormsReasonDatabaseMissing); n > 0 {
-		en = append(en, fmt.Sprintf("%d naming a database CelikPanel still records but that no longer exists on the server (delete it in Databases, which removes these rights, or create it again)", n))
-		tr = append(tr, fmt.Sprintf("CelikPanel’in hâlâ kaydını tuttuğu ama sunucuda artık olmayan bir veritabanını adlandıran %d hak (Veritabanları’nda silin; bu hakları da kaldırır; ya da veritabanını yeniden oluşturun)", n))
-	}
-	if n := count(grantFormsReasonNameTooLong); n > 0 {
-		en = append(en, fmt.Sprintf("%d whose database name is too long for its exact form", n))
-		tr = append(tr, fmt.Sprintf("veritabanı adı tam biçim için fazla uzun olan %d hak", n))
-	}
 	return accountNoticeWords{
-		TitleEN: "Database rights written as a pattern",
-		TextEN: "Some MariaDB rights on this server are written as a name pattern, so an account can also use databases whose names only match it. " +
-			"CelikPanel leaves these as they are: " + strings.Join(en, "; ") + ". " +
-			"On Components → MariaDB they are listed with the databases they reach and what you can do.",
-		TitleTR: "Kalıp olarak yazılmış veritabanı hakları",
-		TextTR: "Bu sunucudaki bazı MariaDB hakları bir ad kalıbı olarak yazılmış; bu yüzden hesap, adı yalnız kalıba uyan veritabanlarını da kullanabiliyor. " +
-			"CelikPanel bunları olduğu gibi bırakıyor: " + strings.Join(tr, "; ") + ". " +
-			"Bileşenler → MariaDB sayfasında, eriştikleri veritabanları ve yapabilecekleriniz ile birlikte listelenir.",
+		Title: languages.In("notice.rights.pattern.title"),
+		Text: languages.Each(func(language string) string {
+			var rights []string
+			for _, left := range [][2]string{
+				{grantFormsReasonNotProvable, "notProvable"},
+				{grantFormsReasonOwnerRow, "ownerRow"},
+				{grantFormsReasonNotMariaDB, "notMariaDB"},
+				{grantFormsReasonDatabaseMissing, "databaseMissing"},
+				{grantFormsReasonNameTooLong, "nameTooLong"},
+			} {
+				if n := count(left[0]); n > 0 {
+					rights = append(rights, languages.Text(language, "notice.rights.pattern."+left[1], "n", strconv.Itoa(n)))
+				}
+			}
+			return languages.Text(language, "notice.rights.pattern.text", "rights", strings.Join(rights, "; "))
+		}),
 	}
 }
 

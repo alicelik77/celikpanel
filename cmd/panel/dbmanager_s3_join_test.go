@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Slice S3, the two sides joined (13 December 2026): the planner's decisions
@@ -162,30 +163,30 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 	for code := range dbmStates {
 		for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
 			state := dbmStateOf(code, reader, 0, 0)
-			check(string(code), [2]string{state.Words.EN, state.Words.TR})
+			check(string(code), [2]string{state.Words["en"], state.Words["tr"]})
 		}
 	}
 	for code, words := range dbmWords {
-		check(string(code), words)
+		check(string(code), bothWords(words))
 	}
 	for code, words := range dbmAdminWords {
-		check(string(code), words)
+		check(string(code), bothWords(words))
 	}
 	for work := range dbmOwedWords {
 		state := dbmOwedState(work)
-		check("owed "+work, [2]string{state.Words.EN, state.Words.TR})
+		check("owed "+work, [2]string{state.Words["en"], state.Words["tr"]})
 	}
-	check("removal note", [2]string{dbmRemovalNote.EN, dbmRemovalNote.TR})
-	check("firewall note", [2]string{dbmFirewallOffWords.EN, dbmFirewallOffWords.TR})
+	check("removal note", [2]string{dbmRemovalNote["en"], dbmRemovalNote["tr"]})
+	check("firewall note", [2]string{dbmFirewallOffWords["en"], dbmFirewallOffWords["tr"]})
 	// S3 fix round 2 (decision 1): the door's firewall notes beside "ready" and beside a closed door.
-	for _, words := range []dbmWordsOut{dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords} {
-		check("firewall note", [2]string{words.EN, words.TR})
+	for _, words := range []languages.Words{dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords} {
+		check("firewall note", [2]string{words["en"], words["tr"]})
 	}
 	// Fix round 2 (decision 2): the refused turn-off's sentences.
 	for code, words := range dbmTurnOffWords {
-		check("turn off "+string(code), [2]string{words.EN, words.TR})
+		check("turn off "+string(code), [2]string{words["en"], words["tr"]})
 	}
-	check("turn off", [2]string{dbmTurnOffGeneralWords.EN, dbmTurnOffGeneralWords.TR})
+	check("turn off", [2]string{dbmTurnOffGeneralWords["en"], dbmTurnOffGeneralWords["tr"]})
 	if !saw["firewall note"] {
 		t.Fatalf("the firewall note after the tries no longer names the panel's log")
 	}
@@ -196,13 +197,13 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 	}
 	// Where the unit is known, its own log; the stop the owner runs.
 	unit := dbmStateOf(dbmCodeUnitFailed, dbmReaderAdmin, 0, 0, "unit", "celikpanel-dbmanager@7.service")
-	if !strings.Contains(unit.Words.EN, "sudo journalctl -u celikpanel-dbmanager@7.service") || !strings.Contains(unit.Words.TR, "sudo journalctl -u celikpanel-dbmanager@7.service") {
+	if !strings.Contains(unit.Words["en"], "sudo journalctl -u celikpanel-dbmanager@7.service") || !strings.Contains(unit.Words["tr"], "sudo journalctl -u celikpanel-dbmanager@7.service") {
 		t.Fatalf("the unit's log: %+v", unit.Words)
 	}
 	// The engine that is stopped is started where the card's link opens:
 	// its page under Components.
 	engine := dbmStateOf(dbmCodeEngineDown, dbmReaderCustomer, 0, 0)
-	if !strings.Contains(engine.Words.EN, "Components") || !strings.Contains(engine.Words.TR, "Bileşenler") {
+	if !strings.Contains(engine.Words["en"], "Components") || !strings.Contains(engine.Words["tr"], "Bileşenler") {
 		t.Fatalf("the stopped engine: %+v", engine.Words)
 	}
 }

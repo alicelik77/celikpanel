@@ -400,11 +400,11 @@ func TestOutgoingDomainViewAndCeiling(t *testing.T) {
 }
 
 func TestOutgoingNoticeMailNamesTheNextStep(t *testing.T) {
-	subject, body := outgoingNoticeMail(outgoingNoticePaused, audienceCustomer, outgoingNoticeBody{Address: "a@example.com", Reason: "spike", Recipients: 600, Normal: 3}, "https://panel.example.net:1923")
+	subject, body := outgoingNoticeMail("", outgoingNoticePaused, outgoingNoticeBody{Address: "a@example.com", Reason: "spike", Recipients: 600, Normal: 3}, "https://panel.example.net:1923")
 	if !strings.Contains(subject, "a@example.com") || !strings.Contains(body, "change the mailbox password") || !strings.Contains(body, "parolasını değiştirin") {
 		t.Fatalf("paused mail = %q\n%s", subject, body)
 	}
-	_, body = outgoingNoticeMail(outgoingNoticeLimit, audienceCustomer, outgoingNoticeBody{Address: "a@example.com", Limit: 500, Refused: 3, LimitKind: "domain"}, "")
+	_, body = outgoingNoticeMail("", outgoingNoticeLimit, outgoingNoticeBody{Address: "a@example.com", Limit: 500, Refused: 3, LimitKind: "domain"}, "")
 	if !strings.Contains(body, "500 recipients per hour for all mailboxes of this domain together") || !strings.Contains(body, "nothing is lost") {
 		t.Fatalf("limit mail = %s", body)
 	}

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -169,95 +170,57 @@ func (g *dbmCurrentPasswordGuard) turn(ctx context.Context, key string) (func(),
 // dbmCurrentPasswordWords are the states' sentences for every reader; the
 // administrator's own are in dbmCurrentPasswordAdminWords. The refused
 // password's are design G.3's own.
-var dbmCurrentPasswordWords = map[dbmCode][2]string{
-	dbmCodePasswordNotAccepted: {
-		"The database did not accept this password. Check it and try again.",
-		"Veritabanı bu parolayı kabul etmedi. Denetleyip yeniden deneyin.",
-	},
-	dbmCodePasswordTries: dbmPasswordTriesWords(0),
-	dbmCodePasswordUnfinished: {
-		"The panel cannot check this password yet, because the panel's update on this server is not finished. Nothing was kept. Tell the server's administrator; try again once the update is finished.",
-		"Panel bu parolayı henüz deneyemiyor, çünkü bu sunucudaki panel güncellemesi bitmedi. Hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin; güncelleme bitince yeniden deneyin.",
-	},
-	dbmCodePasswordNoAnswer: {
-		"The panel did not get the database's answer in time, so it is not known whether this password is right. Nothing was kept. Try again in a moment; if it happens again, tell the server's administrator.",
-		"Panel veritabanının yanıtını zamanında alamadı; bu yüzden bu parolanın doğru olup olmadığı bilinmiyor. Hiçbir şey saklanmadı. Birazdan yeniden deneyin; yine olursa sunucu yöneticisine söyleyin.",
-	},
-	dbmCodePasswordEngineDown: {
-		"The database server is not running, so the password could not be checked. Nothing was kept. Tell the server's administrator; try again once it runs.",
-		"Veritabanı sunucusu çalışmıyor; bu yüzden parola denenemedi. Hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin; çalışınca yeniden deneyin.",
-	},
-	dbmCodePasswordNotCheckable: {
-		"The panel cannot check this user's password on this server, so nothing was kept. Tell the server's administrator.",
-		"Panel bu kullanıcının parolasını bu sunucuda deneyemiyor; bu yüzden hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin.",
-	},
-	dbmCodePasswordAlreadyKept: {
-		"This user's password is already kept in the panel, so nothing was changed. If the tool still does not open, set a new password for the user.",
-		"Bu kullanıcının parolası panelde zaten kayıtlı; bu yüzden hiçbir şey değiştirilmedi. Araç yine açılmazsa kullanıcıya yeni bir parola verin.",
-	},
-	dbmCodePasswordNameUnusable: {
-		"The panel cannot check a password for this user and this database, because the user's or the database's name is one it cannot use here. Nothing was kept. Set a new password for this user instead.",
-		"Panel bu kullanıcı ve bu veritabanı için parola deneyemiyor, çünkü kullanıcının ya da veritabanının adı panelin burada kullanamadığı bir ad. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin.",
-	},
+var dbmCurrentPasswordWords = map[dbmCode]languages.Words{
+	dbmCodePasswordNotAccepted:  languages.In("dbm.currentPassword.passwordNotAccepted"),
+	dbmCodePasswordTries:        dbmPasswordTriesWords(0),
+	dbmCodePasswordUnfinished:   languages.In("dbm.currentPassword.passwordUnfinished"),
+	dbmCodePasswordNoAnswer:     languages.In("dbm.currentPassword.passwordNoAnswer"),
+	dbmCodePasswordEngineDown:   languages.In("dbm.currentPassword.passwordEngineDown"),
+	dbmCodePasswordNotCheckable: languages.In("dbm.currentPassword.passwordNotCheckable"),
+	dbmCodePasswordAlreadyKept:  languages.In("dbm.currentPassword.passwordAlreadyKept"),
+	dbmCodePasswordNameUnusable: languages.In("dbm.currentPassword.passwordNameUnusable"),
 }
 
 // dbmPasswordPrivilegedWords: this window's own refusal for an account with
 // rights over the whole database server (the door's DBM_PRIVILEGED_USER
 // words speak of opening the tool).
-var dbmPasswordPrivilegedWords = [2]string{
-	"This user has rights over the whole database server, and the panel does not keep the password of such a user. Nothing was kept.",
-	"Bu kullanıcı bütün veritabanı sunucusu üzerinde yetkili ve panel böyle bir kullanıcının parolasını saklamaz. Hiçbir şey saklanmadı.",
-}
+var dbmPasswordPrivilegedWords = languages.In("dbm.passwordPrivileged")
 
 // dbmCurrentPasswordAdminWords: what the administrator reads where it differs.
-var dbmCurrentPasswordAdminWords = map[dbmCode][2]string{
-	dbmCodePasswordUnfinished: {
-		"The panel's agent on this server is older than the panel and cannot check passwords yet: the panel's update is not finished. Nothing was kept. Install the update again from the panel's update page; then try again.",
-		"Bu sunucudaki panel ajanı panelden eski ve henüz parola deneyemiyor: panel güncellemesi bitmedi. Hiçbir şey saklanmadı. Güncellemeyi panelin güncelleme sayfasından yeniden kurun; sonra yeniden deneyin.",
-	},
-	dbmCodePasswordNoAnswer: {
-		"The panel did not get the database's answer in time, so it is not known whether this password is right. Nothing was kept. Try again in a moment. If it happens again, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel veritabanının yanıtını zamanında alamadı; bu yüzden bu parolanın doğru olup olmadığı bilinmiyor. Hiçbir şey saklanmadı. Birazdan yeniden deneyin. Yine olursa ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
-	},
-	dbmCodePasswordEngineDown: {
-		"The database server is not running, so the password could not be checked. Nothing was kept. Start it on its page under the panel's Components; then try again.",
-		"Veritabanı sunucusu çalışmıyor; bu yüzden parola denenemedi. Hiçbir şey saklanmadı. Onu panelin Bileşenler bölümündeki kendi sayfasında başlatın; sonra yeniden deneyin.",
-	},
-	dbmCodePasswordNotCheckable: {
-		"The panel cannot check this user's password on this server: the database server lets the user in another way than by its password, or not from this server or not to this database, the user is locked, or the database engine or the panel's own service account is not one the check can use. Nothing was kept. The server's owner looks at how the database server lets this user in; then try again, or set a new password for the user.",
-		"Panel bu kullanıcının parolasını bu sunucuda deneyemiyor: veritabanı sunucusu kullanıcıyı parolasından başka bir yolla içeri alıyor ya da bu sunucudan veya bu veritabanına almıyor, kullanıcı kilitli, ya da veritabanı motoru veya panelin kendi hizmet hesabı denetimin kullanabileceği türden değil. Hiçbir şey saklanmadı. Sunucunun sahibi veritabanı sunucusunun bu kullanıcıyı nasıl içeri aldığına bakar; sonra yeniden deneyin ya da kullanıcıya yeni bir parola verin.",
-	},
+var dbmCurrentPasswordAdminWords = map[dbmCode]languages.Words{
+	dbmCodePasswordUnfinished:   languages.In("dbm.currentPasswordAdmin.passwordUnfinished"),
+	dbmCodePasswordNoAnswer:     languages.In("dbm.currentPasswordAdmin.passwordNoAnswer"),
+	dbmCodePasswordEngineDown:   languages.In("dbm.currentPasswordAdmin.passwordEngineDown"),
+	dbmCodePasswordNotCheckable: languages.In("dbm.currentPasswordAdmin.passwordNotCheckable"),
 }
 
 // dbmPasswordWait is the minutes to wait in words (0: "a few minutes").
-func dbmPasswordWait(minutes int) (string, string) {
-	en, tr := "a few minutes", "Birkaç dakika"
-	if minutes == 1 {
-		en, tr = "1 minute", "1 dakika"
-	} else if minutes > 1 {
-		en, tr = strconv.Itoa(minutes)+" minutes", strconv.Itoa(minutes)+" dakika"
+func dbmPasswordWait(language string, minutes int) string {
+	if minutes < 1 {
+		return languages.Text(language, "dbm.passwordWait.few")
 	}
-	return en, tr
+	if minutes == 1 {
+		return languages.Text(language, "dbm.passwordWait.minute")
+	}
+	return languages.Text(language, "dbm.passwordWait.minutes", "n", strconv.Itoa(minutes))
+}
+
+func dbmPasswordWaitWords(key string, minutes int) languages.Words {
+	return languages.Each(func(language string) string {
+		return languages.Text(language, key, "wait", dbmPasswordWait(language, minutes))
+	})
 }
 
 // dbmPasswordTriesWords: the database user's limit's sentence with the
 // minutes to wait (0: "a few minutes", the table's copy).
-func dbmPasswordTriesWords(minutes int) [2]string {
-	en, tr := dbmPasswordWait(minutes)
-	return [2]string{
-		"Too many passwords were tried for this database user in the last ten minutes, so the panel did not ask the database this time. Nothing was kept. Wait " + en + ", then try again.",
-		"Son on dakikada bu veritabanı kullanıcısı için çok fazla parola denendi; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. " + tr + " bekleyin, sonra yeniden deneyin.",
-	}
+func dbmPasswordTriesWords(minutes int) languages.Words {
+	return dbmPasswordWaitWords("dbm.passwordTries", minutes)
 }
 
 // dbmPasswordPersonTriesWords: the person's own limit's sentence (twenty
 // passwords in ten minutes, whichever database users they were for).
-func dbmPasswordPersonTriesWords(minutes int) [2]string {
-	en, tr := dbmPasswordWait(minutes)
-	return [2]string{
-		"You tried many passwords in the last ten minutes, for this or other database users, so the panel did not ask the database this time. Nothing was kept. Wait " + en + ", then try again.",
-		"Son on dakikada bu ya da başka veritabanı kullanıcıları için çok sayıda parola denediniz; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. " + tr + " bekleyin, sonra yeniden deneyin.",
-	}
+func dbmPasswordPersonTriesWords(minutes int) languages.Words {
+	return dbmPasswordWaitWords("dbm.passwordPersonTries", minutes)
 }
 
 func init() {
@@ -302,29 +265,29 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 	guard := &p.dbManager.currentPassword
 	userKey := strconv.Itoa(user.ServerID) + ":" + user.Username
 	personKey := strconv.Itoa(dbmCurrentPasswordPerson(caller))
-	answerRefusal := func(status int, code dbmCode, words [2]string) {
+	answerRefusal := func(status int, code dbmCode, words languages.Words) {
 		state := dbmStateOf(code, reader, 0, 0)
-		if words[0] != "" {
-			state.Words = dbmWordsOut{EN: words[0], TR: words[1]}
+		if words != nil {
+			state.Words = words
 		}
-		writeDBToolsJSON(w, status, dbmRefusalBody{Error: state.Words.EN, Code: state.Code, State: &state})
+		writeDBToolsJSON(w, status, dbmRefusalBody{Error: state.Words["en"], Code: state.Code, State: &state})
 	}
 	// refuse answers a check's own outcome: one audit row each.
-	refuse := func(status int, code dbmCode, audit string, words [2]string) {
+	refuse := func(status int, code dbmCode, audit string, words languages.Words) {
 		p.auditCurrentPassword(r, audit, user, string(code), "")
 		answerRefusal(status, code, words)
 	}
 	// refuseBefore answers a refusal that comes before the check (already
 	// kept, not on this server, a limit, no turn) every time, and writes at
 	// most one audit row per person, user and kind in the window (B-M8).
-	refuseBefore := func(status int, code dbmCode, audit, limit string, words [2]string) {
+	refuseBefore := func(status int, code dbmCode, audit, limit string, words languages.Words) {
 		if guard.firstRefusal(personKey+"|"+strconv.Itoa(user.ID)+"|"+string(code)+"|"+limit, time.Now()) {
 			p.auditCurrentPassword(r, audit, user, string(code), limit)
 		}
 		answerRefusal(status, code, words)
 	}
 	if user.Password != "" {
-		refuseBefore(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", "", [2]string{})
+		refuseBefore(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", "", nil)
 		return
 	}
 	server, err := repositories.NewPostgresDatabaseServerRepository(p.db.GetDB()).GetByID(ctx, user.ServerID)
@@ -333,7 +296,7 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		return
 	}
 	if !databaseRecordIsOurLocalEngine(server) {
-		refuseBefore(http.StatusConflict, dbmCodeNotLocal, "unchecked", "", [2]string{})
+		refuseBefore(http.StatusConflict, dbmCodeNotLocal, "unchecked", "", nil)
 		return
 	}
 	if p.secrets == nil {
@@ -343,7 +306,7 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 
 	release, ok := guard.turn(ctx, userKey)
 	if !ok {
-		refuseBefore(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", "", [2]string{})
+		refuseBefore(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", "", nil)
 		return
 	}
 	defer release()
@@ -389,32 +352,32 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 	})
 	switch {
 	case err != nil && agentRPCMethodUnavailable(err, dbmCurrentPasswordAgentMethod):
-		refuse(http.StatusConflict, dbmCodePasswordUnfinished, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordUnfinished, "unchecked", nil)
 		return
 	case err != nil:
-		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", [2]string{})
+		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", nil)
 		return
 	}
 	switch answer.Outcome {
 	case transport.PasswordCheckAccepted:
 	case transport.PasswordCheckRefused:
 		guard.user.allow(userKey)
-		refuse(http.StatusConflict, dbmCodePasswordNotAccepted, "refused", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordNotAccepted, "refused", nil)
 		return
 	case transport.PasswordCheckPrivileged:
 		refuse(http.StatusConflict, dbmCodePrivilegedUser, "unchecked", dbmPasswordPrivilegedWords)
 		return
 	case transport.PasswordCheckEngineDown:
-		refuse(http.StatusConflict, dbmCodePasswordEngineDown, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordEngineDown, "unchecked", nil)
 		return
 	case transport.PasswordCheckNotCheckable:
-		refuse(http.StatusConflict, dbmCodePasswordNotCheckable, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordNotCheckable, "unchecked", nil)
 		return
 	case transport.PasswordCheckInvalid:
-		refuse(http.StatusConflict, dbmCodePasswordNameUnusable, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordNameUnusable, "unchecked", nil)
 		return
 	default:
-		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", [2]string{})
+		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", nil)
 		return
 	}
 
@@ -432,7 +395,7 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		return
 	}
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
-		refuse(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", nil)
 		return
 	}
 	p.auditCurrentPassword(r, "stored", user, "", "")

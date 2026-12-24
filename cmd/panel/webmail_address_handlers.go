@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -127,21 +129,25 @@ func (p *Panel) handleWebmailEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = fmt.Fprint(w, webmailNoAddressPage)
+	_, _ = fmt.Fprint(w, webmailNoAddressPage(languages.Accepted(r.Header.Get("Accept-Language"))))
 }
 
-const webmailNoAddressPage = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Webmail</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}hr{border:0;border-top:1px solid #d0d7de;margin:1.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}hr{border-top-color:#30363d}}</style>
+// webmailNoAddressPage is written in the language the visitor's browser asks
+// for: whoever opens it need not be a user of the panel.
+func webmailNoAddressPage(language string) string {
+	say := func(part string) string {
+		return html.EscapeString(languages.Text(language, "webmail.noAddress."+part))
+	}
+	return `<!doctype html>
+<html ` + languages.HTML(language) + `><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>` + say("title") + `</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}}</style>
 </head><body>
-<h1>Webmail has no address yet</h1>
-<p>Webmail opens on its own address, not inside the control panel. The server administrator sets it in CelikPanel: Components, Webmail (Roundcube), Manage, Webmail address. Then open that address, for example https://mail.example.com/.</p>
-<hr>
-<h1 lang="tr">Web postasının henüz adresi yok</h1>
-<p lang="tr">Web postası denetim panelinin içinde değil, kendi adresinde açılır. Sunucu yöneticisi bunu CelikPanel'de ayarlar: Bileşenler, Web postası (Roundcube), Yönet, Web postası adresi. Sonra o adresi açın; örneğin https://mail.example.com/.</p>
+<h1>` + say("heading") + `</h1>
+<p>` + say("text") + `</p>
 </body></html>
 `
+}
 
 // webmailAddressCheck is the read-only check before enabling: what public
 // DNS answers, what it should answer, the record to add (and whether this

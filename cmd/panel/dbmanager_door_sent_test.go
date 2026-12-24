@@ -55,7 +55,7 @@ func dbmAssertHoldWords(t *testing.T, got *httptest.ResponseRecorder, code dbmCo
 	if sent == "1" {
 		want = dbmSentHoldWords[code]
 	}
-	if words := dbmAnswerWordsOf(t, got); words != want {
+	if words := dbmAnswerWordsOf(t, got); words != bothWords(want) {
 		t.Fatalf("%s marked %q says %q, want %q", code, sent, words, want)
 	}
 }
@@ -258,13 +258,13 @@ func TestDBManagerHoldWordsFollowTheMark(t *testing.T) {
 	for _, code := range []dbmCode{dbmCodeNotAnswering, dbmCodeBadAnswer} {
 		sent := dbmSentHoldWords[code]
 		for _, part := range []string{"did not come back", "it is not known whether the request was done", "Look at the result in the database before you send it again"} {
-			if !strings.Contains(sent[0], part) {
-				t.Fatalf("%s marked 1 (EN) does not say %q: %q", code, part, sent[0])
+			if !strings.Contains(sent["en"], part) {
+				t.Fatalf("%s marked 1 (EN) does not say %q: %q", code, part, sent["en"])
 			}
 		}
 		for _, part := range []string{"geri gelmedi", "isteğin yapılıp yapılmadığı bilinmiyor", "Yeniden göndermeden önce veritabanında sonuca bakın"} {
-			if !strings.Contains(sent[1], part) {
-				t.Fatalf("%s marked 1 (TR) does not say %q: %q", code, part, sent[1])
+			if !strings.Contains(sent["tr"], part) {
+				t.Fatalf("%s marked 1 (TR) does not say %q: %q", code, part, sent["tr"])
 			}
 		}
 		for _, words := range sent {
@@ -312,11 +312,11 @@ func TestDBManagerHoldWordsAndMarkReadTheNoteOnce(t *testing.T) {
 	words := dbmAnswerWords(door, http.StatusServiceUnavailable, dbmCodeNotAnswering, 0, false, 0)
 	door.sent.Store(true)
 	door.WriteHeader(http.StatusServiceUnavailable)
-	if words != dbmWords[dbmCodeNotAnswering] {
+	if !sameWords(words, dbmWords[dbmCodeNotAnswering]) {
 		t.Fatalf("the words before the note: %q", words)
 	}
 	dbmAssertSent(t, recorder.Header(), "0")
-	if got := dbmAnswerWords(door, http.StatusServiceUnavailable, dbmCodeNotAnswering, 0, false, 0); got != words {
+	if got := dbmAnswerWords(door, http.StatusServiceUnavailable, dbmCodeNotAnswering, 0, false, 0); !sameWords(got, words) {
 		t.Fatalf("the same answer read the note again: %q", got)
 	}
 }

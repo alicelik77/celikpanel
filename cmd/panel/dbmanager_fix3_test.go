@@ -241,16 +241,16 @@ func TestDBManagerAdministratorsWordsNameTheRealUnit(t *testing.T) {
 	// Without the subscription the earlier words stay; every copy with it
 	// names no "N".
 	for code, words := range dbmAdminUnitWords {
-		if unknown := dbmWordsOf(code, 0, true, 0); unknown != dbmAdminWords[code] {
+		if unknown := dbmWordsOf(code, 0, true, 0); !sameWords(unknown, dbmAdminWords[code]) {
 			t.Fatalf("%s: the words without a subscription changed", code)
 		}
 		known := dbmWordsOf(code, 0, true, 42)
 		for i := range known {
 			if strings.Contains(known[i], "{sub}") || strings.Contains(known[i], "@N.") || !strings.Contains(known[i], "@42.") || !strings.Contains(words[i], "{sub}") {
-				t.Fatalf("%s [%d]: %q", code, i, known[i])
+				t.Fatalf("%s [%s]: %q", code, i, known[i])
 			}
 		}
-		if everyone := dbmWordsOf(code, 0, false, 42); strings.Contains(everyone[0]+everyone[1], "celikpanel-dbmanager") {
+		if everyone := dbmWordsOf(code, 0, false, 42); strings.Contains(everyone["en"]+everyone["tr"], "celikpanel-dbmanager") {
 			t.Fatalf("%s: everyone's copy names a unit", code)
 		}
 	}
@@ -274,7 +274,7 @@ func TestDBManagerMadeUpCookieIsNotToldRestarted(t *testing.T) {
 		}
 	}
 	for code, words := range dbmWords {
-		if strings.Contains(string(code), "RESTARTED") || strings.Contains(words[0], "panel was restarted") {
+		if strings.Contains(string(code), "RESTARTED") || strings.Contains(words["en"], "panel was restarted") {
 			t.Fatalf("%s is still said", code)
 		}
 	}
@@ -283,9 +283,9 @@ func TestDBManagerMadeUpCookieIsNotToldRestarted(t *testing.T) {
 // D9: "did not answer" says what helps when trying again does not.
 func TestDBManagerNotAnsweringSaysTheSecondStep(t *testing.T) {
 	words := dbmWordsFor(dbmCodeNotAnswering, 0)
-	if !strings.Contains(words[0], "try again in a moment") && !strings.Contains(words[0], "Try again in a moment") ||
-		!strings.Contains(words[0], "if it still does not answer, open the database again from the panel") ||
-		!strings.Contains(words[1], "yine yanıt vermezse veritabanını panelden yeniden açın") {
+	if !strings.Contains(words["en"], "try again in a moment") && !strings.Contains(words["en"], "Try again in a moment") ||
+		!strings.Contains(words["en"], "if it still does not answer, open the database again from the panel") ||
+		!strings.Contains(words["tr"], "yine yanıt vermezse veritabanını panelden yeniden açın") {
 		t.Fatalf("%q", words)
 	}
 }

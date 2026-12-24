@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -64,7 +65,7 @@ func TestDBManagerFirewallNoteReadsTheTimersReading(t *testing.T) {
 	if reads.Load() != 1 || dbmFirewallObserved(p, context.Background()) != dbToolsFirewallOff {
 		t.Fatalf("the first read: %d reads, %q", reads.Load(), dbmFirewallObserved(p, context.Background()))
 	}
-	if note, action := p.dbmFirewallNote(context.Background(), true, true); note == nil || note.EN != dbmFirewallOffWords.EN || action != "" {
+	if note, action := p.dbmFirewallNote(context.Background(), true, true); note == nil || note["en"] != dbmFirewallOffWords["en"] || action != "" {
 		t.Fatal("the firewall is off, yet no note")
 	}
 	p.dbmFirewallRefresh(now.Add(30 * time.Second))
@@ -157,7 +158,7 @@ func TestDBManagerNoPlaceholderLeft(t *testing.T) {
 	for code := range codes {
 		for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
 			state := dbmStateOf(code, reader, 0, 0)
-			check("state", code, state.Words.EN, state.Words.TR)
+			check("state", code, state.Words["en"], state.Words["tr"])
 			for _, admin := range []bool{false, true} {
 				recorder := httptest.NewRecorder()
 				writeDBManagerErrorJSON(recorder, http.StatusConflict, code, 0, admin, 0)
@@ -171,22 +172,22 @@ func TestDBManagerNoPlaceholderLeft(t *testing.T) {
 	}
 	// Values given are named, in both languages.
 	state := dbmStateOf(dbmCodeTemplateChanged, dbmReaderAdmin, 0, 0, "file", "/etc/systemd/system/celikpanel-dbmanager@.service")
-	if !strings.Contains(state.Words.EN, "/etc/systemd/system/celikpanel-dbmanager@.service") || !strings.Contains(state.Words.TR, "/etc/systemd/system/celikpanel-dbmanager@.service") {
-		t.Fatalf("the file is not named: %q", state.Words.EN)
+	if !strings.Contains(state.Words["en"], "/etc/systemd/system/celikpanel-dbmanager@.service") || !strings.Contains(state.Words["tr"], "/etc/systemd/system/celikpanel-dbmanager@.service") {
+		t.Fatalf("the file is not named: %q", state.Words["en"])
 	}
 	state = dbmStateOf(dbmCodePortSite, dbmReaderAdmin, 0, 0, "site", "node.example.test")
-	if !strings.Contains(state.Words.EN, "node.example.test") || !strings.Contains(state.Words.TR, "node.example.test") {
-		t.Fatalf("the site is not named: %q", state.Words.EN)
+	if !strings.Contains(state.Words["en"], "node.example.test") || !strings.Contains(state.Words["tr"], "node.example.test") {
+		t.Fatalf("the site is not named: %q", state.Words["en"])
 	}
 	state = dbmStateOf(dbmCodeReducedByOwner, dbmReaderAdmin, 0, 0, "setting", "PrivateNetwork=no", "file", "/etc/systemd/system/celikpanel-dbmanager@.service.d/x.conf")
-	if !strings.Contains(state.Words.EN, "PrivateNetwork=no") || !strings.Contains(state.Words.TR, "x.conf") {
-		t.Fatalf("the setting is not named: %q", state.Words.EN)
+	if !strings.Contains(state.Words["en"], "PrivateNetwork=no") || !strings.Contains(state.Words["tr"], "x.conf") {
+		t.Fatalf("the setting is not named: %q", state.Words["en"])
 	}
 	if len(dbmUnnamedWords) == 0 {
 		t.Fatal("no unnamed sentences")
 	}
 	for code, words := range dbmUnnamedWords {
-		check("unnamed", code, words[0], words[1])
+		check("unnamed", code, words["en"], words["tr"])
 	}
 }
 
@@ -236,7 +237,7 @@ func TestDBManagerPartlyInstalledClosesTheDoor(t *testing.T) {
 	}
 	block := p.dbmComponentBlockFor(context.Background(), false)
 	if !block.CanTurnOn || !block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodePartlyInstalled) ||
-		block.State.Words.EN != dbmCardAdminWords[dbmCodePartlyInstalled][0] || block.State.Words.TR != dbmCardAdminWords[dbmCodePartlyInstalled][1] {
+		block.State.Words["en"] != dbmCardAdminWords[dbmCodePartlyInstalled]["en"] || block.State.Words["tr"] != dbmCardAdminWords[dbmCodePartlyInstalled]["tr"] {
 		t.Fatalf("Components for a partly installed tool: %+v", block)
 	}
 	// Nothing to turn off on a tool that is off.
@@ -273,7 +274,7 @@ func TestDBManagerUnreadableRecordFailsClosed(t *testing.T) {
 	}
 	block := p.dbmComponentBlockFor(context.Background(), false)
 	if block.CanTurnOn || block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodeRecordUnread) ||
-		block.State.Words.EN != dbmAgentAdminWords[dbmCodeRecordUnread][0] {
+		block.State.Words["en"] != dbmAgentAdminWords[dbmCodeRecordUnread]["en"] {
 		t.Fatalf("Components for an unreadable record: %+v", block)
 	}
 	admin := p.dbmToolStateFor(context.Background(), dbmReaderAdmin, p.dbmTurning(context.Background(), time.Now()))
@@ -363,10 +364,10 @@ func TestDBManagerDoorSettledLeavesPassingStatesOut(t *testing.T) {
 // server owner's to stop.
 func TestDBManagerByItselfWordsAreTrue(t *testing.T) {
 	const whenEN, whenTR = "the next time the tool is opened or turned on", "bir sonraki kez açıldığında ya da çalıştırıldığında"
-	owed := [][2]string{dbmAgentAdminWords[dbmCodeReloadFailed]}
+	owed := [][2]string{bothWords(dbmAgentAdminWords[dbmCodeReloadFailed])}
 	for _, work := range []string{"reload", "stop_sockets", "stop_instances", "something else"} {
 		state := dbmOwedState(work)
-		owed = append(owed, [2]string{state.Words.EN, state.Words.TR})
+		owed = append(owed, [2]string{state.Words["en"], state.Words["tr"]})
 		if state.Who != dbmWhoNobody {
 			t.Fatalf("%s: who %q", work, state.Who)
 		}
@@ -378,14 +379,14 @@ func TestDBManagerByItselfWordsAreTrue(t *testing.T) {
 		}
 	}
 	for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
-		for _, words := range [][2]string{dbmCardWordsOf(dbmCodeStarting, reader, 0, 0), dbmWordsOf(dbmCodeStarting, 0, reader == dbmReaderAdmin, 0)} {
+		for _, words := range [][2]string{bothWords(dbmCardWordsOf(dbmCodeStarting, reader, 0, 0)), bothWords(dbmWordsOf(dbmCodeStarting, 0, reader == dbmReaderAdmin, 0))} {
 			if !strings.Contains(words[0], "is getting ready") || strings.Contains(words[0], "panel started") ||
 				!strings.Contains(words[1], "hazırlanıyor") || strings.Contains(words[1], "başladıktan") {
 				t.Fatalf("starting (%d): %q / %q", reader, words[0], words[1])
 			}
 		}
 	}
-	for _, words := range [][2]string{dbmAgentAdminWords[dbmCodeUnitsDiffer], dbmUnnamedWords[dbmCodeUnitsDiffer]} {
+	for _, words := range [][2]string{bothWords(dbmAgentAdminWords[dbmCodeUnitsDiffer]), bothWords(dbmUnnamedWords[dbmCodeUnitsDiffer])} {
 		if !strings.Contains(words[0], "the next Open reads it again") || !strings.Contains(words[1], "bir sonraki Aç onu yeniden okur") {
 			t.Fatalf("units differ: %q / %q", words[0], words[1])
 		}
@@ -394,7 +395,7 @@ func TestDBManagerByItselfWordsAreTrue(t *testing.T) {
 		t.Fatalf("runs without its template: who %q", row.Who)
 	}
 	if state := dbmStateOf(dbmCodeRunsNoTemplate, dbmReaderAdmin, 0, 0, "unit", "celikpanel-dbmanager@4.service"); state.Who != dbmWhoOwner ||
-		!strings.Contains(state.Words.EN, "The server's owner stops it") {
+		!strings.Contains(state.Words["en"], "The server's owner stops it") {
 		t.Fatalf("%+v", state)
 	}
 }
@@ -427,7 +428,7 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 	// Fix round 2 (decision 2): a code Remove does not answer today reads the general turn-off sentence.
 	want := dbmStateOf(dbmCodeLeaseUnknown, dbmReaderAdmin, 0, 0)
 	want.Words = dbmTurnOffGeneralWords
-	if body.Code != string(dbmCodeLeaseUnknown) || body.State == nil || *body.State != want || body.Error != want.Words.EN || want.Words.TR == "" {
+	if body.Code != string(dbmCodeLeaseUnknown) || body.State == nil || !sameWords(*body.State, want) || body.Error != want.Words["en"] || want.Words["tr"] == "" {
 		t.Fatalf("refused: %+v", body)
 	}
 	// Each code the Agent's Remove answers speaks of turning off, in both languages (fix round 2, decision 2).
@@ -454,7 +455,7 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.State == nil || body.Code != string(code) {
 			t.Fatalf("%s: %d %v %+v", code, recorder.Code, err, body)
 		}
-		for i, sentence := range []string{body.State.Words.EN, body.State.Words.TR} {
+		for i, sentence := range []string{body.State.Words["en"], body.State.Words["tr"]} {
 			for _, phrase := range phrases[i] {
 				if !strings.Contains(sentence, phrase) {
 					t.Fatalf("%s (%d): %q lacks %q", code, i, sentence, phrase)
@@ -466,12 +467,12 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 				}
 			}
 		}
-		if body.Error != body.State.Words.EN {
+		if body.Error != body.State.Words["en"] {
 			t.Fatalf("%s: error %q", code, body.Error)
 		}
 	}
-	for _, words := range []dbmWordsOut{dbmTurnOffGeneralWords} {
-		if !strings.Contains(words.EN, "was not turned off") || !strings.Contains(words.TR, "kapatılmadı") || strings.Contains(words.EN, "Open") {
+	for _, words := range []languages.Words{dbmTurnOffGeneralWords} {
+		if !strings.Contains(words["en"], "was not turned off") || !strings.Contains(words["tr"], "kapatılmadı") || strings.Contains(words["en"], "Open") {
 			t.Fatalf("general: %+v", words)
 		}
 	}
@@ -656,7 +657,7 @@ func TestDBManagerComponentsKeepsEveryFindingAndSaysAFailedReading(t *testing.T)
 	block := f.panel.dbmComponentBlockFor(context.Background(), true)
 	if block.State != nil || block.Protection == nil || block.Protection.Code != string(dbmCodeReducedProt) ||
 		!slices.Equal(codes(block.Findings), []string{string(dbmCodeProtUnknown), string(dbmCodeReducedByOwner)}) ||
-		!strings.Contains(block.Findings[1].Words.EN, "BindPaths in "+drop) {
+		!strings.Contains(block.Findings[1].Words["en"], "BindPaths in "+drop) {
 		t.Fatalf("protection %+v findings %+v", block.Protection, block.Findings)
 	}
 
@@ -681,7 +682,7 @@ func TestDBManagerComponentsKeepsEveryFindingAndSaysAFailedReading(t *testing.T)
 	}
 
 	words := dbmCardAdminWords[dbmCodeStopFailed]
-	if !strings.Contains(words[0], "opens the tool's door when that succeeds") || !strings.Contains(words[1], "başarınca aracın kapısını açar") {
+	if !strings.Contains(words["en"], "opens the tool's door when that succeeds") || !strings.Contains(words["tr"], "başarınca aracın kapısını açar") {
 		t.Fatalf("stop failed: %q", words)
 	}
 }
@@ -698,7 +699,7 @@ func TestDBManagerNotOfferedEntryShowsItsOwnState(t *testing.T) {
 	services := f.panel.dbmDecorateServices(context.Background(), []ManagedServiceResponse{{ID: core.DBManagerServiceID, IsInstalled: &off}})
 	block := services[0].DBManager
 	if !services[0].NotOffered || block == nil || block.State == nil || block.State.Code != string(dbmCodeNotCarried) ||
-		block.State.Words.TR == "" || strings.Contains(block.State.Words.EN+block.State.Words.TR, "package") {
+		block.State.Words["tr"] == "" || strings.Contains(block.State.Words["en"]+block.State.Words["tr"], "package") {
 		t.Fatalf("%+v %+v", services[0], block)
 	}
 }

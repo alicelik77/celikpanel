@@ -105,10 +105,10 @@ func TestDBManagerDoorStepNeverLetsThePortIn(t *testing.T) {
 		t.Fatalf("the door's step touched the firewall: %d take-outs, applies %v", seams.takeOuts.Load(), dbmApplies(agent))
 	}
 	note, action := panel.dbmFirewallNote(context.Background(), true, true)
-	if note == nil || *note != dbmFirewallLetInWords || action != dbmFirewallActionLetIn {
+	if note == nil || !sameWords(note, dbmFirewallLetInWords) || action != dbmFirewallActionLetIn {
 		t.Fatalf("the note beside ready: %+v %q (the reading %q, the door %+v)", note, action, dbmFirewallObserved(panel, context.Background()), panel.dbManagerListenerView())
 	}
-	if !strings.Contains(dbmFirewallLetInWords.EN, "Press 'Let port 1925 in'.") || !strings.Contains(dbmFirewallLetInWords.TR, "'1925 portuna izin ver' düğmesine basın.") {
+	if !strings.Contains(dbmFirewallLetInWords["en"], "Press 'Let port 1925 in'.") || !strings.Contains(dbmFirewallLetInWords["tr"], "'1925 portuna izin ver' düğmesine basın.") {
 		t.Fatal("the note does not name its action")
 	}
 	if note, action := panel.dbmFirewallNote(context.Background(), false, true); note != nil || action != "" {
@@ -164,10 +164,10 @@ func TestDBManagerDoorStepTakesOutOnlyTheOnePort(t *testing.T) {
 		t.Fatalf("another rule differing: %d take-outs, applies %v", seams.takeOuts.Load(), dbmApplies(agent))
 	}
 	note, action := panel.dbmFirewallNote(context.Background(), true, true)
-	if note == nil || *note != dbmFirewallLeftInWords || action != dbmFirewallActionPage {
+	if note == nil || !sameWords(note, dbmFirewallLeftInWords) || action != dbmFirewallActionPage {
 		t.Fatalf("the note for a closed door with 1925 left in: %+v %q", note, action)
 	}
-	if !strings.Contains(note.EN, "Firewall page") || !strings.Contains(note.TR, "Güvenlik duvarı sayfasında") {
+	if !strings.Contains(note["en"], "Firewall page") || !strings.Contains(note["tr"], "Güvenlik duvarı sayfasında") {
 		t.Fatal("the note does not name the Firewall page")
 	}
 	// A starting door is not "closed": no note.
@@ -221,7 +221,7 @@ func TestDBManagerDoorStepRetryIsBounded(t *testing.T) {
 	}
 	panel.dbmFirewallSaw(dbToolsFirewallApplied, time.Now())
 	note, action := panel.dbmFirewallNote(context.Background(), true, true)
-	if note == nil || *note != dbmFirewallLeftInTriedWords || action != dbmFirewallActionPage {
+	if note == nil || !sameWords(note, dbmFirewallLeftInTriedWords) || action != dbmFirewallActionPage {
 		t.Fatalf("the note after the tries were used up: %+v %q", note, action)
 	}
 	// A new change of the door: a new count, and this time it works.
@@ -331,7 +331,7 @@ func TestDBManagerFirewallNoteAndActionAreTheAdministrators(t *testing.T) {
 	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallNotApplied)
 	b.setListener(dbmListenerListening, "", "")
 	_, admin := b.cardList(t, doorAdminID)
-	if admin.Tool.FirewallNote == nil || *admin.Tool.FirewallNote != dbmFirewallLetInWords || admin.Tool.FirewallAction != dbmFirewallActionLetIn ||
+	if admin.Tool.FirewallNote == nil || !sameWords(admin.Tool.FirewallNote, dbmFirewallLetInWords) || admin.Tool.FirewallAction != dbmFirewallActionLetIn ||
 		!admin.Tool.Listening || admin.Tool.State != nil {
 		t.Fatalf("the administrator's card: %+v", admin.Tool)
 	}
@@ -508,18 +508,18 @@ func TestDBManagerComponentsSaysWhatTheDropInReadingSkipped(t *testing.T) {
 	}
 	for i, path := range []string{unread, crowded} {
 		finding := block.Findings[i]
-		if finding.Who != dbmWhoOwner || finding.Kind != dbmKindUnknown || !strings.Contains(finding.Words.EN, path) || !strings.Contains(finding.Words.TR, path) {
+		if finding.Who != dbmWhoOwner || finding.Kind != dbmKindUnknown || !strings.Contains(finding.Words["en"], path) || !strings.Contains(finding.Words["tr"], path) {
 			t.Fatalf("%d: %+v", i, finding)
 		}
 	}
-	if !strings.Contains(block.Findings[1].Words.EN, "more settings than the panel reads here") || !strings.Contains(block.Findings[1].Words.TR, "panelin burada okuduğundan daha çok ayar") {
+	if !strings.Contains(block.Findings[1].Words["en"], "more settings than the panel reads here") || !strings.Contains(block.Findings[1].Words["tr"], "panelin burada okuduğundan daha çok ayar") {
 		t.Fatalf("more: %+v", block.Findings[1].Words)
 	}
 	for _, code := range []dbmCode{dbmCodeSettingUnread, dbmCodeSettingsMore} {
 		if dbmShownCode(code, false) != dbmCodeNotAvailable {
 			t.Fatalf("%s reaches a customer", code)
 		}
-		if unnamed := dbmStateOf(code, dbmReaderAdmin, 0, 0); strings.Contains(unnamed.Words.EN, "{") || strings.Contains(unnamed.Words.TR, "{") {
+		if unnamed := dbmStateOf(code, dbmReaderAdmin, 0, 0); strings.Contains(unnamed.Words["en"], "{") || strings.Contains(unnamed.Words["tr"], "{") {
 			t.Fatalf("%s without its path: %+v", code, unnamed.Words)
 		}
 	}
@@ -546,7 +546,7 @@ func TestDBManagerOwnersFileStandsInTheToolsPlace(t *testing.T) {
 
 	block := p.dbmComponentBlockFor(ctx, false)
 	if block.CanTurnOn || !block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodeOwnerFile) || block.State.Who != dbmWhoOwner ||
-		!strings.Contains(block.State.Words.EN, ownerFile) || !strings.Contains(block.State.Words.TR, ownerFile) {
+		!strings.Contains(block.State.Words["en"], ownerFile) || !strings.Contains(block.State.Words["tr"], ownerFile) {
 		t.Fatalf("Components with the owner's file: %+v", block)
 	}
 	for _, finding := range block.Findings {
@@ -555,12 +555,12 @@ func TestDBManagerOwnersFileStandsInTheToolsPlace(t *testing.T) {
 		}
 	}
 	admin := p.dbmCardToolFor(ctx, dbmReaderAdmin, time.Now())
-	if admin.CanTurnOn || admin.State == nil || admin.State.Code != string(dbmCodeOwnerFile) || admin.State.Who != dbmWhoOwner || *admin.State != *block.State {
+	if admin.CanTurnOn || admin.State == nil || admin.State.Code != string(dbmCodeOwnerFile) || admin.State.Who != dbmWhoOwner || !sameWords(*admin.State, *block.State) {
 		t.Fatalf("the card with the owner's file: %+v", admin)
 	}
 	customer := p.dbmCardToolFor(ctx, dbmReaderCustomer, time.Now())
 	if customer.CanTurnOn || customer.State == nil || customer.State.Code != string(dbmCodeNotAvailable) ||
-		strings.Contains(customer.State.Words.EN, ownerFile) {
+		strings.Contains(customer.State.Words["en"], ownerFile) {
 		t.Fatalf("the customer: %+v", customer)
 	}
 	// A failed read keeps the known file (D-024).

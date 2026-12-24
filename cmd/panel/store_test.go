@@ -107,7 +107,7 @@ func TestStoreMethodPathLocaleAndOwnershipAreStrict(t *testing.T) {
 		{name: "method", method: http.MethodPost, path: "/api/v1/store", id: storeAdminID, role: roleAdmin, want: http.StatusMethodNotAllowed},
 		{name: "trailing slash", method: http.MethodGet, path: "/api/v1/store/", id: storeAdminID, role: roleAdmin, want: http.StatusNotFound},
 		{name: "extra segment", method: http.MethodGet, path: "/api/v1/store/app_installer/extra", id: storeAdminID, role: roleAdmin, want: http.StatusNotFound},
-		{name: "locale", method: http.MethodGet, path: "/api/v1/store?locale=de", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
+		{name: "locale", method: http.MethodGet, path: "/api/v1/store?locale=xx", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
 		{name: "unknown query", method: http.MethodGet, path: "/api/v1/store?debug=1", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
 		{name: "duplicate locale", method: http.MethodGet, path: "/api/v1/store?locale=en&locale=tr", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
 		{name: "duplicate subscription", method: http.MethodGet, path: "/api/v1/store?subscription_id=201&subscription_id=202", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
