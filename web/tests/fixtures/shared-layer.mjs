@@ -221,6 +221,8 @@ export const securityEmergencyURL = compileSource('lib/securityEmergency.ts', un
 // 19 Dec 2026 (D-055's amendment): what removing the mail server deletes, shared by the
 // Components removal dialog and the first setup's offer (no imports of its own).
 export const mailServerRemovalURL = compileSource('lib/mailServerRemoval.ts', unexpected('lib/mailServerRemoval.ts'));
+// 24 Dec 2026: the sentences of an SPF record the panel does not complete (its card and mail health).
+export const spfProblemURL = compileSource('lib/spfProblem.ts', unexpected('lib/spfProblem.ts'));
 // alpha.123: the server-side remove-together operation, followed by the removal window.
 export const removalOperationURL = compileSource('lib/removalOperation.ts', unexpected('lib/removalOperation.ts'));
 // alpha.124: what a component needs, read by the install window.
@@ -379,6 +381,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/securityEmergency': securityEmergencyURL,
     '/lib/removalOperation': removalOperationURL,
     '/lib/mailServerRemoval': mailServerRemovalURL,
+    '/lib/spfProblem': spfProblemURL,
     '/lib/installPlan': installPlanURL,
     '/lib/componentOperationGuidance': componentOperationGuidanceURL,
     '/lib/confirmAction': confirmActionURL,

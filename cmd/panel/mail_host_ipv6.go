@@ -338,7 +338,7 @@ func (p *Panel) handleServerSetupMailAddresses(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var report mailHealthReport
-	if err := p.mailAddressReport(ctx, &report, mh, "", ""); err != nil {
+	if err := p.mailAddressReport(ctx, &report, mh); err != nil {
 		writeServerError(w, err)
 		return
 	}

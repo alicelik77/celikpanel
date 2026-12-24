@@ -281,12 +281,17 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 	defer func() {
 		end()
 		<-served
+		m.lost = m.lost || bridge.Lost()
 		p.noteMailEngineRun(req.RunID, false)
 		// A run that ended without taking its lock back.
 		if len(m.locks.all()) > 0 {
 			clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 			defer cancel()
-			if err := m.unlock(clean); err != nil {
+			err := m.renew(clean)
+			if err == nil {
+				err = m.unlock(clean)
+			}
+			if err != nil {
 				log.Printf("[mail-remote] a lock of store #%d stays until the next run: %s", m.store.ID, mailRemoteFailureOf(err).code)
 			}
 		}

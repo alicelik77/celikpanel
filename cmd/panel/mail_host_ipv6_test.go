@@ -80,7 +80,7 @@ func TestThePanelAddsTheMissingAAAAOnce(t *testing.T) {
 		t.Fatalf("audit lines = %d", n)
 	}
 	var report mailHealthReport
-	if err := f.p.mailAddressReport(context.Background(), &report, f.agent.mailHealth, "", ""); err != nil {
+	if err := f.p.mailAddressReport(context.Background(), &report, f.agent.mailHealth); err != nil {
 		t.Fatal(err)
 	}
 	if report.HostAdded == nil || report.HostAdded.Content != mailHostIPv6ForTest || report.HostRecords[0].State != mailHostRecordPending {

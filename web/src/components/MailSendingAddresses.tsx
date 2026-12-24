@@ -7,6 +7,7 @@ import { refreshRemote } from '../lib/remote';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { Link } from '../router';
 import { ConnectionDetails, type ConnectionRow } from './ConnectionDetails';
+import { spfProblemText } from '../lib/spfProblem';
 import { Button } from './ui';
 
 // What is wrong with the addresses this server's mail leaves from (23 Dec
@@ -37,11 +38,17 @@ export interface MailHostRecord {
     can_add?: boolean;
 }
 
+// The domain's SPF record does not let every address of this server send.
 export interface SPFMissesIPv6 {
     name: string;
+    /** The addresses it lacks. */
     ip: string;
     current: string;
+    /** The completed record; empty when the owner has to look at it (problem). */
     suggested: string;
+    problem?: string;
+    /** The terms this server needs in the record. */
+    needs?: string;
 }
 
 interface Props {
@@ -191,16 +198,19 @@ function SPFProblem({ spf }: { spf: SPFMissesIPv6 }) {
     const { t } = useI18n();
     return (
         <Problem id="spf">
-            <p className="max-w-[75ch] [overflow-wrap:anywhere]">{t('mail.addr.spf', { ip: spf.ip, name: spf.name })}</p>
-            <p className="max-w-[75ch] text-fg-muted">{t('mail.addr.spfNext')}</p>
+            {spf.problem ? <p className="max-w-[75ch] [overflow-wrap:anywhere]">{t(spfProblemText(spf.problem), { name: spf.name, ips: spf.ip })}</p> : <>
+                <p className="max-w-[75ch] [overflow-wrap:anywhere]">{t('mail.addr.spf', { ip: spf.ip, name: spf.name })}</p>
+                <p className="max-w-[75ch] text-fg-muted">{t('mail.addr.spfNext')}</p>
+            </>}
             <ConnectionDetails
                 title={t('mail.addr.spfTitle')}
                 data-mail-spf-ipv6=""
                 rows={[
                     { id: 'name', label: t('mail.addr.row.name'), values: [{ text: spf.name, copyName: t('mail.addr.row.name') }] },
                     { id: 'type', label: t('mail.addr.row.type'), words: 'TXT' },
-                    { id: 'now', label: t('mail.addr.row.now'), words: <code className="font-mono text-xs [overflow-wrap:anywhere]">{spf.current}</code> },
-                    { id: 'value', label: t('mail.addr.row.newValue'), values: [{ text: spf.suggested, copyName: t('mail.addr.row.newValue') }] },
+                    { id: 'now', label: t('mail.addr.row.now'), words: <code className="whitespace-pre-line font-mono text-xs [overflow-wrap:anywhere]">{spf.current}</code> },
+                    ...(spf.suggested ? [{ id: 'value', label: t('mail.addr.row.newValue'), values: [{ text: spf.suggested, copyName: t('mail.addr.row.newValue') }] }] : []),
+                    ...(!spf.suggested && spf.needs ? [{ id: 'needs', label: t('mailauth.value.needs'), values: [{ text: spf.needs, copyName: t('mailauth.value.needs') }] }] : []),
                 ]}
             />
         </Problem>

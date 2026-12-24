@@ -42,8 +42,22 @@ type mailAuthRecord struct {
 	// either lookup), missing (nowhere), no_key (DKIM only), no_zone.
 	// Durum: ok (canlı DNS eşleşiyor), pending (zone'umuzda var, canlı
 	// DNS'te görünmüyor), missing (hiçbir yerde yok), no_key (yalnız DKIM),
-	// no_zone.
+	// no_zone. SPF alone: incomplete (a policy without an address of this
+	// server; New completes it) and review (Problem: the owner looks at it).
 	Status string `json:"status"`
+	// Current: the policy (or policies) the status is about. New: what the
+	// button writes; empty when there is nothing to change or it must not
+	// write. Problem: why not (mailPolicy*, spf*); Needs: the terms this
+	// server needs in the record; Missing: its addresses that lack them.
+	Current []string `json:"current,omitempty"`
+	New     string   `json:"new,omitempty"`
+	Problem string   `json:"problem,omitempty"`
+	Needs   string   `json:"needs,omitempty"`
+	Missing []string `json:"missing,omitempty"`
+	// Policy and Choices (DMARC): the policy there is, and the record the
+	// button writes for each one that can be chosen.
+	Policy  string            `json:"policy,omitempty"`
+	Choices map[string]string `json:"choices,omitempty"`
 }
 
 type mailAuthStatus struct {
@@ -107,21 +121,6 @@ func dkimRecommended(publicKeyB64 string) string {
 	return "v=DKIM1; k=rsa; p=" + publicKeyB64
 }
 
-// zoneTXT returns the concatenated TXT value stored in our PowerDNS zone for
-// a record name (quotes stripped, segments joined), or "" when absent.
-// zoneTXT, bir kayıt adı için PowerDNS zone'umuzda saklanan birleştirilmiş
-// TXT değerini döndürür (tırnaklar soyulur, parçalar birleştirilir); yoksa "".
-func (p *Panel) zoneTXT(ctx context.Context, zoneID int, name string) string {
-	var content string
-	err := p.db.GetDB().QueryRowContext(ctx,
-		`SELECT content FROM pdns_records WHERE domain_id = ? AND type = 'TXT' AND name = ? AND disabled = 0 LIMIT 1`,
-		zoneID, name).Scan(&content)
-	if err != nil {
-		return ""
-	}
-	return joinTXTSegments(content)
-}
-
 // joinTXTSegments turns `"abc" "def"` (PowerDNS TXT storage format) into
 // `abcdef`; unquoted content passes through unchanged.
 // joinTXTSegments, `"abc" "def"` (PowerDNS TXT saklama biçimi) girdisini
@@ -166,7 +165,9 @@ func splitTXTContent(value string) string {
 // kendisinin başarısız olduğu anlamına gelir (çevrimdışı geliştirme kutusu,
 // NXDOMAIN, .local adları) — "kayıt yok" ile karıştırılmadan dürüstçe
 // bildirilir.
-func liveTXT(ctx context.Context, name, prefix string) (value string, resolved bool) {
+//
+// The values are the name's records of one mail policy family (mailTXT*).
+func liveTXT(ctx context.Context, name, family string) (values []string, resolved bool) {
 	// alpha.127: the lookups of one screen run at the same time; a resolver
 	// that has not answered in 2 s is not waited for longer.
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -174,14 +175,14 @@ func liveTXT(ctx context.Context, name, prefix string) (value string, resolved b
 
 	txts, err := net.DefaultResolver.LookupTXT(ctx, name)
 	if err != nil {
-		return "", false
+		return nil, false
 	}
 	for _, txt := range txts {
-		if strings.HasPrefix(txt, prefix) {
-			return txt, true
+		if mailTXTFamily(txt) == family {
+			values = append(values, txt)
 		}
 	}
-	return "", true
+	return values, true
 }
 
 // The card's two lookups; tests replace them.
@@ -286,11 +287,15 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 	} else if mode != setupDNSModeLocal {
 		st.ZoneExists = false
 	}
-	desiredTXT := func(name, prefix string) string {
-		if mode == setupDNSModeExisting {
-			return remoteMailDesiredTXT(remoteRecords, name, prefix)
+	// The enabled TXT records at a name in the zone the panel writes.
+	zoneTXT := func(name string) ([]string, error) {
+		switch {
+		case !st.ZoneExists:
+			return nil, nil
+		case mode == setupDNSModeExisting:
+			return remoteTXTContents(remoteRecords, name), nil
 		}
-		return p.zoneTXT(ctx, zoneID, name)
+		return p.zoneTXTContents(ctx, zoneID, name)
 	}
 
 	// The three public lookups run beside the Agent's DKIM read (alpha.127);
@@ -299,10 +304,10 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 	dkimName := dkimSelector + "._domainkey." + domain
 	dmarcName := "_dmarc." + domain
 	type liveAnswer struct {
-		value    string
+		values   []string
 		resolved bool
 	}
-	lookups := [3][2]string{{domain, "v=spf1"}, {dkimName, "v=DKIM1"}, {dmarcName, "v=DMARC1"}}
+	lookups := [3][2]string{{domain, mailTXTSPF}, {dkimName, mailTXTDKIM}, {dmarcName, mailTXTDMARC}}
 	var liveAnswers [3]liveAnswer
 	var liveWG sync.WaitGroup
 	for i := range lookups {
@@ -310,9 +315,17 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 		go func() {
 			defer liveWG.Done()
 			v, ok := mailAuthLiveTXT(ctx, lookups[i][0], lookups[i][1])
-			liveAnswers[i] = liveAnswer{value: v, resolved: ok}
+			liveAnswers[i] = liveAnswer{values: v, resolved: ok}
 		}()
 	}
+	// Which addresses mail leaves from; without an answer a record that is
+	// there is not called incomplete (mail health says it could not check).
+	var mailServer transport.MailHealthResponse
+	liveWG.Add(1)
+	go func() {
+		defer liveWG.Done()
+		mailServer, _ = p.mailServerFacts(ctx)
+	}()
 
 	// DKIM key state from the agent (never creates a key on GET).
 	// DKIM anahtar durumu agent'tan (GET'te asla anahtar oluşturmaz).
@@ -327,63 +340,61 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 	st.SigningInstalled = dkimSt.SigningInstalled
 	st.DKIMSigned = dkimSt.Signed
 
-	// SPF
-	st.SPF.Name = domain
-	st.SPF.Recommended = spfRecommended()
-	if st.ZoneExists {
-		st.SPF.ZoneValue = desiredTXT(domain, "v=spf1")
+	// SPF: the judgement the mail health line uses (mail_spf.go).
+	spfZone, err := zoneTXT(domain)
+	if err != nil {
+		writeServerError(w, err)
+		return
 	}
-	st.SPF.DNSValue, st.SPF.Resolved = liveAnswers[0].value, liveAnswers[0].resolved
-	st.SPF.Status = deriveStatus(st.SPF.Recommended, st.SPF.ZoneValue, st.SPF.DNSValue, st.SPF.Resolved)
+	spf, err := p.mailSPF(ctx, domain, mode, zoneID, remoteRecords, spfZone, liveAnswers[0].values, mailServer)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	st.SPF = mailAuthRecord{Name: domain, Status: spf.Status, Resolved: liveAnswers[0].resolved,
+		DNSValue: firstOf(liveAnswers[0].values), ZoneValue: firstOf(mailPolicies(spfZone, mailTXTSPF)),
+		Current: spf.Current, New: spf.New, Problem: spf.Problem, Needs: spf.Needs, Missing: spf.Missing}
+	st.SPF.Recommended = firstNonEmpty(st.SPF.New, firstOf(st.SPF.Current))
 
 	// DKIM
 	st.DKIM.Name = dkimName
 	if dkimSt.HasKey {
 		st.DKIM.Recommended = dkimRecommended(dkimSt.PublicKeyB64)
-		if st.ZoneExists {
-			st.DKIM.ZoneValue = desiredTXT(dkimName, "v=DKIM1")
+		contents, err := zoneTXT(dkimName)
+		if err != nil {
+			writeServerError(w, err)
+			return
 		}
-		st.DKIM.DNSValue, st.DKIM.Resolved = liveAnswers[1].value, liveAnswers[1].resolved
+		st.DKIM.ZoneValue = firstOf(mailPolicies(contents, mailTXTDKIM))
+		st.DKIM.DNSValue, st.DKIM.Resolved = firstOf(liveAnswers[1].values), liveAnswers[1].resolved
+		if slices.Contains(liveAnswers[1].values, st.DKIM.Recommended) {
+			st.DKIM.DNSValue = st.DKIM.Recommended
+		}
+		// The same rule the button's address keeps: another record is the
+		// owner's (mailTXTWrite.target).
+		index, targetErr := mailTXTWrite{Name: dkimName, Family: mailTXTDKIM, Value: st.DKIM.Recommended}.target(contents)
+		st.DKIMOwnerRecord = errors.Is(targetErr, errMailTXTOwners)
+		if index >= 0 {
+			st.DKIM.ZoneValue = st.DKIM.Recommended
+		}
 		st.DKIM.Status = deriveStatus(st.DKIM.Recommended, st.DKIM.ZoneValue, st.DKIM.DNSValue, st.DKIM.Resolved)
-		if mode == setupDNSModeLocal && st.ZoneExists {
-			values, err := p.zoneTXTValues(ctx, zoneID, dkimName)
-			if err != nil {
-				writeServerError(w, err)
-				return
-			}
-			st.DKIMOwnerRecord = len(values) > 0 && !slices.Contains(values, st.DKIM.Recommended)
-			if slices.Contains(values, st.DKIM.Recommended) {
-				st.DKIM.ZoneValue = st.DKIM.Recommended
-				st.DKIM.Status = deriveStatus(st.DKIM.Recommended, st.DKIM.ZoneValue, st.DKIM.DNSValue, st.DKIM.Resolved)
-			}
-		}
 	} else {
 		st.DKIM.Status = "no_key"
 	}
 
-	// DMARC (compare only the prefix we manage; rua etc. may be customised)
-	// DMARC (yalnızca yönettiğimiz kayıt; rua vb. özelleştirilmiş olabilir)
-	st.DMARC.Name = dmarcName
-	st.DMARC.Recommended = dmarcRecommended(domain, "none")
-	if st.ZoneExists {
-		st.DMARC.ZoneValue = desiredTXT(dmarcName, "v=DMARC1")
+	// DMARC: the policy is the owner's choice; any valid record counts.
+	// DMARC: politika sahibinin seçimidir; geçerli herhangi bir kayıt sayılır.
+	dmarcZone, err := zoneTXT(dmarcName)
+	if err != nil {
+		writeServerError(w, err)
+		return
 	}
-	st.DMARC.DNSValue, st.DMARC.Resolved = liveAnswers[2].value, liveAnswers[2].resolved
-	// Any valid DMARC record counts: the policy is the owner's choice.
-	// Geçerli herhangi bir DMARC kaydı sayılır: politika sahibinin seçimidir.
-	switch {
-	case st.DMARC.Resolved && strings.HasPrefix(st.DMARC.DNSValue, "v=DMARC1"):
-		st.DMARC.Status = "ok"
-	case strings.HasPrefix(st.DMARC.ZoneValue, "v=DMARC1"):
-		st.DMARC.Status = "pending"
-	default:
-		st.DMARC.Status = "missing"
-	}
+	st.DMARC = mailDMARCRecord(domain, mailPolicies(dmarcZone, mailTXTDMARC), liveAnswers[2].values, liveAnswers[2].resolved)
 
 	// Only a zone this server keeps is asked of this server's own DNS.
 	if mode == setupDNSModeLocal && st.ZoneExists {
 		// Each record is asked at the same time (alpha.127).
-		spfWant, dkimWant := st.SPF.Recommended, st.DKIM.Recommended
+		spfWant, dkimWant := st.SPF.ZoneValue, st.DKIM.Recommended
 		var servedWG sync.WaitGroup
 		for _, served := range []struct {
 			record  *mailAuthRecord
@@ -391,7 +402,7 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 		}{
 			{&st.SPF, func(value string) bool { return value == spfWant }},
 			{&st.DKIM, func(value string) bool { return value == dkimWant }},
-			{&st.DMARC, func(value string) bool { return strings.HasPrefix(value, "v=DMARC1") }},
+			{&st.DMARC, func(value string) bool { return mailTXTFamily(value) == mailTXTDMARC }},
 		} {
 			servedWG.Add(1)
 			go func() {
@@ -406,6 +417,89 @@ func (p *Panel) handleMailAuthStatus(w http.ResponseWriter, r *http.Request, dom
 		st.RequiredRecords = externalMailDNSRecords(domain, serverPrimaryIP(), serverPrimaryIPv6(), st)
 	}
 	json.NewEncoder(w).Encode(st)
+}
+
+func firstOf(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
+}
+
+// mailSPF is the state of the domain's SPF record, for the card, its button
+// and the mail health line. zone holds the enabled TXT records at the
+// domain's name in the zone the panel writes, live the SPF records public
+// DNS answers.
+func (p *Panel) mailSPF(ctx context.Context, domain, mode string, zoneID int, remote []DNSRecord, zone, live []string, mailServer transport.MailHealthResponse) (mailSPFState, error) {
+	senders, err := p.spfSenders(ctx, mailServer)
+	if err != nil {
+		return mailSPFState{}, err
+	}
+	records := remote
+	if zoneID > 0 {
+		if records, err = p.localZoneRecords(ctx, zoneID); err != nil {
+			return mailSPFState{}, err
+		}
+	}
+	// A record that waits for slow public DNS is not judged, never refused.
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	lookups := setupProviderRecordResolvers()
+	if len(records) > 0 {
+		lookups = append([]setupProviderRecordLookup{recordsLookup(domain, records)}, lookups...)
+	}
+	question := mailSPFQuestion{Domain: domain, MailHost: mailServer.Myhostname, Live: live, Zone: mailPolicies(zone, mailTXTSPF),
+		ZoneKept: mode == setupDNSModeLocal || mode == setupDNSModeExisting,
+		Senders:  senders, Lookups: lookups}
+	return question.state(ctx), nil
+}
+
+// mailDMARCRecord is the DMARC part of the card.
+func mailDMARCRecord(domain string, zone, live []string, resolved bool) mailAuthRecord {
+	record := mailAuthRecord{Name: "_dmarc." + domain, Resolved: resolved, DNSValue: firstOf(live), ZoneValue: firstOf(zone), Current: zone}
+	if len(zone) == 0 {
+		record.Current = live
+	}
+	switch {
+	case len(live) > 0:
+		record.Status = "ok"
+	case len(zone) > 0:
+		record.Status = "pending"
+	default:
+		record.Status = "missing"
+	}
+	record.Policy = dmarcPolicyOf(firstOf(record.Current))
+	record.Recommended = firstNonEmpty(firstOf(record.Current), dmarcRecommended(domain, "none"))
+	record.Choices = map[string]string{}
+	for _, policy := range dmarcPolicies {
+		value, problem := dmarcToWrite(domain, zone, policy)
+		if problem != "" {
+			record.Problem, record.Choices = problem, nil
+			break
+		}
+		record.Choices[policy] = value
+	}
+	return record
+}
+
+// dmarcToWrite is the DMARC record with the chosen policy, made from the one
+// in the zone; or why it cannot be made. No choice keeps the policy there is.
+func dmarcToWrite(domain string, zone []string, policy string) (value, problem string) {
+	switch {
+	case len(zone) == 0:
+		return dmarcRecommended(domain, policy), ""
+	case len(zone) > 1:
+		return "", mailPolicySeveral
+	case !mailPolicyReadable(zone[0]):
+		return "", mailPolicyUnreadable
+	case !stringIn(policy, dmarcPolicies...):
+		return zone[0], ""
+	}
+	value, ok := dmarcWithPolicy(zone[0], policy)
+	if !ok {
+		return "", mailPolicyUnreadable
+	}
+	return value, ""
 }
 
 // handleMailAuthDKIM generates (or reuses) the DKIM key pair via the agent.
@@ -538,7 +632,10 @@ func (p *Panel) ensureZone(ctx context.Context, domain string) (int, error) {
 	return zoneID, nil
 }
 
-// upsertTXT replaces (or inserts) the TXT record for a name in the zone.
+// upsertTXT makes value the TXT record of a name, whatever TXT was there. It
+// is for a name whose only TXT record is CelikPanel's: the first setup writes
+// the DKIM record of the key it has just made with it. A name the owner's
+// records share is written with saveMailTXT (mail_txt_policy.go).
 // upsertTXT, zone'daki bir ad için TXT kaydını değiştirir (ya da ekler).
 func (p *Panel) upsertTXT(ctx context.Context, zoneID int, name, value string) error {
 	content := splitTXTContent(value)
@@ -597,18 +694,85 @@ func (p *Panel) handleMailAuthApply(w http.ResponseWriter, r *http.Request, doma
 	var req struct {
 		Record      string `json:"record"` // spf | dkim | dmarc
 		DMARCPolicy string `json:"dmarc_policy,omitempty"`
+		// Value: the record the card showed before the press. When it is not
+		// what would be written now, nothing is written.
+		Value string `json:"value,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	var name, value string
+	if !stringIn(req.Record, "spf", "dkim", "dmarc") {
+		writeClientError(w, http.StatusBadRequest, "record must be spf, dkim or dmarc")
+		return
+	}
+	// A subdomain's records go into its parent's zone (30 Oct 2026; this
+	// used to create a separate zone for the subdomain).
+	var zoneID int
+	var zoneName string
+	var remote []DNSRecord
+	found := false
+	if mode == setupDNSModeExisting {
+		if remote, err = p.remoteDomainDNSRecords(r.Context(), domain); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			writeRemoteDNSUnavailable(w)
+			return
+		}
+	} else if zoneID, zoneName, found, err = p.mailAuthZone(r.Context(), domain); err != nil {
+		writeServerError(w, err)
+		return
+	}
+	// contents: the enabled TXT records at the name the button writes.
+	contents := func(name string) ([]string, error) {
+		switch {
+		case mode == setupDNSModeExisting:
+			return remoteTXTContents(remote, name), nil
+		case !found:
+			return nil, nil
+		}
+		return p.zoneTXTContents(r.Context(), zoneID, name)
+	}
+
+	var write mailTXTWrite
 	switch req.Record {
 	case "spf":
-		name, value = domain, spfRecommended()
+		zone, err := contents(domain)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		policies := mailPolicies(zone, mailTXTSPF)
+		var mailServer transport.MailHealthResponse
+		if len(policies) > 0 {
+			// What the policy lacks is told from the addresses mail leaves from.
+			if mailServer, err = p.mailServerFacts(r.Context()); err != nil {
+				writeAgentError(w, err, "mail health")
+				return
+			}
+		}
+		state, err := p.mailSPF(r.Context(), domain, mode, zoneID, remote, zone, nil, mailServer)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		if state.Status == mailSPFReview {
+			writeMailRecordReview(w, state.Problem)
+			return
+		}
+		write = mailTXTWrite{Name: domain, Family: mailTXTSPF, Old: firstOf(policies), Value: firstNonEmpty(state.New, firstOf(policies))}
 	case "dmarc":
-		name, value = "_dmarc."+domain, dmarcRecommended(domain, req.DMARCPolicy)
+		zone, err := contents("_dmarc." + domain)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		policies := mailPolicies(zone, mailTXTDMARC)
+		value, problem := dmarcToWrite(domain, policies, req.DMARCPolicy)
+		if problem != "" {
+			writeMailRecordReview(w, problem)
+			return
+		}
+		write = mailTXTWrite{Name: "_dmarc." + domain, Family: mailTXTDMARC, Old: firstOf(policies), Value: value}
 	case "dkim":
 		var st transport.DKIMStatusResponse
 		if err := p.callAgentContext(r.Context(), "Agent.GetDKIMStatus",
@@ -620,9 +784,10 @@ func (p *Panel) handleMailAuthApply(w http.ResponseWriter, r *http.Request, doma
 			writeClientError(w, http.StatusConflict, "generate the DKIM key first")
 			return
 		}
-		name, value = dkimSelector+"._domainkey."+domain, dkimRecommended(st.PublicKeyB64)
-	default:
-		writeClientError(w, http.StatusBadRequest, "record must be spf, dkim or dmarc")
+		write = mailTXTWrite{Name: dkimSelector + "._domainkey." + domain, Family: mailTXTDKIM, Value: dkimRecommended(st.PublicKeyB64)}
+	}
+	if req.Value != "" && req.Value != write.Value {
+		writeMailTXTRefused(w, errMailTXTChanged)
 		return
 	}
 
@@ -632,24 +797,15 @@ func (p *Panel) handleMailAuthApply(w http.ResponseWriter, r *http.Request, doma
 			writeCodedError(w, http.StatusConflict, "REMOTE_DNS_MAIL_ADDRESS_REQUIRED", "the mail server address must be known before publishing mail records", "")
 			return
 		}
-		records := externalMailDNSRecords(domain, ipv4, ipv6, mailAuthStatus{})
-		records = append(records, DNSRecord{Name: name, Type: "TXT", Content: value, TTL: 3600})
-		if err := p.remoteDNSMailRecords(r.Context(), domain, records); err != nil {
+		if err := p.remoteDNSMailRecords(r.Context(), domain, externalMailDNSRecords(domain, ipv4, ipv6, mailAuthStatus{}), write); err != nil {
 			if errors.Is(err, errRemoteDNSMailConflict) {
 				writeCodedError(w, http.StatusConflict, "REMOTE_DNS_MAIL_RECORD_CONFLICT", "existing mail routing records differ; review them in DNS before enabling this mail destination", "")
-			} else {
+			} else if !writeMailTXTRefused(w, err) {
 				writeRemoteDNSUnavailable(w)
 			}
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "name": name, "value": value})
-		return
-	}
-	// A subdomain's records go into its parent's zone (30 Oct 2026; this
-	// used to create a separate zone for the subdomain).
-	zoneID, zoneName, found, err := p.mailAuthZone(r.Context(), domain)
-	if err != nil {
-		writeServerError(w, err)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "name": write.Name, "value": write.Value})
 		return
 	}
 	if !found {
@@ -660,8 +816,10 @@ func (p *Panel) handleMailAuthApply(w http.ResponseWriter, r *http.Request, doma
 			return
 		}
 	}
-	if err := p.upsertTXT(r.Context(), zoneID, name, value); err != nil {
-		writeServerError(w, err)
+	if err := p.saveMailTXT(r.Context(), zoneID, write); err != nil {
+		if !writeMailTXTRefused(w, err) {
+			writeServerError(w, err)
+		}
 		return
 	}
 
@@ -670,8 +828,28 @@ func (p *Panel) handleMailAuthApply(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	if err := json.NewEncoder(w).Encode(map[string]any{
-		"success": true, "name": name, "value": value, "publication": publication,
+		"success": true, "name": write.Name, "value": write.Value, "publication": publication,
 	}); err != nil {
 		log.Printf("encode mail authentication result for %s: %v", domain, err)
 	}
+}
+
+// writeMailRecordReview: the record that is there cannot be completed safely;
+// the card shows it, what this server needs in it, and who changes it.
+func writeMailRecordReview(w http.ResponseWriter, problem string) {
+	writeCodedError(w, http.StatusConflict, "MAIL_RECORD_REVIEW", "Nothing was changed: the record that is there cannot be completed safely ("+problem+"). Look at it in the DNS records.", "")
+}
+
+// writeMailTXTRefused answers a write that found somebody else's record or a
+// changed one; false for any other error.
+func writeMailTXTRefused(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, errMailTXTOwners):
+		writeCodedError(w, http.StatusConflict, "MAIL_RECORD_OWNERS", "Nothing was changed: a different DKIM record is at this name and is kept. Remove it in the DNS records if it is not needed, then add this one.", "")
+	case errors.Is(err, errMailTXTChanged):
+		writeCodedError(w, http.StatusConflict, "MAIL_RECORD_CHANGED", "Nothing was changed: the record is not the one shown any more. Look at the card again.", "")
+	default:
+		return false
+	}
+	return true
 }

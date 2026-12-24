@@ -735,6 +735,9 @@ const screenPartBudgets = {
   // since "mailDatabases" is near its budget; no existing part's budget is raised; set with at least
   // 25% headroom from its larger built file (Turkish).
   mailAddresses: kib(8, 2.75),
+  // 24 December 2026: what the SPF, DKIM and DMARC cards say about a record that is there (mailauth.). A new
+  // part for the same reason, set the same way.
+  mailRecords: kib(4.25, 1.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

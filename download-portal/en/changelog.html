@@ -52,6 +52,26 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.8" aria-labelledby="h-v0.1.0-beta.8">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.8">v0.1.0-beta.8</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.8</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">The mail page’s buttons for SPF, DKIM and DMARC change only their own record and show the present and the new value first. Until beta.7 the SPF button could replace other TXT records at the domain’s name: if you pressed it, look whether a verification record is missing.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The optional copy of mail in another place: after a broken connection the copies there are checked before a mailbox counts as up to date. The page says within about a minute when the place does not answer. A store whose settings file was left empty there can be deleted and started again from the page.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The result of bringing mail back stays on the page after a reload.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Mail health checks every address the server sends from, IPv4 and IPv6 each by itself, and says what is wrong and who changes it. A missing IPv6 record of the mail server is added by the panel where the first setup prepared the zone, or with one button when the DNS is on this server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Six ready plans come with the panel: three for customers and three for resellers. You edit, rename or delete them like any other plan. They leave out these optional parts: SSH, VPN, proxy sites, Python applications, the account’s own programs, and AI and automation applications. Existing plans and accounts stay as they are.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Mail health does not check that a firewall lets mail through over IPv6, or mail sent through another company’s mail server. A second DNS server’s own names still get only their IPv4 record.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.8.md">Full release notes of v0.1.0-beta.8</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.7" aria-labelledby="h-v0.1.0-beta.7">
 <header><span class="num">2026-12-24</span><h2 id="h-v0.1.0-beta.7">v0.1.0-beta.7</h2></header>
 <div>

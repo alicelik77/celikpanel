@@ -34,7 +34,7 @@ export const trMailAddressesScreens: Record<MailAddressesScreenKey, string> = {
     'mail.addr.added': 'Kayıt eklendi. Dünyanın geri kalanı biraz sonra görebilir; kontrol kendiliğinden yeniden yapılır.',
     'mail.addr.already': 'Kayıt zaten var; hiçbir şey değiştirilmedi. Dünyanın geri kalanı biraz sonra görebilir.',
     'mail.addr.spf': '{name} alan adının SPF kaydında bu sunucunun {ip} adresi yok. Bu adresten giden posta sahte sanılıp spam klasörüne düşebilir.',
-    'mail.addr.spfNext': 'Bu alan adının DNS’ini yönettiğiniz yerde kaydı yeni değerle değiştirin. Bir alan adının tek SPF kaydı olur; ikincisini eklemeyin.',
+    'mail.addr.spfNext': 'Aşağıdaki SPF kartında “DNS’te güncelle” düğmesi varsa ona basın. Yoksa bu alan adının DNS’ini yönettiğiniz yerde kaydı yeni değerle değiştirin. Bir alan adının tek SPF kaydı olur; ikincisini eklemeyin.',
     'mail.addr.spfTitle': 'SPF kaydı',
     'mail.addr.contact': 'Bu sunucunun {ips} adresinin DNS ayarları doğru değil; Gmail bu adresten gönderilen postayı reddedebilir. Bunu sunucunun yöneticisi düzeltir; hesabınızda değiştirmeniz gereken bir şey yok.',
     'mail.addr.addedByPanel': '{name} için {type} kaydını ({ip}) CelikPanel kendisi ekledi.',

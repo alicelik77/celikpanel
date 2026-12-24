@@ -10,6 +10,7 @@ import { invalidate, useRefreshEvery, useRemote } from '../lib/remote';
 import { useLostAnswer, type LostAnswerHandle } from '../lib/lostAnswer';
 import { readApiError, type ApiError } from '../lib/apiError';
 import { useRefusal } from '../lib/useRefusal';
+import { spfProblemText } from '../lib/spfProblem';
 
 interface AuthRecord {
     name: string;
@@ -18,9 +19,27 @@ interface AuthRecord {
     dns_value: string;
     resolved: boolean;
     /** served: in this server's zone and answered by its own DNS, while the
-     *  public lookup from this server could not read the name (run 4). */
-    status: 'ok' | 'served' | 'pending' | 'missing' | 'no_key';
+     *  public lookup from this server could not read the name (run 4).
+     *  incomplete: a policy without an address of this server; review: one the
+     *  owner has to look at (`problem`). */
+    status: 'ok' | 'served' | 'pending' | 'missing' | 'no_key' | 'incomplete' | 'review';
+    /** The policy, or policies, the status is about. */
+    current?: string[];
+    /** What the button writes; absent when nothing changes or it must not. */
+    new?: string;
+    /** Why the record cannot be completed. */
+    problem?: string;
+    /** The terms this server needs in the record. */
+    needs?: string;
+    /** This server's addresses the record does not name. */
+    missing?: string[];
+    /** DMARC: the policy there is, and the record for each one to choose. */
+    policy?: string;
+    choices?: Record<string, string>;
 }
+
+type DMARCPolicy = 'none' | 'quarantine' | 'reject';
+const dmarcPolicies: DMARCPolicy[] = ['none', 'quarantine', 'reject'];
 
 interface AuthStatus {
     domain: string;
@@ -81,7 +100,7 @@ interface MailAuthPanelProps {
 // E-posta kimlik doğrulaması (yol haritası 3C): kayıt başına bir kart. Durum,
 // sunucu tarafında zone'dan VE canlı DNS sorgusundan türetilir; "doğrulandı"
 // demek dünyanın onu gerçekten görebildiği demektir — asla varsayım değil.
-const recordStates = ['ok', 'served', 'pending', 'missing', 'no_key'];
+const recordStates = ['ok', 'served', 'pending', 'missing', 'no_key', 'incomplete', 'review'];
 
 function authRecord(value: unknown): AuthRecord {
     if (!value || typeof value !== 'object') throw new Error('record');
@@ -120,7 +139,8 @@ export function MailAuthPanel({ domainId, readOnly = false }: MailAuthPanelProps
     const auth = useRemote(`/api/v1/domains/${domainId}/mail/auth`, decodeAuthStatus);
     const answer = useLostAnswer(() => auth.retry());
     const [busy, setBusy] = useState<string | null>(null);
-    const [dmarcPolicy, setDmarcPolicy] = useState<'none' | 'quarantine' | 'reject'>('none');
+    // The policy chosen here; null: the one the record has.
+    const [dmarcPolicy, setDmarcPolicy] = useState<DMARCPolicy | null>(null);
     // A record is published, or a key made, only against the state the server
     // sent and is not being asked about again.
     // Kayıt yalnız sunucunun gönderdiği ve yeniden sorulmayan duruma karşı
@@ -204,12 +224,14 @@ export function MailAuthPanel({ domainId, readOnly = false }: MailAuthPanelProps
         }
     };
 
-    const apply = async (record: 'spf' | 'dkim' | 'dmarc') => {
+    // `value` is the record the card shows: when it is not what would be
+    // written any more, the server writes nothing and says so.
+    const apply = async (record: 'spf' | 'dkim' | 'dmarc', value: string, changes: boolean, policy?: DMARCPolicy) => {
         if (readOnly || auth.remote.state !== 'known' || !settled || auth.remote.value.dns_management_mode === 'external') return;
         setBusy(record);
         try {
-            const body: Record<string, string> = { record };
-            if (record === 'dmarc') body.dmarc_policy = dmarcPolicy;
+            const body: Record<string, string> = { record, value };
+            if (policy) body.dmarc_policy = policy;
             const res = await answer.send(`/api/v1/domains/${domainId}/mail/auth/apply`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -227,14 +249,18 @@ export function MailAuthPanel({ domainId, readOnly = false }: MailAuthPanelProps
                 } catch {
                     code = '';
                 }
-                const keys: Record<string, TranslationKey> = { REMOTE_DNS_MAIL_RECORD_CONFLICT: 'mailauth.remoteConflict', REMOTE_DNS_MAIL_ADDRESS_REQUIRED: 'mailauth.remoteAddressRequired', REMOTE_DNS_UNAVAILABLE: 'mailauth.remoteUnavailable' };
+                const keys: Record<string, TranslationKey> = { REMOTE_DNS_MAIL_RECORD_CONFLICT: 'mailauth.remoteConflict', REMOTE_DNS_MAIL_ADDRESS_REQUIRED: 'mailauth.remoteAddressRequired', REMOTE_DNS_UNAVAILABLE: 'mailauth.remoteUnavailable',
+                    MAIL_RECORD_REVIEW: 'mailauth.refused.review', MAIL_RECORD_CHANGED: 'mailauth.refused.changed', MAIL_RECORD_OWNERS: 'mailauth.refused.owners' };
                 // The code stays under Technical details; the remote words are not shown.
                 const problem: ApiError = { message: keys[code] ? t(keys[code]) : '', ...(code ? { code } : {}) };
                 setFailure({ problem, sentence: 'mailauth.applyFailed' }); // said once, in the banner
+                // The record is not the one shown: the card reads it again.
+                if (code.startsWith('MAIL_RECORD_')) invalidate('mail', 'dns');
                 return;
             }
             setFailure(null);
-            showToast('success', t('mailauth.applied'));
+            setDmarcPolicy(null);
+            showToast('success', t(changes ? 'mailauth.updated' : 'mailauth.applied'));
             answer.settle();
             // The records now in the zone: the DNS list and the overview read
             // again as well as the mail status.
@@ -298,9 +324,9 @@ function AuthRecords({
     busy: string | null;
     answer: LostAnswerHandle;
     failure: { problem: ApiError; sentence: TranslationKey } | null;
-    dmarcPolicy: 'none' | 'quarantine' | 'reject';
-    setDmarcPolicy: (policy: 'none' | 'quarantine' | 'reject') => void;
-    onApply: (record: 'spf' | 'dkim' | 'dmarc') => void;
+    dmarcPolicy: DMARCPolicy | null;
+    setDmarcPolicy: (policy: DMARCPolicy) => void;
+    onApply: (record: 'spf' | 'dkim' | 'dmarc', value: string, changes: boolean, policy?: DMARCPolicy) => void;
     onGenerateKey: () => void;
     onRetryAutomatic: () => void;
     onCopy: (value: string) => void;
@@ -315,6 +341,16 @@ function AuthRecords({
     const anyServed = [status.spf, status.dkim, status.dmarc].some(record => record.status === 'served');
     const auto = status.automatic;
     const hasKey = status.dkim.status !== 'no_key';
+    const external = status.dns_management_mode === 'external';
+    const { spf, dkim, dmarc } = status;
+    // Another DKIM record stands at the name: it is the owner's and is kept.
+    const ownersDKIM = !!status.dkim_owner_record && dkim.status === 'missing';
+    // DMARC: the present policy until another one is chosen; choosing one
+    // changes only `p=` of the record there is.
+    const presentPolicy = dmarcPolicies.find(policy => policy === dmarc.policy) ?? 'none';
+    const policy = dmarcPolicy ?? presentPolicy;
+    const dmarcValue = dmarc.choices?.[policy] ?? dmarc.recommended;
+    const policyChanges = !!dmarc.current?.length && policy !== presentPolicy && dmarcValue !== dmarc.current[0];
     // The automatic setup stopped: the owner can start it again.
     const stopped = !!auto && auto.state !== 'pending' && auto.state !== 'waiting';
     // A key that is not in the signing table signs nothing (an older key, or
@@ -358,9 +394,6 @@ function AuthRecords({
             {status.dns_management_mode === 'external' && hasKey && status.dkim.status !== 'ok' && (
                 <Note>{t('mailauth.externalDKIM')}</Note>
             )}
-            {status.dkim_owner_record && (
-                <Note>{t('mailauth.ownerRecord', { name: status.dkim.name })}</Note>
-            )}
             {!status.signing_installed && status.dkim.status !== 'no_key' && (
                 <Note>{t('mailauth.signingMissing')}</Note>
             )}
@@ -370,10 +403,14 @@ function AuthRecords({
                 icon={ShieldCheck}
                 title="SPF"
                 descKey="mailauth.spfDesc"
-                record={status.spf}
+                record={spf}
+                next={spf.status === 'missing' ? spf.recommended : spf.new}
+                note={spf.status === 'incomplete' ? (
+                    <>{t('mailauth.spf.incomplete', { ips: (spf.missing ?? []).join(', ') })}{' '}{t(external ? 'mailauth.spf.incompleteElsewhere' : 'mailauth.spf.incompleteHere')}</>
+                ) : spf.status === 'review' ? t(spfProblemText(spf.problem), { name: spf.name, ips: (spf.missing ?? []).join(', ') }) : null}
                 busy={busy === 'spf' || !canChange}
-                readOnly={readOnly || status.dns_management_mode === 'external'}
-                onApply={() => apply('spf')}
+                readOnly={readOnly || external}
+                onApply={(value, changes) => apply('spf', value, changes)}
                 onCopy={copy}
             />
 
@@ -381,13 +418,15 @@ function AuthRecords({
                 icon={KeyRound}
                 title="DKIM"
                 descKey="mailauth.dkimDesc"
-                record={status.dkim}
+                record={ownersDKIM ? { ...dkim, status: 'review', current: dkim.zone_value ? [dkim.zone_value] : [], needs: dkim.recommended } : dkim}
+                next={dkim.recommended}
+                note={status.dkim_owner_record ? t('mailauth.ownerRecord', { name: dkim.name }) : null}
                 busy={busy === 'dkim' || !canChange}
-                readOnly={readOnly || status.dns_management_mode === 'external'}
-                onApply={() => apply('dkim')}
+                readOnly={readOnly || external}
+                onApply={(value, changes) => apply('dkim', value, changes)}
                 onCopy={copy}
                 extraAction={
-                    !readOnly && status.dkim.status === 'no_key' && !auto ? (
+                    !readOnly && dkim.status === 'no_key' && !auto ? (
                         <Button variant="primary" icon={KeyRound} onClick={generateKey} disabled={busy === 'dkim-key' || !canChange}>
                             {t('mailauth.generateKey')}
                         </Button>
@@ -399,18 +438,21 @@ function AuthRecords({
                 icon={FileCheck2}
                 title="DMARC"
                 descKey="mailauth.dmarcDesc"
-                record={status.dmarc}
+                record={dmarc.problem ? { ...dmarc, status: 'review' } : dmarc}
+                next={dmarc.status === 'missing' || dmarc.status === 'pending' || policyChanges ? dmarcValue : undefined}
+                note={dmarc.problem ? t(dmarc.problem === 'several' ? 'mailauth.dmarc.several' : 'mailauth.dmarc.unreadable', { name: dmarc.name })
+                    : policyChanges ? t('mailauth.dmarc.keeps') : null}
                 busy={busy === 'dmarc' || !canChange}
-                readOnly={readOnly || status.dns_management_mode === 'external'}
-                onApply={() => apply('dmarc')}
+                readOnly={readOnly || external}
+                onApply={(value, changes) => apply('dmarc', value, changes, policy)}
                 onCopy={copy}
-                extraControls={!readOnly && status.dns_management_mode !== 'external' ? (
-                    <label className="flex items-center gap-2 text-sm text-fg-muted">
+                extraControls={!readOnly && !external && !dmarc.problem ? (
+                    <label className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
                         {t('mailauth.dmarcPolicy')}
                         <select
-                            value={dmarcPolicy}
-                            onChange={(e) => setDmarcPolicy(e.target.value as typeof dmarcPolicy)}
-                            className={`${inputClass} field-md`}
+                            value={policy}
+                            onChange={(e) => setDmarcPolicy(e.target.value as DMARCPolicy)}
+                            className={`${inputClass} field-md max-w-full`}
                         >
                             <option value="none">{t('mailauth.policy.none')}</option>
                             <option value="quarantine">{t('mailauth.policy.quarantine')}</option>
@@ -433,6 +475,10 @@ function statusTone(status: AuthRecord['status']): { ok: boolean; labelKey: Tran
             return { ok: false, labelKey: 'mailauth.status.pending', cls: 'text-warning' };
         case 'no_key':
             return { ok: false, labelKey: 'mailauth.status.no_key', cls: 'text-fg-subtle' };
+        case 'incomplete':
+            return { ok: false, labelKey: 'mailauth.status.incomplete', cls: 'text-warning' };
+        case 'review':
+            return { ok: false, labelKey: 'mailauth.status.review', cls: 'text-warning' };
         default:
             return { ok: false, labelKey: 'mailauth.status.missing', cls: 'text-fg-subtle' };
     }
@@ -443,6 +489,8 @@ function RecordCard({
     title,
     descKey,
     record,
+    next,
+    note,
     busy,
     readOnly,
     onApply,
@@ -454,24 +502,37 @@ function RecordCard({
     title: string;
     descKey: TranslationKey;
     record: AuthRecord;
+    /** What the button writes. */
+    next?: string;
+    /** Why something has to change or cannot be changed here, and who acts. */
+    note?: React.ReactNode;
     busy: boolean;
     readOnly: boolean;
-    onApply: () => void;
+    /** changes: a record that is there gets a new value. */
+    onApply: (value: string, changes: boolean) => void;
     onCopy: (v: string) => void;
     extraAction?: React.ReactNode;
     extraControls?: React.ReactNode;
 }) {
     const { t } = useI18n();
     const tone = statusTone(record.status);
-    const showValue = record.recommended !== '';
+    const current = record.current ?? [];
+    const review = record.status === 'review';
+    // The record that is there gets a new value: both are shown before the press.
+    const changes = !review && current.length > 0 && !!next && next !== current[0];
+    const offered = record.status === 'missing' || record.status === 'pending';
+    const values: { label?: TranslationKey; text: string }[] = review
+        ? [...current.map(text => ({ label: 'mailauth.value.now' as TranslationKey, text })), ...(record.needs ? [{ label: 'mailauth.value.needs' as TranslationKey, text: record.needs }] : [])]
+        : changes ? [{ label: 'mailauth.value.now', text: current[0] }, { label: 'mailauth.value.new', text: next }]
+            : [{ text: (record.status === 'missing' ? next : current[0]) || record.recommended }];
 
     return (
-        <div className="rounded-xl border border-border bg-surface p-5">
+        <div className="rounded-xl border border-border bg-surface p-5" data-mail-record={title}>
             <div className="mb-3 flex flex-wrap items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
                     <Icon className="h-5 w-5" />
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_12rem]">
                     <h3 className="text-sm font-semibold text-fg">{title}</h3>
                     <p className="text-xs text-fg-muted">{t(descKey)}</p>
                 </div>
@@ -481,25 +542,32 @@ function RecordCard({
                 </span>
             </div>
 
-            {showValue && (
+            {note && <p className="mb-3 max-w-[75ch] text-sm text-fg [overflow-wrap:anywhere]" role="status">{note}</p>}
+
+            {values.some(value => value.text !== '') && (
                 <div className="mb-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-fg-subtle">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
                         <span>{t('mailauth.recordName')}:</span>
-                        <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-fg-muted">{record.name}</code>
+                        <code className="break-all rounded bg-surface-2 px-1.5 py-0.5 font-mono text-fg-muted">{record.name}</code>
                         <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-fg-muted">TXT</span>
                     </div>
-                    <div className="flex items-start gap-2">
-                        <p className="min-w-0 flex-1 break-all rounded-lg border border-border bg-surface-2/60 px-3 py-2 font-mono text-xs text-fg-muted">
-                            {record.recommended}
-                        </p>
-                        <button
-                            onClick={() => onCopy(record.recommended)}
-                            title={t('mailauth.copy')}
-                            className="mt-0.5 rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-fg"
-                        >
-                            <Copy className="h-4 w-4" />
-                        </button>
-                    </div>
+                    {values.map((value, index) => (
+                        <div key={index}>
+                            {value.label && <p className="mb-1 text-xs font-medium text-fg-muted">{t(value.label)}</p>}
+                            <div className="flex items-start gap-2">
+                                <p className="min-w-0 flex-1 break-all rounded-lg border border-border bg-surface-2/60 px-3 py-2 font-mono text-xs text-fg-muted">
+                                    {value.text}
+                                </p>
+                                <button
+                                    onClick={() => onCopy(value.text)}
+                                    title={t('mailauth.copy')}
+                                    className="mt-0.5 rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-fg"
+                                >
+                                    <Copy className="h-4 w-4" />
+                                </button>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
 
@@ -507,9 +575,9 @@ function RecordCard({
                 <div>{extraControls}</div>
                 <div className="flex items-center gap-2">
                     {extraAction}
-                    {!readOnly && record.status !== 'no_key' && record.status !== 'ok' && record.status !== 'served' && (
-                        <Button variant="primary" icon={Plus} onClick={onApply} disabled={busy}>
-                            {t('mailauth.apply')}
+                    {!readOnly && (changes || offered) && (
+                        <Button variant="primary" icon={changes ? RefreshCw : Plus} onClick={() => onApply(next || current[0] || record.recommended, changes)} disabled={busy}>
+                            {t(changes ? 'mailauth.update' : 'mailauth.apply')}
                         </Button>
                     )}
                 </div>

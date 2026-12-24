@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/alicelik/celikpanel/internal/dnswire"
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -19,7 +18,7 @@ import (
 // looked at. The Agent's mail server role says which addresses there are and
 // what public DNS says about each; here each gets its own verdict, the missing
 // AAAA record of the mail server's name gets its one button, and SPF is read
-// for the IPv6 address. Nothing about how mail is sent is changed.
+// for each address (mail_spf.go). Nothing about how mail is sent is changed.
 //
 // Postanin ciktigi her adres: her biri kendi sonucunu alir; posta sunucusunun
 // adinda eksik AAAA kaydi icin tek dugme vardir. Gonderim ayari degismez.
@@ -78,16 +77,20 @@ type mailHostRecordView struct {
 	CanAdd bool `json:"can_add,omitempty"`
 }
 
-// mailSPFMissesIPv6 is the detail of the "spf" line then: the record is there,
+// mailSPFNeedsWork is the detail of the "spf" line then: the record is there,
 // it is not one that is still spreading.
-const mailSPFMissesIPv6 = "ipv6"
+const mailSPFNeedsWork = "addresses"
 
-// mailSPFIPv6View: the domain's SPF does not name the server's IPv6 address.
+// mailSPFIPv6View: the domain's SPF does not let every address of the server
+// send. (The name and the JSON field are from beta.8's first tree, when only
+// the IPv6 address was read.) Problem: why there is no Suggested record.
 type mailSPFIPv6View struct {
 	Name      string `json:"name"`
 	IP        string `json:"ip"`
 	Current   string `json:"current"`
 	Suggested string `json:"suggested"`
+	Problem   string `json:"problem,omitempty"`
+	Needs     string `json:"needs,omitempty"`
 }
 
 func mailAddressStatus(code string) string {
@@ -211,136 +214,9 @@ func (p *Panel) mailHostRecord(ctx context.Context, facts transport.MailSendingA
 	return view, nil
 }
 
-// ---- SPF and the IPv6 address -----------------------------------------------
-
-const (
-	spfIPv6Covered    = "covered"
-	spfIPv6NotCovered = "not_covered"
-	spfIPv6Unknown    = "unknown"
-)
-
-// spfIPv6Coverage: does this SPF record let the server's IPv6 address send?
-// Only what can be told for certain is answered: a record that hands the
-// question on (include, redirect, exists, ptr, macros) or a lookup nobody
-// answered is unknown. mailHost is taken to have the address when hostHasIt:
-// its AAAA record is on its way, or has its own button, so a second step is
-// not asked for.
-func spfIPv6Coverage(ctx context.Context, spf, domain, ip, mailHost string, hostHasIt bool, lookups []setupProviderRecordLookup) string {
-	want := net.ParseIP(ip)
-	unsure := false
-	ask := func(name string, qtype uint16) []string {
-		answered := false
-		var values []string
-		for _, lookup := range lookups {
-			got, err := lookup(ctx, name, qtype)
-			var dnsErr *net.DNSError
-			if err != nil && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound) {
-				continue
-			}
-			answered = true
-			values = append(values, got...)
-		}
-		if !answered {
-			unsure = true
-		}
-		return values
-	}
-	within := func(address net.IP, prefix string) bool {
-		if address == nil || address.To4() != nil || want == nil {
-			return false
-		}
-		if prefix == "" {
-			prefix = "128"
-		}
-		_, network, err := net.ParseCIDR(address.String() + "/" + prefix)
-		return err == nil && network.Contains(want)
-	}
-	hostCovers := func(name, prefix string) bool {
-		if hostHasIt && canonicalDNSName(name) == canonicalDNSName(mailHost) {
-			return true
-		}
-		for _, address := range ask(canonicalDNSName(name), dnswire.TypeAAAA) {
-			if within(net.ParseIP(address), prefix) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, term := range strings.Fields(strings.ToLower(spf))[1:] {
-		qualifier := "+"
-		if strings.ContainsAny(term[:1], "+-~?") {
-			qualifier, term = term[:1], term[1:]
-		}
-		if strings.Contains(term, "%") || strings.HasPrefix(term, "redirect=") {
-			unsure = true
-			continue
-		}
-		mechanism, value, _ := strings.Cut(term, ":")
-		prefix := ""
-		if mechanism != "ip6" && mechanism != "ip4" {
-			// a, a:name, a/24, a:name//64, a:name/24//64
-			target := &mechanism
-			if value != "" {
-				target = &value
-			}
-			if before, after, found := strings.Cut(*target, "//"); found {
-				*target, prefix = before, after
-			}
-			*target, _, _ = strings.Cut(*target, "/")
-		}
-		if value == "" {
-			value = domain
-		}
-		matched := false
-		switch mechanism {
-		case "ip6":
-			address, bits, _ := strings.Cut(value, "/")
-			matched = within(net.ParseIP(address), bits)
-		case "a":
-			matched = hostCovers(value, prefix)
-		case "mx":
-			for _, mx := range ask(canonicalDNSName(value), dnswire.TypeMX) {
-				if fields := strings.Fields(mx); len(fields) == 2 && hostCovers(fields[1], prefix) {
-					matched = true
-				}
-			}
-		case "all":
-			matched = qualifier == "+"
-			if !matched {
-				if unsure {
-					return spfIPv6Unknown
-				}
-				return spfIPv6NotCovered
-			}
-		case "ip4", "":
-		default:
-			if !strings.HasPrefix(mechanism, "exp=") {
-				unsure = true
-			}
-		}
-		if matched {
-			if qualifier == "+" {
-				return spfIPv6Covered
-			}
-			// An owner's own rule against the address: not judged here.
-			return spfIPv6Unknown
-		}
-	}
-	if unsure {
-		return spfIPv6Unknown
-	}
-	return spfIPv6NotCovered
-}
-
-// spfWithIPv6 puts the address first, so nothing in the record stops it.
-func spfWithIPv6(spf, ip string) string {
-	fields := strings.Fields(spf)
-	return strings.Join(append([]string{fields[0], "ip6:" + ip}, fields[1:]...), " ")
-}
-
 // mailAddressReport fills the report's per-address part from the Agent's
 // answer. An Agent without the new fields leaves it empty.
-func (p *Panel) mailAddressReport(ctx context.Context, report *mailHealthReport, mh transport.MailHealthResponse, domain, spf string) error {
+func (p *Panel) mailAddressReport(ctx context.Context, report *mailHealthReport, mh transport.MailHealthResponse) error {
 	added, err := p.mailHostAddressAddedByPanel(ctx, mh.Myhostname)
 	if err != nil {
 		return err
@@ -355,13 +231,6 @@ func (p *Panel) mailAddressReport(ctx context.Context, report *mailHealthReport,
 			report.HostRecords = append(report.HostRecords, *record)
 		}
 		report.Addresses = append(report.Addresses, mailAddressVerdict(facts, mh.Myhostname, record != nil && record.State == mailHostRecordPending))
-		if facts.Family != transport.MailFamilyIPv6 || len(strings.Fields(spf)) == 0 {
-			continue
-		}
-		curedByHost := record == nil && facts.HostLookup == transport.MailDNSLookupDone || record != nil && record.State != mailHostRecordOther
-		if spfIPv6Coverage(ctx, spf, domain, facts.IP, mh.Myhostname, curedByHost, setupProviderRecordResolvers()) == spfIPv6NotCovered {
-			report.SPFIPv6 = &mailSPFIPv6View{Name: domain, IP: facts.IP, Current: spf, Suggested: spfWithIPv6(spf, facts.IP)}
-		}
 	}
 	return nil
 }

@@ -258,8 +258,9 @@ func TestRemoteDNSChildAndMailMutationsPreserveExistingRecords(t *testing.T) {
 	if err := f.origin.ensureRemoteDomainDNS(ctx, "shop.customer.test"); err != nil {
 		t.Fatal(err)
 	}
-	desired := []DNSRecord{{Name: "customer.test", Type: "TXT", Content: "v=spf1 mx -all", TTL: 300}, {Name: "customer.test", Type: "MX", Content: "mail.customer.test", TTL: 300, Prio: 10}, {Name: "mail.customer.test", Type: "A", Content: "192.0.2.44", TTL: 300}}
-	if err := f.origin.remoteDNSMailRecords(ctx, "customer.test", desired); err != nil {
+	desired := []DNSRecord{{Name: "customer.test", Type: "MX", Content: "mail.customer.test", TTL: 300, Prio: 10}, {Name: "mail.customer.test", Type: "A", Content: "192.0.2.44", TTL: 300}}
+	write := mailTXTWrite{Name: "customer.test", Family: mailTXTSPF, Old: "v=spf1 -all", Value: "v=spf1 mx -all"}
+	if err := f.origin.remoteDNSMailRecords(ctx, "customer.test", desired, write); err != nil {
 		t.Fatal(err)
 	}
 	records, err := f.origin.remoteDomainDNSRecords(ctx, "customer.test")
@@ -282,8 +283,8 @@ func TestRemoteDNSChildAndMailMutationsPreserveExistingRecords(t *testing.T) {
 		t.Fatal("mail apply removed unrelated TXT/child or retained duplicate SPF")
 	}
 	conflicting := append([]DNSRecord(nil), desired...)
-	conflicting[2].Content = "192.0.2.88"
-	if err = f.origin.remoteDNSMailRecords(ctx, "customer.test", conflicting); !errors.Is(err, errRemoteDNSMailConflict) {
+	conflicting[1].Content = "192.0.2.88"
+	if err = f.origin.remoteDNSMailRecords(ctx, "customer.test", conflicting, write); !errors.Is(err, errRemoteDNSMailConflict) {
 		t.Fatalf("mail address conflict not preserved: %v", err)
 	}
 	if err = f.origin.syncRemoteDomainDNS(ctx, "shop.customer.test", true); err != nil {

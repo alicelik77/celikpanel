@@ -752,12 +752,30 @@ type mailRemotePlace struct {
 	passphrase  string
 	server      string
 	conn        remotebackup.PartStore
-	store       *mailRemoteStore
-	locks       *mailRemoteLocks
+	// lost: a run's connection broke. conn was opened before that and is most
+	// likely dead too, so it is replaced before it is used again.
+	lost  bool
+	store *mailRemoteStore
+	locks *mailRemoteLocks
 }
 
 // close does not wait: a place that hangs may not hold the worker.
 func (m *mailRemotePlace) close() { go m.conn.Close() }
+
+// renew opens the connection anew after a run lost its own. A place that is
+// really gone is said here as it was before.
+func (m *mailRemotePlace) renew(ctx context.Context) error {
+	if !m.lost {
+		return nil
+	}
+	conn, _, err := m.open(ctx)
+	if err != nil {
+		return err
+	}
+	m.close()
+	m.conn, m.lost = conn, false
+	return nil
+}
 
 // within bounds one step at a place that no run of the program bounds. That a
 // place moves nothing at all is noticed earlier (remotebackup).
@@ -775,7 +793,12 @@ func within(ctx context.Context, step func(context.Context) error) error {
 func (m *mailRemotePlace) within(ctx context.Context, step func(context.Context) error) error {
 	begun := time.Now()
 	defer m.watch(ctx, func() time.Time { return begun })()
-	return within(ctx, step)
+	return within(ctx, func(ctx context.Context) error {
+		if err := m.renew(ctx); err != nil {
+			return err
+		}
+		return step(ctx)
+	})
 }
 
 func mailRemoteFailure(code, detail string) *remoteFailure {

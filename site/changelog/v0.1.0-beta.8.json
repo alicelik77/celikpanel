@@ -1,0 +1,77 @@
+{
+  "version": "v0.1.0-beta.8",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.8.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:5",
+    "says": "**Mail health checks every address your server sends from,**"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "Mail health checks every address the server sends from, IPv4 and IPv6 each by itself, and says what is wrong and who changes it. A missing IPv6 record of the mail server is added by the panel where the first setup prepared the zone, or with one button when the DNS is on this server.",
+        "tr": "Posta sağlığı, sunucunun posta gönderdiği her adresi denetler; IPv4 ve IPv6’ya ayrı ayrı bakar, neyin yanlış olduğunu ve kimin değiştireceğini söyler. Posta sunucusunun eksik IPv6 kaydını, bölgeyi ilk kurulum hazırladıysa panel kendisi ekler; DNS bu sunucudaysa tek düğmeyle de eklenir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:29",
+        "says": "**Each address now has its own answer**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Six ready plans come with the panel: three for customers and three for resellers. You edit, rename or delete them like any other plan. They leave out these optional parts: SSH, VPN, proxy sites, Python applications, the account’s own programs, and AI and automation applications. Existing plans and accounts stay as they are.",
+        "tr": "Panelle altı hazır plan gelir: üçü müşteriler, üçü bayiler için. Onları her plan gibi düzenler, adını değiştirir ya da silersiniz. Şu isteğe bağlı özellikler bu planlarda yoktur: SSH, VPN, proxy siteler, Python uygulamaları, hesabın kendi programları, yapay zekâ ve otomasyon uygulamaları. Var olan planlar ve hesaplar olduğu gibi kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:70",
+        "says": "**Six plans come with the panel:**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The mail page’s buttons for SPF, DKIM and DMARC change only their own record and show the present and the new value first. Until beta.7 the SPF button could replace other TXT records at the domain’s name: if you pressed it, look whether a verification record is missing.",
+        "tr": "Posta sayfasındaki SPF, DKIM ve DMARC düğmeleri yalnız kendi kaydını değiştirir ve önce şu anki ile yeni değeri gösterir. beta.7’ye kadar SPF düğmesi, alan adının kendi adındaki başka TXT kayıtlarını silebiliyordu: bastıysanız bir doğrulama kaydının eksik olup olmadığına bakın."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:50",
+        "says": "**\"Add to DNS\" for SPF could replace other TXT records.**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The optional copy of mail in another place: after a broken connection the copies there are checked before a mailbox counts as up to date. The page says within about a minute when the place does not answer. A store whose settings file was left empty there can be deleted and started again from the page.",
+        "tr": "Postaların başka bir yerdeki isteğe bağlı kopyası: kopan bir bağlantıdan sonra, kutu güncel sayılmadan önce oradaki kopyalar denetlenir. Uzak yer yanıt vermezse sayfa bunu yaklaşık bir dakikada söyler. Orada ayar dosyası boş kalmış bir depo sayfadan silinip baştan başlatılabilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:100",
+        "says": "**After a broken connection** the copies there are checked"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The result of bringing mail back stays on the page after a reload.",
+        "tr": "Geri getirilen postanın sonucu sayfa yenilenince de yerinde durur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:119",
+        "says": "**The result of bringing mail back**"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Mail health does not check that a firewall lets mail through over IPv6, or mail sent through another company’s mail server. A second DNS server’s own names still get only their IPv4 record.",
+        "tr": "Posta sağlığı, güvenlik duvarının IPv6 üzerinden postaya izin verip vermediğini ve başka bir firmanın posta sunucusu üzerinden gönderilen postayı denetlemez. İkinci bir DNS sunucusunun kendi adlarına yine yalnız IPv4 kaydı yazılır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.8.md:168",
+        "says": "**Mail health does not check that a firewall lets mail through**"
+      }
+    }
+  ]
+}

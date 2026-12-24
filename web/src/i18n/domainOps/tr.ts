@@ -45,7 +45,7 @@ export const trDomainOps: Record<DomainOpsKey, string> = {
     'dhealth.mail.ptr_refused': 'Bu sunucunun {items} adresinin ters adı doğru değil; Gmail bu adresten gönderilen postayı reddeder.',
     'dhealth.mail.host_address_missing': 'Posta sunucusunun adı DNS’te {items} adresine götürmüyor; Gmail bu adresten gönderilen postayı reddeder.',
     'dhealth.mail.host_address_spreading': 'Posta sunucusunun {items} adresinin DNS kaydı yayımlandı ve hâlâ yayılıyor. Yapmanız gereken bir şey yok.',
-    'dhealth.mail.spf_ipv6': 'SPF kaydında bu sunucunun IPv6 adresi yok: bu alan adından giden posta spam klasörüne düşebilir.',
+    'dhealth.mail.spf_ipv6': 'SPF kaydı bu sunucunun bütün adreslerine izin vermiyor: bu alan adından giden posta spam klasörüne düşebilir.',
     'dhealth.mail.not_checked': 'Posta son zamanlarda denetlenmedi.',
     'dhealth.mail.unreadable': 'Son posta denetimi okunamadı.',
 
