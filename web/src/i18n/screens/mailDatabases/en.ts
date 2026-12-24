@@ -346,7 +346,6 @@ export const enMailDatabasesScreens = {
     'mailauth.auto.queued': 'DKIM setup started.',
     'mailauth.notSigned': 'This DKIM key is not in OpenDKIM’s signing table, so mail from this domain leaves unsigned. Try again sets up signing; the key is kept.',
     'mailauth.externalDKIM': 'Mail from this domain is already signed. Add the DKIM record below at your DNS provider; receivers verify the signature once it is published, and this card then says “Verified in DNS”.',
-    'mailauth.ownerRecord': 'The zone already has a different DKIM record at {name}; CelikPanel kept it. Mail is signed with the key below, so receivers cannot verify it until the record matches. If you do not keep that record on purpose, press “Add to DNS” to replace it.',
     'mailauth.checking': 'Checking this domain’s SPF, DKIM and DMARC records…',
     'mailauth.unknown': 'The SPF, DKIM and DMARC records of this domain could not be checked, so their state is not shown and nothing can be published here yet. This does not mean they are missing. Nothing was changed. Try again.',
 

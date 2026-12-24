@@ -49,11 +49,11 @@ func TestMailAuthDKIMStatusSaysServedWhenOnlyThePublicLookupCannotConfirm(t *tes
 		{"public answer matches", lookup{want, true}, []string{want}, true, "ok", false},
 	} {
 		asked := map[string]bool{}
-		mailAuthLiveTXT = func(_ context.Context, name, prefix string) (string, bool) {
-			if name == dkimName {
-				return tc.live.value, tc.live.resolved
+		mailAuthLiveTXT = func(_ context.Context, name, _ string) ([]string, bool) {
+			if name == dkimName && tc.live.value != "" {
+				return []string{tc.live.value}, tc.live.resolved
 			}
-			return "", false
+			return nil, false
 		}
 		mailAuthOwnTXT = func(_ context.Context, name string) ([]string, bool) {
 			asked[name] = true

@@ -143,6 +143,7 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/mailRemoteLines/en'),
         () => import('./screens/repoErrors/en'),
         () => import('./screens/mailAddresses/en'),
+        () => import('./screens/mailRecords/en'),
     ],
     tr: [
         () => import('./screens/setup/tr'),
@@ -262,5 +263,6 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/mailRemoteLines/tr'),
         () => import('./screens/repoErrors/tr'),
         () => import('./screens/mailAddresses/tr'),
+        () => import('./screens/mailRecords/tr'),
     ],
 };

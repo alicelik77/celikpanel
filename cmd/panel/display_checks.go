@@ -302,6 +302,8 @@ type displayChecks struct {
 	remote  displayCheck[remoteDNSAuthority]
 	// Site content: shown as being checked again after any panel change.
 	mailHealth displayCheck[mailHealthReport]
+	// The mail server's own answer for the mail authentication card.
+	mailServer displayCheck[transport.MailHealthResponse]
 	sandbox    displayCheck[transport.SandboxCapsResponse]
 	// An application's prerequisites gate its Install button: used while
 	// fresh, never shown once older (keep < 0), read again after a change.
@@ -321,6 +323,7 @@ func (d *displayChecks) ready() *displayChecks {
 			return displayCheckFresh
 		}
 		d.mailHealth.changes, d.mailHealth.staleOnChange = &displayChangesGeneration, true
+		d.mailServer.changes, d.mailServer.staleOnChange = &displayChangesGeneration, true
 		d.sandbox.changes, d.sandbox.staleOnChange = &displayChangesGeneration, true
 		d.appPrereq.changes, d.appPrereq.keep = &displayChangesGeneration, -1
 	})

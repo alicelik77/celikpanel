@@ -361,39 +361,25 @@ func remoteDNSMailTXTGroup(record DNSRecord) string {
 	if record.Type != "TXT" {
 		return ""
 	}
-	value, err := decodeDNSUserTXT(record.Content)
-	if err != nil {
-		return ""
-	}
-	value = strings.ToLower(strings.TrimSpace(value))
-	for _, prefix := range []string{"v=spf1", "v=dkim1", "v=dmarc1"} {
-		if value == prefix || strings.HasPrefix(value, prefix+" ") || strings.HasPrefix(value, prefix+";") {
-			return prefix
-		}
-	}
-	return ""
+	_, family := storedMailPolicy(record.Content)
+	return family
 }
 
-func (p *Panel) remoteDNSMailRecords(ctx context.Context, name string, desired []DNSRecord) error {
+// remoteDNSMailRecords adds the mail routing records (desired) and writes the
+// one mail TXT record in the zone on the main DNS server. A routing record
+// that differs and every other TXT record are the owner's and stay.
+func (p *Panel) remoteDNSMailRecords(ctx context.Context, name string, desired []DNSRecord, txt mailTXTWrite) error {
 	canonical, err := canonicalRemoteDNSRecords(name, desired)
 	if err != nil {
 		return err
 	}
 	return p.mutateRemoteDNSRecords(ctx, name, false, func(records []DNSRecord) ([]DNSRecord, error) {
 		groups := map[string][]DNSRecord{}
-		txtGroups := map[string]bool{}
 		mailHost := "mail." + name
 		hasMailAddress := false
 		hasIPv6 := false
 		for _, record := range canonical {
 			key := record.Name + "/" + record.Type
-			if record.Type == "TXT" {
-				family := remoteDNSMailTXTGroup(record)
-				if family == "" {
-					return nil, errors.New("mail DNS apply requires an SPF, DKIM or DMARC TXT record")
-				}
-				txtGroups[record.Name+"/"+family] = true
-			}
 			groups[key] = append(groups[key], record)
 			if record.Name == mailHost && (record.Type == "A" || record.Type == "AAAA") {
 				hasMailAddress = true
@@ -407,7 +393,7 @@ func (p *Panel) remoteDNSMailRecords(ctx context.Context, name string, desired [
 				return nil, errRemoteDNSMailConflict
 			}
 			replacements := groups[record.Name+"/"+record.Type]
-			if len(replacements) == 0 || record.Type == "TXT" {
+			if len(replacements) == 0 {
 				continue
 			}
 			compatible := false
@@ -422,14 +408,10 @@ func (p *Panel) remoteDNSMailRecords(ctx context.Context, name string, desired [
 		}
 		kept := []DNSRecord{}
 		for _, record := range records {
-			_, replace := groups[record.Name+"/"+record.Type]
-			if record.Type == "TXT" {
-				replace = txtGroups[record.Name+"/"+remoteDNSMailTXTGroup(record)]
-			}
-			if !replace {
+			if _, replace := groups[record.Name+"/"+record.Type]; !replace {
 				kept = append(kept, record)
 			}
 		}
-		return append(kept, canonical...), nil
+		return txt.inRecords(append(kept, canonical...))
 	})
 }

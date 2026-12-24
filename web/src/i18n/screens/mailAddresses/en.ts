@@ -38,7 +38,7 @@ export const enMailAddressesScreens = {
     'mail.addr.added': 'The record was added. The rest of the world may see it a little later; the check runs again by itself.',
     'mail.addr.already': 'The record is already there; nothing was changed. The rest of the world may see it a little later.',
     'mail.addr.spf': 'The SPF record of {name} does not list this server’s address {ip}. Mail sent from it may be taken for forged and land in spam.',
-    'mail.addr.spfNext': 'Replace the record with the new value where the DNS of this domain is managed. A domain has only one SPF record; do not add a second one.',
+    'mail.addr.spfNext': 'If the SPF card below has an “Update in DNS” button, press it. Otherwise replace the record with the new value where the DNS of this domain is managed. A domain has only one SPF record; do not add a second one.',
     'mail.addr.spfTitle': 'SPF record',
     'mail.addr.contact': 'The DNS settings of this server’s address {ips} are not right, so Gmail may refuse mail sent from it. The server’s administrator can fix this; nothing in your account needs changing.',
     'mail.addr.addedByPanel': 'CelikPanel added the {type} record of {name} ({ip}) by itself.',

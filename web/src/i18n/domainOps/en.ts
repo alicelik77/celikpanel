@@ -48,7 +48,7 @@ export const enDomainOps = {
     'dhealth.mail.ptr_refused': 'The reverse name of this server’s address {items} is not right, so Gmail refuses mail sent from it.',
     'dhealth.mail.host_address_missing': 'The mail server’s name does not lead to its address {items} in DNS, so Gmail refuses mail sent from it.',
     'dhealth.mail.host_address_spreading': 'The DNS record of the mail server’s address {items} is published and still spreading. Nothing to do.',
-    'dhealth.mail.spf_ipv6': 'The SPF record does not list this server’s IPv6 address: mail from this domain may land in spam.',
+    'dhealth.mail.spf_ipv6': 'The SPF record does not allow every address of this server: mail from this domain may land in spam.',
     'dhealth.mail.not_checked': 'Mail not checked recently.',
     'dhealth.mail.unreadable': 'The last mail check could not be read.',
 

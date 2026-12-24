@@ -334,7 +334,6 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'mailauth.auto.queued': 'DKIM kurulumu başlatıldı.',
     'mailauth.notSigned': 'Bu DKIM anahtarı OpenDKIM imzalama tablosunda değil; bu alan adının postası imzasız çıkıyor. Tekrar dene imzalamayı kurar; anahtar korunur.',
     'mailauth.externalDKIM': 'Bu alan adının postası zaten imzalanıyor. Aşağıdaki DKIM kaydını DNS sağlayıcınızda ekleyin; kayıt yayımlanınca alıcılar imzayı doğrular ve bu kart “DNS\'te doğrulandı” der.',
-    'mailauth.ownerRecord': 'Bölgede {name} adında farklı bir DKIM kaydı zaten var; CelikPanel onu korudu. Posta aşağıdaki anahtarla imzalanıyor; kayıt eşleşene kadar alıcılar imzayı doğrulayamaz. O kaydı bilerek tutmuyorsanız değiştirmek için “DNS\'e ekle” düğmesine basın.',
     'mailauth.checking': 'Bu alan adının SPF, DKIM ve DMARC kayıtları kontrol ediliyor…',
     'mailauth.unknown': 'Bu alan adının SPF, DKIM ve DMARC kayıtları kontrol edilemedi; bu yüzden durumları gösterilmiyor ve şimdilik buradan hiçbir şey yayımlanamıyor. Bu, kayıtların eksik olduğu anlamına gelmez. Hiçbir şey değiştirilmedi. Tekrar deneyin.',
 

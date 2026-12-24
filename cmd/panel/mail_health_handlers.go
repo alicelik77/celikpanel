@@ -133,11 +133,11 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 		rblErr    error
 		dnssecOK  bool
 		liveNames = [3][2]string{
-			{domain, "v=spf1"},
-			{dkimSelector + "._domainkey." + domain, "v=DKIM1"},
-			{"_dmarc." + domain, "v=DMARC1"},
+			{domain, mailTXTSPF},
+			{dkimSelector + "._domainkey." + domain, mailTXTDKIM},
+			{"_dmarc." + domain, mailTXTDMARC},
 		}
-		live [3]string
+		live [3][]string
 	)
 	run := func(f func()) {
 		wg.Add(1)
@@ -152,7 +152,7 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 	run(func() { agentErr = p.callAgentContext(ctx, "Agent.MailHealth", &transport.Empty{}, &mh) })
 	for i := range liveNames {
 		run(func() {
-			if v, ok := liveTXT(ctx, liveNames[i][0], liveNames[i][1]); ok {
+			if v, ok := mailAuthLiveTXT(ctx, liveNames[i][0], liveNames[i][1]); ok {
 				live[i] = v
 			}
 		})
@@ -171,7 +171,8 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 	var desiredRemote []DNSRecord
 	var desiredErr error
 	if mode == setupDNSModeLocal {
-		_ = p.db.GetDB().QueryRowContext(ctx, `SELECT id FROM pdns_domains WHERE name = ?`, domain).Scan(&zoneID)
+		// A subdomain's records live in its parent's zone.
+		zoneID, _, _, _ = p.mailAuthZone(ctx, domain)
 	} else if mode == setupDNSModeExisting {
 		desiredRemote, desiredErr = p.remoteDomainDNSRecords(ctx, domain)
 	}
@@ -191,7 +192,7 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 		checks = append(checks, external)
 	}
 	report := mailHealthReport{ServerIP: mh.ServerIP, Myhostname: mh.Myhostname}
-	if err := p.mailAddressReport(ctx, &report, mh, domain, live[0]); err != nil {
+	if err := p.mailAddressReport(ctx, &report, mh); err != nil {
 		return mailHealthReport{}, err
 	}
 	for _, address := range report.Addresses {
@@ -227,16 +228,36 @@ func (p *Panel) mailHealthReport(ctx context.Context, domainID int, domain, mode
 	if mh.OutboundPort25 == "unknown" {
 		checks[len(checks)-1].Status = "unknown"
 	}
-	for i, id := range []string{"spf", "dkim", "dmarc"} {
-		name, prefix := liveNames[i][0], liveNames[i][1]
+	zoneTXT := func(name string) []string {
+		if zoneID == 0 {
+			return remoteTXTContents(desiredRemote, name)
+		}
+		contents, _ := p.zoneTXTContents(ctx, zoneID, name)
+		return contents
+	}
+	// SPF: the judgement of the mail authentication card (mail_spf.go).
+	spf, err := p.mailSPF(ctx, domain, mode, zoneID, desiredRemote, zoneTXT(domain), live[0], mh)
+	if err != nil {
+		return mailHealthReport{}, err
+	}
+	switch spf.Status {
+	case mailSPFOK:
+		add("spf", "ok", "")
+	case mailSPFPending:
+		add("spf", "warn", "pending")
+	case mailSPFMissing:
+		add("spf", "fail", "")
+	default:
+		add("spf", "warn", mailSPFNeedsWork)
+		report.SPFIPv6 = &mailSPFIPv6View{Name: domain, IP: strings.Join(spf.Missing, ", "), Current: strings.Join(spf.Current, "\n"),
+			Suggested: spf.New, Problem: spf.Problem, Needs: spf.Needs}
+	}
+	for i, id := range []string{"dkim", "dmarc"} {
+		name, family := liveNames[i+1][0], liveNames[i+1][1]
 		switch {
-		case id == "spf" && report.SPFIPv6 != nil:
-			add(id, "warn", mailSPFMissesIPv6)
-		case live[i] != "":
+		case len(live[i+1]) > 0:
 			add(id, "ok", "")
-		case remoteMailDesiredTXT(desiredRemote, name, prefix) != "":
-			add(id, "warn", "pending")
-		case zoneID > 0 && strings.HasPrefix(p.zoneTXT(ctx, zoneID, name), prefix):
+		case len(mailPolicies(zoneTXT(name), family)) > 0:
 			add(id, "warn", "pending")
 		default:
 			add(id, "fail", "")

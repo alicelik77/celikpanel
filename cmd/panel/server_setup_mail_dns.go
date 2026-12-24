@@ -183,22 +183,7 @@ func mergeServerSetupSPF(old, mailHost string) string {
 	if old == "" {
 		return "v=spf1 mx " + mechanism + " ~all"
 	}
-	fields := strings.Fields(old)
-	for _, field := range fields {
-		if strings.EqualFold(field, mechanism) {
-			return strings.Join(fields, " ")
-		}
-	}
-	insert := len(fields)
-	for index, field := range fields {
-		lower := strings.ToLower(field)
-		if strings.HasSuffix(lower, "all") && len(lower) <= 4 || strings.HasPrefix(lower, "redirect=") {
-			insert = index
-			break
-		}
-	}
-	merged := append(append(append([]string{}, fields[:insert]...), mechanism), fields[insert:]...)
-	return strings.Join(merged, " ")
+	return completeSPF(old, mechanism)
 }
 
 // serverSetupHasMail: this server runs mail (a mail profile and its own mail

@@ -267,6 +267,11 @@ func TestRemoteDNSConsumerExplicitMailApplyPreservesVerificationAndRejectsRoutin
 	}
 }
 
+func (a *setupDNSHostingAgent) MailHealth(_ *transport.Empty, out *transport.MailHealthResponse) error {
+	*out = transport.MailHealthResponse{ServerIP: "192.0.2.45", Myhostname: "mail.example.test"}
+	return nil
+}
+
 func (a *setupDNSHostingAgent) GetDKIMStatus(_ *transport.DKIMStatusRequest, out *transport.DKIMStatusResponse) error {
 	*out = transport.DKIMStatusResponse{}
 	return nil

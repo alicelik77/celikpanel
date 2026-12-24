@@ -93,7 +93,7 @@ func TestMailHealthGivesEveryAddressItsOwnVerdict(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var report mailHealthReport
-			if err := p.mailAddressReport(context.Background(), &report, tc.mh, "customer.test", ""); err != nil {
+			if err := p.mailAddressReport(context.Background(), &report, tc.mh); err != nil {
 				t.Fatal(err)
 			}
 			var codes, statuses []string
@@ -155,14 +155,16 @@ func TestMailHealthReportLinesPerAddress(t *testing.T) {
 }
 
 func TestSPFIsReadForTheIPv6Address(t *testing.T) {
-	noPublicDNS(t, nil)
 	records := map[string][]string{
 		"six.example.test/AAAA":   {healthMailIPv6},
 		"customer.test/MX":        {"10 mail.customer.test"},
 		"mail.customer.test/AAAA": {healthMailIPv6},
 		"viahost.test/MX":         {"10 " + healthMailHost},
+		"has.example.test/TXT":    {"token", "v=spf1 ip6:2001:db8::/64 ?all"},
+		"hasnot.example.test/TXT": {"v=spf1 -ip6:2001:db8::15 ip4:192.0.2.0/24 ~all"},
+		"loop.example.test/TXT":   {"v=spf1 include:loop.example.test -all"},
 	}
-	types := map[uint16]string{dnswire.TypeAAAA: "AAAA", dnswire.TypeMX: "MX"}
+	types := map[uint16]string{dnswire.TypeAAAA: "AAAA", dnswire.TypeMX: "MX", dnswire.TypeTXT: "TXT"}
 	lookup := func(_ context.Context, name string, qtype uint16) ([]string, error) {
 		if name == "down.example.test" {
 			return nil, errors.New("timeout")
@@ -177,28 +179,37 @@ func TestSPFIsReadForTheIPv6Address(t *testing.T) {
 		hostHasIt   bool
 		want        string
 	}{
-		{"v=spf1 ip4:192.0.2.15 -all", "customer.test", true, spfIPv6NotCovered},
-		{"v=spf1 ip4:192.0.2.15", "customer.test", true, spfIPv6NotCovered},
-		{"v=spf1 a:four.example.test ~all", "customer.test", true, spfIPv6NotCovered},
-		{"v=spf1 a mx ~all", "customer.test", false, spfIPv6Covered},
-		{"v=spf1 a:six.example.test -all", "other.test", false, spfIPv6Covered},
-		{"v=spf1 ip6:2001:db8::/32 -all", "other.test", false, spfIPv6Covered},
-		{"v=spf1 ip6:2001:db9::1 -all", "other.test", false, spfIPv6NotCovered},
+		{"v=spf1 ip4:192.0.2.15 -all", "customer.test", true, spfNotCovered},
+		{"v=spf1 ip4:192.0.2.15", "customer.test", true, spfNotCovered},
+		{"v=spf1 a:four.example.test ~all", "customer.test", true, spfNotCovered},
+		{"v=spf1 a mx ~all", "customer.test", false, spfCovered},
+		{"v=spf1 a:six.example.test -all", "other.test", false, spfCovered},
+		{"v=spf1 ip6:2001:db8::/32 -all", "other.test", false, spfCovered},
+		{"v=spf1 ip6:2001:db9::1 -all", "other.test", false, spfNotCovered},
 		// The missing AAAA has its own button: SPF is not a second step.
-		{"v=spf1 a:mail.example.test ~all", "other.test", true, spfIPv6Covered},
-		{"v=spf1 a:mail.example.test ~all", "other.test", false, spfIPv6NotCovered},
-		{"v=spf1 mx ~all", "viahost.test", true, spfIPv6Covered},
+		{"v=spf1 a:mail.example.test ~all", "other.test", true, spfCovered},
+		{"v=spf1 a:mail.example.test ~all", "other.test", false, spfNotCovered},
+		{"v=spf1 mx ~all", "viahost.test", true, spfCovered},
 		// Not for this check to say.
-		{"v=spf1 include:_spf.example.test ~all", "other.test", false, spfIPv6Unknown},
-		{"v=spf1 ip4:192.0.2.15 redirect=_spf.example.test", "other.test", false, spfIPv6Unknown},
-		{"v=spf1 a:down.example.test ~all", "other.test", false, spfIPv6Unknown},
-		{"v=spf1 a/24//64 -all", "six.example.test", false, spfIPv6Covered},
+		{"v=spf1 include:_spf.example.test ~all", "other.test", false, spfUnknown},
+		{"v=spf1 ip4:192.0.2.15 redirect=_spf.example.test", "other.test", false, spfUnknown},
+		{"v=spf1 a:down.example.test ~all", "other.test", false, spfUnknown},
+		{"v=spf1 a/24//64 -all", "six.example.test", false, spfCovered},
+		// What another name publishes is read.
+		{"v=spf1 include:has.example.test ~all", "other.test", false, spfCovered},
+		{"v=spf1 include:hasnot.example.test ~all", "other.test", false, spfNotCovered},
+		{"v=spf1 redirect=has.example.test", "other.test", false, spfCovered},
+		{"v=spf1 redirect=hasnot.example.test", "other.test", false, spfNotCovered},
+		{"v=spf1 include:has.example.test include:loop.example.test ~all", "other.test", false, spfCovered},
+		{"v=spf1 include:loop.example.test ~all", "other.test", false, spfUnknown},
+		{"v=spf1 exists:%{i}.example.test ~all", "other.test", false, spfUnknown},
 	} {
-		if got := spfIPv6Coverage(context.Background(), tc.spf, tc.domain, healthMailIPv6, healthMailHost, tc.hostHasIt, []setupProviderRecordLookup{lookup}); got != tc.want {
+		walk := &spfWalk{asker: &spfAsker{lookups: []setupProviderRecordLookup{lookup}}, want: net.ParseIP(healthMailIPv6), mailHost: healthMailHost, hostHas: tc.hostHasIt}
+		if got := walk.coverage(context.Background(), tc.spf, tc.domain, false); got != tc.want {
 			t.Errorf("%q of %s (host %v) = %s, want %s", tc.spf, tc.domain, tc.hostHasIt, got, tc.want)
 		}
 	}
-	if got := spfWithIPv6("v=spf1 ip4:192.0.2.15 -all", healthMailIPv6); got != "v=spf1 ip6:2001:db8::15 ip4:192.0.2.15 -all" {
+	if got := completeSPF("v=spf1 ip4:192.0.2.15 -all", "ip6:"+healthMailIPv6); got != "v=spf1 ip4:192.0.2.15 ip6:2001:db8::15 -all" {
 		t.Fatalf("suggested = %s", got)
 	}
 }
@@ -252,7 +263,7 @@ func TestTheButtonAddsExactlyTheMissingAAAA(t *testing.T) {
 	}
 
 	var report mailHealthReport
-	if err := p.mailAddressReport(context.Background(), &report, agent.mailHealth, "example.test", ""); err != nil {
+	if err := p.mailAddressReport(context.Background(), &report, agent.mailHealth); err != nil {
 		t.Fatal(err)
 	}
 	if len(report.HostRecords) != 1 || !report.HostRecords[0].CanAdd || report.HostRecords[0].Zone != "example.test" {
@@ -279,7 +290,7 @@ func TestTheButtonAddsExactlyTheMissingAAAA(t *testing.T) {
 	}
 	// Public DNS does not have it yet: said as on its way, not as missing.
 	report = mailHealthReport{}
-	if err := p.mailAddressReport(context.Background(), &report, agent.mailHealth, "example.test", ""); err != nil {
+	if err := p.mailAddressReport(context.Background(), &report, agent.mailHealth); err != nil {
 		t.Fatal(err)
 	}
 	if report.Addresses[1].Code != mailAddressHostPending || report.HostRecords[0].State != mailHostRecordPending || report.HostRecords[0].CanAdd {
@@ -345,7 +356,7 @@ func TestTheHealthStripNamesTheRefusedAddress(t *testing.T) {
 		{mailHealthReport{Addresses: []mailAddressView{{IP: healthMailIPv4, Code: mailAddressOK}, {IP: healthMailIPv6, Code: mailAddressWrongName}}}, "problem", "ptr_refused"},
 		{mailHealthReport{Addresses: []mailAddressView{{IP: healthMailIPv6, Code: mailAddressHostRecord}}}, "problem", "host_address_missing"},
 		{mailHealthReport{Addresses: []mailAddressView{{IP: healthMailIPv6, Code: mailAddressHostPending}}}, "waiting", "host_address_spreading"},
-		{mailHealthReport{SPFIPv6: &mailSPFIPv6View{}, Checks: []healthCheck{{ID: "spf", Status: "warn", Detail: mailSPFMissesIPv6}}}, "problem", "spf_ipv6"},
+		{mailHealthReport{SPFIPv6: &mailSPFIPv6View{}, Checks: []healthCheck{{ID: "spf", Status: "warn", Detail: mailSPFNeedsWork}}}, "problem", "spf_ipv6"},
 		{mailHealthReport{Addresses: []mailAddressView{{IP: healthMailIPv6, Code: mailAddressUnknown}}}, "ok", "complete"},
 	} {
 		fixture.panel.displayChecks = displayChecks{}
