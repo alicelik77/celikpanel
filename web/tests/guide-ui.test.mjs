@@ -190,9 +190,11 @@ test('the guide part is registered like every screen part and budgeted', () => {
     assert.match(read('../src/i18n/en.ts'), /\| GuideScreenKey\b/);
     const budget = read('../scripts/check-bundle-budget.mjs');
     assert.match(budget, /\n {2}guide: kib\(/);
-    assert.match(budget, /`src\/help\/guide\/gen\/\$\{role\}\.\$\{locale\}\.ts`, guideIndexBudget/);
-    assert.match(budget, /`src\/help\/guide\/gen\/chapters\/\$\{name\}`, guideChapterBudget/);
+    assert.match(budget, /`src\/help\/guide\/gen\/\$\{role\}\.\$\{locale\}\.ts`, guideBudget\(guideIndexBudget, locale\)/);
+    assert.match(budget, /`src\/help\/guide\/gen\/chapters\/\$\{name\}`, guideBudget\(guideChapterBudget, /);
     assert.match(budget, /const guideChapterBudget = kib\(12, 4\)/);
+    // English and Turkish keep these ceilings; another language has its own.
+    assert.match(budget, /guideBudget = \(limit, locale\) => \(LOCALES\.includes\(locale\) \? limit/);
     assert.match(read('../package.json'), /"build": "node scripts\/build-guide\.mjs --check && tsc/);
 });
 

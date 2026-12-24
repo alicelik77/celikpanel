@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import test, { after } from 'node:test';
+import { compare, countForms, gaps, glossary, guideSentences, out, panelSentences, problemsOf, take, tidy } from '../scripts/translations.mjs';
+import { guideLocales, readGuide } from '../scripts/build-guide.mjs';
+
+// The translators' script, the whole way round: an invented language ("qx": every
+// sentence with "» " before it) is given out, answered and taken in, in a copy of
+// the sources; then every sentence of the panel and the guide is there.
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const at = mkdtempSync(join(tmpdir(), 'celikpanel-translations-'));
+const work = join(at, 'web/translate/qx');
+after(() => rmSync(at, { recursive: true, force: true }));
+for (const path of ['web/src', 'docs/guide', 'docs/languages', 'internal/languages/texts']) cpSync(join(root, path), join(at, path), { recursive: true });
+
+const file = (name) => join(work, name);
+const rows = (name) => readFileSync(file(`${name}.tsv`), 'utf8').split('\n').filter((row) => /^\d/.test(row)).map((row) => row.split('\t'));
+// A guide line names buttons as the translated screens do; the note says how.
+const named = (en, note = '') => (note.split('on the screen: ')[1] ?? '').split(' | ').filter(Boolean).map((pair) => pair.split(' = '))
+    .reduce((line, [shown, own]) => line.replaceAll(`**${shown}**`, `**${own.split(' / ')[0]}**`), en);
+const answer = (name, change = (row) => row) => {
+    writeFileSync(file(`${name}.txt`), change(rows(name).map(([n, en, , note]) => `${n}\t» ${named(en, note)}`)).join('\r\n'));
+    return take('qx', file(`${name}.txt`), { at, work });
+};
+
+test('the panel and the guide go out and come back, every sentence', async () => {
+    const sentences = await panelSentences(at);
+    const { made } = await out('qx', { at, work });
+    assert.ok(made.length > 25, `${made.length} portions`);
+    for (const { name, words } of made.slice(0, -1)) assert.ok(words >= 4800 && words < 6400, `${name}: ${words} words`);
+    // Nothing is asked twice, and asking again asks nothing while the portions are out.
+    const asked = made.flatMap(({ name }) => rows(name).map(([, en, tr]) => `${en}\t${tr}`));
+    assert.equal(new Set(asked).size, asked.length);
+    assert.equal((await out('qx', { at, work })).made.length, 0);
+
+    // A portion with a hole is refused whole, and the hole is named.
+    const [first] = made;
+    const hole = await answer(first.name, (list) => list.slice(1));
+    assert.deepEqual(hole.problems, ['1: is missing']);
+    const twice = await answer(first.name, (list) => [...list, list[4], '999999\t» x', 'no tab here']);
+    assert.equal(twice.problems.length, 3, twice.problems.join('\n'));
+    assert.equal((await gaps('qx', { at, sentences })).length, sentences.length, 'a refused portion writes nothing');
+
+    for (const { name, lines } of made) assert.equal((await answer(name)).taken, lines, name);
+    assert.deepEqual(await gaps('qx', { at, sentences }), []);
+
+    // The files are what the provider loads, and hold every key.
+    const { moreLanguages } = await import(pathToFileURL(join(at, 'web/src/i18n/more/index.ts')).href);
+    const [{ shell }, { screens }, { routes }, { help }] = await Promise.all(Object.values(moreLanguages.qx).map((load) => load()));
+    const { moreOffline } = await import(pathToFileURL(join(at, 'web/src/i18n/more/offline.ts')).href);
+    const letters = JSON.parse(readFileSync(join(at, 'internal/languages/texts/qx.json'), 'utf8'));
+    let translated = 0;
+    for (const { file: kind, catalogue, key, en } of sentences) {
+        const text = { shell, screens, help, offline: moreOffline.qx }[kind]?.[key] ?? (kind === 'routes' ? routes[catalogue][key] : letters[key][0]);
+        if (text !== en) {
+            assert.equal(text.trim(), `» ${en.trim()}`, key);
+            translated += 1;
+        }
+    }
+    assert.ok(translated > sentences.length * 0.98, `${translated} of ${sentences.length}`);
+
+    // The guide goes the same way, and passes the guide's own check.
+    const guide = await out('qx', { at, work, guide: true });
+    for (const { name, lines } of guide.made) {
+        const result = await answer(name);
+        assert.equal(result.taken, lines, result.problems?.join('\n'));
+    }
+    assert.match(readFileSync(join(at, 'docs/guide/qx/02-reading-states.md'), 'utf8'), /\*\*» Retry\*\*/);
+    assert.equal((await compare('qx', guideSentences(at), at)).asks.length, 0);
+    // (The check asks the list of languages, so the invented one takes Spanish's place.)
+    renameSync(join(at, 'docs/guide/qx'), join(at, 'docs/guide/es'));
+    assert.deepEqual(guideLocales(join(at, 'docs/guide')), ['en', 'tr', 'es']);
+    assert.deepEqual(readGuide(join(at, 'docs/guide')).errors, []);
+
+    // A sentence whose English changes is asked again; the old translation stays until then.
+    const shellPath = join(at, 'web/src/i18n/en.ts');
+    const source = readFileSync(shellPath, 'utf8');
+    assert.match(source, /'lang\.label': 'Language',/);
+    writeFileSync(shellPath, source.replace("'lang.label': 'Language',", "'lang.label': 'The language of this page',"));
+    utimesSync(shellPath, new Date(), new Date(Date.now() + 5000));
+    assert.deepEqual(await gaps('qx', { at }), ['shell//lang.label (its English changed)']);
+    await tidy('qx', { at });
+    assert.match(readFileSync(join(at, 'web/src/i18n/more/qx/shell.ts'), 'utf8'), /'lang\.label': '» Language'/);
+    const again = await out('qx', { at, work });
+    assert.deepEqual(again.made.map(({ lines }) => lines), [1]);
+    assert.equal((await answer(again.made[0].name)).left, 0);
+    assert.deepEqual(await gaps('qx', { at }), []);
+});
+
+test('a wrong translation is refused, and told why', () => {
+    const words = glossary();
+    const said = (en, translation, code = 'es', accepted = false) => problemsOf({ en, tr: '' }, translation, code, words, accepted).join('; ');
+    assert.equal(said('Delete {name} in 5 minutes?', '¿Eliminar {name} en 5 minutos?'), '');
+    for (const [en, translation, problem] of [
+        ['Save the changes', '', /empty/],
+        ['Save the changes', 'Save the changes', /English sentence/],
+        ['Delete {name}?', '¿Eliminar?', /places differ/],
+        ['Delete {name}?', '¿Eliminar {nombre}?', /places differ/],
+        ['Open `php.ini` now', 'Abra el archivo ahora', /lost: `php\.ini`/],
+        ['Read /etc/hosts first', 'Lea antes el archivo', /lost: \/etc\/hosts/],
+        ['Wait 5 minutes', 'Espere 15 minutos', /numbers lost: 5; numbers added: 15/],
+        ['One\nTwo', 'Uno, dos', /line breaks/],
+        ['Restart Postfix', 'Reiniciar el correo', /names that stay as they are: Postfix/],
+        ['Open the file', 'Abra el fichero', /"fichero" is not used; write archivo/],
+        ['It works.', '¡Funciona!', /exclamation/],
+        ['Saving…', 'Guardando', /the … at the end/],
+        ['Press **Save**', 'Pulse Guardar', /marks differ/],
+    ]) assert.match(said(en, translation), problem);
+    assert.equal(said('Up to 1,234 files of 1.5 GB', 'Hasta 1.234 archivos de 1,5 GB'), '', 'a number may be written the language’s way');
+    assert.equal(said('Two of 5 sites', 'Dos de cinco sitios', 'es', true), '', 'ok accepts a number written as a word');
+    assert.match(said('Your password', 'dein Passwort', 'de'), /"dein"/);
+});
+
+test('a count is asked for its forms where the language has more than two', () => {
+    const words = glossary();
+    const said = (translation, code, accepted) => problemsOf({ en: '{n} files were copied.', tr: '' }, translation, code, words, accepted).join('; ');
+    assert.deepEqual(countForms('ru').sort(), ['few', 'many', 'one']);
+    assert.deepEqual(countForms('es').sort(), ['one', 'other']);
+    assert.match(said('Скопировано файлов: {n}.', 'ru'), /needs its forms \(one, few, many|needs its forms/);
+    assert.equal(said('Скопировано файлов: {n}.', 'ru', true), '');
+    assert.equal(said('Скопировано {n} {n|one=файл|few=файла|many=файлов}.', 'ru'), '');
+    assert.match(said('Скопировано {n} {n|one=файл|few=файла}.', 'ru'), /the form many is missing/);
+    assert.match(said('Скопировано {n} {x|one=файл|few=файла|many=файлов}.', 'ru'), /English has no \{x\}/);
+    assert.equal(said('Se copiaron {n} archivos.', 'es'), '');
+});

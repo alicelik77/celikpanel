@@ -28,7 +28,7 @@ export const ROLES = ['admin', 'reseller', 'customer'];
 export const LOCALES = ['en', 'tr'];
 /** English, Turkish and every other language whose chapters are there. */
 export function guideLocales(guideDir) {
-    return [...LOCALES, ...languages.map(({ code }) => code).filter((code) => !LOCALES.includes(code) && existsSync(join(guideDir, code)))];
+    return [...LOCALES, ...languages.map(({ code }) => code).filter((code) => !LOCALES.includes(code) && existsSync(join(guideDir, code)) && readdirSync(join(guideDir, code)).some((name) => name.endsWith('.md')))];
 }
 const FIELDS = ['id', 'title', 'roles', 'topics', 'keywords'];
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -448,6 +448,8 @@ export function readGuide(guideDir) {
             continue;
         }
         for (const name of readdirSync(dir).sort()) {
+            // The translations a generated language's chapters are written from.
+            if (name === 'lines.json' && !LOCALES.includes(locale)) continue;
             const file = `${locale}/${name}`;
             const match = FILE.exec(name);
             if (!match) {

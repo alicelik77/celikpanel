@@ -16,7 +16,8 @@
 //       checks the whole portion and writes it into the catalogues. When a line
 //       is wrong, nothing of the portion is written and every wrong line is named.
 //
-//   out es --guide      the same for the user guide (docs/guide/en)
+//   out es --guide      the same for the user guide (docs/guide/en); after `in`,
+//                       run `npm run guide`
 //   out es --words 3000 smaller portions
 //   out es --again      forgets the portions that are still out and makes new ones
 //   tidy                writes the generated files again (after an English sentence
@@ -84,7 +85,8 @@ const write = (path, text) => {
  */
 export async function panelSentences(at = root) {
     const i18n = join(at, 'web/src/i18n');
-    const load = async (path) => Object.values(await import(pathToFileURL(path).href)).find((value) => value && typeof value === 'object');
+    const module = (path) => import(`${pathToFileURL(path).href}?${statSync(path).mtimeMs}`);
+    const load = async (path) => Object.values(await module(path)).find((value) => value && typeof value === 'object');
     const found = [];
     const add = (file, catalogue, en, tr) => {
         for (const key of Object.keys(en)) found.push({ file, catalogue, key, en: en[key], tr: tr[key] });
@@ -96,18 +98,18 @@ export async function panelSentences(at = root) {
     for (const name of readdirSync(i18n).sort()) {
         if (name !== 'screens' && existsSync(join(i18n, name, 'en.ts'))) await add2('routes', name, join(i18n, name));
     }
-    const dns = await import(pathToFileURL(join(i18n, 'dnsEngine.ts')).href);
+    const dns = await module(join(i18n, 'dnsEngine.ts'));
     add('routes', 'dnsEngine', dns.dnsEngineEn, dns.dnsEngineTr);
-    const { helpTexts } = await import(pathToFileURL(join(at, 'web/src/help/serviceHelp.ts')).href);
+    const { helpTexts } = await module(join(at, 'web/src/help/serviceHelp.ts'));
     add('help', 'help', helpTexts('en'), helpTexts('tr'));
-    const { copy } = await import(pathToFileURL(join(at, 'web/src/offline/copy.ts')).href);
+    const { copy } = await module(join(at, 'web/src/offline/copy.ts'));
     add('offline', 'offline', copy.en, copy.tr);
     const letters = (code) => JSON.parse(read(join(at, `internal/languages/texts/${code}.json`)));
     add('server', 'letters', letters('en'), letters('tr'));
     return found;
 }
 
-const GUIDE_LINE = /^(\s*(?:#{2,3} |- |\d+\. |title: |keywords: \[)?)(.*?)(\]|\s*\{#[a-z0-9-]+\})?$/;
+const GUIDE_LINE = /^(\s*(?:#{2,3} |- |\d+\. |\| |title: |keywords: \[)?)(.*?)(\]| \||\s*\{#[a-z0-9-]+\})?$/;
 
 /** The parts of a guide chapter's lines: what stays (`before`, `after`) around the words (`text`, null when there are none). */
 export function guideLines(markdown) {
@@ -198,9 +200,9 @@ const numbersOf = (text) => [...new Set((codeOf(text).rest.match(/\d+(?:[.,:\s\u
 
 /** A text that has nothing to translate: names, addresses, code, places. */
 export function hasWords(text, names) {
-    let { rest } = codeOf(text);
-    for (const name of names) rest = rest.replace(wholeWord(name, 'gu'), ' ');
-    return /\p{L}{2,}/u.test(rest) || /\b[AIa]\b/.test(rest);
+    const { rest } = codeOf(text);
+    const words = names.reduce((left, name) => (left.includes(name) ? left.replace(wholeWord(name, 'gu'), ' ') : left), rest);
+    return /\p{L}{2,}/u.test(words) || /\b[AIa]\b/.test(words);
 }
 
 /** The forms a language gives to counts of 0 to 200; "one, other" is what English has too. */
@@ -460,8 +462,8 @@ export async function out(code, { at = root, work, guide = false, words = 6000, 
             if (line.file !== 'guide' && wordCount(line.en) <= 3) notes.push([kindOf(line.key), line.key].filter(Boolean).join(', '));
             if (forms.length > 2 && countsThings(line.en)) notes.push(`count: forms ${forms.join(', ')}`);
             const bold = [...new Set([...line.en.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]))].filter((b) => screen.has(b));
-            if (bold.length) notes.push(`on the screen: ${bold.map((b) => `${b} = ${[...screen.get(b)].join(' or ')}`).join('; ')}`);
-            return `${here}${line.n}\t${oneLine(line.en)}\t${oneLine(line.tr ?? '')}${notes.length ? `\t${notes.join('; ')}` : ''}\n`;
+            if (bold.length) notes.push(`on the screen: ${bold.map((b) => `${b} = ${[...screen.get(b)].join(' / ')}`).join(' | ')}`);
+            return `${here}${line.n}\t${oneLine(line.en.trim())}\t${oneLine((line.tr ?? '').trim())}${notes.length ? `\t${notes.join('; ')}` : ''}\n`;
         });
         write(join(work, `${name}.tsv`), `# Portion ${name}. Columns: number, English, Turkish, note. Answer in ${name}.txt: number<TAB>translation, every number once.\n${rows.join('')}`);
         made.push({ name, words: size, lines: lines.length });
@@ -532,7 +534,7 @@ export async function take(code, path, { at = root, work } = {}) {
     delete state.out[name];
     write(portionsFile(work), `${JSON.stringify(state)}\n`);
     rmSync(join(work, `${name}.tsv`), { force: true });
-    return { taken: lines.length, left: asks.length };
+    return { taken: lines.length, left: asks.length, guide };
 }
 
 /** The keys a language lacks or has from an older English sentence; a ready language has none. */
@@ -577,7 +579,7 @@ async function main([command, code, ...rest]) {
         console.error(`Refused: ${result.problems.length} problems. Nothing was written.`);
         return 1;
     }
-    console.log(`Taken: ${result.taken} lines. ${result.left} sentences are still to be translated.`);
+    console.log(`Taken: ${result.taken} lines. ${result.left} sentences are still to be translated.${result.guide ? ' Now run: npm run guide' : ''}`);
     return 0;
 }
 
