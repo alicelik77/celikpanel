@@ -28,7 +28,7 @@ const (
 	MailEngineCreate = "create" // make the mailbox's store
 	MailEngineSend   = "send"   // add the newest nightly copy
 	MailEngineKeep   = "keep"   // check the store, then take old copies away
-	MailEngineCheck  = "check"  // check the store and read a part of it
+	MailEngineCheck  = "check"  // check the store and read a part of it, or (part 0) none
 	MailEngineFetch  = "fetch"  // bring what the mailbox lacks to this server
 )
 
@@ -122,7 +122,8 @@ type MailEngineRunRequest struct {
 	// Known (keep): the copies this server sent. One the store holds beside
 	// them came from somebody else, and nothing is taken away.
 	Known []string `json:"known,omitempty"`
-	// Part (check): 1 to MailEngineCheckParts.
+	// Part (check): 1 to MailEngineCheckParts, or 0: the store is checked
+	// anew from the place, without reading the mail.
 	Part int `json:"part,omitempty"`
 	// Copy, At, Kind and BackJob (fetch): which copy, and the job of
 	// "Bring mail back" it is fetched for.

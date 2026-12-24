@@ -832,8 +832,8 @@ func TestMailRemoteAfterARestart(t *testing.T) {
 	if got := f.store.under(folder + "/locks/"); !slices.Equal(got, []string{folder + "/locks/" + other}) {
 		t.Fatalf("locks = %v", got)
 	}
-	if f.count(t, `SELECT COUNT(*) FROM mail_remote_stores WHERE locks <> ''`) != 0 {
-		t.Fatal("a lock taken back is still noted")
+	if f.count(t, `SELECT COUNT(*) FROM mail_remote_stores WHERE account_id = ? AND locks = ? || '@' || ?`, nightBoxOne, mine, mailNightStamp(f.now)) != 1 {
+		t.Fatal("the lock is not noted as taken back")
 	}
 }
 

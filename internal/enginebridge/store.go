@@ -22,6 +22,10 @@ type Found struct {
 	// Identity tells one store from every other; it never changes while the
 	// store lives. "" when there is no store.
 	Identity string
+	// Empty: the store's settings file is there and has no content. Settings
+	// are never empty, whatever the passphrase is: the place lost what was
+	// written, and nothing opens such a store any more.
+	Empty bool
 	// Other: there is something in the folder although there is no store.
 	Other bool
 }
@@ -33,8 +37,21 @@ func Look(ctx context.Context, store remotebackup.Store, folder string) (Found, 
 	if err == nil {
 		defer body.Close()
 		sum := sha256.New()
-		if _, err := io.Copy(sum, io.LimitReader(body, 1<<20)); err != nil {
+		size, err := io.Copy(sum, io.LimitReader(body, 1<<20))
+		if err != nil {
 			return Found{}, err
+		}
+		if size == 0 {
+			// An answer that was cut short is no empty file: the place has to
+			// say the size, too.
+			object, err := store.Stat(ctx, folder+"/config")
+			if err != nil {
+				return Found{}, err
+			}
+			if object.Size != 0 {
+				return Found{}, &remotebackup.Error{Kind: remotebackup.KindIntegrity, Op: "get", Message: "the storage sent nothing of a file that is not empty"}
+			}
+			return Found{Empty: true}, nil
 		}
 		return Found{Identity: hex.EncodeToString(sum.Sum(nil))}, nil
 	}
@@ -58,7 +75,11 @@ func Look(ctx context.Context, store remotebackup.Store, folder string) (Found, 
 // Copies names every copy that lies in the store, whoever sent it: the
 // engine keeps one object for each, named as the copy.
 func Copies(ctx context.Context, store remotebackup.Store, folder string) ([]string, error) {
-	objects, err := list(ctx, store, folder+"/snapshots/")
+	return objectNames(ctx, store, folder+"/snapshots/")
+}
+
+func objectNames(ctx context.Context, store remotebackup.Store, prefix string) ([]string, error) {
+	objects, err := list(ctx, store, prefix)
 	names := []string{}
 	for _, one := range objects {
 		if name := one.Key[strings.LastIndexByte(one.Key, '/')+1:]; objectName.MatchString(name) {
@@ -84,6 +105,11 @@ func removeAll(ctx context.Context, store remotebackup.Store, prefix string) err
 		}
 	}
 	return err
+}
+
+// LocksThere names the locks that lie in the store, whoever put them there.
+func LocksThere(ctx context.Context, store remotebackup.Store, folder string) ([]string, error) {
+	return objectNames(ctx, store, folder+"/locks/")
 }
 
 // Unlock takes back locks of runs that ended. The names are those a bridge

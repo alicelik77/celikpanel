@@ -364,7 +364,14 @@ also receive the newest of them, once a day after the night. The guide describes
   the work stops when less than 2 GB of the disk are free.
 - **Nothing silent.** A store that is gone, damaged, of another passphrase or of another mailbox stops the
   mailbox's remote copy with the reason; a new store is started only by a button. A lock is removed
-  only when it is one of this server's own whose run has ended.
+  only when it is one of this server's own whose run has ended, also when a power cut at the
+  destination brought it back within a day.
+- **After a broken connection** `restic` checks the store anew, without its cache and without reading
+  the mail, before the mailbox counts as up to date; that the check is due survives a restart of the
+  panel. A destination that lost its power can have lost what it had confirmed.
+- **An empty settings file** (`config`, known by its content and its size as the destination gives
+  them) opens for no passphrase. The store is then deleted and begun again only by the button and
+  its confirmation.
 - **Bringing back** uses the same path as the nightly copies: only what is missing is fetched, and
   only while about 3 GB of the disk stay free, so that no nightly copy has to give way.
 

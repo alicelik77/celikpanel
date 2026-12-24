@@ -340,11 +340,12 @@ func (p *Panel) sendMailRemoteNow(w http.ResponseWriter, r *http.Request, site *
 	if site != nil {
 		domain, resource = `s.domain_id = `+strconv.Itoa(site.ID), site.ID
 	}
-	// Only what has something new, or did not go well; and nobody holds up
-	// the others by pressing again and again.
+	// What has something new is sent, whenever the last one went. What did not
+	// go well is tried again, but nobody holds up the others by pressing again
+	// and again.
 	stores, err := p.mailRemoteStores(ctx, `JOIN `+mailRemoteLiving+` LEFT JOIN mail_night_copies n ON n.account_id = s.account_id AND n.copies > 0
-		WHERE `+mailRemoteCovered+` AND s.removing = 0 AND `+domain+` AND (s.code <> '' OR COALESCE(n.newest_at, '') NOT IN ('', s.night_at))
-			AND (s.tried_at = '' OR s.tried_at <= ? OR s.tried_at > ?)`,
+		WHERE `+mailRemoteCovered+` AND s.removing = 0 AND `+domain+` AND (COALESCE(n.newest_at, '') NOT IN ('', s.night_at)
+			OR s.code <> '' AND (s.tried_at = '' OR s.tried_at <= ? OR s.tried_at > ?))`,
 		mailNightStamp(mailRemoteNow().Add(-time.Minute)), mailNightStamp(mailRemoteNow()))
 	if err != nil {
 		writeServerError(w, err)
@@ -372,7 +373,7 @@ func (p *Panel) renewMailRemote(w http.ResponseWriter, r *http.Request, site *re
 	if !ok {
 		return
 	}
-	if s.Retired || s.Removing || !mailRemoteMayRenew(s.reason()) {
+	if s.Retired || s.Removing || !s.mayRenew() {
 		writeMailRemoteChanged(w)
 		return
 	}
@@ -424,7 +425,9 @@ func (p *Panel) ownMailRemote(w http.ResponseWriter, r *http.Request, site *remo
 // removeMailRemote deletes the copies of one store at the place: of a deleted
 // mailbox, of a store a new one stands beside, or after sending was turned
 // off. When another entry or another server uses the same store, only the row
-// goes. The screen asks first and says which of the two it is.
+// goes. The screen asks first and says which of the two it is. One the mailbox
+// is still sent to is deleted only while its settings file is empty: nothing
+// opens it any more, and the mailbox is then sent into a new store.
 func (p *Panel) removeMailRemote(w http.ResponseWriter, r *http.Request, site *remoteDomain, id int64) {
 	s, ok := p.mailRemoteStoreFor(w, r, site, id)
 	if !ok {
@@ -436,7 +439,7 @@ func (p *Panel) removeMailRemote(w http.ResponseWriter, r *http.Request, site *r
 		writeServerError(w, err)
 		return
 	}
-	if len(used) > 0 {
+	if len(used) > 0 && !s.mayEmpty() {
 		writeCodedError(w, http.StatusConflict, errCodeMailRemoteInUse, "nothing was deleted: this mailbox is still sent there; turn the remote copy off first", "")
 		return
 	}
@@ -488,6 +491,12 @@ type mailRemoteBox struct {
 	Detail    string `json:"detail,omitempty"`
 	NextTryAt string `json:"next_try_at,omitempty"`
 	MayRenew  bool   `json:"may_renew,omitempty"`
+	// MayRemove: a store that is still sent to may be deleted and begun again,
+	// because its settings file is empty.
+	MayRemove bool `json:"may_remove,omitempty"`
+	// SilentSince (working): the place does not answer since then; the work
+	// goes on by itself when it does.
+	SilentSince string `json:"silent_since,omitempty"`
 	// Foreign: copies there that this server did not send. OnlyEntry: deleting
 	// takes the row away and nothing at the place; Shared names the other
 	// entry that leads there.
@@ -593,16 +602,23 @@ func mailRemoteBoxOf(s mailRemoteStore, d remoteDestination, covered, living boo
 	}
 	switch {
 	case doing.Store == s.ID:
-		box.State, box.Work, box.Done, box.Total = "working", doing.Work, doing.Done, doing.Total
+		box.State, box.Work, box.Done, box.Total, box.SilentSince = "working", doing.Work, doing.Done, doing.Total, doing.SilentSince
+		if box.Code == mailRemoteCodeUnchecked {
+			box.Code = "" // that is what it does now
+		}
 	case box.Code != "":
-		box.State, box.Kept = "problem", s.Code == "" && box.Code == s.reason()
+		box.State = "problem"
+		// The newest copy is there; what is held up is clearing the older ones.
+		box.Kept = engine == "" && box.Code == s.reason() && !s.unproven() && (s.Code == "" ||
+			s.NightAt != "" && !s.fresh(night) && mailRemoteOnlyKeeping(s.Code))
 	case s.SentAt == "":
 		box.State = "waiting"
 	}
 	if box.Code != "" {
 		explain()
 		// Which of two servers goes on is the administrator's to know.
-		box.MayRenew = mailRemoteMayRenew(box.Code) && (admin || box.Code != transport.MailEngineCodeForeign)
+		box.MayRenew = box.Code == s.reason() && s.mayRenew() && (admin || box.Code != transport.MailEngineCodeForeign)
+		box.MayRemove = box.Code == s.reason() && s.mayEmpty()
 	}
 	return box
 }
@@ -793,7 +809,7 @@ func (p *Panel) mailRemoteAnswer(r *http.Request, site *remoteDomain) (map[strin
 	}
 	answer["mailboxes"], answer["left"] = sent, left
 	if doing := mailRemoteWorkNow(); site == nil && doing.Store != 0 {
-		answer["working"] = map[string]any{"address": doing.Address, "work": doing.Work, "done": doing.Done, "total": doing.Total}
+		answer["working"] = map[string]any{"address": doing.Address, "work": doing.Work, "done": doing.Done, "total": doing.Total, "silent_since": doing.SilentSince}
 	}
 	if own == nil && mayManage && answer["every"] == nil && engine.Code != transport.MailEngineCodeUnsupported {
 		if answer["asks"], err = p.mailRemoteAsks(ctx, site, places); err != nil {
@@ -952,12 +968,16 @@ func (p *Panel) mailRemoteProblems(ctx context.Context) ([]monitoringProblem, *m
 			continue
 		}
 		since := box.LateSince
-		line := lines[box.Code]
+		key, way := box.Code, ""
+		if box.Kept {
+			key, way = box.Code+":kept", "kept"
+		}
+		line := lines[key]
 		if line == nil {
-			line = &monitoringProblem{Key: "mail_remote:" + box.Code, Kind: "mail_remote", Severity: "warning", Actor: "administrator", Reason: box.Code, Subject: box.Address,
+			line = &monitoringProblem{Key: "mail_remote:" + key, Kind: "mail_remote", Severity: "warning", Actor: "administrator", Reason: box.Code, Way: way, Subject: box.Address,
 				Name: box.Destination, Since: since, Action: monitoringProblemAction{Kind: "open", To: "/mail-backups"}}
-			lines[box.Code] = line
-			order = append(order, box.Code)
+			lines[key] = line
+			order = append(order, key)
 		} else if line.Value < 3 {
 			line.Subject += ", " + box.Address
 		}

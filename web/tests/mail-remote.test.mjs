@@ -280,3 +280,69 @@ test('a new schedule offers to take the mail along, ticked, only where it can', 
     });
   }
 });
+
+test('what was not checked after a broken connection is not called current, and "sent, not cleared" is told from "not sent"', async () => {
+  const locked = (patch) => box({ state: 'problem', code: 'remote_store_locked', class: 'prerequisite', who: 'place_owner', ...patch });
+  await mounted(Page, { domainId: 371, onClose() {} }, () => view({ covered: 3, mailboxes: [
+    box({ state: 'problem', code: 'remote_unchecked', class: 'unknown', who: 'nobody' }), locked({ store: 12, address: 'kept@example.test', kept: true }), locked({ store: 13, address: 'not@example.test' }),
+  ] }), async (tree, calls) => {
+    const row = (address) => words(marked(tree, 'data-mail-remote-box').find((node) => node.props['data-mail-remote-box'] === address));
+    assert.ok(row('info@example.test').includes(enMailRemote['mrem.state.unknown']) && row('info@example.test').includes(enMailRemote['mrem.next.remote_unchecked']));
+    assert.ok(!row('info@example.test').includes(enMailRemote['mrem.state.current']));
+    // The heading says that it was sent; what is not cleared is its own line, with the reason.
+    assert.ok(row('kept@example.test').includes('The newest copy was sent') && !row('kept@example.test').includes(enMailRemote['mrem.state.prerequisite']));
+    assert.deepEqual(marked(tree, 'data-mail-remote-kept').map(words), ['Older copies there are not being cleared.']);
+    assert.ok(row('kept@example.test').includes(enMailRemote['mrem.why.remote_store_locked']), row('kept@example.test'));
+    assert.ok(row('not@example.test').includes(enMailRemote['mrem.state.prerequisite']) && !row('not@example.test').includes('are not being cleared'));
+    assert.equal(sent(calls).length, 0);
+  });
+});
+
+test('a place that does not answer is said with since when, beside the work that waits for it, and once', async () => {
+  const silent = '2026-12-23T03:10:00Z';
+  const doing = (since) => box({ state: 'working', work: 'send', done: 1 << 20, total: 4 << 20, silent_since: since });
+  const lines = (tree) => marked(tree, 'data-mail-remote-silent').map(words);
+  await mounted(Page, { domainId: 372, onClose() {} }, () => view({ mailboxes: [doing(silent)] }), async (tree) => {
+    assert.equal(lines(tree).length, 1);
+    assert.match(lines(tree)[0], /has not answered since .*2026.*do not need to do anything here: the work goes on by itself/s);
+    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.work.send']));
+  });
+  await mounted(Page, { domainId: 373, onClose() {} }, () => view({ mailboxes: [doing(undefined)] }), async (tree) => assert.equal(lines(tree).length, 0));
+  const working = { address: 'info@example.test', work: 'send', done: 0, total: 0, silent_since: silent };
+  await mounted(Page, { domainId: null, onClose() {} }, () => view({ working, mailboxes: [doing(silent)] }), async (tree) => assert.equal(lines(tree).length, 1), 'admin');
+});
+
+test('a store whose settings file is empty is deleted only after the panel’s own question, and only that one', async () => {
+  const kept = globalThis.confirm;
+  const empty = box({ state: 'problem', code: 'remote_store_empty', class: 'failed', who: 'mail_manager', may_remove: true });
+  await mounted(Page, { domainId: 374, onClose() {} }, (call) => (call.method === 'POST' ? {} : view({ current: 0, mailboxes: [empty] })), async (tree, calls) => {
+    const asked = [];
+    globalThis.confirm = (text) => { asked.push(text); return false; };
+    await act(async () => { marked(tree, 'data-mail-remote-over')[0].props.onClick(); await settled(); });
+    assert.equal(sent(calls).length, 0);
+    assert.ok(asked[0].includes(enMailRemote['mrem.over.message']) && asked[0].includes(enMailRemote['mrem.left.message']), asked[0]);
+    globalThis.confirm = () => true;
+    await act(async () => { marked(tree, 'data-mail-remote-over')[0].props.onClick(); await settled(); });
+    assert.deepEqual(sent(calls).map((call) => [call.url.split('/mail/remote')[1], call.body]), [['/remove', { store: 11 }]]);
+  });
+  // Not for a wrong passphrase or a place that does not answer, and not for who may only look.
+  for (const patch of [{ code: 'remote_passphrase', may_remove: undefined }, { code: 'REMOTE_UNREACHABLE', may_remove: undefined }]) {
+    await mounted(Page, { domainId: 375, onClose() {} }, () => view({ mailboxes: [{ ...empty, ...patch }] }), async (tree) => assert.equal(marked(tree, 'data-mail-remote-over').length, 0));
+  }
+  await mounted(Page, { domainId: 376, readOnly: true, onClose() {} }, () => view({ mailboxes: [empty] }), async (tree) => assert.equal(marked(tree, 'data-mail-remote-over').length, 0));
+  globalThis.confirm = kept;
+});
+
+test('Problems now tells copies that were sent from mail that does not reach the place', () => {
+  const text = source('web/src/components/ProblemsNow.tsx').replace(/\r\n/g, '\n');
+  const key = (name, ...given) => {
+    const body = new RegExp(`export function ${name}[\\s\\S]*?\\n}\\n`).exec(text)[0];
+    return new Function('MAIL_SIGNING_STATES', `return ${body.replace(new RegExp(`^export function ${name}\\(problem[^)]*\\): TranslationKey`), 'function (problem)').replace(/ as TranslationKey/g, '')}`)([])(...given);
+  };
+  const line = (reason, way) => ['problemTitleKey', 'problemBodyKey'].map((name) => key(name, { kind: 'mail_remote', reason, way }).replace('pnow.mail_remote.', ''));
+  assert.deepEqual(line('remote_store_locked', 'kept'), ['title_kept', 'body_kept']);
+  assert.deepEqual(line('remote_store_locked'), ['title', 'body_place']);
+  assert.deepEqual(line('remote_foreign_copies', 'kept'), ['title_kept', 'body_foreign']);
+  assert.deepEqual(line('remote_store_empty'), ['title', 'body_store']);
+  for (const words of [enLines, trLines]) assert.match(words['pnow.mail_remote.body_kept'], /\{domain\}/);
+});

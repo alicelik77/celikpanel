@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -28,18 +29,43 @@ import (
 // başlatır, panel uzak yer adına yanıt verir.
 
 // mailRemoteLocks are the locks this server put into a store. Each is written
-// down before it is stored, so one that a cut-off run left is known.
+// down before it is stored, so one that a cut-off run left is known. One that
+// was taken away stays written down for a while ("name@when"): a place that
+// loses its power can lose the deletion, and the lock is there again.
 type mailRemoteLocks struct {
 	p     *Panel
 	store int64
 	mu    sync.Mutex
 	names []string
+	taken map[string]string // a lock that was taken away, and when
+}
+
+const (
+	mailRemoteLockKept  = 24 * time.Hour
+	mailRemoteLocksMost = 1000
+)
+
+func (p *Panel) mailRemoteLocksOf(s *mailRemoteStore) *mailRemoteLocks {
+	l := &mailRemoteLocks{p: p, store: s.ID, taken: map[string]string{}}
+	for _, one := range strings.Fields(s.Locks) {
+		if name, at, gone := strings.Cut(one, "@"); gone {
+			l.taken[name] = at
+		} else {
+			l.names = append(l.names, name)
+		}
+	}
+	return l
 }
 
 func (l *mailRemoteLocks) save() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, err := l.p.db.GetDB().ExecContext(ctx, `UPDATE mail_remote_stores SET locks = ? WHERE id = ?`, strings.Join(l.names, " "), l.store)
+	all := slices.Clone(l.names)
+	for name, at := range l.taken {
+		all = append(all, name+"@"+at)
+	}
+	slices.Sort(all[len(l.names):])
+	_, err := l.p.db.GetDB().ExecContext(ctx, `UPDATE mail_remote_stores SET locks = ? WHERE id = ?`, strings.Join(all, " "), l.store)
 	return err
 }
 
@@ -54,9 +80,47 @@ func (l *mailRemoteLocks) Gone(name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.names = slices.DeleteFunc(l.names, func(one string) bool { return one == name })
+	l.taken[name] = mailNightStamp(mailRemoteNow())
+	if len(l.taken) > mailRemoteLocksMost {
+		oldest := name
+		for one, at := range l.taken {
+			if at < l.taken[oldest] {
+				oldest = one
+			}
+		}
+		delete(l.taken, oldest)
+	}
 	if err := l.save(); err != nil {
 		log.Printf("[mail-remote] locks of store #%d: %v", l.store, err)
 	}
+}
+
+// back names the locks that were taken away and lie there again; there are
+// all that lie in the store now. What is not there and was taken away long ago
+// is no longer remembered.
+func (l *mailRemoteLocks) back(there []string) (again []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	before := len(l.taken)
+	for name, at := range l.taken {
+		if slices.Contains(there, name) {
+			again = append(again, name)
+		} else if mailRemoteSince(at, mailRemoteNow(), mailRemoteLockKept) {
+			delete(l.taken, name)
+		}
+	}
+	if len(l.taken) != before {
+		if err := l.save(); err != nil {
+			log.Printf("[mail-remote] locks of store #%d: %v", l.store, err)
+		}
+	}
+	return again
+}
+
+func (l *mailRemoteLocks) anyTaken() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.taken) > 0
 }
 
 func (l *mailRemoteLocks) Own(name string) bool {
@@ -144,6 +208,9 @@ func (m *mailRemotePlace) run(ctx context.Context, req transport.MailEngineRunRe
 	})
 }
 
+// newMailRemoteBridge is a seam for tests: they ask the bridge as the program does.
+var newMailRemoteBridge = enginebridge.New
+
 func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEngineRunRequest, progress func(done, total int64)) (transport.MailEngineRunState, error) {
 	var state transport.MailEngineRunState
 	random := make([]byte, 16)
@@ -171,7 +238,7 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 		listener.Close()
 		return state, err
 	}
-	bridge := enginebridge.New(m.store.Folder, mailRemoteAllows[req.Work], m.locks, func(ctx context.Context) (remotebackup.PartStore, error) {
+	bridge := newMailRemoteBridge(m.store.Folder, mailRemoteAllows[req.Work], m.locks, func(ctx context.Context) (remotebackup.PartStore, error) {
 		conn, _, err := m.open(ctx)
 		return conn, err
 	})
@@ -185,17 +252,32 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 	}()
 	p := m.p
 	p.noteMailEngineRun(req.RunID, true)
-	// An upload may break off now, also with the Panel itself; that nothing
-	// did is known at a good end only.
-	if m.store.BrokenAt == "" && p.writeMailRemoteStore(ctx, m.store.ID, `broken_at = ?`, mailNightStamp(mailRemoteNow())) {
-		defer func() {
-			if state.Ended && state.Code == "" && !bridge.Broken() {
-				p.writeMailRemoteStore(context.WithoutCancel(ctx), m.store.ID, `broken_at = ''`)
-			} else {
-				m.store.BrokenAt = mailNightStamp(mailRemoteNow())
-			}
-		}()
+	// The connection may break now, also with the Panel itself; that it did
+	// not is known at the end only. Until then what this run adds or takes
+	// away counts as not proven (mailRemoteStore.unproven).
+	before := m.store.BrokenAt
+	during := cmp.Or(before, mailNightStamp(mailRemoteNow())+mailRemoteProven)
+	if mailRemoteAllows[req.Work] != (enginebridge.Work{}) {
+		during = strings.TrimSuffix(during, mailRemoteProven)
 	}
+	broken := func(ctx context.Context, now string) {
+		if now != m.store.BrokenAt {
+			p.writeMailRemoteStore(ctx, m.store.ID, `broken_at = ?`, now)
+			m.store.BrokenAt = now
+		}
+	}
+	broken(ctx, during)
+	defer func() {
+		after := before
+		switch {
+		case bridge.Lost():
+			after = during
+		case before == "" && (!state.Ended || state.Code != "" || bridge.Broken()): // half files may lie there
+			after = strings.TrimSuffix(during, mailRemoteProven) + mailRemoteProven
+		}
+		broken(context.WithoutCancel(ctx), after)
+	}()
+	defer m.watch(ctx, bridge.Silent)()
 	defer func() {
 		end()
 		<-served
@@ -267,6 +349,85 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 		return state, fault
 	}
 	return state, mailRemoteFailure(state.Code, state.Detail)
+}
+
+// ----- a place that is gone -----
+
+// Seams for tests: how long nothing may come before the place is asked, how
+// long it has for the answer, how often it is looked, and how soon a place
+// that answered is asked again.
+var (
+	mailRemoteSilentAfter = 20 * time.Second
+	mailRemoteAskMost     = 12 * time.Second
+	mailRemoteSilentLook  = 3 * time.Second
+	mailRemoteAskEach     = 30 * time.Second
+)
+
+// watch says on the page that the place does not answer, and since when, until
+// the returned function is called. silent is when nothing came any more; as a
+// slow line does that too, the place is then asked over a connection of its
+// own, twice. It only tells: the work itself keeps its patience.
+func (m *mailRemotePlace) watch(ctx context.Context, silent func() time.Time) func() {
+	if m.store.Removing || mailRemoteWorkNow().Store != m.store.ID {
+		return func() {} // nothing of it is on the page
+	}
+	ctx, stop := context.WithCancel(ctx)
+	say := func(since string) {
+		setMailRemoteWork(func(w *mailRemoteDoing) {
+			if ctx.Err() == nil && w.Store == m.store.ID {
+				w.SilentSince = since
+			}
+		})
+	}
+	after, most, look, each := mailRemoteSilentAfter, mailRemoteAskMost, mailRemoteSilentLook, mailRemoteAskEach
+	go func() {
+		missed, answered := 0, time.Time{}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(look):
+			}
+			since := silent()
+			if since.IsZero() || time.Since(since) < after {
+				missed, answered = 0, time.Time{}
+				say("")
+				continue
+			}
+			if time.Since(answered) < each {
+				continue
+			}
+			if m.answers(ctx, most) {
+				missed, answered = 0, time.Now()
+				say("")
+			} else if missed++; missed > 1 {
+				if since.Before(answered) {
+					since = answered
+				}
+				say(mailNightStamp(since))
+			}
+		}
+	}()
+	return func() {
+		stop()
+		setMailRemoteWork(func(w *mailRemoteDoing) {
+			if w.Store == m.store.ID {
+				w.SilentSince = ""
+			}
+		})
+	}
+}
+
+// answers asks the place for something small. A refusal is an answer, too.
+func (m *mailRemotePlace) answers(ctx context.Context, most time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, most)
+	defer cancel()
+	conn, _, err := m.open(ctx)
+	if err == nil {
+		defer func() { go conn.Close() }()
+		_, err = conn.Stat(ctx, m.store.Folder+"/config")
+	}
+	return remotebackup.KindOf(err) != remotebackup.KindNetwork
 }
 
 // ----- fetching for "Bring mail back" -----

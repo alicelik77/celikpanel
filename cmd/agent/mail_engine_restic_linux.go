@@ -650,6 +650,11 @@ func (e resticEngine) sound(ctx context.Context, run mailEngineRun, how ...strin
 }
 
 func (e resticEngine) checkStore(ctx context.Context, run mailEngineRun, part, parts int) error {
+	if part == 0 {
+		// Without a cache, so that nothing the place lost is made up for here,
+		// and nothing is written to this server's disk.
+		return e.sound(ctx, run, "--no-cache")
+	}
 	return e.sound(ctx, run, fmt.Sprintf("--read-data-subset=%d/%d", part, parts), "--with-cache")
 }
 

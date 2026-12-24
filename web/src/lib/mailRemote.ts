@@ -54,6 +54,10 @@ export interface RemoteBox {
     detail: string;
     nextTryAt: string;
     mayRenew: boolean;
+    /** A store that is still sent to may be deleted and begun again: its settings file is empty. */
+    mayRemove: boolean;
+    /** Working: the place does not answer since then. */
+    silentSince: string;
     /** The newest copy is there; only older ones are not cleared. */
     kept: boolean;
     /** Copies there that this server did not send. */
@@ -89,7 +93,7 @@ export interface MailRemote {
     more: boolean;
     left: RemoteBox[];
     moreLeft: boolean;
-    working: { address: string; work: string; done: number; total: number } | null;
+    working: { address: string; work: string; done: number; total: number; silentSince: string } | null;
     asks: RemoteAsk | null;
 }
 
@@ -127,7 +131,7 @@ const boxOf = (box: Raw): RemoteBox => ({
     work: text(box.work), done: count(box.done), total: count(box.total), lateSince: text(box.late_since), code: text(box.code),
     // A class or an actor this page does not know is no proof of a failure, and is the administrator's to look at.
     class: box.class === 'failed' || box.class === 'prerequisite' ? box.class : 'unknown', who: WHO.has(text(box.who)) ? box.who as RemoteBoxWho : 'administrator',
-    detail: text(box.detail), nextTryAt: text(box.next_try_at), mayRenew: box.may_renew === true,
+    detail: text(box.detail), nextTryAt: text(box.next_try_at), mayRenew: box.may_renew === true, mayRemove: box.may_remove === true, silentSince: text(box.silent_since),
     kept: box.kept === true, foreign: count(box.foreign), onlyEntry: box.only_entry === true,
 });
 
@@ -143,7 +147,7 @@ export function decodeMailRemote(raw: unknown): MailRemote {
         places: list(body.destinations).map((place) => ({ id: need(place.id), name: text(place.name), manageable: place.manageable === true })),
         mayManage: body.may_manage === true, accounts: count(body.accounts), covered: need(body.covered), current: need(body.current), late: need(body.late),
         boxes: list(body.mailboxes).map(boxOf), more: body.more === true, left: list(body.left).map(boxOf), moreLeft: body.more_left === true,
-        working: working && { address: text(working.address), work: text(working.work), done: count(working.done), total: count(working.total) },
+        working: working && { address: text(working.address), work: text(working.work), done: count(working.done), total: count(working.total), silentSince: text(working.silent_since) },
         asks: asks && { destinationId: need(asks.destination_id), destination: text(asks.destination), keepDaily: need(asks.keep_daily), keepWeekly: need(asks.keep_weekly),
             mailboxes: need(asks.mailboxes), bytes: count(asks.bytes, -1) },
     };
@@ -173,7 +177,7 @@ export function remoteReadEvery(view: MailRemote | null): number {
 
 const OWN = new Set(['engine_missing', 'engine_unsupported', 'engine_no_package', 'engine_install_failed', 'engine_box', 'engine_memory', 'engine_failed', 'engine_busy',
     'remote_no_local_copy', 'remote_copy_changed', 'remote_store_missing', 'remote_store_other', 'remote_passphrase', 'remote_store_locked', 'remote_store_damaged',
-    'remote_other_mailbox', 'remote_not_newest', 'remote_foreign_copies', 'remote_store_too_large', 'engine_disk_low', 'remote_copy_gone', 'remote_time_limit', 'remote_stopped', 'remote_interrupted', 'remote_no_new_night', 'remote_waiting',
+    'remote_other_mailbox', 'remote_not_newest', 'remote_foreign_copies', 'remote_store_too_large', 'engine_disk_low', 'remote_copy_gone', 'remote_time_limit', 'remote_stopped', 'remote_interrupted', 'remote_no_new_night', 'remote_waiting', 'remote_unchecked', 'remote_store_empty',
     'DESTINATION_NOT_AVAILABLE']);
 
 /** Whether a reason is one of the remote copies' (also of a remote place itself, in the words of the remote backups). */

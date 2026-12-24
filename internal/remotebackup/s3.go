@@ -89,7 +89,12 @@ type s3Store struct {
 	client   *http.Client
 	prefix   string
 	mu       sync.Mutex
+	broke    atomic.Bool
 }
+
+// BrokeOff: a request's connection broke, also when the same request went
+// through at a later attempt, which nobody else hears of.
+func (s *s3Store) BrokeOff() bool { return s.broke.Load() }
 
 // NewS3 validates cfg and returns the store. It makes no network request.
 func NewS3(cfg S3Config) (Store, error) {
@@ -392,6 +397,9 @@ func (s *s3Store) do(ctx context.Context, op string, r s3Request, retryIntegrity
 			last = classifyTransportError(op, ctx, err)
 		} else {
 			last = s3ResponseError(op, resp)
+		}
+		if KindOf(last) == KindNetwork && ctx.Err() == nil {
+			s.broke.Store(true)
 		}
 		retry := Transient(last) || (retryIntegrity && KindOf(last) == KindIntegrity)
 		if !retry || attempt == s.cfg.Attempts || ctx.Err() != nil {
