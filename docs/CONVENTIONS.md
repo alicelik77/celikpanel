@@ -64,5 +64,5 @@ This is infrastructure, scheduled in the roadmap (Phase 1), not a Phase 0 featur
 | Config keys, env vars | English |
 | Documentation | Bilingual (`.md` + `.tr.md`) |
 | Code comments (when present) | Bilingual (EN, then TR) |
-| UI strings | i18n keys → `tr` + `en` (+ more) |
+| UI strings | i18n keys → `tr` + `en`, by hand. The panel's other languages are listed in `web/src/i18n/languages.ts` and written by `web/scripts/translations.mjs`, with the words of `docs/languages/GLOSSARY.md` |
 | Commit messages | Turkish, single language |
