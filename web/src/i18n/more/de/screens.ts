@@ -142,15 +142,15 @@ export const screens: Record<string, string> = {
     'pnow.site_address_block.body_reload': 'Die Unit-Dateien enthalten die Zeile, die die Programme einer Website von den Metadatenadressen des Cloud-Anbieters fernhält, aber systemd hat sie noch nicht gelesen. Der Administrator führt sudo systemctl daemon-reload aus; dabei wird nichts neu gestartet. CelikPanel versucht es auch selbst bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut. Die Antwort von systemd steht im Journal des Agents (sudo journalctl -u celikpanel-agent).', // 253c0de8
     'pnow.site_address_block.body_reload_off': 'Die Zeile wurde aus den Unit-Dateien entfernt, aber systemd hat sie noch nicht gelesen; deshalb kann die Namensauflösung dieser Programme noch fehlschlagen. Der Administrator führt sudo systemctl daemon-reload aus; dabei wird nichts neu gestartet. CelikPanel versucht es auch selbst bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // a277b4e6
     'pnow.site_address_block.body_busy': 'An diesen Programmen oder ihren Websites lief ein Vorgang; deshalb hat CelikPanel sie jetzt nicht geändert: {domain}. Niemand muss etwas tun; CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // 1db1c94d
-    'pnow.site_address_block.body_in_move': 'Eine Aufzeichnung über die Übernahme in die Grenzen einer Website betrifft diese Units; deshalb lässt CelikPanel sie dort: {domain}. Für diesen Eintrag muss niemand etwas tun: Der eigene Eintrag der Übernahme sagt, was sie abschließt, und CelikPanel ändert die Units bei der ersten Prüfung danach, innerhalb von etwa einer Stunde.', // 876b802a
-    'pnow.site_address_block.body_move_running': 'Es lief eine Übernahme in die Grenzen einer Website; deshalb hat CelikPanel die Website-Programme jetzt nicht geprüft. Niemand muss etwas tun; der nächste Versuch folgt bei der nächsten Prüfung, innerhalb von etwa einer Stunde.', // 745189e9
+    'pnow.site_address_block.body_in_move': 'Eine Aufzeichnung über die Übernahme in die Limits einer Website betrifft diese Units; deshalb lässt CelikPanel sie dort: {domain}. Für diesen Eintrag muss niemand etwas tun: Der eigene Eintrag der Übernahme sagt, was sie abschließt, und CelikPanel ändert die Units bei der ersten Prüfung danach, innerhalb von etwa einer Stunde.', // 876b802a
+    'pnow.site_address_block.body_move_running': 'Es lief eine Übernahme in die Limits einer Website; deshalb hat CelikPanel die Website-Programme jetzt nicht geprüft. Niemand muss etwas tun; der nächste Versuch folgt bei der nächsten Prüfung, innerhalb von etwa einer Stunde.', // 745189e9
     'pnow.site_address_block.body_update_running': 'Die Aktualisierung des Panels lief; deshalb hat CelikPanel die Website-Programme jetzt nicht geprüft. Niemand muss etwas tun; der nächste Versuch folgt bei der nächsten Prüfung, innerhalb von etwa einer Stunde.', // ddc2c7cf
     'pnow.site_address_block.body_update_unknown': 'Eine Aufzeichnung der Panel-Aktualisierung konnte nicht gelesen werden; deshalb war nicht bekannt, ob eine Aktualisierung lief, und CelikPanel hat die Website-Programme jetzt nicht geprüft. Niemand muss etwas tun: Eine solche Aufzeichnung zählt 31 Minuten nach ihrer letzten Änderung von selbst nicht mehr, und CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // 598cb12b
     'pnow.site_address_block.body_write_failed': 'CelikPanel konnte diese Unit-Dateien nicht schreiben; jede blieb, wie sie war: {domain}. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent) und beseitigt die Ursache; CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // a5a25a6b
     'pnow.site_address_block.body_read_failed': 'CelikPanel konnte diese Unit-Dateien nicht lesen und hat sie deshalb nicht geändert: {domain}. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent) und beseitigt die Ursache; CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // ac972cfc
     'pnow.site_address_block.body_unexpected_form': 'Diese Unit-Dateien stammen von CelikPanel, haben aber nicht die Form, die dieser Schritt ändert; deshalb blieben sie, wie sie sind: {domain}. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent); CelikPanel sieht sie sich bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut an.', // d46a78e4
     'pnow.site_address_block.body_folder_unreadable': 'CelikPanel konnte den Ordner mit den Unit-Dateien der Website-Programme nicht lesen und hat deshalb möglicherweise nicht jedes Programm geprüft. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent) und beseitigt die Ursache; CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // 8b0741c2
-    'pnow.site_address_block.body_journal_unreadable': 'CelikPanel konnte die Aufzeichnung einer früheren Übernahme in die Grenzen einer Website nicht lesen; sie kann jedes Programm betreffen, deshalb wurde jetzt keines geändert. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent); CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // 3d196c89
+    'pnow.site_address_block.body_journal_unreadable': 'CelikPanel konnte die Aufzeichnung einer früheren Übernahme in die Limits einer Website nicht lesen; sie kann jedes Programm betreffen, deshalb wurde jetzt keines geändert. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent); CelikPanel versucht es bei der nächsten Prüfung, innerhalb von etwa einer Stunde, erneut.', // 3d196c89
     'pnow.site_address_block.body_older': 'Diese Units wurden in einer früheren Form der Website-Sandbox geschrieben; deshalb fügt CelikPanel ihnen die Zeile nicht von selbst hinzu: {domain}. Der Administrator bringt sie in die heutige Form: KI- und Automatisierungs-Apps mit „Neue Sandbox anwenden“ unter Shop → Katalogverwaltung, Node.js-Websites mit „… Websites in die Sandbox verschieben“ unter Komponenten → Node.js. Dieser Eintrag verschwindet bei der nächsten Prüfung danach, innerhalb von etwa einer Stunde, von selbst.', // e8afadc5
     'pnow.site_address_block.body_no_header': 'Diese Unit-Dateien haben keinen Kopf von CelikPanel: Eine frühe Version oder jemand auf dem Server hat sie geschrieben; deshalb ändert CelikPanel sie nicht: {domain}. Der Servereigentümer fügt diese Zeile im Abschnitt [Service] jeder Datei ein: {other} Dann führt er sudo systemctl daemon-reload aus; dabei wird nichts neu gestartet. Dieser Eintrag verschwindet bei der nächsten Prüfung, innerhalb von etwa einer Stunde, von selbst.', // 9fe93923
     'pnow.site_address_block.body_off_waits': 'Dieser Server löst Namen über eine Adresse auf, die zu den gesperrten Adressen gehört; deshalb entfernt CelikPanel die Sperre hier aus den Website-Programmen. Bei diesen Units wartet es auf einen Vorgang oder eine Übernahme, die gerade lief: {domain}. Niemand muss etwas tun; der nächste Versuch folgt bei der nächsten Prüfung, innerhalb von etwa einer Stunde. Bis dahin kann ihre Namensauflösung fehlschlagen.', // dffdefeb
@@ -174,8 +174,8 @@ export const screens: Record<string, string> = {
     'adminNext.access.notInPlan': 'Der Dateizugriff ist im Tarif dieses Abonnements nicht enthalten. Vergeben Sie ihn in den Rechten von {name}; die Dateien der Website sind im Dateimanager weiterhin erreichbar.', // 1fc47d14
     'adminNext.access.suspended': 'Dieses Abonnement ist gesperrt; deshalb kann der Zugriff nicht geöffnet oder geändert werden. Geschlossen werden kann er weiterhin. Entsperren Sie es im Konto von {name}.', // a4a078dd
     'adminNext.access.sshNotInPlan': 'Die Befehlszeile ist im Tarif dieses Abonnements nicht enthalten. Der Dateizugriff ist davon nicht betroffen; vergeben Sie sie in den Rechten von {name}.', // cc9b7bdd
-    'adminNext.pool80': 'Die Kunden von {reseller} haben {used} des monatlichen Datenverkehrskontingents von {limit} verbraucht. Bei 100 % zeigen alle ihre Websites bis zum 1. „Datenverkehrslimit erreicht“. Erhöhen Sie das Kontingent in den Rechten von {reseller}.', // dfa44258
-    'adminNext.pool100': 'Die Kunden von {reseller} haben das gesamte Kontingent von {limit} verbraucht ({used}). Ihre Websites zeigen „Datenverkehrslimit erreicht“, bis zum 1. oder bis Sie das Kontingent in den Rechten von {reseller} erhöhen; Mail und Datenbanken funktionieren weiter.', // b3144fa3
+    'adminNext.pool80': 'Die Kunden von {reseller} haben {used} des monatlichen Datenverkehrskontingents von {limit} verbraucht. Bei 100 % zeigen alle ihre Websites bis zum 1. den Hinweis auf das erreichte Datenverkehrslimit. Erhöhen Sie das Kontingent in den Rechten von {reseller}.', // dfa44258
+    'adminNext.pool100': 'Die Kunden von {reseller} haben das gesamte Kontingent von {limit} verbraucht ({used}). Ihre Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit, bis zum 1. oder bis Sie das Kontingent in den Rechten von {reseller} erhöhen; Mail und Datenbanken funktionieren weiter.', // b3144fa3
     'adminNext.runAsRoot': 'Auf dem Server als root ausführen:', // 18c8c753
     'adminNext.onDebian': 'Unter Debian oder Ubuntu, als root:', // e5bb93f9
     'adminNext.onArch': 'Unter Arch Linux, als root:', // 38b2187a
@@ -187,15 +187,15 @@ export const screens: Record<string, string> = {
     'adminNext.runtime.notGranted': '{kind}: In diesem Abonnement nicht enthalten. Nehmen Sie es unter „Benutzer“ in den Tarif auf; dann kann hier etwas erstellt werden.', // 96b2deb7
     'adminNext.runtime.next.held': 'Heben Sie die Sperre in der Katalogverwaltung auf, sobald es sicher ist. Dateien und Einstellungen bleiben erhalten.', // 9e37d338
     'adminNext.runtime.next.sandbox_reduced': 'Bringen Sie den Server in Ordnung oder akzeptieren Sie jeden fehlenden Schutz in der Katalogverwaltung.', // 333b9d84
-    'adminNext.runtime.next.not_offered': 'Lesen Sie unter Shop → Katalogverwaltung → {kind} die Risikozusammenfassung, setzen Sie die Häkchen und drücken Sie „Kunden anbieten“.', // 354a186f
+    'adminNext.runtime.next.not_offered': 'Lesen Sie unter Shop → Katalogverwaltung → {kind} die Risikozusammenfassung, setzen Sie die Häkchen und klicken Sie auf „Kunden anbieten“.', // 354a186f
     'adminNext.runtime.next.not_included': 'Nehmen Sie diese Art unter „Benutzer“ in den Tarif dieses Abonnements auf: {kind}.', // e9eb7d36
     'adminNext.runtime.next.suspended': 'Entsperren Sie das Abonnement unter „Benutzer“.', // 8fd8d2a1
     'adminNext.runtime.next.oom': 'Sorgen Sie dafür, dass das Programm weniger Arbeitsspeicher verbraucht, oder erhöhen Sie das Arbeitsspeicherlimit in der Katalogverwaltung. Das Protokoll zeigt möglicherweise, was gewachsen ist.', // 1582cb0f
     'adminNext.runtime.next.wheel_unavailable': 'Wählen Sie eine Version dieses Pakets, die fertige Pakete (Wheels) für Python {minor} veröffentlicht, oder erlauben Sie in der Katalogverwaltung das Bauen aus dem Quellcode für Python-Apps, nachdem Sie das Risiko geprüft haben.', // cb4446b8
     'adminNext.svcapps.held': 'Für diese App gilt auf diesem Server eine Sicherheitssperre; deshalb kann sie nicht installiert oder gestartet werden. Heben Sie die Sperre in der Katalogverwaltung auf, sobald es sicher ist.', // fa3dbc64
     'adminNext.svcapps.notOffered': 'Wird auf diesem Server nicht angeboten. Bieten Sie es in der Katalogverwaltung an, wenn Websites es nutzen sollen.', // 08e887e0
-    'adminNext.mail.keySigningFailed': 'Der DKIM-Schlüssel ist bereit, aber die DKIM-Signatur konnte nicht eingeschaltet werden; Mail wird daher weiterhin unsigniert versendet. Drücken Sie erneut „DKIM-Schlüssel erzeugen“; der Schlüssel bleibt erhalten. Wenn es wieder fehlschlägt, öffnen Sie unter „Komponenten“ die Mail-Einrichtung und wählen Sie „Reparieren“.', // 892bdf06
-    'adminNext.mail.autoSigningFailed': 'Der DKIM-Schlüssel ist bereit, aber OpenDKIM konnte nicht für das Signieren damit eingerichtet werden (Grund unten); Mail wird daher weiterhin unsigniert versendet. Drücken Sie „Erneut versuchen“; der Schlüssel bleibt erhalten. Wenn es wieder fehlschlägt, öffnen Sie unter „Komponenten“ die Mail-Einrichtung und wählen Sie „Reparieren“.', // a84df9f3
+    'adminNext.mail.keySigningFailed': 'Der DKIM-Schlüssel ist bereit, aber die DKIM-Signatur konnte nicht eingeschaltet werden; Mail wird daher weiterhin unsigniert versendet. Klicken Sie erneut auf „DKIM-Schlüssel erzeugen“; der Schlüssel bleibt erhalten. Wenn es wieder fehlschlägt, öffnen Sie unter „Komponenten“ die Mail-Einrichtung und wählen Sie „Reparieren“.', // 892bdf06
+    'adminNext.mail.autoSigningFailed': 'Der DKIM-Schlüssel ist bereit, aber OpenDKIM konnte nicht für das Signieren damit eingerichtet werden (Grund unten); Mail wird daher weiterhin unsigniert versendet. Klicken Sie auf „Erneut versuchen“; der Schlüssel bleibt erhalten. Wenn es wieder fehlschlägt, öffnen Sie unter „Komponenten“ die Mail-Einrichtung und wählen Sie „Reparieren“.', // a84df9f3
     'adminNext.access.noSSHD': 'Auf diesem Server fehlt der OpenSSH-Server, den SFTP benötigt. Installieren Sie ihn als root mit der Paketverwaltung des Systems (openssh-server; unter Arch openssh) und öffnen Sie dann diese Seite erneut.', // 3b4d99c6
     'adminNext.access.jailProgramsNamed': 'Auf diesem Server nicht installiert und daher nicht in der Befehlszeile: {names}. Der Rest der Befehlszeile funktioniert. Installieren Sie sie als root mit der Paketverwaltung des Systems und speichern Sie den Zugriff hier dann erneut.', // 88d50274
     'adminNext.access.toolsUnknown': 'Für {names} ist auf diesem System kein Paket bekannt: Installieren Sie es als root mit der Paketverwaltung des Systems und öffnen Sie dann diese Seite erneut.', // 91360385
@@ -218,9 +218,9 @@ export const screens: Record<string, string> = {
     'apps.step.setup': 'Schritt 3 von 3: {name} richtet sich ein. Die Website zeigt „wird eingerichtet“, bis das abgeschlossen ist.', // 007420e7
     'apps.step.removing': '{name} wird entfernt.', // 9a190ea6
     'apps.status.applied': 'Installiert und läuft.', // ee992072
-    'apps.status.setupFailed': 'Die Dateien von {name} sind an ihrem Platz, aber die eigene Einrichtung wurde nicht abgeschlossen; deshalb zeigt die Website „wird eingerichtet“. Drücken Sie „Einrichtung erneut versuchen“; sie läuft dort weiter, wo sie angehalten hat. Wenn sie wieder fehlschlägt, entfernen Sie die Anwendung und installieren Sie sie erneut.', // 05d57354
+    'apps.status.setupFailed': 'Die Dateien von {name} sind an ihrem Platz, aber die eigene Einrichtung wurde nicht abgeschlossen; deshalb zeigt die Website „wird eingerichtet“. Klicken Sie auf „Einrichtung erneut versuchen“; sie läuft dort weiter, wo sie angehalten hat. Wenn sie wieder fehlschlägt, entfernen Sie die Anwendung und installieren Sie sie erneut.', // 05d57354
     'apps.status.needsReview': 'Eine Antwort des Servers ging verloren; deshalb ist nicht bekannt, wie weit dies gekommen ist. Entfernen Sie die Anwendung, um aufzuräumen (es wird nur entfernt, was vorhanden ist), und installieren Sie sie dann erneut.', // aa373f28
-    'apps.status.removeIncomplete': 'Das Entfernen von {name} hat mittendrin angehalten: Einige Dateien konnten nicht gelöscht werden. Wo es möglich war, zeigt die Website ihre Platzhalterseite. Drücken Sie erneut „Entfernen“; es geht dort weiter, wo es angehalten hat. Hält es wieder an, prüft der Administrator, wem die unten genannten Dateien gehören (sie müssen dem Benutzer der Website gehören).', // e44c308f
+    'apps.status.removeIncomplete': 'Das Entfernen von {name} hat mittendrin angehalten: Einige Dateien konnten nicht gelöscht werden. Wo es möglich war, zeigt die Website ihre Platzhalterseite. Klicken Sie erneut auf „Entfernen“; es geht dort weiter, wo es angehalten hat. Hält es wieder an, prüft der Administrator, wem die unten genannten Dateien gehören (sie müssen dem Benutzer der Website gehören).', // e44c308f
     'apps.status.failed': 'Die Installation ist fehlgeschlagen; auf der Website ist nichts zurückgeblieben.', // 57ec2fda
     'apps.readyTitle': '{name} ist bereit.', // 18389b3c
     'apps.adminUser': 'Administrator', // e7d3e769
@@ -256,11 +256,11 @@ export const screens: Record<string, string> = {
     'apps.siteOccupied': 'Eine Website trägt eine Anwendung. Um hier eine andere zu installieren, entfernen Sie zuerst diese oder verwenden Sie eine andere Domain oder Subdomain.', // 38895843
     'apps.siteOccupiedKeep': 'Eine Website trägt eine Anwendung. Um eine andere zu installieren, verwenden Sie eine andere Domain oder Subdomain.', // 193bf4ee
     'apps.needsPHP.title': 'Fertige Anwendungen wie WordPress werden auf einer PHP-Website installiert, und diese Website ist von einem anderen Typ.', // a0b35fab
-    'apps.needsPHP.next': 'Stellen Sie den Typ dieser Website unter „Website“, „Website-Typ“ auf PHP um.', // bcfa7021
-    'apps.needsPHP.titleProgram': 'Fertige Anwendungen wie WordPress werden auf einer PHP-Website installiert. Auf dieser Domain läuft ein Programm oder eine KI- oder Automatisierungs-App, und solange das der Fall ist, kann der Website-Typ nicht geändert werden.', // aab410c1
-    'apps.needsPHP.nextProgram': 'Entfernen Sie es zuerst unter „Programme“ und stellen Sie dann den Typ dieser Website unter „Website“, „Website-Typ“ auf PHP um.', // 85860d13
+    'apps.needsPHP.next': 'Stellen Sie den Typ dieser Website unter „Website“, „Art der Website“ auf PHP um.', // bcfa7021
+    'apps.needsPHP.titleProgram': 'Fertige Anwendungen wie WordPress werden auf einer PHP-Website installiert. Auf dieser Domain läuft ein Programm oder eine KI- oder Automatisierungs-App, und solange das der Fall ist, kann die Art der Website nicht geändert werden.', // aab410c1
+    'apps.needsPHP.nextProgram': 'Entfernen Sie es zuerst unter „Programme“ und stellen Sie dann den Typ dieser Website unter „Website“, „Art der Website“ auf PHP um.', // 85860d13
     'apps.needsPHP.then': 'Kommen Sie zu „Anwendungen“ zurück: Die für diese Website möglichen Anwendungen stehen hier.', // 19fdb957
-    'apps.needsPHP.openType': 'Website-Typ öffnen', // d8b09278
+    'apps.needsPHP.openType': 'Art der Website öffnen', // d8b09278
     'apps.needsPHP.openPrograms': 'Programme öffnen', // 124d48fe
     'apps.closed.title.customer': 'Das Installieren fertiger Anwendungen ist in diesem Abonnement nicht enthalten.', // b60c1171
     'apps.closed.title.reseller': 'Das Installieren fertiger Anwendungen ist für dieses Abonnement nicht freigegeben.', // 11a57dcf
@@ -309,9 +309,9 @@ export const screens: Record<string, string> = {
     'err.APP_VERIFICATION_FAILED': 'Das heruntergeladene {app} ist nicht die Datei, die in CelikPanel hinterlegt ist; deshalb wurde es gelöscht und nichts geändert. Installieren Sie es nicht von Hand. Versuchen Sie es später erneut; wenn es wieder vorkommt, melden Sie es an CelikPanel.', // be7be825
     'err.APP_UNPACK_FAILED': 'Das heruntergeladene {app} stimmte mit dem hinterlegten Fingerabdruck überein, konnte aber nicht sicher entpackt werden; deshalb wurde auf der Website nichts geändert. Versuchen Sie es später erneut; wenn es wieder vorkommt, melden Sie es mit der angezeigten Meldung an CelikPanel.', // c3ff3589
     'err.APP_DOWNLOAD_FAILED': '{app} konnte nicht von der offiziellen Adresse heruntergeladen werden. Auf der Website wurde nichts geändert. Der Administrator prüft, ob dieser Server das Internet erreicht; installieren Sie danach erneut.', // 6d7d7698
-    'err.APP_SETUP_FAILED': 'Die Dateien von {app} sind an ihrem Platz, aber die eigene Einrichtung wurde nicht abgeschlossen. Die Website zeigt „wird eingerichtet“, damit niemand sonst sie abschließen kann. Drücken Sie in der Liste „Einrichtung erneut versuchen“; sie läuft dort weiter, wo sie angehalten hat. Die letzten Meldungen des Installationsprogramms stehen unten, sofern es welche gab.', // 37ed80f8
+    'err.APP_SETUP_FAILED': 'Die Dateien von {app} sind an ihrem Platz, aber die eigene Einrichtung wurde nicht abgeschlossen. Die Website zeigt „wird eingerichtet“, damit niemand sonst sie abschließen kann. Klicken Sie in der Liste auf „Einrichtung erneut versuchen“; sie läuft dort weiter, wo sie angehalten hat. Die letzten Meldungen des Installationsprogramms stehen unten, sofern es welche gab.', // 37ed80f8
     'err.APP_INSTALL_FAILED': '{app} konnte nicht installiert werden. Die Liste unten zeigt, was gegebenenfalls übrig ist; entfernen Sie es dort, um aufzuräumen.', // a01d7256
-    'err.APP_REMOVE_INCOMPLETE': 'Das Entfernen von {app} hat mittendrin angehalten; was übrig ist, liegt im öffentlichen Ordner der Website. Drücken Sie erneut „Entfernen“: Es geht dort weiter, wo es angehalten hat. Hält es wieder an, prüft der Administrator, wem die übrigen Dateien gehören (sie müssen dem Benutzer der Website gehören).', // 482a1a38
+    'err.APP_REMOVE_INCOMPLETE': 'Das Entfernen von {app} hat mittendrin angehalten; was übrig ist, liegt im öffentlichen Ordner der Website. Klicken Sie erneut auf „Entfernen“: Es geht dort weiter, wo es angehalten hat. Hält es wieder an, prüft der Administrator, wem die übrigen Dateien gehören (sie müssen dem Benutzer der Website gehören).', // 482a1a38
     'err.APP_OPERATION_STATE': 'Das ist im jetzigen Zustand der Anwendung ({status}) nicht möglich. Es wurde nichts geändert. Die Liste zeigt, was jetzt möglich ist.', // f5ddecf2
     'err.APP_REMOVE_CONFIRMATION': 'Geben Sie den Domainnamen ein, um das Entfernen zu bestätigen. Es wurde nichts geändert.', // a25b388b
     'certcover.title': 'Was geschützt ist', // fecc2b5f
@@ -384,7 +384,7 @@ export const screens: Record<string, string> = {
     'services.phpToolProof.notReady': '{tool} wurde installiert, hat aber mit PHP {version} nicht geantwortet ({why}). Es steht auf „Nicht bereit“: Öffnen Sie unter „Komponenten“ das Fenster „Verwalten“; dort steht der Grund, und „Erneut prüfen“ fragt es erneut, ohne es umzustellen.', // 9d8a4a62
     'services.phpToolProof.whyMissing': 'PHP {version} fehlt {extensions}', // 52eece29
     'services.phpToolProof.whyOther': 'es hat nicht als es selbst geantwortet', // 6fa97431
-    'services.installRefused.notable': 'Es wurde nichts installiert: Die unten stehenden Pakete wären mitgekommen, ohne bestätigt worden zu sein – die Antwort der Paketverwaltung hat sich geändert, nachdem das Installationsfenster angezeigt wurde. Drücken Sie erneut „Installieren“: Das Fenster führt sie nun zur Bestätigung auf.', // 7724ef8f
+    'services.installRefused.notable': 'Es wurde nichts installiert: Die unten stehenden Pakete wären mitgekommen, ohne bestätigt worden zu sein – die Antwort der Paketverwaltung hat sich geändert, nachdem das Installationsfenster angezeigt wurde. Klicken Sie erneut auf „Installieren“: Das Fenster führt sie nun zur Bestätigung auf.', // 7724ef8f
     'services.notable.why.new_php_version': 'Teil einer anderen PHP-Version ({version})', // f7b6ed8e
     'services.notable.why.apache': 'der Webserver Apache', // 58e12c7a
     'services.notable.why.component': 'eine andere Komponente: {component}', // ab644249
@@ -399,7 +399,7 @@ export const screens: Record<string, string> = {
     'services.mailProfiles.fallbackWarning': '{name} ist installiert. Noch hat keine Domain ein aktives vertrauenswürdiges Zertifikat für „Sichere Mail“; deshalb erhalten Mailprogramme das Standardzertifikat des Servers. Sie zeigen eine Vertrauenswarnung, sofern kein vertrauenswürdiges Zertifikat den Hostnamen für Mail abdeckt. Um einer Domain ihr eigenes zu geben, aktivieren Sie ein vertrauenswürdiges Zertifikat mit eingeschalteter „Sicherer Mail“.', // c86d8d9a
     'cinst.requiresTitle': 'Benötigt', // 143f0330
     'cinst.checking': 'Es wird geprüft, was {name} benötigt…', // cf6f74b4
-    'cinst.unknownPlan': 'Was {name} benötigt, konnte jetzt nicht geprüft werden. Es wurde nichts geändert. Drücken Sie „Erneut versuchen“; „Installieren“ wird frei, wenn die Antwort da ist.', // 218df548
+    'cinst.unknownPlan': 'Was {name} benötigt, konnte jetzt nicht geprüft werden. Es wurde nichts geändert. Klicken Sie auf „Erneut versuchen“; „Installieren“ wird frei, wenn die Antwort da ist.', // 218df548
     'cinst.nothing': 'Sonst nichts: Es funktioniert für sich allein.', // c30c1ac4
     'cinst.installed': 'Installiert', // f8b32f4e
     'cinst.installedVersion': 'Installiert: {version}', // 1737c41a
@@ -447,21 +447,21 @@ export const screens: Record<string, string> = {
     'life.audit.key.local_mailbox_file_limit_raised': 'die größte Postfachdatei, die Postfix für lokale Konten erlaubt, dabei erhöht (Byte)', // 05f28bb5
     'life.audit.key.mailbox_file_limit_unlimited': 'die größte Postfachdatei, die Postfix erlaubt, jetzt ohne Limit wie die Nachrichtengröße (bisher, Byte)', // 8849e464
     'life.audit.key.local_mailbox_file_limit_unlimited': 'die größte Postfachdatei, die Postfix für lokale Konten erlaubt, jetzt ohne Limit wie die Nachrichtengröße (bisher, Byte)', // 1fc51a2b
-    'component.phpTool.proofFailed': '{tool} ist auf PHP {version} eingestellt, aber die letzte Prüfung hat von {tool} keine eigene Antwort erhalten: {reason}. Es wurde nichts umgestellt. Drücken Sie „Erneut prüfen“: Damit wird {tool} mit PHP {version} erneut gefragt, sonst nichts geändert und das Ergebnis angezeigt.', // 03794fec
+    'component.phpTool.proofFailed': '{tool} ist auf PHP {version} eingestellt, aber die letzte Prüfung hat von {tool} keine eigene Antwort erhalten: {reason}. Es wurde nichts umgestellt. Klicken Sie auf „Erneut prüfen“: Damit wird {tool} mit PHP {version} erneut gefragt, sonst nichts geändert und das Ergebnis angezeigt.', // 03794fec
     'component.phpTool.checkAgain': 'Erneut prüfen', // fb7099ad
     'component.phpTool.checkingAgain': 'Wird geprüft…', // ec963ffc
     'component.phpTool.checkWait': '{tool} wird mit PHP {version} erneut gefragt. Das dauert bis zu einer halben Minute; in der Zwischenzeit ist nichts zu tun.', // c6c6cb2e
     'component.phpTool.checkPassed': '{tool} hat mit PHP {version} als es selbst geantwortet; es ist bereit.', // afdd33be
     'component.phpTool.checkFailed': '{tool} hat mit PHP {version} noch immer nicht als es selbst geantwortet: {reason}. Es wurde nichts geändert. Der Serveradministrator behebt diesen Grund und drückt dann „Erneut prüfen“.', // fbfba1cf
-    'component.phpTool.checkBusy': 'Auf diesem Server läuft eine andere Änderung; deshalb wurde die Prüfung nicht gestartet. Drücken Sie „Erneut prüfen“, wenn sie abgeschlossen ist.', // e424f74c
+    'component.phpTool.checkBusy': 'Auf diesem Server läuft eine andere Änderung; deshalb wurde die Prüfung nicht gestartet. Klicken Sie auf „Erneut prüfen“, wenn sie abgeschlossen ist.', // e424f74c
     'component.phpTool.checkRefused': 'Die Prüfung wurde nicht ausgeführt: {reason}. Es wurde nichts geändert.', // 86878732
     'component.phpTool.checkLost': 'Die Antwort auf die Prüfung ist nicht angekommen; es wurde nichts umgestellt. Die Karte liest unten den aktuellen Stand.', // a00459a9
-    'component.phpTool.proofOnlyFailed': '{tool} läuft bereits mit PHP {version}; deshalb wurde nichts umgestellt oder neu geschrieben. Es hat dort noch immer nicht als es selbst geantwortet: {reason}. Beheben Sie diesen Grund und drücken Sie dann „Erneut prüfen“.', // 037c77e1
+    'component.phpTool.proofOnlyFailed': '{tool} läuft bereits mit PHP {version}; deshalb wurde nichts umgestellt oder neu geschrieben. Es hat dort noch immer nicht als es selbst geantwortet: {reason}. Beheben Sie diesen Grund und klicken Sie dann auf „Erneut prüfen“.', // 037c77e1
     'component.phpTool.reconciling': 'Die Antwort ist nicht angekommen; deshalb liest die Karte den aktuellen Stand (Versuch {attempt} von {total}). Es wird nichts erneut gesendet, und in der Zwischenzeit ist nichts zu tun.', // 31b3aeb9
     'component.phpTool.reconcileBusy': 'Auf dem Server läuft noch eine Änderung an einem PHP-Werkzeug; die Karte wartet auf ihr Ende und liest dann erneut. In der Zwischenzeit ist nichts zu tun.', // ae2c5ad8
     'component.phpTool.reconciledMoved': 'Die Antwort ist nicht angekommen, aber der jetzt gelesene Stand zeigt {tool} mit PHP {version} und bereit: Die Umstellung ist abgeschlossen.', // 5cc8089d
     'component.phpTool.reconciledRead': 'Die Antwort ist nicht angekommen; der jetzt gelesene Stand zeigt {tool} mit PHP {current}. Was die Karte unten sagt, ist der aktuelle Stand; wählen Sie nur dann erneut, wenn er noch nicht Ihrem Wunsch entspricht.', // 859d2191
-    'component.phpTool.reconcileGaveUp': 'Die Antwort ist nicht angekommen, und der aktuelle Stand konnte {seconds} Sekunden lang nicht gelesen werden; deshalb ist nicht bekannt, ob sich etwas geändert hat. Es wird nichts erneut gesendet. Möglicherweise startet das Panel oder sein Agent neu: Drücken Sie „Erneut versuchen“, um den Stand zu lesen.', // 3abbc83d
+    'component.phpTool.reconcileGaveUp': 'Die Antwort ist nicht angekommen, und der aktuelle Stand konnte {seconds} Sekunden lang nicht gelesen werden; deshalb ist nicht bekannt, ob sich etwas geändert hat. Es wird nichts erneut gesendet. Möglicherweise startet das Panel oder sein Agent neu: Klicken Sie auf „Erneut versuchen“, um den Stand zu lesen.', // 3abbc83d
     'component.phpTool.cause.check_unreadable': 'PHP-FPM {version} konnte die Prüfdatei von CelikPanel nicht öffnen (HTTP {status}); „Erneut prüfen“ legt die Datei wieder mit Zugriffsrechten an, die PHP-FPM lesen kann', // c863b06a
     'component.phpTool.cause.asset_unreadable': 'die Seite hat geantwortet, aber ihr Stylesheet kam nicht als Stylesheet an (HTTP {status}); sie würde daher ohne ihr Layout geöffnet', // 3b49f16a
     'component.phpTool.cause.said': ' (der Server meldete: {detail})', // 4c38a7c4
@@ -532,9 +532,9 @@ export const screens: Record<string, string> = {
     'pdns.repairConfirm': 'Damit wird die Konfiguration von PowerDNS überschrieben. Fortfahren?', // 5e4ac4c4
     'pdns.repairDone': 'Konfiguration von PowerDNS repariert.', // a44d422a
     'pdns.repairFailed': 'Die Reparatur der Konfiguration ist fehlgeschlagen.', // af325aae
-    'pdns.repairFailedNext': 'Beheben Sie, was der Grund oben nennt, und drücken Sie dann erneut „Automatische Reparatur ausführen“. Wenn der Grund nicht klar ist, sehen Sie sich den Status von PowerDNS oben auf dieser Seite an.', // f234f932
+    'pdns.repairFailedNext': 'Beheben Sie, was der Grund oben nennt, und klicken Sie dann erneut auf „Automatische Reparatur ausführen“. Wenn der Grund nicht klar ist, sehen Sie sich den Status von PowerDNS oben auf dieser Seite an.', // f234f932
     'pdns.repairUnknown': 'Vom Server kam keine Antwort an; deshalb ist nicht bekannt, ob die Reparatur ausgeführt wurde.', // 55162170
-    'pdns.repairUnknownNext': 'Sehen Sie sich den Status von PowerDNS oben auf dieser Seite an. Wenn er noch ein Problem zeigt, drücken Sie erneut „Automatische Reparatur ausführen“; ein zweiter Durchlauf ist gefahrlos.', // 7208d42c
+    'pdns.repairUnknownNext': 'Sehen Sie sich den Status von PowerDNS oben auf dieser Seite an. Wenn er noch ein Problem zeigt, klicken Sie erneut auf „Automatische Reparatur ausführen“; ein zweiter Durchlauf ist gefahrlos.', // 7208d42c
     'pdns.repairSteps': 'Reparaturschritte', // e1b8b720
     'pdns.step.backend': 'SQLite-Backend konfigurieren (gsqlite3, DNSSEC-fähig)', // 5c95bc92
     'pdns.step.conflict': 'Zonen des Panels erneut mit PowerDNS abgleichen', // 28c08b7e
@@ -683,7 +683,7 @@ export const screens: Record<string, string> = {
     'services.cat.system': 'System', // 6725e7bb
     'services.cat.devtools': 'Entwicklerwerkzeuge (nur für Administratoren)', // 35f38217
     'services.installTitle': '{name} installieren', // 15d27e18
-    'services.phpVersionNote': 'Die Standard-PHP-Version dieser Distribution wird installiert. Weitere Versionen werden je Website unter den Laufzeitumgebungen verwaltet.', // ddd6c578
+    'services.phpVersionNote': 'Die Standard-PHP-Version dieser Distribution wird installiert. Weitere Versionen installieren Sie über „Versionen“ in der Zeile von PHP; jede Website wählt ihre eigene.', // 6d8c1790
     'services.expandAll': 'Alle ausklappen', // a3e586be
     'services.collapseAll': 'Alle einklappen', // 25f7b372
     'services.search': 'Dienste suchen…', // b0063315
@@ -781,7 +781,7 @@ export const screens: Record<string, string> = {
     'services.removal.checking': 'Es wird gelesen, was das Entfernen von {name} auf diesem Server betrifft…', // 015d954a
     'services.removal.unknown': 'Was das Entfernen von {name} auf diesem Server betrifft, konnte nicht gelesen werden. Es wurde nichts geändert. Sie können es trotzdem entfernen, sehen Sie aber vorher nach: Unter „Domains“ und „Datenbanken“ steht, was auf diesem Server läuft.', // c8e2cbc8
     'services.removal.factsUnread': 'Was das Entfernen von {name} löscht, konnte nicht gelesen werden; deshalb kann es noch nicht entfernt werden. Es wurde nichts geändert. Versuchen Sie es erneut; das Entfernen wird frei, sobald das Panel gelesen und angezeigt hat, was gelöscht wird.', // ae4f7f50
-    'services.removal.factsWaiting': 'Die Paketverwaltung konnte jetzt nicht gefragt werden, was mit {name} entfernt wird (möglicherweise läuft ein anderer Paketvorgang). Es wurde nichts geändert, und „Entfernen“ bleibt gesperrt, bis sie antwortet. Wer handelt: niemand; drücken Sie gleich „Erneut versuchen“.', // e3c0a933
+    'services.removal.factsWaiting': 'Die Paketverwaltung konnte jetzt nicht gefragt werden, was mit {name} entfernt wird (möglicherweise läuft ein anderer Paketvorgang). Es wurde nichts geändert, und „Entfernen“ bleibt gesperrt, bis sie antwortet. Wer handelt: niemand; klicken Sie gleich auf „Erneut versuchen“.', // e3c0a933
     'services.removal.removedTitle': 'Was entfernt wird', // 3e441c53
     'services.removal.affectedTitle': 'Auf diesem Server betroffen', // a522c80a
     'services.removal.keptTitle': 'Was bleibt', // 012db507
@@ -913,15 +913,15 @@ export const screens: Record<string, string> = {
     'services.installPreview.reason.agent_unreachable': 'Das Panel konnte seinen Agent auf dem Server nicht erreichen.', // d637f3dd
     'services.installPreview.reason.invalid_request': 'Diese Auswahl kann hier nicht geprüft werden.', // 096688c8
     'services.installPreview.reason.other': 'Die Paketverwaltung hat einen Fehler gemeldet.', // d1cebbae
-    'services.installPreview.next.unmet_dependencies': 'Wer handelt: der Serveradministrator. Nächster Schritt: Wählen Sie die Version der Distribution oder sehen Sie in der Karte der Paketquelle auf dieser Seite nach, was dort steht; drücken Sie dann „Erneut versuchen“.', // 4c0e0d87
+    'services.installPreview.next.unmet_dependencies': 'Wer handelt: der Serveradministrator. Nächster Schritt: Wählen Sie die Version der Distribution oder sehen Sie in der Karte der Paketquelle auf dieser Seite nach, was dort steht; klicken Sie dann auf „Erneut versuchen“.', // 4c0e0d87
     'services.installPreview.next.package_not_found': 'Wer handelt: der Serveradministrator. Nächster Schritt: Wählen Sie eine andere Version. Die Paketlisten werden vor jeder Installation erneut gelesen.', // 0df3372e
-    'services.installPreview.next.package_not_found_repo': 'CelikPanel hat die Paketlisten der Paketquelle {repo} aktualisiert, und es wird noch immer nicht angeboten. Wer handelt: der Serveradministrator. Nächster Schritt: Öffnen Sie die Karte der Paketquelle {repo} auf dieser Seite, um zu sehen, was die Paketverwaltung gemeldet hat, und drücken Sie dann „Erneut versuchen“.', // 77522730
-    'services.installPreview.next.lists_refresh_failed': 'Wer handelt: der Serveradministrator. Nächster Schritt: Öffnen Sie die Karte der Paketquelle {repo} auf dieser Seite, um die Meldung der Paketverwaltung zu lesen (Netzwerk oder Signaturschlüssel), und drücken Sie dann „Erneut versuchen“.', // bfc67564
-    'services.installPreview.next.package_manager_busy': 'Es ist nichts zu tun: Das endet von selbst. Drücken Sie in einer Minute „Erneut versuchen“.', // 98d0362c
-    'services.installPreview.next.timed_out': 'Im Moment ist nichts zu tun: Drücken Sie in einer Minute „Erneut versuchen“.', // e660716a
-    'services.installPreview.next.agent_unreachable': 'Im Moment ist nichts zu tun: Drücken Sie in einer Minute „Erneut versuchen“. Wenn es weiter nicht gelingt, muss der Agent des Servers möglicherweise neu gestartet werden.', // e3bfb58a
+    'services.installPreview.next.package_not_found_repo': 'CelikPanel hat die Paketlisten der Paketquelle {repo} aktualisiert, und es wird noch immer nicht angeboten. Wer handelt: der Serveradministrator. Nächster Schritt: Öffnen Sie die Karte der Paketquelle {repo} auf dieser Seite, um zu sehen, was die Paketverwaltung gemeldet hat, und klicken Sie dann auf „Erneut versuchen“.', // 77522730
+    'services.installPreview.next.lists_refresh_failed': 'Wer handelt: der Serveradministrator. Nächster Schritt: Öffnen Sie die Karte der Paketquelle {repo} auf dieser Seite, um die Meldung der Paketverwaltung zu lesen (Netzwerk oder Signaturschlüssel), und klicken Sie dann auf „Erneut versuchen“.', // bfc67564
+    'services.installPreview.next.package_manager_busy': 'Es ist nichts zu tun: Das endet von selbst. Klicken Sie in einer Minute auf „Erneut versuchen“.', // 98d0362c
+    'services.installPreview.next.timed_out': 'Im Moment ist nichts zu tun: Klicken Sie in einer Minute auf „Erneut versuchen“.', // e660716a
+    'services.installPreview.next.agent_unreachable': 'Im Moment ist nichts zu tun: Klicken Sie in einer Minute auf „Erneut versuchen“. Wenn es weiter nicht gelingt, muss der Agent des Servers möglicherweise neu gestartet werden.', // e3bfb58a
     'services.installPreview.next.invalid_request': 'Nächster Schritt: Schließen Sie dieses Fenster und wählen Sie die Version erneut.', // 2795db4b
-    'services.installPreview.next.other': 'Nächster Schritt: Drücken Sie „Erneut versuchen“. Wenn es wieder vorkommt, hält die Installation selbst an, bevor etwas geändert wird, und zeigt die Meldung der Paketverwaltung.', // a6d50044
+    'services.installPreview.next.other': 'Nächster Schritt: Klicken Sie auf „Erneut versuchen“. Wenn es wieder vorkommt, hält die Installation selbst an, bevor etwas geändert wird, und zeigt die Meldung der Paketverwaltung.', // a6d50044
     'services.installPreview.nothingElse': 'Sonst ist keine Zustimmung nötig: Die Paketverwaltung bringt nur mit, was diese Komponente benötigt; darunter ist kein weiteres PHP, kein Apache, keine andere Komponente und kein Datenbankserver.', // 2c749110
     'services.installPreview.heading': 'Diese Installation wird außerdem:', // f136e2cd
     'services.installPreview.selectedUnknown': 'die gewählte Version', // eda1613e
@@ -937,8 +937,8 @@ export const screens: Record<string, string> = {
     'services.installPreview.note.new_php_version': 'Es wird zusätzlich zu dem hier vorhandenen PHP installiert und mit dem System aktualisiert.', // 59f354ea
     'services.installPreview.note.apache': 'CelikPanel liefert Websites über Nginx aus; Apache versucht möglicherweise, Port 80 zu verwenden.', // c4c1577e
     'services.installPreview.note.upgrade': 'Die eigene Aktualisierung des Betriebssystems würde dieselben Versionen bringen.', // 8ad86ca0
-    'services.installPreview.avoid': 'Wenn Sie das nicht möchten, drücken Sie „Abbrechen“ und wählen Sie die eigene Version von {distroOf} ({recommended}).', // dfc89e2a
-    'services.installPreview.avoidNoVersion': 'Wenn Sie das nicht möchten, drücken Sie „Abbrechen“ und wählen Sie die eigene Version von {distroOf}.', // 0f4625da
+    'services.installPreview.avoid': 'Wenn Sie das nicht möchten, klicken Sie auf „Abbrechen“ und wählen Sie die eigene Version von {distroOf} ({recommended}).', // dfc89e2a
+    'services.installPreview.avoidNoVersion': 'Wenn Sie das nicht möchten, klicken Sie auf „Abbrechen“ und wählen Sie die eigene Version von {distroOf}.', // 0f4625da
     'services.installPreview.confirm': 'Ich habe die Änderungen oben gelesen und bestätige sie.', // 8df3251a
     'services.installPreview.distroOfUnknown': 'der Distribution', // 9970e8dc
     'services.installPreview.distroUnknown': 'der Distribution', // e98a0cbe
@@ -1135,7 +1135,7 @@ export const screens: Record<string, string> = {
     'services.mailProfiles.secondary.noChannel': 'Dieser Server hat keine autorisierte DNS-Verbindung zum Haupt-DNS-Server; deshalb wird dieser Eintrag nicht automatisch erstellt. Fügen Sie ihn von Hand hinzu: auf dem Haupt-DNS-Server unter „Domains“ in dessen Infrastrukturzone oder bei Ihrem DNS-Anbieter.', // e2ec3ddd
     'services.mailProfiles.secondary.next': 'Sagen Sie diesem Panel danach, wo die Einträge dieses Servers erstellt werden: Wählen Sie in der Ersteinrichtung, wie die DNS-Einträge der hier gehosteten Websites verwaltet werden. Danach werden die Mailprofile verfügbar.', // 7896c9bd
     'services.mailProfiles.secondary.extend': 'Ersteinrichtung dieses Servers erweitern', // 3845b466
-    'services.mailProfiles.secondary.openSetup': 'Ersteinrichtung öffnen', // e12c8aa4
+    'services.mailProfiles.secondary.openSetup': 'Ersteinrichtung des Servers öffnen', // e12c8aa4
     'services.mailProfiles.secondary.short': 'Der Mail-Eintrag wird auf dem Haupt-DNS-Server oder bei Ihrem DNS-Anbieter erstellt.', // 96f20bfc
     'services.mailProfiles.plan.confirm.install': '{name} installieren', // 15d27e18
     'services.mailProfiles.plan.confirm.continue': '{name} fortsetzen', // 2dc6ca7e
@@ -1148,8 +1148,8 @@ export const screens: Record<string, string> = {
     'services.phpNotReadyExtensions': 'PHP {version} fehlen Pakete mit PHP-Erweiterungen, die dieses Werkzeug benötigt; deshalb funktioniert es möglicherweise nicht. Öffnen Sie „Verwalten“ und wählen Sie erneut PHP {version}: Die Umstellung installiert sie und testet das Werkzeug.', // 0f14cb7a
     'services.removal.sim.exact': 'Die Paketverwaltung hat dieses Entfernen geprüft: Es betrifft genau diese {count} Pakete.', // 5bf47356
     'services.removal.sim.refused': 'Die Paketverwaltung würde auch Pakete entfernen, die hier nicht genannt sind; deshalb lehnt CelikPanel das Entfernen ab, und nichts ändert sich. Mit entfernt worden wäre:', // 7a08c452
-    'services.removal.sim.busy': 'Ein anderer Paketvorgang läuft; deshalb konnte die Paketverwaltung jetzt nicht gefragt werden. Sie können trotzdem „Entfernen“ drücken: Dann wird erneut geprüft und abgelehnt, falls etwas nicht Genanntes entfernt würde.', // 5c05af61
-    'services.removal.sim.unknown': 'Die Antwort der Paketverwaltung konnte nicht gelesen werden. Sie können trotzdem „Entfernen“ drücken: Dann wird erneut geprüft und abgelehnt, falls etwas nicht Genanntes entfernt würde.', // 0df92244
+    'services.removal.sim.busy': 'Ein anderer Paketvorgang läuft; deshalb konnte die Paketverwaltung jetzt nicht gefragt werden. Sie können trotzdem auf „Entfernen“ klicken: Dann wird erneut geprüft und abgelehnt, falls etwas nicht Genanntes entfernt würde.', // 5c05af61
+    'services.removal.sim.unknown': 'Die Antwort der Paketverwaltung konnte nicht gelesen werden. Sie können trotzdem auf „Entfernen“ klicken: Dann wird erneut geprüft und abgelehnt, falls etwas nicht Genanntes entfernt würde.', // 0df92244
     'services.removal.refusedButton': 'Im jetzigen Zustand würde CelikPanel dieses Entfernen ablehnen; der Grund steht oben.', // f4d02804
     'services.removal.verdict.blocked': '{name} kann jetzt nicht entfernt werden', // 3050690d
     'services.removal.verdict.move': '{name} kann entfernt werden, sobald die Werkzeuge auf eine andere Version umgestellt sind', // 5dc246f2
@@ -1186,7 +1186,7 @@ export const screens: Record<string, string> = {
     'services.removeWhich.reading': 'Es wird gelesen, wer diese Version verwendet…', // 8825a1b4
     'services.version.sitesMove': 'Stellen Sie diese Websites zuerst in den Einstellungen jeder Website auf eine andere PHP-Version um.', // 5252a1f6
     'services.removal.checkingVersion': 'Es wird gelesen, was das Entfernen von {name} betrifft: die Websites und Werkzeuge darauf und was die Paketverwaltung entfernen würde… Das kann bis zu einer halben Minute dauern; in der Zwischenzeit ist nichts zu tun.', // dd3c337b
-    'services.removal.unknownVersion': 'Was das Entfernen von {name} betrifft, konnte nicht gelesen werden. Es wurde nichts geändert. Sie können es trotzdem entfernen: Wenn Sie „Entfernen“ drücken, werden die Websites darauf geprüft, und die Paketverwaltung wird erneut gefragt.', // e7f0e836
+    'services.removal.unknownVersion': 'Was das Entfernen von {name} betrifft, konnte nicht gelesen werden. Es wurde nichts geändert. Sie können es trotzdem entfernen: Wenn Sie auf „Entfernen“ klicken, werden die Websites darauf geprüft, und die Paketverwaltung wird erneut gefragt.', // e7f0e836
     'services.version.oneSite': '1 Website', // ab62b342
     'services.version.sites': '{count} Websites', // 17507e3d
     'services.version.usedBy': 'Verwendet von {who}', // a3457aa9
@@ -1659,7 +1659,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.remote_api.enable': 'hat die Remote-API eingeschaltet', // c771db9a
     'dashboard.audit.action.server.reboot': 'hat einen Neustart des Servers angefordert', // cce8c5d6
     'dashboard.audit.action.certificate.request.create': 'hat eine Zertifikatsanforderung erstellt', // 4e87000a
-    'dashboard.audit.action.certificate.request.discard': 'hat eine Zertifikatsanforderung verworfen', // 339d2b88
+    'dashboard.audit.action.certificate.request.discard': 'hat eine Zertifikatsanforderung gelöscht', // 339d2b88
     'dashboard.audit.action.certificate.request.install': 'hat das zu einer Zertifikatsanforderung ausgestellte Zertifikat installiert', // ee68ae93
     'dashboard.audit.action.repo.confine': 'hat die Paketquelle {target} auf ihre Komponente beschränkt', // 4c4be6f5
     'dashboard.audit.action.repo.confine.failed': 'konnte die Paketquelle {target} nicht auf ihre Komponente beschränken', // 48959fc4
@@ -2521,7 +2521,7 @@ export const screens: Record<string, string> = {
     'dns.addRecord': 'Eintrag hinzufügen', // 950eea03
     'dns.type': 'Typ', // baaddf70
     'dns.name': 'Name', // dcd1d522
-    'dns.nameHint': '@ für root (die Domain selbst)', // dcf419f9
+    'dns.nameHint': '@ für die Domain selbst', // dcf419f9
     'dns.content': 'Wert', // 8e37953d
     'dns.ttl': 'TTL', // 76f6014f
     'dns.priority': 'Priorität', // d60dbba0
@@ -2539,7 +2539,7 @@ export const screens: Record<string, string> = {
     'dns.requestedByPeer': 'Vom anderen Server über die DNS-Verbindung angefordert', // bd89c5dd
     'dns.checking': 'DNS wird geprüft…', // f8b049b2
     'dns.statusUnavailable': 'Der Zustand des DNS-Servers konnte nicht geprüft werden. Bis diese Prüfung gelingt, werden Einträge nicht als veröffentlicht dargestellt.', // 82d82724
-    'dns.teamServerStatusUnavailable': 'Der serverweite Zustand des DNS-Dienstes ist für Teammitglieder ausgeblendet. DNS-Zone, Einträge und DNSSEC-Zustand unten stammen aus Abfragen, die auf Ihren Bereich beschränkt sind.', // a90ef7b6
+    'dns.teamServerStatusUnavailable': 'Der serverweite Zustand des DNS-Dienstes ist für Teammitglieder ausgeblendet. DNS-Zone, Einträge und DNSSEC-Zustand der Domain unten zeigen nur, was dieses Konto sehen darf.', // 6a4befce
     'dns.noRecords': 'Noch keine Einträge', // 762f4d2a
     'ssl.secureMail': 'Mail mit diesem Zertifikat schützen', // b28bb734
     'ssl.secureMailHint': 'Das Zertifikat deckt {name} ab; Mail (IMAP, POP3, SMTP) antwortet unter diesem Namen damit. Was in Mailprogrammen einzutragen ist, ändert sich nicht.', // 0855de04
@@ -2818,17 +2818,17 @@ export const screens: Record<string, string> = {
     'dnsov.s.some_unknown.title': 'Einige Einträge konnten gerade nicht geprüft werden', // ed75dcef
     'dnsov.s.some_unknown.why': 'Die öffentlichen Resolver haben nicht jede Frage beantwortet; es ist kein Fehler bekannt.', // 3e5d90a1
     'dnsov.s.some_unknown.who': 'Niemand.', // f1908ed2
-    'dnsov.s.some_unknown.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.some_unknown.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.some_unknown.then': 'Diese Seite fragt in einer Minute erneut.', // 5ecb20fe
     'dnsov.s.spreading.title': 'Ein Name ist noch nicht überall im Internet aktualisiert', // 3e38b912
     'dnsov.s.spreading.why': '{name} zeigt seine Adresse noch nicht überall; bis eine Änderung überall ankommt, können einige Stunden vergehen.', // 211a5918
     'dnsov.s.spreading.who': 'Niemand: Warten genügt.', // b5de70a4
-    'dnsov.s.spreading.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.spreading.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.spreading.then': 'Diese Seite prüft jede Minute erneut.', // 3b449948
     'dnsov.s.mail_spreading.title': 'Ein Mail-Eintrag ist noch nicht überall aktualisiert', // 9ed796b1
     'dnsov.s.mail_spreading.why': 'Der {kind}-Eintrag ist noch nicht überall im Internet zu sehen.', // d3bb3339
     'dnsov.s.mail_spreading.who': 'Niemand: Warten genügt.', // b5de70a4
-    'dnsov.s.mail_spreading.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.mail_spreading.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.mail_spreading.then': 'Diese Seite prüft jede Minute erneut.', // 3b449948
     'dnsov.s.owner_changed.title': 'Ihre Liste enthält einen anderen Wert für {name}', // 8f1e2ca7
     'dnsov.s.owner_changed.why': '{name} sollte {value} zeigen, in der eigenen Liste dieses Panels steht aber {seen}. Das ist eine Änderung in der Liste, keine Verzögerung; es gibt sich nicht von selbst.', // afb67a25
@@ -2853,7 +2853,7 @@ export const screens: Record<string, string> = {
     'dnsov.s.backup_first_copy.title': 'Der sekundäre DNS-Server erhält seine erste Kopie', // 050cf015
     'dnsov.s.backup_first_copy.why': '{backup} hat seine erste Kopie der Liste noch nicht erhalten und antwortet deshalb noch nicht für {domain}.', // bf9140cc
     'dnsov.s.backup_first_copy.who': 'Niemand: Die Liste wird von selbst kopiert.', // 803349ac
-    'dnsov.s.backup_first_copy.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.backup_first_copy.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.backup_first_copy.then': 'Er antwortet, sobald er seine Kopie hat; diese Seite prüft jede Minute.', // 898828d1
     'dnsov.s.ok_mail_kept.title': 'Ihre Namen stimmen; Mail geht noch an Ihren alten Mailserver', // d94c81d9
     'dnsov.s.ok_mail_kept.why': 'Sie haben sich entschieden, den alten Mailserver vorerst zu behalten; deshalb nennt der MX von {domain} noch diesen.', // c05aa606
@@ -2888,12 +2888,12 @@ export const screens: Record<string, string> = {
     'dnsov.s.ok.title': 'Alles in Ordnung', // 9ca4e315
     'dnsov.s.ok.why': '{domain} und die zugehörigen Namen sehen im Internet richtig aus.', // 58458ca5
     'dnsov.s.ok.who': 'Niemand.', // f1908ed2
-    'dnsov.s.ok.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.ok.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.ok.then': 'Diese Seite prüft jede Minute erneut.', // 3b449948
     'dnsov.s.check_running.title': 'Die Prüfung läuft noch', // 808d2804
     'dnsov.s.check_running.why': 'Das Internet wird noch gefragt.', // c1321f92
     'dnsov.s.check_running.who': 'Niemand.', // f1908ed2
-    'dnsov.s.check_running.next': 'Nichts zu tun.', // b6150a5c
+    'dnsov.s.check_running.next': 'Es ist nichts zu tun.', // b6150a5c
     'dnsov.s.check_running.then': 'Die Antwort wird angezeigt, sobald sie eintrifft.', // 263d7d9b
     'dnsov.servers.title': 'Ihre DNS-Server', // 10dcc45c
     'dnsov.servers.main': 'Haupt-DNS-Server', // 4dd66a64
@@ -3019,7 +3019,7 @@ export const screens: Record<string, string> = {
     'err.DNS_PUBLICATION_FAILED.dns_peer_proof_timeout.peer_exchange': 'Nicht rechtzeitig gekommen ist die Antwort des sekundären DNS-Servers: Er ist möglicherweise ausgeschaltet, startet gerade neu oder ist von diesem Server aus nicht erreichbar.', // 64fb6f8d
     'err.DNS_PUBLICATION_FAILED.dns_peer_catching_up': 'Die DNS-Änderung ist auf diesem Server gespeichert und wirksam, aber der sekundäre DNS-Server ist noch nicht auf diesem Stand: Er hat die Änderung nicht innerhalb der Prüfzeit bestätigt (möglicherweise startet er neu, ist offline oder kurz nicht erreichbar). Niemand muss etwas tun: CelikPanel prüft dieselbe Veröffentlichung von selbst erneut, zuerst nach etwa 15 Sekunden, dann seltener (höchstens alle 5 Minuten), und schließt sie ab, sobald der sekundäre Server aufgeholt hat; „DNS und Partnerserver“ zeigt die nächste Prüfung. Bis dahin warten andere DNS-Änderungen darauf. Hält das an, prüft der Serveradministrator, dass der sekundäre DNS-Server läuft und von diesem Server über TCP-Port 53 erreichbar ist.', // 4cf36987
     'err.DNS_PUBLICATION_FAILED.dns_peer_catalog_transfer_refused': 'Die DNS-Änderung ist auf diesem Server gespeichert, aber es ist nicht nachgewiesen, dass der sekundäre DNS-Server die Zone entfernt hat: named auf dem sekundären DNS-Server hat dem Prüfwerkzeug die lokale Übertragung der Katalogzone verweigert (allow-transfer). Der Eigentümer des sekundären DNS-Servers erlaubt diese Übertragung dort vom Loopback aus. Ein sekundärer DNS-Server, dessen DNS CelikPanel mit dieser Version eingerichtet hat, erlaubt sie bereits; bei einem, der mit einer früheren Version eingerichtet wurde, kommt sie hinzu, wenn CelikPanel die DNS-Konfiguration jenes Servers das nächste Mal schreibt. Auf einem sekundären DNS-Server, den Sie ohne CelikPanel betreiben, tragen Sie in der Konfiguration von named 127.0.0.1 und ::1 unter allow-transfer der Katalogzone ein und laden named neu. CelikPanel prüft dieselbe Veröffentlichung alle paar Minuten von selbst erneut und setzt sie dort fort, wo sie angehalten hat, sobald das behoben ist.', // 84b55442
-    'err.DNS_PUBLICATION_FAILED.agent_mutations_held': 'Die DNS-Änderung ist gespeichert, aber der CelikPanel Agent auf diesem Server hält jede Änderung zurück: Er konnte das Ergebnis eines früheren Vorgangs nicht bestätigen, und das Protokoll des Agents nennt diesen Vorgang. Websites, Mail und DNS-Antworten laufen weiter. Nächster Schritt: Der Servereigentümer startet den CelikPanel Agent auf diesem Server neu (sudo systemctl restart celikpanel-agent); beim Start prüft er denselben Vorgang erneut und hebt die Sperre auf, sobald das Ergebnis nachgewiesen ist. Versuchen Sie danach dieselbe Änderung erneut (beim Löschen einer Domain mit „Diese Löschung erneut versuchen“); sie geht dort weiter, wo sie angehalten hat, und nichts wird doppelt ausgeführt. Kommt die Sperre nach dem Neustart wieder, lassen Sie den Server, wie er ist, und senden Sie die Ausgabe von sudo journalctl -u celikpanel-agent -n 200 an den Support von CelikPanel.', // 3cc02749
+    'err.DNS_PUBLICATION_FAILED.agent_mutations_held': 'Die DNS-Änderung ist gespeichert, aber der CelikPanel Agent auf diesem Server hält jede Änderung zurück: Er konnte das Ergebnis eines früheren Vorgangs nicht bestätigen, und das Journal des Agents nennt diesen Vorgang. Websites, Mail und DNS-Antworten laufen weiter. Nächster Schritt: Der Servereigentümer startet den CelikPanel Agent auf diesem Server neu (sudo systemctl restart celikpanel-agent); beim Start prüft er denselben Vorgang erneut und hebt die Sperre auf, sobald das Ergebnis nachgewiesen ist. Versuchen Sie danach dieselbe Änderung erneut (beim Löschen einer Domain mit „Diese Löschung erneut versuchen“); sie geht dort weiter, wo sie angehalten hat, und nichts wird doppelt ausgeführt. Kommt die Sperre nach dem Neustart wieder, lassen Sie den Server, wie er ist, und senden Sie die Ausgabe von sudo journalctl -u celikpanel-agent -n 200 an den Support von CelikPanel.', // 3cc02749
     'err.DNS_PUBLICATION_FAILED.bind_rndc_unavailable': 'Die DNS-Änderung ist gespeichert, aber dieser Server konnte nicht nachweisen, dass die Zone entfernt wurde: named kann nicht nach dem Zustand der Zone gefragt werden, weil kein verwendbarer rndc-Schlüssel vorhanden ist. Der Servereigentümer behebt das auf diesem Server: Führen Sie sudo rndc-confgen -a aus, danach sudo systemctl restart named. Der Neustart unterbricht die DNS-Antworten dieses Servers kurz; unter Debian heißt die Unit ebenfalls named, und der Schlüssel ist /etc/bind/rndc.key. Versuchen Sie dieselbe Veröffentlichung danach mit „Diese Löschung erneut versuchen“ noch einmal. Bis dahin steht die Löschung aus, sonst wird nichts geändert, und die DNS-Antworten sind nicht betroffen.', // a53de21b
     'err.DNS_PUBLICATION_FAILED.dns_not_listening': 'Die DNS-Änderung ist gespeichert, wurde aber nicht veröffentlicht: Der DNS-Dienst dieses Servers antwortet unter keiner der eigenen Adressen dieses Servers (er lauscht dort nicht an Port 53); deshalb konnte die Änderung nicht geprüft werden, und auf dem Server wurde nichts geändert. Andere Änderungen auf diesem Server werden nicht zurückgehalten. Wer handelt: der Serveradministrator. Nächster Schritt: Prüfen Sie unter „DNS und Partnerserver“, dass der DNS-Dienst läuft; wurden die Adressen, an denen er lauscht, von Hand geändert, fügen Sie die öffentliche Adresse dieses Servers wieder hinzu. Versuchen Sie danach dieselbe Veröffentlichung erneut; sie geht dort weiter, wo sie angehalten hat.', // d2a74432
     'dnsstate.pair_pending.todo_held': 'Schließen Sie die Einrichtung des sekundären Servers ab oder prüfen Sie das Paar unter „DNS und Partnerserver“. Die in dieser Zone bereits gespeicherten Alias-Einträge werden von selbst veröffentlicht, sobald er bestätigt (stündlicher neuer Versuch); für sie muss nichts noch einmal getan werden.', // 3601e10c
@@ -3069,7 +3069,7 @@ export const screens: Record<string, string> = {
     'domains.deletion.stoppedAtDatabases': 'Das Löschen hielt bei den Datenbanken der Domain an; die Website ist bereits entfernt, die DNS-Zone ist unverändert.', // 83132154
     'err.DOMAIN_DELETION_FAILED.mail_lists_cleanup_failed': 'Das Löschen hielt an, als diese Domain aus den Absenderlisten des Servers für Versandlimits genommen wurde. Website, DNS-Zone und Datenbanken sind unverändert. Der Serveradministrator öffnet auf diesem Server „Mail“ → „Versandlimits“, behebt, was dort gemeldet wird, und verwendet dann „Diese Löschung erneut versuchen“. Von selbst wird nichts erneut versucht.', // e02a5258
     'err.DOMAIN_DELETION_FAILED.site_cleanup_failed': 'Das Löschen hielt an, als die Website dieser Domain von diesem Server entfernt wurde: Ein Teil davon (zum Beispiel ihre geplanten Aufgaben, Protokolle oder Dateien) konnte nicht entfernt werden. DNS-Zone und Datenbanken sind unverändert. Der Serveradministrator findet den betreffenden Teil im Protokoll des Panels (sudo journalctl -u celikpanel-panel | grep "domain deletion"), prüft ihn auf diesem Server und verwendet dann „Diese Löschung erneut versuchen“; damit wird das Entfernen wiederholt und das Löschen fortgesetzt. Von selbst wird nichts erneut versucht.', // 30457a57
-    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'Das Löschen hielt bei den Datenbanken der Domain an: Die Website ist bereits entfernt, die DNS-Zone ist unverändert, und eine noch nicht gelöschte Datenbank steht weiter in der Liste. Verwenden Sie bei dieser Domain „Diese Löschung erneut versuchen“: Damit wird der Rest gelöscht und der Vorgang fortgesetzt. Hält es hier wieder an, sorgt der Serveradministrator dafür, dass der Datenbankserver läuft (Seite „Komponenten“). Von selbst wird nichts erneut versucht.', // 2b8022c1
+    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'Das Löschen hielt bei den Datenbanken der Domain an: Die Website ist bereits entfernt, die DNS-Zone ist unverändert, und eine noch nicht gelöschte Datenbank steht weiter in der Liste. Verwenden Sie bei dieser Domain „Diese Löschung erneut versuchen“: Damit wird der Rest gelöscht und der Vorgang fortgesetzt. Hält es hier wieder an, sorgt der Serveradministrator dafür, dass der Datenbankserver läuft (Seite „Komponenten“). Von selbst wird nichts erneut versucht.', // 9e67fa92
     'err.DOMAIN_DELETION_PLAN_FIXED': 'Diese Löschung läuft bereits mit der anderen Auswahl für die Datenbanken der Domain; deshalb wurde nichts geändert. Verwenden Sie „Diese Löschung erneut versuchen“, ohne diese Auswahl zu ändern; sie geht so weiter, wie sie gestartet wurde.', // 77e548ba
     'holding.left.more': 'Es sind mehr Mail-Ordner liegen geblieben, als eine Liste zeigen kann; deshalb ist nur ein Teil davon aufgeführt. Während Sie diese für 30 Tage aufbewahren lassen, erscheinen hier die übrigen.', // d1ec213b
     'domains.deletionReason.dns_removal_failed_parent': 'Diese Subdomain konnte nicht aus der DNS-Zone ihrer übergeordneten Domain entfernt werden; deshalb hielt das Löschen bei diesem Schritt an. Ihre Website und ihre Mail-Einstellungen waren bereits entfernt. CelikPanel versucht das nicht von selbst erneut, aber die nächste erfolgreiche Veröffentlichung der Zone der übergeordneten Domain (zum Beispiel nach einer Änderung ihrer DNS-Einträge) nimmt auch sie heraus, und das Löschen wird dann von selbst abgeschlossen. Um es jetzt abzuschließen, sieht der Serveradministrator unter „Server“ → „DNS und Partnerserver“ nach und verwendet dann „Diese Löschung erneut versuchen“.', // dcfa6a8f
@@ -3154,7 +3154,7 @@ export const screens: Record<string, string> = {
     'emg.who.nobody': 'Niemand muss etwas tun', // 597d97a4
     'emg.reasonLine': 'Grund: {reason}', // ae08e67f
     'emg.step.stop': 'Notstopp (Schritt 2)', // 931897df
-    'emg.step.stopHelp': 'Stoppt es und sperrt es gegen einen neuen Start; jede betroffene Website zeigt „Diese Website wird vorübergehend gewartet“.', // 7d9d8ffa
+    'emg.step.stopHelp': 'Stoppt es und sperrt es gegen einen neuen Start; jede betroffene Website zeigt die Wartungsseite.', // 7d9d8ffa
     'emg.step.move': 'Websites umstellen (Schritt 3)', // 2b9703b7
     'emg.step.moveHelp': 'Stellt jede betroffene Website einzeln auf eine andere Version um und führt die Websites auf, bei denen das nicht möglich war.', // 65b4f1b7
     'emg.step.remove': 'Notfallentfernung (Schritt 4)', // fe709e37
@@ -3192,7 +3192,7 @@ export const screens: Record<string, string> = {
     'notice.emg.title': 'Sicherheitsmitteilung: {name}', // 1cfe6013
     'notice.emg.what': 'Der Administrator hat {name} auf diesem Server wegen eines Sicherheitsproblems gestoppt.', // 0a7cff7b
     'notice.emg.why': 'Grund: {reason}', // ae08e67f
-    'notice.emg.sites': 'Diese Websites zeigen jetzt „Diese Website wird vorübergehend gewartet“:', // 3d42587f
+    'notice.emg.sites': 'Diese Websites zeigen jetzt die Wartungsseite:', // 3d42587f
     'notice.emg.sitesReseller': 'Websites Ihrer Kunden (und Ihre eigenen), die jetzt die Wartungsseite zeigen:', // 089d7a18
     'notice.emg.nothingLost': 'Es wurde nichts gelöscht: Dateien, Datenbanken und Postfächer bleiben.', // a336a172
     'notice.emg.todo': 'Was zu tun ist: Stellen Sie die Website auf eine andere Version um. Sie ist wieder da, sobald sie dort läuft.', // 7a1acbbe
@@ -3768,7 +3768,7 @@ export const screens: Record<string, string> = {
     'life.repo.state.owner_rule': 'Die Regel für diese Paketquelle steht in Ihrer eigenen Präferenzdatei ({files}). CelikPanel belässt sie so und schreibt keine eigene Regel.', // a1e05165
     'life.repo.state.not_written': 'Nicht beschränkt: Ein einfaches apt upgrade kann Pakete der Distribution durch die Pakete dieser Paketquelle ersetzen. „Beschränken…“ zeigt genau, was sich ändern würde, bevor etwas geschrieben wird; installierte Pakete werden dabei jetzt nicht geändert.', // 53446f1d
     'life.repo.state.unknown': 'Ob diese Paketquelle auf ihre Komponente beschränkt ist, ist nicht bekannt: Der Agent dieses Servers meldet es nicht.', // d34708e2
-    'life.repo.reason.lists_unreadable': 'Sie konnte nicht beschränkt werden, weil apt ihre Paketliste noch nicht heruntergeladen hat. Der Serveradministrator führt sudo apt-get update aus und klickt dann erneut auf „Beschränken“.', // fb8ff7b0
+    'life.repo.reason.lists_unreadable': 'Sie konnte nicht beschränkt werden, weil apt ihre Paketliste noch nicht heruntergeladen hat. Der Serveradministrator führt sudo apt-get update aus und klickt dann auf „Erneut beschränken“.', // fb8ff7b0
     'life.repo.reason.write_failed': 'Sie konnte nicht beschränkt werden: Die Regeldatei konnte nicht geschrieben werden ({detail}). Es wurde nichts geändert. Klicken Sie auf „Beschränken“, um es erneut zu versuchen.', // effab72a
     'life.repo.confineFailed': 'Die Paketquelle konnte nicht beschränkt werden. Es wurde nichts geändert. Versuchen Sie es erneut; die Karte nennt den Grund, wenn er bekannt ist.', // 13fdcadf
     'life.repo.kept': 'Aus dieser Paketquelle installiert und weiterhin an sie gebunden, erhalten also weiter deren Aktualisierungen ({count}): {names}.', // 1d378e86
@@ -3813,7 +3813,7 @@ export const screens: Record<string, string> = {
     'life.updates.auto.onPlain': 'Automatische Aktualisierungen sind eingeschaltet: Das System installiert täglich {what}.', // ebc36e41
     'life.updates.reboot.waiting': 'Der Server wartet auf einen Neustart, um eine Aktualisierung abzuschließen (zum Beispiel einen neuen Kernel). Starten Sie ihn unter „Server“ → „Wartung“ neu, wenn es Ihnen passt.', // 15b1ada3
     'life.updates.auto.on': 'Automatische Aktualisierungen sind eingeschaltet ({tool}).', // 9301f26b
-    'life.updates.auto.off.config_off': 'Automatische Aktualisierungen sind ausgeschaltet: Sicherheitskorrekturen werden nur installiert, wenn jemand die Aktualisierung von Hand ausführt. Schalten Sie sie mit dem Befehl unten ein und klicken Sie dann auf „Erneut prüfen“. CelikPanel schaltet sie nie von selbst ein.', // 31ca05d5
+    'life.updates.auto.off.config_off': 'Automatische Aktualisierungen sind ausgeschaltet: Sicherheitskorrekturen werden nur installiert, wenn jemand die Aktualisierung von Hand ausführt. Schalten Sie sie mit dem Befehl unten ein und klicken Sie dann auf „Erneut prüfen“. CelikPanel schaltet sie nie von selbst aus.', // 31ca05d5
     'life.updates.auto.off.timer_disabled': 'Automatische Aktualisierungen sind eingerichtet, aber der Timer, der sie ausführt, ist ausgeschaltet; deshalb laufen sie nicht. Schalten Sie ihn mit dem Befehl unten ein und klicken Sie dann auf „Erneut prüfen“.', // aeba8e25
     'life.updates.auto.not_installed': 'Die automatischen Aktualisierungen des Betriebssystems sind nicht installiert; deshalb werden Sicherheitskorrekturen nur von Hand installiert. Installieren Sie sie mit dem Befehl unten, schalten Sie sie ein und klicken Sie dann auf „Erneut prüfen“.', // 34efc250
     'life.updates.auto.not_applicable': 'Arch kennt keine reinen Sicherheitsaktualisierungen; eine vollständige Aktualisierung kann die Version von PostgreSQL oder PHP ändern, deshalb führt CelikPanel sie nie von selbst aus: Der Serveradministrator liest archlinux.org/news und führt sudo pacman -Syu aus.', // 1740da86
@@ -3987,7 +3987,7 @@ export const screens: Record<string, string> = {
     'life.repo.confineAgain': 'Erneut beschränken…', // 6b147a81
     'life.repo.confineAsk': 'Beschränken…', // 3e1f4cbd
     'life.repo.writtenBy.owner': 'Über diese Karte beschränkt, {when}.', // 32fc521d
-    'life.repo.reason.plan_changed': 'Sie wurde nicht beschränkt: Der Inhalt der Regel hat sich geändert, nachdem er angezeigt wurde. Es wurde nichts geschrieben. Öffnen Sie „Beschränken“ erneut, um den aktuellen Plan zu lesen.', // 01d052df
+    'life.repo.reason.plan_changed': 'Sie wurde nicht beschränkt: Der Inhalt der Regel hat sich geändert, nachdem er angezeigt wurde. Es wurde nichts geschrieben. Öffnen Sie „Erneut beschränken“, um den aktuellen Plan zu lesen.', // 01d052df
     'life.repo.plan.title': '{name} beschränken?', // df3ef3f2
     'life.repo.plan.checking': 'Es wird gelesen, was das Beschränken ändern würde…', // 05548978
     'life.repo.plan.failed': 'Was das Beschränken ändern würde, konnte nicht gelesen werden; deshalb kann es jetzt nicht bestätigt werden. Es wurde nichts geändert. Versuchen Sie es erneut.', // fb37c637
@@ -4144,7 +4144,7 @@ export const screens: Record<string, string> = {
     'err.SETTING_UNKNOWN': 'Es wurde nichts geändert: Ein Wert liegt außerhalb dessen, was diese Einstellung akzeptiert.', // e5fe83a9
     'err.PHP_SETTINGS_UNREAD': 'Die PHP-Einstellungen der Website konnten gerade nicht vom Server gelesen werden. Es wurde nichts geändert. Versuchen Sie es gleich noch einmal.', // e5251784
     'err.SITE_SETTINGS_NGINX_REFUSED': 'Es wurde nichts geändert: Der Webserver hat die neue Einstellungsdatei abgelehnt; deshalb wurden die vorherige Datei und die vorherigen PHP-Werte wiederhergestellt.', // eaa09ebd
-    'err.WEB_SERVER_STOPPED': 'Es wurde nichts geändert: Der Webserver (nginx) ist gestoppt. Der Serveradministrator startet ihn auf der Seite „Dienste“; versuchen Sie es dann erneut.', // 5a990453
+    'err.WEB_SERVER_STOPPED': 'Es wurde nichts geändert: Der Webserver (nginx) ist gestoppt. Der Serveradministrator startet ihn auf der Seite „Komponenten“; versuchen Sie es dann erneut.', // 0999fca2
     'err.PHP_VERSION_UNDONE': 'Es wurde nichts geändert: Der Webserver hat die neue Konfiguration nicht übernommen; deshalb wurde die Website auf ihre vorherige PHP-Version zurückgestellt und funktioniert weiter.', // 8b1082e4
     'err.POOL_OVERSELLING_NOT_ALLOWED': 'Es wurde nichts geändert: Dieser Reseller vergibt nur, was sein Kontingent enthält, und diese Limits gehen darüber hinaus. Wählen Sie kleinere Limits oder bitten Sie den Administrator, das Kontingent zu erhöhen.', // c57e07af
     'err.PASSWORD_WEAK.needs_digit': 'Das Passwort muss eine Ziffer enthalten (Passwortstufe des Servers).', // 42285626
@@ -5073,7 +5073,7 @@ export const screens: Record<string, string> = {
     'opstep.php.save': 'Die Änderung wird gespeichert', // 883afbfe
     'opstep.php.web_server': 'Der Webserver wird auf PHP {version} ausgerichtet und neu geladen', // 13f27744
     'opstep.app.title': '{name} wird installiert', // cdcbe249
-    'opstep.app.check': 'Es wird geprüft, was {name} braucht', // 22765de3
+    'opstep.app.check': 'Es wird geprüft, was {name} benötigt', // 22765de3
     'opstep.app.database': 'Die Datenbank wird erstellt', // dcc25ab7
     'opstep.app.files': '{name} wird heruntergeladen und geprüft, und die Dateien werden abgelegt', // d032b9db
     'opstep.app.setup': '{name} richtet sich ein', // 243b6963
@@ -5166,7 +5166,7 @@ export const screens: Record<string, string> = {
     'life.choice.dialog.writing': 'Wird geschrieben…', // e52fe93b
     'life.choice.dialog.wait': 'Das dauert einige Sekunden. Sie müssen nichts tun; das Ergebnis erscheint hier.', // 217a348b
     'life.choice.result.auto': 'Automatische Aktualisierungen sind eingeschaltet. apt liest die Einstellung selbst aus {path}.', // 915d2b2d
-    'life.choice.result.manual': 'Manuelle Aktualisierungen sind eingestellt. Das System installiert nichts von selbst.', // ce9da3c8
+    'life.choice.result.manual': 'Aktualisierungen von Hand sind eingestellt. Das System installiert nichts von selbst.', // b50ce688
     'life.choice.result.timers': 'Der Timer {units} von apt war ausgeschaltet und ist jetzt eingeschaltet.', // d2bffd24
     'life.choice.result.legacy': 'Die frühere Datei des Installationsprogramms wurde entfernt, weil sie diese Auswahl übersteuert hätte.', // 7db327c5
     'life.choice.result.overridden': 'Die Datei wurde geschrieben, aber apt verwendet sie nicht, weil eine andere Konfigurationsdatei Vorrang hat. Der Serveradministrator findet sie mit {command}, bearbeitet sie und sieht sich diese Karte dann erneut an.', // 084dc337
@@ -5461,7 +5461,7 @@ export const screens: Record<string, string> = {
     'myPlan.trafficReason.first': 'Die erste Zählung ist noch nicht gelaufen; sie läuft innerhalb von {minutes} Minuten. Es ist nichts zu tun.', // b2cb5897
     'myPlan.trafficReason.failed': 'Die letzte Zählung vom Server ist fehlgeschlagen. CelikPanel versucht es alle {minutes} Minuten erneut; bleibt es dabei, prüft der Administrator, ob der CelikPanel-Agent läuft.', // d4dd3443
     'myPlan.trafficReason.site': 'Das Datenverkehrsprotokoll einer Website ist auf dem Server nicht eingerichtet (ihre Einstellungen wurden von Hand geändert); deshalb wird diese Website nicht gezählt. Der Serveradministrator entscheidet, ob die Datei von CelikPanel zurückgelegt wird.', // aec88365
-    'myPlan.trafficLimitedTitle': 'Ihre Websites zeigen „Datenverkehrslimit erreicht“', // 09b9fd9c
+    'myPlan.trafficLimitedTitle': 'Ihre Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit', // 09b9fd9c
     'myPlan.trafficLimited': 'Der Datenverkehr dieses Monats ist verbraucht. Mail, Datenbanken und Dateizugriff funktionieren weiter. Die Websites öffnen sich am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem das Limit erhöht wurde: Fragen Sie die unten genannte Kontaktperson nach einem größeren Tarif.', // 5c42e78e
     'myPlan.diskParts': 'Website-Dateien {web} · Mail {mail} · Datenbanken {db}', // e44adf87
     'myPlan.diskPartial': 'Einige Teile konnten nicht gemessen werden; die Zahl kann höher sein.', // 24e71c19
@@ -5478,15 +5478,15 @@ export const screens: Record<string, string> = {
     'usage.notice.subscriptionOf': 'Abonnement von {owner}', // c8beb0dc
     'usage.notice.aSubscription': 'Ein Abonnement', // b586a2bb
     'usage.notice.traffic80Title': '{what}: 80 % des monatlichen Datenverkehrs verbraucht', // 9064d79d
-    'usage.notice.traffic80': '{used} von {limit} in diesem Monat verbraucht. Bei 100 % zeigen nur die Websites bis zum 1. „Datenverkehrslimit erreicht“; Mail und Datenbanken funktionieren weiter. Um das zu vermeiden, fragen Sie nach einem größeren Tarif.', // 892e7776
+    'usage.notice.traffic80': '{used} von {limit} in diesem Monat verbraucht. Bei 100 % zeigen nur die Websites bis zum 1. den Hinweis auf das erreichte Datenverkehrslimit; Mail und Datenbanken funktionieren weiter. Um das zu vermeiden, fragen Sie nach einem größeren Tarif.', // 892e7776
     'usage.notice.traffic100Title': '{what}: monatlicher Datenverkehr verbraucht', // 794a9931
-    'usage.notice.traffic100': 'Ihre Websites zeigen „Datenverkehrslimit erreicht“ ({used} von {limit}). Mail, Datenbanken und Dateizugriff funktionieren weiter. Die Websites öffnen sich am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem das Limit erhöht wurde; fragen Sie Ihren Anbieter nach einem größeren Tarif.', // 963e7f7a
-    'usage.notice.traffic100Others': '{what} ({owner}): Die Websites zeigen „Datenverkehrslimit erreicht“ ({used} von {limit}). Mail und Datenbanken funktionieren weiter. Erhöhen Sie das Limit, um sie jetzt zu öffnen; sonst öffnen sie sich am 1. von selbst.', // ca70335b
-    'usage.notice.traffic100Pool': 'Ihre Websites zeigen „Datenverkehrslimit erreicht“: Der gemeinsame Datenverkehr Ihres Anbieters ({reseller}) ist verbraucht ({used} von {limit}). Mail und Datenbanken funktionieren weiter. Die Websites öffnen sich am 1. wieder oder wenn das Kontingent Ihres Anbieters erhöht wird; fragen Sie Ihren Anbieter.', // 70e86ccc
+    'usage.notice.traffic100': 'Ihre Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit ({used} von {limit}). Mail, Datenbanken und Dateizugriff funktionieren weiter. Die Websites öffnen sich am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem das Limit erhöht wurde; fragen Sie Ihren Anbieter nach einem größeren Tarif.', // 963e7f7a
+    'usage.notice.traffic100Others': '{what} ({owner}): Die Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit ({used} von {limit}). Mail und Datenbanken funktionieren weiter. Erhöhen Sie das Limit, um sie jetzt zu öffnen; sonst öffnen sie sich am 1. von selbst.', // ca70335b
+    'usage.notice.traffic100Pool': 'Ihre Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit: Der gemeinsame Datenverkehr Ihres Anbieters ({reseller}) ist verbraucht ({used} von {limit}). Mail und Datenbanken funktionieren weiter. Die Websites öffnen sich am 1. wieder oder wenn das Kontingent Ihres Anbieters erhöht wird; fragen Sie Ihren Anbieter.', // 70e86ccc
     'usage.notice.pool80Title': 'Datenverkehrskontingent des Resellers zu 80 % verbraucht: {reseller}', // 3df8fece
-    'usage.notice.pool80': 'Die Kunden von {reseller} haben {used} des monatlichen Datenverkehrskontingents von {limit} verbraucht. Bei 100 % zeigen alle ihre Websites bis zum 1. „Datenverkehrslimit erreicht“. Der Administrator kann das Kontingent erhöhen.', // dc1f00e0
+    'usage.notice.pool80': 'Die Kunden von {reseller} haben {used} des monatlichen Datenverkehrskontingents von {limit} verbraucht. Bei 100 % zeigen alle ihre Websites bis zum 1. den Hinweis auf das erreichte Datenverkehrslimit. Der Administrator kann das Kontingent erhöhen.', // dc1f00e0
     'usage.notice.pool100Title': 'Datenverkehrskontingent des Resellers verbraucht: {reseller}', // ad85d992
-    'usage.notice.pool100': 'Die Kunden von {reseller} haben das gesamte Kontingent von {limit} verbraucht ({used}). Ihre Websites zeigen „Datenverkehrslimit erreicht“, bis zum 1. oder bis der Administrator das Kontingent erhöht; Mail und Datenbanken funktionieren weiter.', // 49c4a8c4
+    'usage.notice.pool100': 'Die Kunden von {reseller} haben das gesamte Kontingent von {limit} verbraucht ({used}). Ihre Websites zeigen den Hinweis auf das erreichte Datenverkehrslimit, bis zum 1. oder bis der Administrator das Kontingent erhöht; Mail und Datenbanken funktionieren weiter.', // 49c4a8c4
     'usage.notice.disk80Title': '{what}: Speicherplatz zu 80 % belegt', // e5b2e6aa
     'usage.notice.disk80': '{used} von {limit} belegt (Website-Dateien, Mail und Datenbanken). Bei 100 % kann nichts Neues erstellt oder hochgeladen werden. Löschen Sie, was nicht mehr gebraucht wird, oder fragen Sie nach einem größeren Tarif.', // 4a47c718
     'usage.notice.disk100Title': '{what}: Speicherplatz voll', // 8ccaf06c
@@ -5510,7 +5510,7 @@ export const screens: Record<string, string> = {
     'usage.status.trafficDetails': 'Der Datenverkehr wird aus nginx-Protokollen gezählt, die über /etc/nginx/conf.d/celikpanel-traffic.conf und den Ordner celikpanel-managed.d jeder Website geschrieben werden. Eine Website, deren Datei diese nicht einliest, wird nicht gezählt.', // 9fc70b71
     'usage.status.logrotateMissing': 'logrotate ist nicht installiert; deshalb wachsen die kleinen Datenverkehrsprotokolle in /var/log/celikpanel/traffic, ohne rotiert zu werden; der Datenverkehr wird trotzdem richtig gezählt. Installieren Sie das Paket logrotate des Betriebssystems mit dem Befehl unten. CelikPanel bemerkt das innerhalb einer Stunde und richtet die Rotation von selbst ein.', // 251608ff
     'usage.status.logrotateKept': 'Die Rotationsdatei /etc/logrotate.d/celikpanel-traffic enthält nicht den unveränderten Text von CelikPanel; deshalb hat CelikPanel sie nicht angerührt. Stellen Sie sicher, dass sie /var/log/celikpanel/traffic/*.log weiterhin rotiert.', // 2f310766
-    'usage.status.diskUnknown': '{n} Abonnements konnten nicht gemessen werden; verwendet wird die letzte bekannte Zahl. CelikPanel misst innerhalb von {hours} Stunden erneut.', // 0a53bb9b
+    'usage.status.diskUnknown': '{n} {n|one=Abonnement konnte|other=Abonnements konnten} nicht gemessen werden; verwendet wird die letzte bekannte Zahl. CelikPanel misst innerhalb von {hours} Stunden erneut.', // 0a53bb9b
     'usage.status.diskLow': 'Auf dem Dateisystem für das Hosting sind weniger als 10 % frei; deshalb wird der Speicherplatz jede Stunde gemessen.', // 19c83682
     'usage.status.mailQuota': 'Größenlimits für Postfächer werden von Dovecot nicht durchgesetzt: {detail}', // eb1280ff
     'usage.status.resumes': 'Nichts hiervon stoppt einen laufenden Dienst. Jeder Punkt verschwindet von selbst, sobald die nächste Prüfung ihn behoben sieht.', // eb35dfeb
@@ -5685,7 +5685,7 @@ export const screens: Record<string, string> = {
     'pnow.failed': 'Die Liste der Probleme konnte nicht gelesen werden; deshalb wird sie nicht angezeigt. Das bedeutet nicht, dass es keine gibt. Es wurde nichts geändert.', // 858ef1da
     'pnow.retry': 'Erneut versuchen', // d8b8392e
     'pnow.since': 'seit {time}', // ac9e6a96
-    'pnow.seen': 'zuletzt geprüft {time}', // 4392d980
+    'pnow.seen': 'zuletzt geprüft: {time}', // 4392d980
     'pnow.notChecked': 'Derzeit nicht geprüft: {list}. Das ist nicht dasselbe wie „kein Problem“; diese Liste prüft jede Minute erneut.', // b75a6a98
     'pnow.source.services': 'Komponenten (öffnen Sie einmal „Komponenten“, um sie zu prüfen)', // 77d2f38f
     'pnow.source.metrics': 'Prozessor und Arbeitsspeicher', // b5d727fc
@@ -6454,8 +6454,8 @@ export const screens: Record<string, string> = {
     'rights.qty.mailboxes': 'Postfächer', // b23105d5
     'rights.qty.disk': 'Speicherplatz', // 340e0cf3
     'rights.qty.traffic': 'Datenverkehr pro Monat', // 8d287c54
-    'rights.qty.trafficHint': 'Datenverkehr ist, was die Websites in einem Kalendermonat (Serverzeit) an ihre Besucher senden. Ist er verbraucht, zeigen nur die Websites bis zum 1. „Datenverkehrslimit erreicht“; Mail, Datenbanken und Dateizugriff funktionieren weiter. Gezählt wird alle 5 Minuten; eine Website kann ihr Limit also um das überschreiten, was sie in dieser Zeit sendet.', // df164ce5
-    'rights.qty.trafficHintPool': 'Der Datenverkehr des Kontingents ist die tatsächliche Summe aller Websites der Kunden in diesem Monat. Ist er verbraucht, zeigen die Websites aller Kunden „Datenverkehrslimit erreicht“, bis zum 1. oder bis das Kontingent erhöht wird. Gezählt wird alle 5 Minuten.', // 56d352a4
+    'rights.qty.trafficHint': 'Datenverkehr ist, was die Websites in einem Kalendermonat (Serverzeit) an ihre Besucher senden. Ist er verbraucht, zeigen nur die Websites bis zum 1. den Hinweis auf das erreichte Datenverkehrslimit; Mail, Datenbanken und Dateizugriff funktionieren weiter. Gezählt wird alle 5 Minuten; eine Website kann ihr Limit also um das überschreiten, was sie in dieser Zeit sendet.', // df164ce5
+    'rights.qty.trafficHintPool': 'Der Datenverkehr des Kontingents ist die tatsächliche Summe aller Websites der Kunden in diesem Monat. Ist er verbraucht, zeigen die Websites aller Kunden den Hinweis auf das erreichte Datenverkehrslimit, bis zum 1. oder bis das Kontingent erhöht wird. Gezählt wird alle 5 Minuten.', // 56d352a4
     'rights.perm.dns_edit': 'DNS-Einträge bearbeiten', // 267b049a
     'rights.perm.dnssec': 'DNSSEC', // 37eafaf7
     'rights.perm.mail': 'Mail (Postfächer, Weiterleitung, automatische Antwort)', // cfa98792
@@ -6596,7 +6596,7 @@ export const screens: Record<string, string> = {
     'err.RIGHTS_INSTALLED_UNKNOWN': 'Es wurde nichts geändert: Die installierte Software konnte gerade nicht gelesen werden. Versuchen Sie es gleich noch einmal; bleibt es dabei, prüft der Administrator, ob der CelikPanel-Agent läuft.', // 61201b9b
     'err.RIGHTS_ADMIN_WORKSPACE': 'Die eigenen Websites des Administrators haben keine Limits und keinen Rechtesatz. Es wurde nichts geändert.', // 6d9df515
     'err.BUILTIN_PLAN_FIXED': 'Die integrierten Tarife „Unbegrenzt“ können nicht geändert oder gelöscht werden. Erstellen Sie für weniger Rechte einen neuen Tarif. Es wurde nichts geändert.', // 4b88aa38
-    'err.PLAN_NAME_RESERVED': '„Unlimited“ und „Unlimited reseller“ sind die integrierten Tarife. Wählen Sie einen anderen Namen. Es wurde nichts geändert.', // 08af5304
+    'err.PLAN_NAME_RESERVED': '„Unlimited“ und „Unlimited reseller“ sind die Namen der integrierten Tarife „Unbegrenzt“ und „Unbegrenzter Reseller“. Wählen Sie einen anderen Namen. Es wurde nichts geändert.', // 08af5304
     'err.RESELLER_PLAN_IN_USE': 'Reseller haben diesen Tarif. Geben Sie ihnen zuerst einen anderen Tarif oder stellen Sie sie auf „Eigenes“. Es wurde nichts gelöscht.', // 45383300
     'rights.topic.dns': 'Domains und DNS', // 61a0c20c
     'rights.topic.mail': 'Mail', // 07ed6ccf
@@ -6843,40 +6843,40 @@ export const screens: Record<string, string> = {
     'runtime.state.entry_missing.resume': 'Klicken Sie auf „Bereitstellen“.', // 4ebb16c0
     'runtime.state.entry_not_executable': '{dir}/{entry} ist nicht ausführbar.', // 4b0e65f3
     'runtime.state.entry_not_executable.next': 'Setzen Sie die Zugriffsrechte auf 755 (chmod 755 über SFTP oder SSH).', // 6f8af82a
-    'runtime.state.entry_not_executable.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_not_executable.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_link': '{dir}/{entry} ist ein Link. CelikPanel startet nur eine echte Datei, damit ein Link nie aus der Website hinausführen kann.', // 3dd4fd89
     'runtime.state.entry_link.next': 'Laden Sie statt des Links die Programmdatei selbst an diesen Ort hoch.', // c5c81b08
-    'runtime.state.entry_link.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_link.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_not_regular': '{dir}/{entry} ist keine Datei (sondern zum Beispiel ein Ordner).', // b981c38e
     'runtime.state.entry_not_regular.next': 'Legen Sie die Programmdatei selbst dort ab oder nennen Sie in den Einstellungen die richtige Datei.', // e1c9bbaf
-    'runtime.state.entry_not_regular.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_not_regular.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_not_owned': '{dir}/{entry} gehört nicht dem eigenen Konto dieser Website; deshalb wird es nicht gestartet.', // c97a32aa
     'runtime.state.entry_not_owned.next': 'Laden Sie es mit dem eigenen SFTP-Zugang dieser Website erneut hoch („Verbindungsdaten“ ganz oben in „Dateien“ → „FTP, SFTP und SSH“). Wird es weiterhin angezeigt, übergibt der Administrator die Datei dem Konto der Website.', // d2892651
-    'runtime.state.entry_not_owned.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_not_owned.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_setid': '{dir}/{entry} hat das Zugriffsrecht setuid oder setgid; das ist nie erlaubt.', // 2b020bcf
     'runtime.state.entry_setid.next': 'Setzen Sie die Zugriffsrechte auf 755 (chmod 755 über SFTP oder SSH).', // 6f8af82a
-    'runtime.state.entry_setid.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_setid.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_writable': '{dir}/{entry} kann von anderen Konten auf dem Server geändert werden.', // 5e057078
     'runtime.state.entry_writable.next': 'Setzen Sie die Zugriffsrechte auf 755, damit nur das Konto der Website es ändern kann.', // 3402f0dd
-    'runtime.state.entry_writable.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_writable.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_unknown_format': '{dir}/{entry} ist weder ein Programm für diesen Server noch ein Skript.', // c6b15ba9
     'runtime.state.entry_unknown_format.next': 'Laden Sie ein kompiliertes Linux-Programm hoch (zum Beispiel mit GOOS=linux erstellt), kein Archiv und keine Datei für Windows oder macOS.', // 5a203b38
-    'runtime.state.entry_unknown_format.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_unknown_format.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_wrong_arch': '{dir}/{entry} wurde für einen anderen Prozessor als den dieses Servers erstellt und kann hier deshalb nicht laufen.', // a7e206db
     'runtime.state.entry_wrong_arch.next': 'Erstellen Sie es für den Prozessor dieses Servers (die meisten Server sind amd64, einige arm64) und laden Sie es erneut hoch.', // f19994a5
-    'runtime.state.entry_wrong_arch.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_wrong_arch.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_interpreter': '{dir}/{entry} ist ein Skript, dessen Interpreter außerhalb des App-Ordners liegt. Programme können /bin/sh, python3 oder anderes außerhalb ihres eigenen Ordners nicht starten.', // 8a034d61
     'runtime.state.entry_interpreter.next': 'Laden Sie ein kompiliertes Programm hoch oder legen Sie den Interpreter in den App-Ordner und nennen Sie ihn in der ersten Zeile des Skripts.', // 2e6f3257
-    'runtime.state.entry_interpreter.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.entry_interpreter.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.entry_unreadable': 'Der Server konnte die Programmdatei nicht lesen; deshalb ist nicht bekannt, ob sie laufen kann. Bisher ist kein Fehler an ihr bekannt.', // c405d0b5
     'runtime.state.entry_unreadable.next': 'Klicken Sie auf „Neu laden“. Bleibt es dabei, prüft der Administrator das Konto der Website und ihren App-Ordner auf dem Server.', // 116f51c5
     'runtime.state.entry_unreadable.resume': 'Sobald die Datei gelesen werden kann, verschwindet dieser Hinweis, und Sie können bereitstellen.', // a391e160
     'runtime.state.app_folder_not_owned': 'Der App-Ordner gehört nicht dem Konto dieser Website; deshalb wird nichts gestartet.', // febc4629
     'runtime.state.app_folder_not_owned.next': 'Der Administrator des Servers gibt den App-Ordner dem Konto der Website zurück; den Pfad des Ordners sieht er unten auf dieser Seite.', // b1fe008a
-    'runtime.state.app_folder_not_owned.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.app_folder_not_owned.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.app_folder_not_real': 'Der App-Ordner ist ein Link (oder auf dem Weg dorthin liegt ein Link), kein echter Ordner dieser Website; deshalb wird das Programm nicht gestartet. Der Schutz bindet nur den eigenen Ordner der Website ein.', // 255d22aa
     'runtime.state.app_folder_not_real.next': 'Ersetzen Sie den Link durch den echten App-Ordner (Ihr SFTP-Programm zeigt ihn als Link).', // cecbe7ef
-    'runtime.state.app_folder_not_real.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.app_folder_not_real.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.restart_loop': 'Das Programm stoppte immer wieder gleich nach dem Start; deshalb startet das System es nicht mehr neu.', // 68063a26
     'runtime.state.restart_loop.next': 'Öffnen Sie das Protokoll, um den Grund zu sehen, korrigieren Sie das Programm oder seine Einstellungen und stellen Sie es dann erneut bereit.', // 8ae26978
     'runtime.state.restart_loop.resume': '„Bereitstellen“ oder „Starten“ führt es wieder aus.', // 7fb326ae
@@ -7024,15 +7024,15 @@ export const screens: Record<string, string> = {
     'runtime.state.venv_missing.resume': 'Die App startet wieder, wenn das Bereitstellen beendet ist.', // f1f5b36e
     'runtime.state.requirements_refused': 'Eine Zeile in requirements.txt verlangt etwas, das CelikPanel nicht installiert (unten genannt). Es wurde nichts gebaut, und die laufende App wurde nicht geändert.', // 025c0119
     'runtime.state.requirements_refused.next': 'Ändern oder entfernen Sie diese Zeile: Pakete kommen nur von PyPI, mit Name und Version.', // 9dde0d21
-    'runtime.state.requirements_refused.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.requirements_refused.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.wheel_unavailable': 'Ein Paket hat auf PyPI kein fertiges Paket (Wheel) für das Python dieses Servers oder existiert nicht; der Server nennt es unten. Die laufende App wurde nicht geändert.', // 76ec2eca
     'runtime.state.wheel_unavailable.next': 'Wählen Sie eine Version dieses Pakets, die Wheels für Python {minor} veröffentlicht, oder fragen Sie den Administrator, ob das Bauen aus dem Quellcode erlaubt werden kann.', // 5de4b9fe
-    'runtime.state.wheel_unavailable.resume': 'Klicken Sie erneut auf „Bereitstellen“.', // 2fec97fa
+    'runtime.state.wheel_unavailable.resume': 'Klicken Sie auf „Erneut bereitstellen“.', // 2fec97fa
     'runtime.state.build_failed': 'Das Bauen der Python-Umgebung ist fehlgeschlagen; die letzten Zeilen von pip stehen unten. Die laufende App wurde nicht geändert.', // 1bde6f4e
     'runtime.state.build_failed.next': 'Lesen Sie die Zeilen von pip, berichtigen Sie requirements.txt (oft ein Versionskonflikt oder ein falscher Hash) und stellen Sie dann erneut bereit.', // 1fc693ee
     'runtime.state.build_failed.resume': 'Das nächste Bereitstellen baut eine frische Umgebung.', // 1a87f9aa
     'runtime.state.pypi_unreachable': 'Der Build konnte pypi.org nicht erreichen; deshalb ist nicht bekannt, ob sich Ihre Pakete installieren ließen. Die laufende App wurde nicht geändert.', // decb5037
-    'runtime.state.pypi_unreachable.next': 'Klicken Sie in einigen Minuten erneut auf „Bereitstellen“. Bleibt es dabei, prüft der Administrator, ob der Server https://pypi.org erreichen kann.', // 26669078
+    'runtime.state.pypi_unreachable.next': 'Klicken Sie in einigen Minuten auf „Erneut bereitstellen“. Bleibt es dabei, prüft der Administrator, ob der Server https://pypi.org erreichen kann.', // 26669078
     'runtime.state.pypi_unreachable.resume': 'Das Bereitstellen beginnt von vorn; nichts bleibt halb gebaut zurück.', // 1121c70c
     'runtime.req.line': '{file}, Zeile {line}: {why}', // 15240eff
     'runtime.req.text': 'Die Zeile: {message}', // ae134730
@@ -7075,7 +7075,7 @@ export const screens: Record<string, string> = {
     'err.RUNTIME_APP.jit_settings_not_granted': 'Es wurde nichts geändert: Dieses Abonnement enthält „Hochgeladene Programme, die während der Ausführung Code kompilieren“ nicht. Bitten Sie {grantor}, es aufzunehmen. Die übrigen Einstellungen können gespeichert werden, wenn das Kästchen bleibt, wie es war.', // f47f061e
     'err.RUNTIME_APP.settings_changed': 'Es wurde nichts gespeichert: Die Einstellungen dieses Programms wurden inzwischen geändert (zum Beispiel in einem anderen Fenster). Statt Ihrer nicht gespeicherten Änderungen werden jetzt die aktuellen Einstellungen angezeigt. Nehmen Sie Ihre Änderung erneut vor und speichern Sie.', // 5b2d2a4b
     'runtime.reason.jit_not_granted': 'Für dieses Programm ist eingestellt, dass es während der Ausführung Code kompiliert, und das ist für dieses Abonnement nicht enthalten; deshalb wurde das Bereitstellen abgebrochen, bevor etwas geändert wurde. Bitten Sie {grantor}, „Hochgeladene Programme, die während der Ausführung Code kompilieren“ aufzunehmen, oder schalten Sie die Einstellung in „Einstellungen“ aus, speichern Sie und stellen Sie bereit. Ein laufendes Programm läuft weiter.', // 595f651e
-    'runtime.reason.gate_unread': 'CelikPanel konnte seine eigenen Aufzeichnungen nicht lesen (wer auf „Bereitstellen“ geklickt hat oder die Rechte dieses Abonnements); deshalb wurde das Bereitstellen abgebrochen, bevor etwas geändert wurde. Klicken Sie erneut auf „Bereitstellen“. Kommt es wieder vor, sieht der Administrator des Servers im Protokoll von CelikPanel nach, warum die Datenbank nicht gelesen werden konnte. Ein laufendes Programm läuft weiter.', // f977673b
+    'runtime.reason.gate_unread': 'CelikPanel konnte seine eigenen Aufzeichnungen nicht lesen (wer auf „Bereitstellen“ geklickt hat oder die Rechte dieses Abonnements); deshalb wurde das Bereitstellen abgebrochen, bevor etwas geändert wurde. Klicken Sie auf „Erneut bereitstellen“. Kommt es wieder vor, sieht der Administrator des Servers im Protokoll von CelikPanel nach, warum die Datenbank nicht gelesen werden konnte. Ein laufendes Programm läuft weiter.', // f977673b
     'audit.resource.runtime': 'Hochgeladene Programme', // 699104e5
     'dashboard.audit.action.runtime.create': 'hat ein hochgeladenes Programm erstellt', // 5cb69c5b
     'dashboard.audit.action.runtime.deploy': 'hat begonnen, ein hochgeladenes Programm bereitzustellen', // 975bdf33
@@ -7353,16 +7353,16 @@ export const screens: Record<string, string> = {
     'securityPage.f2b.notInstalled': 'Nicht installiert: Wiederholte fehlgeschlagene Anmeldungen werden nicht ausgesperrt. Sie können es unter „Komponenten“ installieren.', // f98ebac9
     'securityPage.f2b.notChecked': 'Auf diesem Server noch nicht geprüft. Die Seite „Komponenten“ führt die Prüfung aus.', // 3203b92b
     'securityPage.f2b.manage': 'Fail2ban verwalten', // 9850758e
-    'securityPage.f2b.openComponents': '„Komponenten“ öffnen', // 6e8e28b3
+    'securityPage.f2b.openComponents': 'Komponenten öffnen', // 6e8e28b3
     'pnow.database_remote_filter_timer.title': 'Dieser Server kann nach einem Neustart halb gestartet hängen bleiben', // 2a4be35d
     'pnow.database_remote_filter_timer.body': 'Der Timer des Adressfilters der Datenbankports ({domain}) wurde auf dem Server außerhalb von CelikPanel geändert und behält die Standardreihenfolge von systemd, die auf Cloud-Servern beim Systemstart eine Abhängigkeitsschleife bildet: Nach einem Neustart kann der Server im Zustand „starting“ bleiben (die Aktualisierung des Panels kann dann nicht laufen), oder die Datenbankports sind die ersten 30 Sekunden ohne ihren Adressfilter. Der Administrator fügt in dieser Datei auf dem Server unter [Unit] die Zeilen DefaultDependencies=no, Conflicts=shutdown.target und Before=shutdown.target hinzu, sodass sie (samt ihren Ergänzungsdateien) die Standardabhängigkeiten ausschaltet und keine After=-Zeile enthält, und führt sudo systemctl daemon-reload aus. CelikPanel lässt die Datei, wie sie ist; diese Zeile verschwindet innerhalb einer Minute nach der Änderung von selbst.', // 12c0e273
-    'pnow.database_remote_filter_timer.action': '„Sicherheit“ öffnen', // 55ab2b27
+    'pnow.database_remote_filter_timer.action': 'Sicherheit öffnen', // 55ab2b27
     'pnow.database_remote_filter_timer_uncorrected.title': 'Dieser Server kann nach einem Neustart halb gestartet hängen bleiben', // 2a4be35d
     'pnow.database_remote_filter_timer_uncorrected.body': 'CelikPanel konnte seine eigene Datei für den Timer des Adressfilters der Datenbankports ({domain}) nicht von selbst berichtigen; deshalb bildet dieser Timer auf Cloud-Servern beim Systemstart weiterhin eine Abhängigkeitsschleife: Nach einem Neustart kann der Server im Zustand „starting“ bleiben (die Aktualisierung des Panels kann dann nicht laufen), oder die Datenbankports sind die ersten 30 Sekunden ohne ihren Adressfilter. Der Administrator liest den Grund im Journal des Agents (sudo journalctl -u celikpanel-agent | grep \'database remote access\'), zum Beispiel voller Speicherplatz, und beseitigt diese Ursache; oder er fügt in dieser Datei unter [Unit] die Zeilen DefaultDependencies=no, Conflicts=shutdown.target und Before=shutdown.target hinzu und führt sudo systemctl daemon-reload aus. CelikPanel versucht es alle zehn Minuten von selbst erneut; diese Zeile verschwindet innerhalb einer Minute, nachdem die Datei stimmt.', // bd3d74f9
-    'pnow.database_remote_filter_timer_uncorrected.action': '„Sicherheit“ öffnen', // 55ab2b27
+    'pnow.database_remote_filter_timer_uncorrected.action': 'Sicherheit öffnen', // 55ab2b27
     'pnow.database_remote_filter_timer_unreadable.title': 'Der Timer des Filters kann nicht gelesen werden: Dieser Server kann nach einem Neustart halb gestartet hängen bleiben', // 277dd0b1
     'pnow.database_remote_filter_timer_unreadable.body': 'Der Agent konnte die Timer-Datei des Adressfilters der Datenbankports oder eine ihrer Ergänzungsdateien ({domain}) nicht lesen; deshalb ist nicht bekannt, ob sie auf Cloud-Servern beim Systemstart eine Abhängigkeitsschleife bildet (nach einem Neustart könnte der Server im Zustand „starting“ bleiben, und die Aktualisierung des Panels könnte dann nicht laufen). Der Administrator liest im Journal des Agents (sudo journalctl -u celikpanel-agent | grep \'database remote access\'), welche Datei es ist und warum, und macht sie wieder lesbar. Der Agent liest sie jede Minute von selbst erneut; diese Zeile verschwindet innerhalb einer Minute, nachdem die Datei lesbar ist.', // 335e8f1d
-    'pnow.database_remote_filter_timer_unreadable.action': '„Sicherheit“ öffnen', // 55ab2b27
+    'pnow.database_remote_filter_timer_unreadable.action': 'Sicherheit öffnen', // 55ab2b27
     'pnow.dbtools_port_panel.title': 'Die Datenbankwerkzeuge können nicht geöffnet werden: Das Panel selbst verwendet Port 1924', // 317a5c58
     'pnow.dbtools_port_panel.body': 'phpMyAdmin und phpPgAdmin öffnen sich auf Port 1924, und dieses Panel wurde auf diesen Port eingestellt, bevor er für die Werkzeuge reserviert war. Der Administrator ändert den Port des Panels („Einstellungen“, „Panel“, „Port des Panels“); nachdem das Panel auf seinem neuen Port neu gestartet ist, öffnen sich die Werkzeuge. Websites und Datenbanken sind nicht betroffen.', // d4c898cb
     'pnow.dbtools_port_panel.action': 'Einstellung „Port des Panels“ öffnen', // 925fe80d
@@ -7955,7 +7955,7 @@ export const screens: Record<string, string> = {
     'addons.action.remove': 'Zugriff entfernen', // bb349bfe
     'addons.action.removing': 'Wird entfernt…', // d4b09919
     'addons.confirmRemove': 'Zugriff auf „{name}“ aus diesem Abonnement entfernen? Das ändert nur das Produktrecht; Serversoftware wird nicht deinstalliert.', // 666c46d3
-    'addons.action.openComponents': 'In „Komponenten“ öffnen', // 8e2311a2
+    'addons.action.openComponents': 'Unter „Komponenten“ öffnen', // 8e2311a2
     'addons.action.manageComponents': 'In „Komponenten“ verwalten', // 9aafe438
     'addons.action.openDomainApps': 'Domains öffnen', // 2fbe0239
     'addons.action.comingSoon': 'Demnächst', // 4f7d6401
@@ -9854,7 +9854,7 @@ export const screens: Record<string, string> = {
     'pnow.site_view.body_mount_table': 'Diese Ordner konnten nicht zu eigenen Einhängepunkten gemacht werden, darunter blieben Bind-Mounts verborgen, oder dort liegt ein eigener Mount des Servereigentümers, den CelikPanel belässt, wie er ist: {domain}. Die Websites laufen wie bisher, aber die Domains der darunter eingehängten Websites können in der Mount-Tabelle der Programme anderer Websites erscheinen, und bis das behoben ist, führt CelikPanel auf diesem Server nichts mit dem Konto einer Website aus: Import, Wiederherstellung und Umzug von Datenbanken, das Installieren von Anwendungen, neue PHP-Websites, PHP-Einstellungen und der Wechsel der PHP-Version werden mit diesem Grund angehalten. Wer handelt: der Administrator. Nächster Schritt: Auf dem Server nennen sudo journalctl -u celikpanel-agent und sudo findmnt -o TARGET,SOURCE,PROPAGATION <Ordner> den Grund; ein eigener Mount an dieser Stelle gehört woandershin. CelikPanel versucht es bei jeder Prüfung und bei jedem Start eines Website-Programms erneut; diese Zeile verschwindet von selbst, sobald es gelingt, bei verborgenen Bind-Mounts spätestens nach einem Neustart des Servers.', // c6e3083e
     'import.detail.stepRefused': 'Nicht importiert: Der Server hat es abgelehnt, diese Datenbank mit dem Konto der Website zu laden; deshalb wurde nichts hineingeladen. Wer handelt: der Administrator des Servers. Nächster Schritt: Beheben Sie auf dem Server, was er meldet, und importieren Sie sie dann erneut. Der Server meldet: {line}', // 3d2d6d5b
     'pnow.site_view.title_server_files_put_right': 'CelikPanel hat auf den eigenen Kontodateien dieses Servers einen Mount gefunden, ihn entfernt und das Reparieren der Kopien der Websites ausgeschaltet', // b25def77
-    'pnow.site_view.body_server_files_put_right': 'Während CelikPanel die eigenen Kopien der Kontodateien für die Websites erneut eingehängt hat, erschien ein Mount auf den eigenen Dateien des Servers: {domain}. CelikPanel hat ihn sofort entfernt; der Server hat also wieder seine eigenen Dateien. Dieses Reparieren ist ausgeschaltet, bis der Agent neu startet. Laufende Website-Programme lesen nach der nächsten Kontoänderung die Namen aller Konten, bis sie neu gestartet werden. Wer handelt: der Administrator. Nächster Schritt: Teilen Sie dem Support von CelikPanel mit, was geschehen ist (Protokoll des Agents: sudo journalctl -u celikpanel-agent | grep "site account views"), und starten Sie dann den Agent neu (sudo systemctl restart celikpanel-agent): Beim Start hängt er die Kopien wieder ein, und diese Zeile verschwindet bei der nächsten Prüfung.', // ad7a09f3
+    'pnow.site_view.body_server_files_put_right': 'Während CelikPanel die eigenen Kopien der Kontodateien für die Websites erneut eingehängt hat, erschien ein Mount auf den eigenen Dateien des Servers: {domain}. CelikPanel hat ihn sofort entfernt; der Server hat also wieder seine eigenen Dateien. Dieses Reparieren ist ausgeschaltet, bis der Agent neu startet. Laufende Website-Programme lesen nach der nächsten Kontoänderung die Namen aller Konten, bis sie neu gestartet werden. Wer handelt: der Administrator. Nächster Schritt: Teilen Sie dem Support von CelikPanel mit, was geschehen ist (Journal des Agents: sudo journalctl -u celikpanel-agent | grep "site account views"), und starten Sie dann den Agent neu (sudo systemctl restart celikpanel-agent): Beim Start hängt er die Kopien wieder ein, und diese Zeile verschwindet bei der nächsten Prüfung.', // ad7a09f3
     'pnow.site_view.title_owner': 'Einige Website-Programme wurden auf dem Server geändert; deshalb hat CelikPanel sie so belassen, wie sie sind', // 41df4371
     'stasks.timers': 'Diese Aufgaben laufen innerhalb der eigenen Limits dieser Website. Läuft eine Aufgabe noch, wenn ihre nächste Zeit kommt, wird sie nicht ein zweites Mal gestartet; kam ihre Zeit, während sie lief, startet sie direkt nach ihrem Ende noch einmal.', // 21231477
     'stasks.source.owner': 'Der Servereigentümer hat die Aufgabendatei dieser Website von Hand geändert. Seine Datei bleibt erhalten, und die Aufgaben laufen, wie sie es vorgibt; hier vorgenommene Änderungen warten daneben, bis der Servereigentümer sie übernimmt.', // 8ea87100
@@ -9909,7 +9909,7 @@ export const screens: Record<string, string> = {
     'slim.tasks.cronBack': 'Für das Konto der Website gibt es eine crontab; deshalb bleiben ihre Timer ausgeschaltet. Enthält sie die aufgezeichneten Aufgaben der Website, schließt „Erneut versuchen“ das Zurücklegen in cron ab (die übrigen Timer-Dateien werden entfernt). Enthält sie etwas anderes, ändert „Erneut versuchen“ nichts: Der Servereigentümer vergleicht sie mit /etc/celikpanel-cron/{site}.crontab und behält eine davon, dann klickt der Administrator auf „Erneut versuchen“. Um die Timer zu behalten, entfernen Sie diese crontab (sudo rm /var/spool/cron/crontabs/{account}); „Erneut versuchen“ schaltet sie wieder ein. Um cron mit den aufgezeichneten Aufgaben zu behalten, entfernen Sie sie auf dieselbe Weise und führen Sie dann Folgendes aus, jeden Schritt nur, wenn der vorherige gelungen ist: {steps} „Erneut versuchen“ entfernt danach die übrigen Timer-Dateien und die Aufzeichnung.', // 8ca05427
     'slim.tasks.cronBackOther': 'Für das Konto der Website gibt es eine crontab; deshalb bleiben ihre Timer ausgeschaltet. „Erneut versuchen“ schließt das Zurücklegen der Aufgaben in cron ab: Es entfernt die übrigen Timer-Dateien und die Aufzeichnung und belässt die crontab, wie sie ist.', // 65d3662f
     'slim.tasks.recovery': 'Eine Übernahme der Aufgaben der Website wurde unterbrochen; beim Start des Agents endete sie mit „{outcome}“ ({time}).', // c39d2ae4
-    'slim.tasks.rows': '{n} {n|one=Aufgabe|other=Aufgaben} der Website {n|one=wird zu einem|other=werden zu}{n|one= Timer|other= Timern} innerhalb der Limits; Einstellungen und angehaltene Aufgaben kommen mit. Nichts wird neu gestartet, und keine laufende Aufgabe wird gestoppt.', // f44c5b32
+    'slim.tasks.rows': 'Aufgaben der Website, die zu Timern innerhalb der Limits werden: {n}. Einstellungen und angehaltene Aufgaben werden mit übernommen. Nichts wird neu gestartet, und keine laufende Aufgabe wird gestoppt.', // f44c5b32
     'slim.tasks.none': 'Die Website hat derzeit keine geplanten Aufgaben; von jetzt an laufen ihre Aufgaben innerhalb ihrer Limits.', // 337fdf64
     'slim.tasks.blocking': 'Diese Zeilen halten alle Aufgaben der Website in cron fest: {list}. Löschen Sie sie, oder behalten Sie sie auf der Seite „Geplante Aufgaben“ (Administrator), und übernehmen Sie dann erneut.', // 1488e488
     'slim.tasks.mail': 'Port 25 ist dann für eine Aufgabe, die Mail sendet, geschlossen; sie sendet über Port 465 oder 587: mit Name und Passwort eines Postfachs und einer Verbindung zum eigenen Hostnamen dieses Servers oder mit ihrem eigenen Konto bei einem externen Mailanbieter.', // d728434a
@@ -9921,17 +9921,17 @@ export const screens: Record<string, string> = {
     'slim.tasks.done.back': 'Die geplanten Aufgaben laufen jetzt innerhalb der Limits, aber für das Konto der Website gibt es wieder eine crontab, und sie läuft außerhalb davon. Der Servereigentümer entfernt sie oder verschiebt ihre Zeilen nach „Geplante Aufgaben“.', // 20be5e1d
     'slim.tasks.why.cron_allow_owner': 'Es wurde nichts übernommen: Nach den eigenen cron-Einstellungen des Servers könnte das Konto der Website cron weiterhin verwenden (es steht in der Datei /etc/cron.allow des Servereigentümers, die Datei von CelikPanel wurde gelöscht, oder die Konten kommen aus einem Verzeichnisdienst). Der Servereigentümer ändert das; dann übernimmt „Erneut versuchen“ die Website.', // 2d472156
     'slim.tasks.why.crontab_changed': 'Die crontab der Website hat sich während der Übernahme geändert; deshalb wurde nichts übernommen, und die crontab ist, wie sie jetzt ist. Klicken Sie auf „Erneut versuchen“.', // 6f1f1cf7
-    'slim.tasks.why.limits': 'Es wurde nichts übernommen: Die Limitdatei der Website konnte nicht auf dem Server abgelegt werden. Das Protokoll des Agents nennt den Grund (sudo journalctl -u celikpanel-agent); klicken Sie danach auf „Erneut versuchen“.', // ff83cfaf
-    'slim.tasks.why.processes_unread': 'Es wurde nichts übernommen: Der Agent konnte nicht bei jedem Prozess des Kontos der Website das Programm erkennen; ein crontab-Befehl darunter könnte also noch eine crontab einrichten, nachdem cron geschlossen ist. Der Administrator sieht sich die Prozesse des Kontos an (sudo ps -fu gefolgt vom Namen des Kontos) und beendet den, den das Protokoll des Agents nennt (sudo journalctl -u celikpanel-agent); klicken Sie danach auf „Erneut versuchen“.', // 743855a6
-    'slim.tasks.why.put_back': 'Die geplanten Aufgaben konnten nicht übernommen werden; die crontab ist, wie sie war, und es blieb kein Timer zurück. Das Protokoll des Agents nennt den Schritt (sudo journalctl -u celikpanel-agent).', // b790500c
+    'slim.tasks.why.limits': 'Es wurde nichts übernommen: Die Limitdatei der Website konnte nicht auf dem Server abgelegt werden. Das Journal des Agents nennt den Grund (sudo journalctl -u celikpanel-agent); klicken Sie danach auf „Erneut versuchen“.', // ff83cfaf
+    'slim.tasks.why.processes_unread': 'Es wurde nichts übernommen: Der Agent konnte nicht bei jedem Prozess des Kontos der Website das Programm erkennen; ein crontab-Befehl darunter könnte also noch eine crontab einrichten, nachdem cron geschlossen ist. Der Administrator sieht sich die Prozesse des Kontos an (sudo ps -fu gefolgt vom Namen des Kontos) und beendet den, den das Journal des Agents nennt (sudo journalctl -u celikpanel-agent); klicken Sie danach auf „Erneut versuchen“.', // 743855a6
+    'slim.tasks.why.put_back': 'Die geplanten Aufgaben konnten nicht übernommen werden; die crontab ist, wie sie war, und es blieb kein Timer zurück. Das Journal des Agents nennt den Schritt (sudo journalctl -u celikpanel-agent).', // b790500c
     'slim.tasks.why.no_cron': 'Die crontab der Website konnte nicht gelesen werden (cron ist nicht installiert oder hat das Lesen abgelehnt); es wurde nichts geändert.', // df2197de
     'slim.tasks.why.unknown': 'Ob die geplanten Aufgaben übernommen wurden, ist noch nicht bekannt. Lesen Sie diese Seite erneut, bevor Sie auf „Erneut versuchen“ klicken: Ist die Übernahme nicht geklärt, nennt die Karte sie mit „Erneut versuchen“, und die Aufzeichnung bewahrt die crontab auf; es geht also nichts verloren.', // abe7281f
     'slim.tasks.undoWhy.unknown': 'Ob die Aufgaben wieder in cron sind, ist noch nicht bekannt. Lesen Sie diese Seite erneut: Ist es nicht geklärt, nennt die Karte es mit „Erneut versuchen“; die crontab und die Timer sind nie beide eingeschaltet.', // 763b8a1a
-    'slim.tasks.why.other': 'Die geplanten Aufgaben wurden nicht übernommen; es wurde nichts geändert. Das Protokoll des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // cda7635a
+    'slim.tasks.why.other': 'Die geplanten Aufgaben wurden nicht übernommen; es wurde nichts geändert. Das Journal des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // cda7635a
     'slim.tasks.undoWhy.cron_allow_owner': 'Es wurde nichts geändert: Die eigenen cron-Einstellungen des Servers würden das Konto der Website von cron ausschließen (es steht nicht in der Datei /etc/cron.allow des Servereigentümers, oder /etc/cron.deny nennt es). Der Servereigentümer ändert das; danach kann dies erneut gestartet werden.', // 351ee797
     'slim.tasks.undoWhy.source_owner': 'Es wurde nichts geändert: Die Aufgabendatei der Website wurde auf dem Server von Hand geändert oder ist nicht mehr da, und durch das Zurücklegen der Aufgaben ginge das verloren. Eine fehlende Datei wird zuerst auf der Seite „Geplante Aufgaben“ neu aufgebaut.', // d7d67a0f
     'slim.tasks.undoWhy.crontab_changed': 'Es wurde nichts geändert: Das Konto der Website hat wieder eine crontab, die außerhalb ihrer Limits läuft. Sie wird nie überschrieben; der Servereigentümer führt sie zuerst mit „Geplante Aufgaben“ zusammen oder entfernt sie.', // bb790e20
-    'slim.tasks.undoWhy.other': 'Die Aufgaben wurden nicht in cron zurückgelegt. Das Protokoll des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // c4b3a4ed
+    'slim.tasks.undoWhy.other': 'Die Aufgaben wurden nicht in cron zurückgelegt. Das Journal des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // c4b3a4ed
     'slim.tasks.running.none': 'Die geplanten Aufgaben der Website laufen derzeit nicht: Ihre crontab wurde geleert, und ihre Timer sind ausgeschaltet. Nach „Erneut versuchen“ laufen sie wieder.', // 909620d9
     'slim.tasks.running.timers': 'Die geplanten Aufgaben der Website laufen jetzt als Timer innerhalb ihrer Limits.', // 5156e315
     'slim.tasks.running.cron': 'Die geplanten Aufgaben der Website laufen jetzt wie zuvor aus cron; die übrigen Timer-Dateien der Website sind ausgeschaltet.', // eca4f8eb
@@ -9942,7 +9942,7 @@ export const screens: Record<string, string> = {
     'slim.tasks.undo.step': 'Timer ausschalten, cron öffnen, crontab schreiben und prüfen, dann die Timer entfernen', // 7b61d57d
     'slim.tasks.undo.done': 'Die Aufgaben laufen wieder in cron.', // 26e7c51e
     'slim.tasks.undo.paused': 'Diese Aufgaben kamen angehalten zurück, weil ihre Timer auf dem Server ausgeschaltet waren; fortsetzen lassen sie sich auf der Seite „Geplante Aufgaben“:', // 484faf92
-    'slim.tasks.undoWhy.timers_unread': 'Es wurde nichts geändert: Der Zustand der Timer der Website konnte nicht gelesen werden; deshalb ist nicht bekannt, welche Aufgaben auf dem Server ausgeschaltet wurden. Lesen Sie diese Seite in einer Minute erneut und klicken Sie dann noch einmal; das Protokoll des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // df3da884
+    'slim.tasks.undoWhy.timers_unread': 'Es wurde nichts geändert: Der Zustand der Timer der Website konnte nicht gelesen werden; deshalb ist nicht bekannt, welche Aufgaben auf dem Server ausgeschaltet wurden. Lesen Sie diese Seite in einer Minute erneut und klicken Sie dann noch einmal; das Journal des Agents nennt den Grund (sudo journalctl -u celikpanel-agent).', // df3da884
     'slim.tasks.undo.title': 'Aufgaben werden in cron zurückgelegt', // 789d33c3
     'err.SITE_TASKS_SOURCE_MISSING': 'Die Aufgabendatei dieser Website fehlt auf dem Server, während ihre Aufgaben noch als Timer laufen; deshalb wurde nichts geändert: Eine Änderung würde jetzt alle anderen Aufgaben entfernen. Der Administrator baut die Datei auf dieser Seite neu auf; ändern Sie die Aufgabe danach erneut.', // 815b0031
     'err.CRON_COMMAND_TOO_LONG': 'Der Befehl ist länger, als cron ausführt (höchstens 998 Byte); deshalb wurde nichts gespeichert. Schreiben Sie den Befehl in eine Skriptdatei und führen Sie das Skript aus der Aufgabe aus.', // 8a8cc6b8
@@ -9993,7 +9993,7 @@ export const screens: Record<string, string> = {
     'err.SETTING_ABOVE_LIMIT.cron_min_interval': 'Es wurde nichts gespeichert: Mit dieser Zeit läuft die Aufgabe bis zu alle {value} {value|one=Minute|other=Minuten}, und auf dieser Website müssen zwischen zwei Läufen einer Aufgabe mindestens {limit} {limit|one=Minute|other=Minuten} liegen. Wählen Sie eine Zeit mit mindestens {limit} {limit|one=Minute|other=Minuten} zwischen den Läufen, zum Beispiel einmal pro Stunde, oder bitten Sie Ihren Anbieter, weniger zuzulassen.', // d8797c0d
     'err.SETTING_ABOVE_LIMIT.cron_max_jobs': 'Es wurde nichts gespeichert: Diese Website darf höchstens {limit} geplante {limit|one=Aufgabe|other=Aufgaben} haben. Löschen Sie eine Aufgabe, die nicht mehr gebraucht wird, oder bitten Sie Ihren Anbieter um mehr.', // e98a58a3
     'pnow.site_view.title_repair_failed': 'Einige Website-Programme lesen auf diesem Server die Namen aller Konten', // 50f8b479
-    'pnow.site_view.body_repair_failed': 'Nachdem /etc/passwd oder /etc/group ersetzt wurde, konnte CelikPanel die eigenen Kopien dieser Programme mehr als zehn Minuten lang nicht wieder einhängen, auch nicht, nachdem es sie einmal neu gestartet hatte: {domain}. Sie laufen weiter, lesen aber Name und Home-Ordner jedes Kontos (nie dessen Dateien). CelikPanel versucht es bei jeder Kontoänderung und alle zehn Minuten erneut und startet jedes höchstens einmal in zehn Minuten neu. Wer handelt: der Administrator. Nächster Schritt: Das Protokoll des Agents nennt den Grund (sudo journalctl -u celikpanel-agent | grep "site account views"); starten Sie das Programm auf seiner Seite neu, sobald die Ursache behoben ist. Diese Zeile verschwindet, wenn eine Reparatur gelingt oder das Programm gestoppt wird.', // 3e67f09d
+    'pnow.site_view.body_repair_failed': 'Nachdem /etc/passwd oder /etc/group ersetzt wurde, konnte CelikPanel die eigenen Kopien dieser Programme mehr als zehn Minuten lang nicht wieder einhängen, auch nicht, nachdem es sie einmal neu gestartet hatte: {domain}. Sie laufen weiter, lesen aber Name und Home-Ordner jedes Kontos (nie dessen Dateien). CelikPanel versucht es bei jeder Kontoänderung und alle zehn Minuten erneut und startet jedes höchstens einmal in zehn Minuten neu. Wer handelt: der Administrator. Nächster Schritt: Das Journal des Agents nennt den Grund (sudo journalctl -u celikpanel-agent | grep "site account views"); starten Sie das Programm auf seiner Seite neu, sobald die Ursache behoben ist. Diese Zeile verschwindet, wenn eine Reparatur gelingt oder das Programm gestoppt wird.', // 3e67f09d
     'err.APP_STEP_NOT_STARTED': 'Dieser Schritt von {app} lief nicht: Der Server konnte ihn nicht innerhalb des Schutzes der Website starten. Der Administrator des Servers liest den Grund im Protokoll des Servers und behebt ihn; starten Sie danach dieselbe Aktion erneut, sie geht dort weiter, wo sie angehalten wurde.', // fdb2ed82
     'err.APP_STEP_NOT_STARTED.administrator': 'Dieser Schritt von {app} lief nicht: Der Server konnte ihn nicht innerhalb des Schutzes der Website starten. Lesen Sie den Grund mit sudo journalctl -u {unit} -n 50 und beheben Sie ihn; starten Sie danach dieselbe Aktion erneut, sie geht dort weiter, wo sie angehalten wurde.', // 874136c7
     'err.APP_STEP_SITE_MEMORY': 'Dieser Schritt von {app} wurde beendet, weil die Website den Arbeitsspeicher erreicht hat, den ihr Tarif gibt. Sonst wurde nichts gestoppt. Starten Sie dieselbe Aktion erneut, wenn die Website weniger Arbeitsspeicher verbraucht, oder bitten Sie um einen Tarif mit mehr Arbeitsspeicher; sie geht dort weiter, wo sie angehalten wurde.', // 08ba8c78
@@ -10152,10 +10152,10 @@ export const screens: Record<string, string> = {
     'pnow.site_view.title_start_failed': 'Ein Website-Programm lief nicht wieder, nachdem es den Schutz erhalten hatte, der die Prozesse und Konten anderer Kunden verbirgt', // 136f70fc
     'pnow.site_view.body_start_failed': 'CelikPanel hat diese Website-Programme einmal neu gestartet, um ihnen den Schutz zu geben, der die Prozesse und Konten anderer Kunden verbirgt, und jetzt laufen sie nicht: {domain}. Wer handelt: der Administrator. Nächster Schritt: Auf dem Server nennen sudo systemctl status <Unit> und sudo journalctl -u <Unit> den Grund; ist die Ursache behoben, lassen Sie das Programm von seiner Seite aus neu schreiben und starten Sie es dort (beim eigenen PHP einer Website: Öffnen Sie deren PHP-Einstellungen und klicken Sie neben der PHP-Version auf „Anwenden“; das startet es neu). Diese Zeile verschwindet von selbst bei der nächsten Prüfung, innerhalb von etwa einer Stunde, sobald die Unit läuft oder sobald sie neu geschrieben, ausgeschaltet oder entfernt ist.', // 94abd01c
     'pnow.site_view.body_waits': 'Es lief ein Vorgang an diesen Programmen oder ihren Websites, eine Übernahme in die Limits einer Website oder die Aktualisierung des Panels; deshalb hat CelikPanel sie jetzt nicht geändert: {domain}. Niemand muss etwas tun: CelikPanel versucht es bei seiner nächsten Prüfung erneut, innerhalb von etwa einer Stunde.', // 57052222
-    'pnow.site_view.body_failed': 'CelikPanel konnte diesen Website-Programmen oder Aufgaben den Schutz nicht geben, der die Prozesse und Konten anderer Kunden verbirgt; alle blieben, wie sie waren, und laufen weiter: {domain}. CelikPanel versucht es von selbst bei seiner nächsten Prüfung erneut, innerhalb von etwa einer Stunde, und danach bei jeder weiteren: Eine Unit-Datei, die nicht gelesen oder geschrieben werden konnte, die gefilterten Dateien des Kontos, die Aufgaben einer Website (celikcron-<site>-*) und das erneute Einlesen der Dateien durch systemd gelingen, sobald ihre Ursache behoben ist (ein voller Datenträger, ein nur lesbares Dateisystem), und diese Zeile verschwindet dann. Wer handelt: der Administrator, wenn die Zeile nach der nächsten Prüfung noch hier steht, und immer bei einer Unit, deren Form CelikPanel nicht erkennt; daran ändert ein neuer Versuch nichts. Nächster Schritt: Das Protokoll des Agents nennt, welche es ist und warum (sudo journalctl -u celikpanel-agent); beheben Sie diese Ursache, oder lassen Sie das Programm von seiner Seite aus neu schreiben (beim eigenen PHP einer Website: „Anwenden“ neben der PHP-Version; bei den Aufgaben einer Website: Speichern Sie sie erneut).', // cb7d4f3a
+    'pnow.site_view.body_failed': 'CelikPanel konnte diesen Website-Programmen oder Aufgaben den Schutz nicht geben, der die Prozesse und Konten anderer Kunden verbirgt; alle blieben, wie sie waren, und laufen weiter: {domain}. CelikPanel versucht es von selbst bei seiner nächsten Prüfung erneut, innerhalb von etwa einer Stunde, und danach bei jeder weiteren: Eine Unit-Datei, die nicht gelesen oder geschrieben werden konnte, die gefilterten Dateien des Kontos, die Aufgaben einer Website (celikcron-<site>-*) und das erneute Einlesen der Dateien durch systemd gelingen, sobald ihre Ursache behoben ist (ein voller Datenträger, ein nur lesbares Dateisystem), und diese Zeile verschwindet dann. Wer handelt: der Administrator, wenn die Zeile nach der nächsten Prüfung noch hier steht, und immer bei einer Unit, deren Form CelikPanel nicht erkennt; daran ändert ein neuer Versuch nichts. Nächster Schritt: Das Journal des Agents nennt, welche es ist und warum (sudo journalctl -u celikpanel-agent); beheben Sie diese Ursache, oder lassen Sie das Programm von seiner Seite aus neu schreiben (beim eigenen PHP einer Website: „Anwenden“ neben der PHP-Version; bei den Aufgaben einer Website: Speichern Sie sie erneut).', // cb7d4f3a
     'pnow.site_view.body_owner': 'Diese Unit-Dateien wurden auf dem Server geändert (oder haben keine Kopfzeile von CelikPanel); deshalb belässt CelikPanel sie, wie sie sind, und hat ihnen nicht die Form dieser Version mit der aktuellen Liste der vor Websites verborgenen Ordner gegeben: {domain}. Wer handelt: der Servereigentümer. Nächster Schritt: Lassen Sie CelikPanel das Programm von der Seite der Website aus neu schreiben, oder fügen Sie der Unit selbst die beiden Zeilen hinzu, die ein Programm dieser Version hat (BindReadOnlyPaths= mit den Dateien des Website-Kontos unter /etc/celikpanel-passwd und die Zeile InaccessiblePaths= von CelikPanel).', // 72d746e1
     'pnow.site_view.body_older': 'Diese Units wurden in einer früheren Form der Website-Sandbox geschrieben; deshalb ändert CelikPanel sie nicht von selbst: {domain}. Wer handelt: der Administrator. Nächster Schritt: Geben Sie ihnen die heutige Form (KI- und Automatisierungs-Apps mit „Neue Sandbox auf … Apps anwenden“ unter „Shop“ → „Katalogverwaltung“, Node.js-Websites mit „… Websites in die Sandbox umstellen“ unter „Komponenten“ → „Node.js“).', // 0b661a40
-    'pnow.site_view.body_unknown': 'Diesen Website-Programmen konnte der Schutz, der die Prozesse und Konten anderer Kunden verbirgt, jetzt nicht gegeben werden: {domain}. Die Einzelheiten stehen im Protokoll des Agents (sudo journalctl -u celikpanel-agent); CelikPanel sieht sie sich bei seiner nächsten Prüfung erneut an, innerhalb von etwa einer Stunde.', // cfc3547c
+    'pnow.site_view.body_unknown': 'Diesen Website-Programmen konnte der Schutz, der die Prozesse und Konten anderer Kunden verbirgt, jetzt nicht gegeben werden: {domain}. Die Einzelheiten stehen im Journal des Agents (sudo journalctl -u celikpanel-agent); CelikPanel sieht sie sich bei seiner nächsten Prüfung erneut an, innerhalb von etwa einer Stunde.', // cfc3547c
     'pnow.site_view.title_mount_table': 'Auf diesem Server können die Ordnernamen anderer Websites in Website-Programmen sichtbar sein', // 374d8a0a
     'pnow.site_view.action': 'Überwachung öffnen', // 19ef7c4d
     'stasks.viewPending': 'Die Aufgaben dieser Website wurden mit dieser Version noch nicht neu erstellt; sie laufen also möglicherweise noch so, wie eine frühere Version sie erstellt hat, ohne den hier beschriebenen Schutz. Zunächst muss niemand etwas tun: CelikPanel versucht es bei jeder Prüfung erneut, innerhalb von etwa einer Stunde, und auch das Speichern der Aufgaben erstellt sie neu; nennt „Aktuelle Probleme“ die Aufgaben dieser Website, folgt der Administrator dieser Zeile.', // 21a323de
@@ -10217,7 +10217,7 @@ export const screens: Record<string, string> = {
     'domains.col.php': 'Typ', // baaddf70
     'domains.col.disk': 'Speicherplatz', // 4fe60c10
     'domains.col.traffic': 'Datenverkehr', // 4876efb7
-    'domains.perMonth': '{size}/mo', // 0f4d42c7
+    'domains.perMonth': '{size}/Monat', // 0f4d42c7
     'domains.col.status': 'Status', // 920e413c
     'domains.infrastructure.badge': 'Infrastrukturzone · nur DNS', // 9ada25bf
     'domains.infrastructure.status': 'Nur DNS-Einträge', // 30e32944
@@ -10230,7 +10230,7 @@ export const screens: Record<string, string> = {
     'domains.infrastructure.what': 'Die Ersteinrichtung des Servers hat diese Zone für die eigenen Namen der Server erstellt: die Paneladressen, die Mail-Hosts und die Nameserver. Dieser Server liefert sie aus, und sie wird per Zonenübertragung auf den sekundären Server kopiert, ob CelikPanel auf einer der beiden Seiten läuft oder nicht. Sie hat keine Website, keine Postfächer und keine Dateien, bis Sie unter „Domains“ für diesen Namen eine Website hinzufügen.', // 01a8a5ae
     'domains.infrastructure.managed': 'Einträge mit der Kennzeichnung „Von der Ersteinrichtung verwaltet“ pflegt die Ersteinrichtung; sie können hier nicht geändert oder entfernt werden. Um einen davon zu ändern, erweitern Sie die Ersteinrichtung des Servers: Die Prüfung zeigt die Änderung, bevor etwas angewendet wird.', // 68e97745
     'domains.infrastructure.yours': 'Alle anderen Einträge gehören Ihnen: Sie können sie wie bei jeder Domain hinzufügen, ändern oder entfernen. Die Ersteinrichtung überschreibt nie einen von Ihnen geänderten Eintrag; stattdessen meldet ihre nächste Prüfung den Unterschied.', // c7d7f2a3
-    'domains.infrastructure.peer': 'Einträge mit der Kennzeichnung „Vom anderen Server über die DNS-Verbindung angefordert“ hat Ihr zweiter Server über die DNS-Verbindung angefordert. Sie können sie ändern oder entfernen; der andere Server überschreibt Ihre Änderung nie, sondern meldet sie.', // b66cf530
+    'domains.infrastructure.peer': 'Einträge mit der Kennzeichnung „Vom anderen Server über die DNS-Verbindung angefordert“ hat Ihr zweiter Server angefordert. Sie können sie ändern oder entfernen; der andere Server überschreibt Ihre Änderung nie, sondern meldet sie.', // 6d6c5444
     'domains.infrastructure.openSetup': 'Ersteinrichtung des Servers öffnen', // e12c8aa4
     'domains.infrastructure.back': 'Zurück zu „Domains“', // d1dc32ad
     'domains.infrastructure.site': 'Diesen Namen verwendet jetzt auch eine Website. Ihre DNS-Einträge liegen in derselben Zone und werden auch auf der Seite der Website angezeigt; wird die Website entfernt, bleibt diese Zone.', // 300852f5
@@ -10354,7 +10354,7 @@ export const screens: Record<string, string> = {
     'domain.overview.ssl.unavailable': 'Zustand nicht verfügbar', // 7eb5af92
     'domain.overview.ssl.unavailableHint': 'Der Zustand des Zertifikats konnte nicht vom Server gelesen werden. Das bedeutet nicht, dass es kein Zertifikat gibt. Es wurde nichts geändert. Versuchen Sie es erneut.', // 848845d1
     'domain.overview.ssl.open': 'Sicherheit öffnen', // 55ab2b27
-    'general.docRoot': 'Stammordner der Website (document root)', // 3733369c
+    'general.docRoot': 'Stammordner der Website', // 3733369c
     'general.docRootHint': 'Der vom Panel verwaltete Ordner, der fest zur Identität dieser Website gehört', // 30b5ac9e
     'general.docRootSiteHint': 'Der Ordner, dessen Dateien der Webserver zeigt, so wie Ihre Zugänge über FTP, SFTP und SSH ihn sehen. Er gehört zu dieser Website und ändert sich nicht.', // 4c76106e
     'general.webServer': 'Webserver', // 1643cf19
@@ -10856,7 +10856,7 @@ export const screens: Record<string, string> = {
     'susp.row.resume': 'Dienste entsperren', // 1c825609
     'susp.row.either': 'Dienste sperren oder entsperren', // a678649f
     'susp.title': 'Dienste von {name}', // f8557be4
-    'susp.intro': 'Beim Sperren werden alle Dienste des Abonnements ausgeschaltet: Seine Websites zeigen „Diese Website ist gesperrt“, und Mail, Datenbanken, VPN, cron-Aufträge und Dateizugriff werden gestoppt. Es wird nichts gelöscht. Ein gesperrtes Abonnement erscheint danach unter „Löschbar“; das Löschen bleibt ein Schritt von Hand.', // 930081bf
+    'susp.intro': 'Beim Sperren werden alle Dienste des Abonnements ausgeschaltet: Seine Websites zeigen den Hinweis, dass sie gesperrt sind, und Mail, Datenbanken, VPN, cron-Aufträge und Dateizugriff werden gestoppt. Es wird nichts gelöscht. Ein gesperrtes Abonnement erscheint danach unter „Löschbar“; das Löschen bleibt ein Schritt von Hand.', // 930081bf
     'susp.checking': 'Es wird gelesen, was das Sperren ändern würde…', // e8a1c89e
     'susp.unknown': 'Der Sperrstatus konnte nicht vom Server gelesen werden; deshalb wird nichts zur Auswahl angeboten. Das bedeutet nicht, dass nichts gesperrt ist. Es wurde nichts geändert. Versuchen Sie es erneut.', // 91e7dd58
     'susp.resellerScope': 'Das ist ein Reseller: Beim Sperren werden auch die Abonnements aller seiner Kunden gesperrt. Wird der Reseller entsperrt, wird nur das entsperrt, was seinetwegen gesperrt war; ein für sich gesperrter Kunde bleibt gesperrt.', // f911c515

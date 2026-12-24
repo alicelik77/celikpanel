@@ -17,7 +17,7 @@ Lo más rápido es hacerlo desde el propio dominio. Abra el dominio, después su
 3. Elija una **Contraseña**.
 4. Pulse **Crear base de datos**.
 
-Se crea con acceso completo un usuario con el mismo nombre terminado en `_user`, aquí `example_com_shop_user`. Su aplicación se conecta a `localhost` con ese nombre, ese usuario y la contraseña.
+Se crea un usuario con el mismo nombre y `_user` al final, aquí `magaza_celikpanel_net_shop_user`, con acceso completo. Su aplicación se conecta a `localhost` con ese nombre, usuario y contraseña.
 
 ## La página Bases de datos {#databases-page}
 

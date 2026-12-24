@@ -18,7 +18,7 @@ El tráfico es lo que sus sitios web envían a sus visitantes en un mes natural.
 
 Cuando se agota el tráfico del mes:
 
-- solo los sitios web muestran “límite de tráfico alcanzado”;
+- solo los sitios web muestran el aviso de límite de tráfico alcanzado;
 - el correo, las bases de datos y el acceso a archivos siguen funcionando;
 - los sitios web se vuelven a abrir por sí solos el día 1 del mes siguiente, o a los pocos minutos de que su proveedor aumente el límite.
 

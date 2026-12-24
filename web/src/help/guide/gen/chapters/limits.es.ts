@@ -13,7 +13,7 @@ const chapter = {
     ["h",2,"traffic","Tráfico"],
     ["p","El tráfico es lo que sus sitios web envían a sus visitantes en un mes natural. Se cuenta cada 5 minutos, así que un sitio puede superar el límite en lo que envíe durante ese tiempo."],
     ["p","Cuando se agota el tráfico del mes:"],
-    ["ul",["solo los sitios web muestran “límite de tráfico alcanzado”;","el correo, las bases de datos y el acceso a archivos siguen funcionando;","los sitios web se vuelven a abrir por sí solos el día 1 del mes siguiente, o a los pocos minutos de que su proveedor aumente el límite."]],
+    ["ul",["solo los sitios web muestran el aviso de límite de tráfico alcanzado;","el correo, las bases de datos y el acceso a archivos siguen funcionando;","los sitios web se vuelven a abrir por sí solos el día 1 del mes siguiente, o a los pocos minutos de que su proveedor aumente el límite."]],
     ["p","Si su proveedor es un revendedor, sus sitios también pueden cerrarse cuando se agota el tráfico compartido del revendedor; el aviso lo indica."],
     ["h",2,"disk","Espacio en disco"],
     ["p","El uso de disco cuenta los archivos de los sitios, el correo y las bases de datos, y se mide cada pocas horas. Las copias de seguridad no se cuentan."],

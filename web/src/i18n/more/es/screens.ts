@@ -174,8 +174,8 @@ export const screens: Record<string, string> = {
     'adminNext.access.notInPlan': 'El acceso a archivos no forma parte del plan de esta suscripción. Concédalo en los permisos de {name}; los archivos del sitio siguen disponibles en el Administrador de archivos.', // 1fc47d14
     'adminNext.access.suspended': 'Esta suscripción está suspendida, así que el acceso no se puede abrir ni cambiar. Sí se puede cerrar. Reanúdela desde la cuenta de {name}.', // a4a078dd
     'adminNext.access.sshNotInPlan': 'La línea de comandos no forma parte del plan de esta suscripción. El acceso a archivos no se ve afectado; concédala en los permisos de {name}.', // cc9b7bdd
-    'adminNext.pool80': 'Los clientes de {reseller} han usado {used} del cupo de tráfico mensual de {limit}. Al 100% todos sus sitios web muestran “límite de tráfico alcanzado” hasta el día 1. Aumente el cupo en los permisos de {reseller}.', // dfa44258
-    'adminNext.pool100': 'Los clientes de {reseller} han usado todo el cupo de {limit} ({used}). Sus sitios web muestran “límite de tráfico alcanzado” hasta el día 1 o hasta que usted aumente el cupo en los permisos de {reseller}; el correo y las bases de datos siguen funcionando.', // b3144fa3
+    'adminNext.pool80': 'Los clientes de {reseller} han usado {used} del cupo de tráfico mensual de {limit}. Al 100% todos sus sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1. Aumente el cupo en los permisos de {reseller}.', // dfa44258
+    'adminNext.pool100': 'Los clientes de {reseller} han usado todo el cupo de {limit} ({used}). Sus sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1 o hasta que usted aumente el cupo en los permisos de {reseller}; el correo y las bases de datos siguen funcionando.', // b3144fa3
     'adminNext.runAsRoot': 'Ejecute en el servidor como root:', // 18c8c753
     'adminNext.onDebian': 'En Debian o Ubuntu, como root:', // e5bb93f9
     'adminNext.onArch': 'En Arch Linux, como root:', // 38b2187a
@@ -683,7 +683,7 @@ export const screens: Record<string, string> = {
     'services.cat.system': 'Sistema', // 6725e7bb
     'services.cat.devtools': 'Herramientas de desarrollo (solo administrador)', // 35f38217
     'services.installTitle': 'Instalar {name}', // 15d27e18
-    'services.phpVersionNote': 'Se instala la versión de PHP predeterminada de esta distribución. Las versiones adicionales se gestionan por sitio en los entornos de ejecución.', // ddd6c578
+    'services.phpVersionNote': 'Se instala la versión de PHP predeterminada de esta distribución. Las demás versiones se instalan desde “Versiones”, en la fila de PHP; cada sitio elige la suya.', // 6d8c1790
     'services.expandAll': 'Expandir todo', // a3e586be
     'services.collapseAll': 'Contraer todo', // 25f7b372
     'services.search': 'Buscar servicios…', // b0063315
@@ -739,7 +739,7 @@ export const screens: Record<string, string> = {
     'services.repo.stale': 'No se pudo volver a leer ahora el repositorio de paquetes de {name}, así que abajo se muestra la respuesta anterior. No se cambió nada. La instalación y el cambio de repositorio están desactivados hasta que se vuelva a leer.', // 987914b3
     'services.repo.enable': 'Activar la elección de versión', // 55707740
     'services.repo.enabling': 'Activando…', // e22c2423
-    'services.repo.chooseVersion': 'Elija una versión', // ae8211ce
+    'services.repo.chooseVersion': 'Elegir una versión', // ae8211ce
     'services.repo.distroDefault': 'Predeterminada de la distribución', // 1ac5f0a0
     'services.repo.disable': 'Volver a desactivar este repositorio', // 42040ded
     'services.repo.confirm.enable.title': '¿Activar {name}?', // 76763c24
@@ -1135,7 +1135,7 @@ export const screens: Record<string, string> = {
     'services.mailProfiles.secondary.noChannel': 'Este servidor no tiene una conexión DNS autorizada con el servidor DNS principal, así que nada crea este registro automáticamente. Añádalo a mano: en el servidor DNS principal, en Dominios, dentro de su zona de infraestructura, o en su proveedor de DNS.', // e2ec3ddd
     'services.mailProfiles.secondary.next': 'Después indique a este panel dónde se crean los registros de este servidor: en la configuración inicial del servidor, elija cómo se gestionan los registros DNS de los sitios web alojados aquí. A partir de entonces los perfiles de correo están disponibles.', // 7896c9bd
     'services.mailProfiles.secondary.extend': 'Ampliar la configuración de este servidor', // 3845b466
-    'services.mailProfiles.secondary.openSetup': 'Abrir la configuración inicial', // e12c8aa4
+    'services.mailProfiles.secondary.openSetup': 'Abrir la configuración del servidor', // e12c8aa4
     'services.mailProfiles.secondary.short': 'El registro de correo se crea en el servidor DNS principal o en su proveedor de DNS.', // 96f20bfc
     'services.mailProfiles.plan.confirm.install': 'Instalar {name}', // 15d27e18
     'services.mailProfiles.plan.confirm.continue': 'Continuar {name}', // 2dc6ca7e
@@ -1659,7 +1659,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.remote_api.enable': 'activó la API remota', // c771db9a
     'dashboard.audit.action.server.reboot': 'pidió reiniciar el servidor', // cce8c5d6
     'dashboard.audit.action.certificate.request.create': 'creó una solicitud de certificado', // 4e87000a
-    'dashboard.audit.action.certificate.request.discard': 'descartó una solicitud de certificado', // 339d2b88
+    'dashboard.audit.action.certificate.request.discard': 'eliminó una solicitud de certificado', // 339d2b88
     'dashboard.audit.action.certificate.request.install': 'instaló el certificado emitido para una solicitud de certificado', // ee68ae93
     'dashboard.audit.action.repo.confine': 'limitó el repositorio de paquetes {target} a su componente', // 4c4be6f5
     'dashboard.audit.action.repo.confine.failed': 'no pudo limitar el repositorio de paquetes {target} a su componente', // 48959fc4
@@ -2521,7 +2521,7 @@ export const screens: Record<string, string> = {
     'dns.addRecord': 'Añadir registro', // 950eea03
     'dns.type': 'Tipo', // baaddf70
     'dns.name': 'Nombre', // dcd1d522
-    'dns.nameHint': '@ para la raíz (root)', // dcf419f9
+    'dns.nameHint': '@ para la raíz de la zona', // dcf419f9
     'dns.content': 'Valor', // 8e37953d
     'dns.ttl': 'TTL', // 76f6014f
     'dns.priority': 'Prioridad', // d60dbba0
@@ -2539,7 +2539,7 @@ export const screens: Record<string, string> = {
     'dns.requestedByPeer': 'Solicitado por el otro servidor a través de la conexión DNS', // bd89c5dd
     'dns.checking': 'Comprobando el DNS…', // f8b049b2
     'dns.statusUnavailable': 'No se pudo comprobar el estado del servidor DNS. Los registros no se muestran como publicados hasta que esta comprobación se complete.', // 82d82724
-    'dns.teamServerStatusUnavailable': 'El estado del servicio DNS de todo el servidor no se muestra a los miembros del equipo. La zona, los registros y el estado de DNSSEC del dominio que aparecen abajo proceden solo de los datos de esta cuenta.', // a90ef7b6
+    'dns.teamServerStatusUnavailable': 'El estado del servicio DNS de todo el servidor no se muestra a los miembros del equipo. La zona, los registros y el estado de DNSSEC del dominio que aparecen abajo muestran solo lo que esta cuenta puede ver.', // 6a4befce
     'dns.noRecords': 'Aún no hay registros', // 762f4d2a
     'ssl.secureMail': 'Proteger el correo con este certificado', // b28bb734
     'ssl.secureMailHint': 'El certificado cubre {name}; el correo (IMAP, POP3, SMTP) responde con él en ese nombre. Lo que se indica a los programas de correo no cambia.', // 0855de04
@@ -3069,7 +3069,7 @@ export const screens: Record<string, string> = {
     'domains.deletion.stoppedAtDatabases': 'La eliminación se detuvo en las bases de datos del dominio; el sitio web ya se quitó y la zona DNS no ha cambiado.', // 83132154
     'err.DOMAIN_DELETION_FAILED.mail_lists_cleanup_failed': 'La eliminación se detuvo al sacar este dominio de las listas de límites de remitentes del servidor. El sitio web, la zona DNS y las bases de datos no han cambiado. El administrador del servidor abre Correo → Límites de envío en este servidor, corrige lo que indica y después usa “Reintentar esta eliminación”. Nada se reintenta por sí solo.', // e02a5258
     'err.DOMAIN_DELETION_FAILED.site_cleanup_failed': 'La eliminación se detuvo al quitar de este servidor el sitio web de este dominio: una parte (por ejemplo, sus tareas programadas, sus registros o sus archivos) no se pudo quitar. La zona DNS y las bases de datos no han cambiado. El administrador del servidor busca cuál es en el registro del panel (sudo journalctl -u celikpanel-panel | grep "domain deletion"), la revisa en este servidor y después usa “Reintentar esta eliminación”, que repite la retirada y continúa. Nada se reintenta por sí solo.', // 30457a57
-    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'La eliminación se detuvo en las bases de datos del dominio: el sitio web ya se quitó, la zona DNS no ha cambiado y una base de datos aún no eliminada sigue en la lista. Use “Reintentar esta eliminación” en este dominio: elimina lo que queda y continúa. Si vuelve a detenerse aquí, el administrador del servidor se asegura de que el servidor de bases de datos esté en ejecución (página Servicios). Nada se reintenta por sí solo.', // 2b8022c1
+    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'La eliminación se detuvo en las bases de datos del dominio: el sitio web ya se quitó, la zona DNS no ha cambiado y una base de datos aún no eliminada sigue en la lista. Use “Reintentar esta eliminación” en este dominio: elimina lo que queda y continúa. Si vuelve a detenerse aquí, el administrador del servidor se asegura de que el servidor de bases de datos esté en ejecución (página Componentes). Nada se reintenta por sí solo.', // 9e67fa92
     'err.DOMAIN_DELETION_PLAN_FIXED': 'Esta eliminación ya está en curso con la otra opción para las bases de datos del dominio, así que no se cambió nada. Use “Reintentar esta eliminación” sin cambiar esa opción; continúa tal como se inició.', // 77e548ba
     'holding.left.more': 'Quedan más carpetas de correo en su sitio de las que caben en una lista, así que solo se muestra una parte. A medida que conserve estas 30 días, aparecen aquí las demás.', // d1ec213b
     'domains.deletionReason.dns_removal_failed_parent': 'No se logró quitar este subdominio de la zona DNS de su dominio principal, así que la eliminación se detuvo en este paso. Su sitio web y sus ajustes de correo ya se quitaron. CelikPanel no vuelve a intentarlo por sí solo, pero la próxima publicación correcta de la zona del dominio principal (por ejemplo, tras un cambio en sus registros DNS) también lo quita, y entonces la eliminación termina por sí sola. Para terminarla ahora, el administrador del servidor revisa Servidor → DNS y servidores asociados y después usa “Reintentar esta eliminación”.', // dcfa6a8f
@@ -3154,7 +3154,7 @@ export const screens: Record<string, string> = {
     'emg.who.nobody': 'Nadie tiene que hacer nada', // 597d97a4
     'emg.reasonLine': 'Motivo: {reason}', // ae08e67f
     'emg.step.stop': 'Parada de emergencia (paso 2)', // 931897df
-    'emg.step.stopHelp': 'Lo detiene y lo bloquea para que no pueda iniciarse; todos los sitios afectados muestran “Este sitio está temporalmente en mantenimiento”.', // 7d9d8ffa
+    'emg.step.stopHelp': 'Lo detiene y lo bloquea para que no pueda iniciarse; todos los sitios afectados muestran la página de mantenimiento.', // 7d9d8ffa
     'emg.step.move': 'Pasar los sitios a otra versión (paso 3)', // 2b9703b7
     'emg.step.moveHelp': 'Pasa cada sitio afectado a otra versión, uno por uno, y muestra la lista de los que no se pudieron pasar.', // 65b4f1b7
     'emg.step.remove': 'Desinstalación de emergencia (paso 4)', // fe709e37
@@ -3192,7 +3192,7 @@ export const screens: Record<string, string> = {
     'notice.emg.title': 'Aviso de seguridad: {name}', // 1cfe6013
     'notice.emg.what': 'El administrador detuvo {name} en este servidor por un problema de seguridad.', // 0a7cff7b
     'notice.emg.why': 'Motivo: {reason}', // ae08e67f
-    'notice.emg.sites': 'Estos sitios muestran ahora “Este sitio está temporalmente en mantenimiento”:', // 3d42587f
+    'notice.emg.sites': 'Estos sitios muestran ahora la página de mantenimiento:', // 3d42587f
     'notice.emg.sitesReseller': 'Sitios de sus clientes (y suyos) que ahora muestran la página de mantenimiento:', // 089d7a18
     'notice.emg.nothingLost': 'No se eliminó nada: los archivos, las bases de datos y los buzones se conservan.', // a336a172
     'notice.emg.todo': 'Qué hacer: cambie el sitio a otra versión. Vuelve a estar disponible en cuanto funciona con ella.', // 7a1acbbe
@@ -3692,7 +3692,7 @@ export const screens: Record<string, string> = {
     'guide.tour.offer.dismiss': 'Ahora no', // a0e63d7c
     'guide.tour.welcome.title': 'Le damos la bienvenida a CelikPanel', // a9e19898
     'guide.tour.welcome.text': 'Este breve recorrido muestra dónde está cada cosa. Puede omitirlo en cualquier paso y hacerlo de nuevo más tarde desde el menú ?, arriba a la derecha.', // 27509e92
-    'guide.tour.setup.title': 'Configuración inicial del servidor', // 69cac9ff
+    'guide.tour.setup.title': 'Configuración del servidor', // 69cac9ff
     'guide.tour.setup.text': 'Termine aquí la configuración del servidor: para qué sirve, su nombre y qué debe ejecutar. La página dice qué falta todavía y por qué.', // 16e606e7
     'guide.tour.components.title': 'Componentes', // a150ce22
     'guide.tour.components.text': 'Instale y mantenga lo que ejecuta el servidor: el servidor web, PHP, el correo, DNS y las bases de datos. Cada componente tiene su propia página.', // 06e57669
@@ -3768,7 +3768,7 @@ export const screens: Record<string, string> = {
     'life.repo.state.owner_rule': 'Su propio archivo de preferencias establece la regla de este repositorio ({files}). CelikPanel lo deja como está y no escribe ninguna regla propia.', // a1e05165
     'life.repo.state.not_written': 'Sin limitar: un apt upgrade normal puede sustituir paquetes de la distribución por las compilaciones de este repositorio. Limitar… muestra exactamente qué cambiaría antes de escribir nada; ahora no cambia ningún paquete instalado.', // 53446f1d
     'life.repo.state.unknown': 'No se sabe si este repositorio está limitado a su componente: el agente de este servidor no informa de ello.', // d34708e2
-    'life.repo.reason.lists_unreadable': 'No se pudo limitar porque apt aún no ha descargado su lista de paquetes. El administrador del servidor ejecuta sudo apt-get update y después pulsa Limitar otra vez.', // fb8ff7b0
+    'life.repo.reason.lists_unreadable': 'No se pudo limitar porque apt aún no ha descargado su lista de paquetes. El administrador del servidor ejecuta sudo apt-get update y después pulsa Limitar de nuevo.', // fb8ff7b0
     'life.repo.reason.write_failed': 'No se pudo limitar: no se pudo escribir el archivo de reglas ({detail}). No se cambió nada. Pulse Limitar para intentarlo de nuevo.', // effab72a
     'life.repo.confineFailed': 'No se pudo limitar el repositorio. No se cambió nada. Inténtelo de nuevo; la tarjeta indica el motivo cuando se conoce.', // 13fdcadf
     'life.repo.kept': 'Instalados desde este repositorio y aún vinculados a él, por lo que siguen recibiendo sus actualizaciones ({count}): {names}.', // 1d378e86
@@ -3987,7 +3987,7 @@ export const screens: Record<string, string> = {
     'life.repo.confineAgain': 'Limitar de nuevo…', // 6b147a81
     'life.repo.confineAsk': 'Limitar…', // 3e1f4cbd
     'life.repo.writtenBy.owner': 'Limitado desde esta tarjeta, {when}.', // 32fc521d
-    'life.repo.reason.plan_changed': 'No se limitó: lo que la regla cambiaría varió después de mostrarse. No se escribió nada. Abra Limitar otra vez para leer el plan actual.', // 01d052df
+    'life.repo.reason.plan_changed': 'No se limitó: lo que la regla cambiaría varió después de mostrarse. No se escribió nada. Abra Limitar de nuevo para leer el plan actual.', // 01d052df
     'life.repo.plan.title': '¿Limitar {name}?', // df3ef3f2
     'life.repo.plan.checking': 'Leyendo qué cambiaría al limitarlo…', // 05548978
     'life.repo.plan.failed': 'No se pudo leer qué cambiaría al limitarlo, así que ahora no se puede confirmar. No se cambió nada. Inténtelo de nuevo.', // fb37c637
@@ -4144,7 +4144,7 @@ export const screens: Record<string, string> = {
     'err.SETTING_UNKNOWN': 'No se cambió nada: un valor está fuera de lo que acepta este ajuste.', // e5fe83a9
     'err.PHP_SETTINGS_UNREAD': 'No se pudieron leer ahora del servidor los ajustes de PHP del sitio. No se cambió nada. Inténtelo de nuevo en un momento.', // e5251784
     'err.SITE_SETTINGS_NGINX_REFUSED': 'No se cambió nada: el servidor web rechazó el nuevo archivo de ajustes, así que se repusieron el archivo y los valores de PHP anteriores.', // eaa09ebd
-    'err.WEB_SERVER_STOPPED': 'No se cambió nada: el servidor web (nginx) está detenido. El administrador del servidor lo inicia en la página Servicios; después inténtelo de nuevo.', // 5a990453
+    'err.WEB_SERVER_STOPPED': 'No se cambió nada: el servidor web (nginx) está detenido. El administrador del servidor lo inicia en la página Componentes; después inténtelo de nuevo.', // 0999fca2
     'err.PHP_VERSION_UNDONE': 'No se cambió nada: el servidor web no tomó la nueva configuración, así que el sitio volvió a su versión anterior de PHP y sigue funcionando.', // 8b1082e4
     'err.POOL_OVERSELLING_NOT_ALLOWED': 'No se cambió nada: este revendedor solo reparte lo que contiene su cupo, y estos límites lo superan. Elija límites menores o pida al administrador que aumente el cupo.', // c57e07af
     'err.PASSWORD_WEAK.needs_digit': 'La contraseña debe contener una cifra (nivel de contraseña del servidor).', // 42285626
@@ -5166,7 +5166,7 @@ export const screens: Record<string, string> = {
     'life.choice.dialog.writing': 'Escribiendo…', // e52fe93b
     'life.choice.dialog.wait': 'Tarda unos segundos. Usted no tiene que hacer nada; el resultado aparece aquí.', // 217a348b
     'life.choice.result.auto': 'Las actualizaciones automáticas están activadas. El propio apt lee el ajuste de {path}.', // 915d2b2d
-    'life.choice.result.manual': 'Se establecieron las actualizaciones manuales. El sistema no instala nada por sí solo.', // ce9da3c8
+    'life.choice.result.manual': 'Las actualizaciones quedan en modo manual. El sistema no instala nada por sí solo.', // b50ce688
     'life.choice.result.timers': 'El temporizador de apt {units} estaba desactivado y ahora está activado.', // d2bffd24
     'life.choice.result.legacy': 'Se quitó el archivo anterior del instalador, porque habría prevalecido sobre esta elección.', // 7db327c5
     'life.choice.result.overridden': 'El archivo se escribió, pero apt no lo usa porque prevalece otro archivo de configuración. El administrador del servidor lo encuentra con {command}, lo edita y después vuelve a mirar esta tarjeta.', // 084dc337
@@ -5461,7 +5461,7 @@ export const screens: Record<string, string> = {
     'myPlan.trafficReason.first': 'El primer recuento aún no se ha hecho; se hace en un plazo de {minutes} minutos. No hay que hacer nada.', // b2cb5897
     'myPlan.trafficReason.failed': 'El último recuento del servidor falló. CelikPanel lo intenta de nuevo cada {minutes} minutos; si continúa, el administrador comprueba que el agente de CelikPanel esté en ejecución.', // d4dd3443
     'myPlan.trafficReason.site': 'El registro de tráfico de un sitio web no está en su lugar en el servidor (sus ajustes se modificaron a mano), así que ese sitio no se cuenta. El administrador del servidor decide si repone el archivo de CelikPanel.', // aec88365
-    'myPlan.trafficLimitedTitle': 'Sus sitios web muestran “límite de tráfico alcanzado”', // 09b9fd9c
+    'myPlan.trafficLimitedTitle': 'Sus sitios web muestran el aviso de límite de tráfico alcanzado', // 09b9fd9c
     'myPlan.trafficLimited': 'Se agotó el tráfico de este mes. El correo, las bases de datos y el acceso a los archivos siguen funcionando. Los sitios web se abren de nuevo por sí solos el día 1 del mes próximo, o a los pocos minutos de aumentarse el límite: pida un plan mayor al contacto de abajo.', // 5c42e78e
     'myPlan.diskParts': 'Archivos de los sitios {web} · Correo {mail} · Bases de datos {db}', // e44adf87
     'myPlan.diskPartial': 'Algunas partes no se pudieron medir; la cifra puede ser mayor.', // 24e71c19
@@ -5478,15 +5478,15 @@ export const screens: Record<string, string> = {
     'usage.notice.subscriptionOf': 'Suscripción de {owner}', // c8beb0dc
     'usage.notice.aSubscription': 'Una suscripción', // b586a2bb
     'usage.notice.traffic80Title': '{what}: 80 % del tráfico mensual usado', // 9064d79d
-    'usage.notice.traffic80': '{used} de {limit} usados este mes. Al llegar al 100 %, solo los sitios web muestran “límite de tráfico alcanzado” hasta el día 1; el correo y las bases de datos siguen funcionando. Para evitarlo, pida un plan mayor.', // 892e7776
+    'usage.notice.traffic80': '{used} de {limit} usados este mes. Al llegar al 100 %, solo los sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1; el correo y las bases de datos siguen funcionando. Para evitarlo, pida un plan mayor.', // 892e7776
     'usage.notice.traffic100Title': '{what}: tráfico mensual agotado', // 794a9931
-    'usage.notice.traffic100': 'Sus sitios web muestran “límite de tráfico alcanzado” ({used} de {limit}). El correo, las bases de datos y el acceso a los archivos siguen funcionando. Se abren de nuevo por sí solos el día 1 del mes próximo, o a los pocos minutos de aumentarse el límite; pida un plan mayor a su proveedor.', // 963e7f7a
-    'usage.notice.traffic100Others': 'Los sitios web de {what} ({owner}) muestran “límite de tráfico alcanzado” ({used} de {limit}). El correo y las bases de datos siguen funcionando. Aumente el límite para abrirlos ahora; si no, se abren por sí solos el día 1.', // ca70335b
-    'usage.notice.traffic100Pool': 'Sus sitios web muestran “límite de tráfico alcanzado”: el tráfico compartido de su proveedor ({reseller}) está agotado ({used} de {limit}). El correo y las bases de datos siguen funcionando. Se abren de nuevo el día 1 o cuando se aumente el cupo de su proveedor; consulte con él.', // 70e86ccc
+    'usage.notice.traffic100': 'Sus sitios web muestran el aviso de límite de tráfico alcanzado ({used} de {limit}). El correo, las bases de datos y el acceso a los archivos siguen funcionando. Se abren de nuevo por sí solos el día 1 del mes próximo, o a los pocos minutos de aumentarse el límite; pida un plan mayor a su proveedor.', // 963e7f7a
+    'usage.notice.traffic100Others': 'Los sitios web de {what} ({owner}) muestran el aviso de límite de tráfico alcanzado ({used} de {limit}). El correo y las bases de datos siguen funcionando. Aumente el límite para abrirlos ahora; si no, se abren por sí solos el día 1.', // ca70335b
+    'usage.notice.traffic100Pool': 'Sus sitios web muestran el aviso de límite de tráfico alcanzado: el tráfico compartido de su proveedor ({reseller}) está agotado ({used} de {limit}). El correo y las bases de datos siguen funcionando. Se abren de nuevo el día 1 o cuando se aumente el cupo de su proveedor; consulte con él.', // 70e86ccc
     'usage.notice.pool80Title': 'Cupo de tráfico del revendedor usado al 80 %: {reseller}', // 3df8fece
-    'usage.notice.pool80': 'Los clientes de {reseller} usaron {used} del cupo de tráfico mensual de {limit}. Al llegar al 100 %, todos sus sitios web muestran “límite de tráfico alcanzado” hasta el día 1. El administrador puede aumentar el cupo.', // dc1f00e0
+    'usage.notice.pool80': 'Los clientes de {reseller} usaron {used} del cupo de tráfico mensual de {limit}. Al llegar al 100 %, todos sus sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1. El administrador puede aumentar el cupo.', // dc1f00e0
     'usage.notice.pool100Title': 'Cupo de tráfico del revendedor agotado: {reseller}', // ad85d992
-    'usage.notice.pool100': 'Los clientes de {reseller} usaron todo el cupo de {limit} ({used}). Sus sitios web muestran “límite de tráfico alcanzado” hasta el día 1 o hasta que el administrador aumente el cupo; el correo y las bases de datos siguen funcionando.', // 49c4a8c4
+    'usage.notice.pool100': 'Los clientes de {reseller} usaron todo el cupo de {limit} ({used}). Sus sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1 o hasta que el administrador aumente el cupo; el correo y las bases de datos siguen funcionando.', // 49c4a8c4
     'usage.notice.disk80Title': '{what}: disco usado al 80 %', // e5b2e6aa
     'usage.notice.disk80': '{used} de {limit} usados (archivos de los sitios, correo y bases de datos). Al llegar al 100 % no se puede crear ni subir nada nuevo. Elimine lo que ya no haga falta o pida un plan mayor.', // 4a47c718
     'usage.notice.disk100Title': '{what}: disco lleno', // 8ccaf06c
@@ -5576,7 +5576,7 @@ export const screens: Record<string, string> = {
     'setup.problem.peerMailHostnameTaken.todo': 'Vaya a Nombres y dé a este servidor su propio nombre de correo, por ejemplo su nombre de panel, o mail. seguido de su nombre de panel. Después revise de nuevo.', // 79018250
     'setup.problem.dnsIdentity.what': 'Los datos de DNS están incompletos: la dirección IPv4 de este servidor o los nombres de los dos servidores de nombres faltan o son incorrectos.', // 8ecae03a
     'setup.problem.dnsIdentity.todo': 'Introduzca la dirección IPv4 y dos nombres distintos de servidores de nombres (por ejemplo, ns1 y ns2).', // 971c4064
-    'setup.problem.dnsMigration.what': 'Este servidor ya ejecuta un software DNS que la configuración inicial no instaló. La configuración inicial nunca asume el control de un DNS que no preparó.', // 8a774041
+    'setup.problem.dnsMigration.what': 'Este servidor ya ejecuta un software DNS que la configuración inicial no instaló. La configuración inicial nunca se hace cargo de un DNS que no preparó.', // 8a774041
     'setup.problem.dnsMigration.todo': 'Desmarque DNS para que este servidor conserve ese DNS como está, o quite usted ese software DNS del servidor y revise de nuevo.', // 39d109aa
     'setup.problem.dnsInstalledDiffers.what': 'Este servidor ya ejecuta el software DNS que instaló una configuración inicial anterior, y este plan indica otro software DNS, otra función u otros nombres.', // 28f25b6c
     'setup.problem.dnsInstalledDiffers.todo': 'Elija el mismo software DNS y los mismos nombres que antes. La configuración inicial nunca sustituye un DNS en ejecución.', // c7770f11
@@ -6454,8 +6454,8 @@ export const screens: Record<string, string> = {
     'rights.qty.mailboxes': 'Buzones', // b23105d5
     'rights.qty.disk': 'Disco', // 340e0cf3
     'rights.qty.traffic': 'Tráfico al mes', // 8d287c54
-    'rights.qty.trafficHint': 'El tráfico es lo que los sitios web envían a sus visitantes en un mes natural (hora del servidor). Cuando se agota, solo los sitios web muestran “límite de tráfico alcanzado” hasta el día 1; el correo, las bases de datos y el acceso a los archivos siguen funcionando. Se cuenta cada 5 minutos, así que un sitio puede superar su límite en lo que envíe durante ese tiempo.', // df164ce5
-    'rights.qty.trafficHintPool': 'El tráfico del cupo es el total real de los sitios web de todos sus clientes este mes. Cuando se agota, los sitios web de todos los clientes muestran “límite de tráfico alcanzado” hasta el día 1 o hasta que se aumente el cupo. Se cuenta cada 5 minutos.', // 56d352a4
+    'rights.qty.trafficHint': 'El tráfico es lo que los sitios web envían a sus visitantes en un mes natural (hora del servidor). Cuando se agota, solo los sitios web muestran el aviso de límite de tráfico alcanzado hasta el día 1; el correo, las bases de datos y el acceso a los archivos siguen funcionando. Se cuenta cada 5 minutos, así que un sitio puede superar su límite en lo que envíe durante ese tiempo.', // df164ce5
+    'rights.qty.trafficHintPool': 'El tráfico del cupo es el total real de los sitios web de todos sus clientes este mes. Cuando se agota, los sitios web de todos los clientes muestran el aviso de límite de tráfico alcanzado hasta el día 1 o hasta que se aumente el cupo. Se cuenta cada 5 minutos.', // 56d352a4
     'rights.perm.dns_edit': 'Editar registros DNS', // 267b049a
     'rights.perm.dnssec': 'DNSSEC', // 37eafaf7
     'rights.perm.mail': 'Correo (buzones, reenvío, respuesta automática)', // cfa98792
@@ -6596,7 +6596,7 @@ export const screens: Record<string, string> = {
     'err.RIGHTS_INSTALLED_UNKNOWN': 'No se cambió nada: ahora no se pudo leer el software instalado. Inténtelo de nuevo en un momento; si continúa, el administrador comprueba que el agente de CelikPanel esté en ejecución.', // 61201b9b
     'err.RIGHTS_ADMIN_WORKSPACE': 'Los sitios propios del administrador no tienen límites ni permisos establecidos. No se cambió nada.', // 6d9df515
     'err.BUILTIN_PLAN_FIXED': 'Los planes Ilimitado integrados no se pueden cambiar ni eliminar. Para dar menos permisos, cree un plan nuevo. No se cambió nada.', // 4b88aa38
-    'err.PLAN_NAME_RESERVED': '“Ilimitado” y “Revendedor ilimitado” son los planes integrados. Elija otro nombre. No se cambió nada.', // 08af5304
+    'err.PLAN_NAME_RESERVED': '“Unlimited” y “Unlimited reseller” son los nombres de los planes integrados Ilimitado y Revendedor ilimitado. Elija otro nombre. No se cambió nada.', // 08af5304
     'err.RESELLER_PLAN_IN_USE': 'Hay revendedores con este plan. Páselos antes a otro plan o a Personalizado. No se eliminó nada.', // 45383300
     'rights.topic.dns': 'Dominios y DNS', // 61a0c20c
     'rights.topic.mail': 'Correo', // 07ed6ccf
@@ -8263,7 +8263,7 @@ export const screens: Record<string, string> = {
     'setup.manual': 'Lo configuraré yo mismo', // 4914ac98
     'setup.manualHelp': 'Su elección se guarda para este servidor, así que esta pregunta no volverá a aparecer. Puede volver a abrir el asistente en Servidor → Configuración del servidor. Los requisitos de seguridad y de los servicios se siguen aplicando.', // 540bf709
     'setup.choiceFailed': 'No se pudo confirmar su elección. Vuelva a cargar el estado actual e inténtelo de nuevo; si hay una configuración en curso, antes debe terminar o resolverse.', // e9bd074c
-    'setup.settingsTitle': 'Configuración inicial del servidor', // 69cac9ff
+    'setup.settingsTitle': 'Configuración del servidor', // 69cac9ff
     'setup.pageSubtitle': 'Para qué está preparado este servidor, el asistente de configuración y cómo añadir más funciones al servidor.', // b7dbfbd5
     'setup.dashboardOpenPage': 'Abrir la configuración del servidor', // e12c8aa4
     'setup.manualSelected': 'Eligió configurar este servidor usted mismo. El asistente de configuración no se abrirá por sí solo.', // d7a55327
@@ -9359,12 +9359,12 @@ export const screens: Record<string, string> = {
     'siteConfig.notice.missing': 'Falta el archivo de configuración de nginx de este sitio. CelikPanel no volvió a crearlo. Abra la página Archivo de configuración del dominio para volver a crearlo.', // 773a11c8
     'siteConfig.notice.unreadable': 'El archivo de configuración de nginx de este sitio no se puede leer o sustituir. CelikPanel lo conservó como está. El administrador del servidor lo revisa; el motivo está en la página Archivo de configuración del dominio.', // cdfa2b9f
     'siteConfig.notice.open': 'Abrir el archivo de configuración', // 36382611
-    'siteConfig.list.firstState': 'Archivos de configuración de los sitios: {adopted} reconocidos como de CelikPanel y asumidos por él; {left} que no se tocaron porque difieren de todos los textos conocidos de CelikPanel. Abra un dominio para ver su archivo. No hay que hacer nada, salvo que quiera que CelikPanel vuelva a gestionar un archivo que no se tocó.', // 3fe23615
+    'siteConfig.list.firstState': 'Archivos de configuración de los sitios: {adopted} reconocidos como de CelikPanel, que se hizo cargo de ellos; {left} que no se tocaron porque difieren de todos los textos conocidos de CelikPanel. Abra un dominio para ver su archivo. No hay que hacer nada, salvo que quiera que CelikPanel vuelva a gestionar un archivo que no se tocó.', // 3fe23615
     'siteConfig.list.badge.kept': 'Archivo de configuración: hace falta su elección', // 5cba5aac
     'siteConfig.list.badge.missing': 'Falta el archivo de configuración', // 08e6f903
     'siteConfig.list.badge.unreadable': 'No se puede leer el archivo de configuración', // facf236c
-    'siteConfig.adopted.start': 'Es exactamente el texto que escribió {release}, tal como quedaba después de iniciar el panel o guardar un ajuste, así que CelikPanel lo asumió como propio.', // 54bc1902
-    'siteConfig.adopted.creation': 'Es exactamente el texto que escribió {release}, tal como quedaba al crear el sitio, así que CelikPanel lo asumió como propio.', // 47356c3c
+    'siteConfig.adopted.start': 'Es exactamente el texto que escribió {release}, tal como quedaba después de iniciar el panel o guardar un ajuste, así que CelikPanel se hizo cargo de él.', // 54bc1902
+    'siteConfig.adopted.creation': 'Es exactamente el texto que escribió {release}, tal como quedaba al crear el sitio, así que CelikPanel se hizo cargo de él.', // 47356c3c
     'siteConfig.unreadable.next.symlink': 'El administrador del servidor sustituye el enlace por un archivo normal, o lo lleva a otro lugar, y después elige Comprobar de nuevo.', // ec58512e
     'siteConfig.unreadable.next.permission': 'El administrador del servidor hace que root pueda leer el archivo y después elige Comprobar de nuevo.', // b47515c9
     'siteConfig.unreadable.next.other': 'El administrador del servidor corrige lo que indicó el servidor y después elige Comprobar de nuevo.', // 68b49a79
@@ -10217,7 +10217,7 @@ export const screens: Record<string, string> = {
     'domains.col.php': 'Tipo', // baaddf70
     'domains.col.disk': 'Uso de disco', // 4fe60c10
     'domains.col.traffic': 'Tráfico', // 4876efb7
-    'domains.perMonth': '{size}/mo', // 0f4d42c7
+    'domains.perMonth': '{size}/mes', // 0f4d42c7
     'domains.col.status': 'Estado', // 920e413c
     'domains.infrastructure.badge': 'Zona de infraestructura · solo DNS', // 9ada25bf
     'domains.infrastructure.status': 'Solo registros DNS', // 30e32944
@@ -10230,7 +10230,7 @@ export const screens: Record<string, string> = {
     'domains.infrastructure.what': 'La configuración del servidor creó esta zona para los nombres propios de los servidores: las direcciones de los paneles, los servidores de correo y los servidores de nombres. La publica este servidor y se copia al secundario por transferencia de zona, con o sin CelikPanel en cualquiera de los dos lados. No tiene sitio web, buzones ni archivos hasta que añada un sitio para este nombre en Dominios.', // 01a8a5ae
     'domains.infrastructure.managed': 'Los registros marcados como “Gestionado por la configuración del servidor” los mantiene la configuración y aquí no se pueden cambiar ni quitar. Para cambiar uno, amplíe la configuración del servidor: la revisión muestra el cambio antes de aplicar nada.', // 68e97745
     'domains.infrastructure.yours': 'Todos los demás registros son suyos: añádalos, cámbielos o quítelos como en cualquier dominio. La configuración nunca sobrescribe un registro que usted haya cambiado; en su lugar, la próxima revisión indica la diferencia.', // c7d7f2a3
-    'domains.infrastructure.peer': 'Los registros marcados como “Solicitado por el otro servidor a través de la conexión DNS” los pidió su segundo servidor. Puede cambiarlos o quitarlos; el otro servidor nunca sobrescribe su cambio, sino que lo indica.', // b66cf530
+    'domains.infrastructure.peer': 'Los registros marcados como “Solicitado por el otro servidor a través de la conexión DNS” los pidió su segundo servidor. Puede cambiarlos o quitarlos; el otro servidor nunca sobrescribe su cambio, sino que lo indica.', // 6d6c5444
     'domains.infrastructure.openSetup': 'Abrir la configuración del servidor', // e12c8aa4
     'domains.infrastructure.back': 'Volver a Dominios', // d1dc32ad
     'domains.infrastructure.site': 'Ahora también usa este nombre un sitio web. Sus registros DNS son la misma zona y se muestran además en la página del sitio web; al quitar el sitio web se conserva esta zona.', // 300852f5
@@ -10354,7 +10354,7 @@ export const screens: Record<string, string> = {
     'domain.overview.ssl.unavailable': 'Estado no disponible', // 7eb5af92
     'domain.overview.ssl.unavailableHint': 'No se pudo leer del servidor el estado del certificado. Esto no significa que no haya certificado. No se cambió nada. Inténtelo de nuevo.', // 848845d1
     'domain.overview.ssl.open': 'Abrir Seguridad', // 55ab2b27
-    'general.docRoot': 'Raíz de documentos (document root)', // 3733369c
+    'general.docRoot': 'Raíz de documentos', // 3733369c
     'general.docRootHint': 'La carpeta gestionada por el panel y fijada a la identidad de este sitio', // 30b5ac9e
     'general.docRootSiteHint': 'La carpeta cuyos archivos muestra el servidor web, tal como la ven sus usuarios de FTP, SFTP y SSH. Pertenece a este sitio y no cambia.', // 4c76106e
     'general.webServer': 'Servidor web', // 1643cf19
@@ -10856,7 +10856,7 @@ export const screens: Record<string, string> = {
     'susp.row.resume': 'Reanudar servicios', // 1c825609
     'susp.row.either': 'Suspender o reanudar servicios', // a678649f
     'susp.title': 'Servicios de {name}', // f8557be4
-    'susp.intro': 'Suspender desactiva todos los servicios de la suscripción: sus sitios web muestran “Este sitio está suspendido”, y se detienen el correo, las bases de datos, la VPN, las tareas de cron y el acceso a archivos. No se elimina nada. La suscripción suspendida aparece después en Eliminables; eliminarla sigue siendo un paso manual.', // 930081bf
+    'susp.intro': 'Suspender desactiva todos los servicios de la suscripción: sus sitios web muestran un aviso de sitio suspendido, y se detienen el correo, las bases de datos, la VPN, las tareas de cron y el acceso a archivos. No se elimina nada. La suscripción suspendida aparece después en Eliminables; eliminarla sigue siendo un paso manual.', // 930081bf
     'susp.checking': 'Leyendo lo que cambiaría la suspensión…', // e8a1c89e
     'susp.unknown': 'No se pudo leer del servidor el estado de suspensión, así que no se ofrece ninguna opción. Esto no significa que no haya nada suspendido. No se cambió nada. Inténtelo de nuevo.', // 91e7dd58
     'susp.resellerScope': 'Es un revendedor: al suspenderlo se suspenden también las suscripciones de todos sus clientes. Al reanudar el revendedor solo se reanuda lo que se suspendió por él; un cliente suspendido por su cuenta sigue suspendido.', // f911c515

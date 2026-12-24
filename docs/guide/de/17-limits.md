@@ -18,7 +18,7 @@ Datenverkehr ist, was Ihre Websites in einem Kalendermonat an ihre Besucher send
 
 Wenn der Datenverkehr des Monats verbraucht ist:
 
-- zeigen nur die Websites „Datenverkehrslimit erreicht“;
+- zeigen nur die Websites den Hinweis auf das erreichte Datenverkehrslimit;
 - funktionieren Mail, Datenbanken und Dateizugriff weiter;
 - öffnen sich die Websites am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem Ihr Anbieter das Limit erhöht hat.
 

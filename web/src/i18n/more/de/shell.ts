@@ -129,7 +129,7 @@ export const shell: Record<string, string> = {
     'panelUpdate.tracking.verifyingTitle': 'Aktualisierung installiert, wird bestätigt', // 58236310
     'panelUpdate.tracking.verifying': '{version} ist installiert, und dieses Panel läuft damit. Die Aktualisierung wird noch überprüft und ist nicht abgeschlossen; dieser Hinweis verfolgt sie von selbst. Sie müssen nichts tun.', // d982f7c2
     'panelUpdate.tracking.unknown': 'Der Stand dieser Aktualisierung konnte gerade nicht gelesen werden; deshalb ist nicht bekannt, ob sie noch läuft oder abgeschlossen ist. Dieser Hinweis liest ihn von selbst erneut; starten Sie keine andere Aktualisierung.', // f3413410
-    'panelUpdate.tracking.restarting': 'Das Panel startet als Teil der Aktualisierung neu. Diese Seite verbindet sich von selbst wieder; Sie müssen nichts drücken.', // 405644e6
+    'panelUpdate.tracking.restarting': 'Das Panel startet als Teil der Aktualisierung neu. Diese Seite verbindet sich von selbst wieder; Sie müssen nichts anklicken.', // 405644e6
     'panelUpdate.tracking.restartOverdue': 'Das Panel antwortet schon länger nicht, als eine Aktualisierung normalerweise für den Neustart braucht. Das bedeutet nicht, dass die Aktualisierung fehlgeschlagen ist: Der Server bewahrt die Aufzeichnung der Aktualisierung auf, und dieser Hinweis liest sie weiter von selbst. Wenn das Panel noch immer nicht antwortet, prüfen Sie auf dem Server, ob es läuft: sudo systemctl status celikpanel-panel.', // c60b1156
     'panelUpdate.lastRead': 'Zuletzt gelesen', // 6c1b8968
     'panelUpdate.steps.label': 'Schritte der Aktualisierung', // bfadb7b8
@@ -151,7 +151,7 @@ export const shell: Record<string, string> = {
     'panelUpdate.steps.retryingPlain': 'Wird automatisch wiederholt', // d78d4d71
     'panelUpdate.steps.repeated': 'Ein Schritt wurde automatisch wiederholt; es ist nichts zu tun.', // 7dac2c4e
     'panelUpdate.canonicalChecking': 'Es wird nach nicht abgeschlossenen Aktualisierungen gesucht...', // 5b0f042e
-    'panelUpdate.interactionLocked': 'Die Navigation ist vorübergehend gesperrt, solange diese Aktualisierung geprüft wird. Sie wird nach zwei Minuten von selbst freigegeben; startet das Panel dann noch neu, sobald es wieder antwortet, spätestens sechs Minuten nach dem Start. Die Aktualisierung wird weiterverfolgt.', // 589d52ae
+    'panelUpdate.interactionLocked': 'Die Navigation ist vorübergehend gesperrt, solange diese Aktualisierung geprüft wird. Sie wird nach zwei Minuten von selbst freigegeben; solange bekannt ist, dass die Aktualisierung läuft, bleibt sie bis zu deren Ende gesperrt, längstens sechs Minuten nach dem Start. Die Aktualisierung wird weiterverfolgt.', // b472b151
     'panelUpdate.ambiguous': 'Die Antwort auf den Start ist unsicher. Diese Anfrage wird nicht wiederholt; ihr genauer Stand auf dem Server wird verfolgt.', // b191cc8a
     'panelUpdate.outcome.rolledBackTitle': 'Aktualisierung nicht abgeschlossen; vorherige Version wiederhergestellt', // cd20f0e0
     'panelUpdate.outcome.rolledBack': 'Die Aktualisierung auf {target} wurde nicht abgeschlossen. Der Server wurde automatisch auf {previous} zurückgesetzt und läuft jetzt damit. Die Daten des Panels stammen aus der Kopie, die vor der Aktualisierung angelegt wurde; Änderungen im Panel, die nach dem Start der Aktualisierung gemacht wurden, bleiben daher nicht erhalten.', // be9fcd53
@@ -256,7 +256,7 @@ export const shell: Record<string, string> = {
     'err.HOST_MUTATION_BUSY.host_lock_busy': 'Eine nicht abgeschlossene Änderung hält diesen Server noch belegt, und durch Warten löst sich das nicht. Ein Neustart des Servers hebt die Sperre auf; tritt sie wieder auf, muss das untersucht werden.', // 0989899e
     'err.HOST_MUTATION_UNAVAILABLE': 'CelikPanel konnte nicht sicher bestätigen, dass der Server für Änderungen bereit ist. Laden Sie die Seite neu und versuchen Sie es erneut.', // 4332d822
     'err.service_operation_busy': 'Ein anderer Paketvorgang läuft bereits. Warten Sie, bis er abgeschlossen ist.', // bdd3f3ad
-    'err.service_operation_busy.agent_startup': 'Der Server schließt nach der Aktualisierung oder dem Neustart seine Startarbeiten ab. Es ist nichts zu tun: Das endet in ein bis zwei Minuten von selbst. Drücken Sie danach dieselbe Schaltfläche erneut.', // afde54bb
+    'err.service_operation_busy.agent_startup': 'Der Server schließt nach der Aktualisierung oder dem Neustart seine Startarbeiten ab. Es ist nichts zu tun: Das endet in ein bis zwei Minuten von selbst. Klicken Sie danach erneut auf dieselbe Schaltfläche.', // afde54bb
     'err.service_operation_request_conflict': 'Diese Anfragekennung gehört bereits zu einem anderen Paketvorgang. Laden Sie die Seite neu und versuchen Sie es erneut.', // a483966e
     'err.service_operation_runner_panicked': 'Der Paketvorgang wurde unerwartet beendet. Vor einer weiteren Aktion muss der endgültige Zustand des Servers überprüft werden.', // b209c04d
     'err.operation_state_persist_failed': 'Der Stand des Paketvorgangs konnte nicht gespeichert werden. Überprüfen Sie den Zustand des Servers vor einer weiteren Aktion.', // fbd5ddd8
@@ -303,7 +303,7 @@ export const shell: Record<string, string> = {
     'services.operation.phase.removeSetting': 'Geplante Prüfungen werden ausgeschaltet…', // 5646a17f
     'services.operation.phase.installingStep': '{name} wird installiert…', // 9a6d1018
     'services.operation.installTogetherHint': 'Niemand muss etwas tun. In diesem einen Vorgang zuerst installiert: {together}. Er läuft weiter, auch wenn Sie diese Seite schließen oder das Panel neu startet.', // 4dac5e59
-    'services.operation.installTogetherKept': 'Vor dem fehlgeschlagenen Schritt installiert und beibehalten: {names}. Drücken Sie nach dem Beheben des Grundes erneut „Installieren“; nur was noch fehlt, wird installiert.', // 9eb28986
+    'services.operation.installTogetherKept': 'Vor dem fehlgeschlagenen Schritt installiert und beibehalten: {names}. Klicken Sie nach dem Beheben des Grundes erneut auf „Installieren“; nur was noch fehlt, wird installiert.', // 9eb28986
     'services.operation.activeCheckInProgress': 'Das Panel prüft noch, ob ein Paketvorgang aktiv ist. Versuchen Sie es gleich erneut.', // 5869b007
     'services.operation.actionLocked': 'Ein anderer Paketvorgang oder eine Sicherheitsprüfung läuft bereits.', // 0df1303f
     'services.operation.starting': 'Servervorgang wird gestartet…', // c8c790f3
@@ -314,7 +314,7 @@ export const shell: Record<string, string> = {
     'license.connectionRetry': 'Die letzte Zugriffsprüfung ist fehlgeschlagen. Sie wird automatisch wiederholt; die aktuelle Seite bleibt erhalten, solange der zuletzt bestätigte Zugriff gültig ist.', // 97b993b1
     'services.operation.reloadHelp': 'Das Neuladen stellt die Verbindung zum aufgezeichneten Vorgang wieder her. Es startet keine weitere Installation.', // b7a98f28
     'services.operation.reconnecting': 'Verbindung unterbrochen. Sie wird wiederhergestellt, ohne das Panel freizugeben…', // d8de1714
-    'services.operation.reconnectingAuto': 'Diese Seite fragt den Server alle paar Sekunden von selbst erneut; Sie müssen nichts drücken.', // d3b01c97
+    'services.operation.reconnectingAuto': 'Diese Seite fragt den Server alle paar Sekunden von selbst erneut; Sie müssen nichts anklicken.', // d3b01c97
     'services.operation.reconnectSlow': 'Diese Seite hat seit mehr als einer Minute keine brauchbare Antwort vom Panel erhalten; deshalb ist das Ergebnis dieses Vorgangs noch nicht bekannt. Das bedeutet nicht, dass er fehlgeschlagen ist: Der Server bewahrt die Aufzeichnung des Vorgangs auf, und diese Seite fragt von selbst weiter. Starten Sie den Vorgang nicht erneut. Wenn das Panel noch immer nicht antwortet, prüfen Sie auf dem Server, ob es läuft: sudo systemctl status celikpanel-panel. Ist es gestoppt, starten Sie es mit sudo systemctl start celikpanel-panel und laden Sie dann diese Seite neu.', // af6b9a48
     'services.operation.refreshing': 'Servervorgang beendet. Der aktuelle Zustand des Dienstes wird überprüft…', // 3f0cf1f1
     'services.operation.backgroundHint': 'Die Installation läuft auf dem Server weiter, auch wenn Sie diese Seite schließen oder neu laden. Wenn Sie zurückkommen, findet diese Seite dieselbe Installation und zeigt, wie sie vorankommt; eine zweite startet sie nie. Andere Änderungen im Panel warten, bis das Ergebnis bekannt ist.', // 3d24a42f

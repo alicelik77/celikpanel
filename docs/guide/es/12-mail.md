@@ -38,7 +38,7 @@ En **Ajustes**, la **Dirección comodín (catch-all)** entrega en un solo buzón
 
 ## Respuesta automática {#autoreply}
 
-Abra la **Respuesta automática** del buzón, marque **Respuesta automática activada**, escriba el **Asunto** y el **Mensaje**, indique si lo desea un **Primer día** y un **Último día**, y pulse **Guardar**. El propio servidor de correo envía la respuesta, a cada remitente como máximo una vez en el número de días que usted establezca, y nunca a listas de correo.
+Abra **Respuesta automática** en el buzón, marque **Respuesta automática activada**, escriba el **Asunto** y el **Mensaje**, si lo desea un **Primer día** y un **Último día**, y pulse **Guardar**. El propio servidor de correo envía la respuesta, a cada remitente como máximo una vez en el número de días que usted indique, y nunca a listas de correo.
 
 ## Correo web {#webmail}
 
@@ -82,7 +82,7 @@ Cuando su correo todavía está en otro proveedor, este servidor puede copiar lo
 
 1. En **Cuentas**, pulse **Copiar correo de otro servidor…**.
 2. Escriba el **Nombre del servidor de correo del proveedor anterior**, tal como aparece en sus ajustes de correo, por ejemplo `imap.example.com`, y pulse **Siguiente**. Se usa el puerto 993.
-3. Cada buzón del dominio tiene una línea. Escriba la **Contraseña en el servidor anterior**. **Añadir un buzón** añade una dirección que aún no existe aquí; **Pegar líneas** admite muchas a la vez, una `address password` (dirección y contraseña) por línea, y no conserva el texto pegado.
+3. Cada buzón del dominio tiene una línea. Escriba la **Contraseña en el servidor anterior**. **Añadir un buzón** añade una dirección que todavía no existe aquí; **Pegar líneas** admite muchas a la vez, una **dirección contraseña** por línea, y no conserva el texto pegado.
 4. Pulse **Comprobar**. Cada línea dice si el servidor anterior aceptó el inicio de sesión, cuántas carpetas y mensajes tiene y si caben en el buzón de aquí. El correo que llegó a un buzón de aquí por otra vía (no copiado con esta herramienta) no se reconoce y puede aparecer dos veces.
 5. La ventana nombra los buzones que va a crear antes aquí, con la misma contraseña. Lea **Antes de empezar** y después pulse **Empezar a copiar**.
 

@@ -156,7 +156,7 @@ export const enLimitsScreens = {
     'err.SETTING_UNKNOWN': 'Nothing was changed: a value is outside what this setting accepts.',
     'err.PHP_SETTINGS_UNREAD': 'The site’s PHP settings could not be read from the server right now. Nothing was changed. Try again in a moment.',
     'err.SITE_SETTINGS_NGINX_REFUSED': 'Nothing was changed: the web server refused the new settings file, so the previous file and the previous PHP values were put back.',
-    'err.WEB_SERVER_STOPPED': 'Nothing was changed: the web server (nginx) is stopped. The server administrator starts it on the Services page; then try again.',
+    'err.WEB_SERVER_STOPPED': 'Nothing was changed: the web server (nginx) is stopped. The server administrator starts it on the Components page; then try again.',
     'err.PHP_VERSION_UNDONE': 'Nothing was changed: the web server did not take the new configuration, so the site was put back on its previous PHP version and keeps working.',
     'err.POOL_OVERSELLING_NOT_ALLOWED': 'Nothing was changed: this reseller hands out only what its pool holds, and these limits go beyond it. Choose smaller limits, or ask the administrator to raise the pool.',
     'err.PASSWORD_WEAK.needs_digit': 'The password must contain a digit (the server’s password level).',

@@ -38,7 +38,7 @@ Unter **Einstellungen** stellt die **Catch-all-Adresse** Mail an jeden unbekannt
 
 ## Abwesenheitsnotiz {#autoreply}
 
-Öffnen Sie beim Postfach **Abwesenheitsnotiz**, kreuzen Sie **Automatische Antwort senden** an, schreiben Sie **Betreff** und **Nachricht**, wählen Sie bei Bedarf **Erster Tag** und **Letzter Tag** und klicken Sie auf **Notiz speichern**. Der Mailserver sendet die Antwort selbst, an jeden Absender höchstens einmal in der von Ihnen festgelegten Zahl von Tagen und nie an Mailinglisten.
+Öffnen Sie beim Postfach **Abwesenheitsnotiz**, setzen Sie das Häkchen bei **Automatische Antwort eingeschaltet**, schreiben Sie **Betreff** und **Nachricht**, auf Wunsch **Erster Tag** und **Letzter Tag**, und klicken Sie auf **Speichern**. Der Mailserver sendet die Antwort selbst, an jeden Absender höchstens einmal in der von Ihnen eingestellten Zahl von Tagen und nie an Mailinglisten.
 
 ## Webmail {#webmail}
 
@@ -82,7 +82,7 @@ Liegt Ihre Mail noch bei einem anderen Anbieter, kann dieser Server die Nachrich
 
 1. Klicken Sie unter **Konten** auf **Mail von einem anderen Server kopieren…**.
 2. Geben Sie den **Name des Mailservers beim alten Anbieter** ein, wie er in dessen Mail-Einstellungen steht, zum Beispiel `imap.example.com`, und klicken Sie auf **Weiter**. Verwendet wird Port 993.
-3. Jedes Postfach der Domain hat eine Zeile. Geben Sie das **Passwort auf dem alten Server** ein. **Postfach hinzufügen** ergänzt eine Adresse, die es hier noch nicht gibt; **Zeilen einfügen** nimmt viele auf einmal, pro Zeile einmal `address password` (Adresse, Leerzeichen, Passwort), und behält den eingefügten Text nicht.
+3. Jedes Postfach der Domain hat eine Zeile. Geben Sie das **Passwort auf dem alten Server** ein. **Postfach hinzufügen** fügt eine Adresse hinzu, die es hier noch nicht gibt; **Zeilen einfügen** nimmt viele auf einmal an, je Zeile **Adresse Passwort**, und bewahrt den eingefügten Text nicht auf.
 4. Klicken Sie auf **Prüfen**. In jeder Zeile steht, ob der alte Server die Anmeldung angenommen hat, wie viele Ordner und Nachrichten er enthält und ob sie in das Postfach hier passen. Mail, die auf anderem Weg in ein Postfach hier gelangt ist (nicht mit diesem Werkzeug kopiert), wird nicht erkannt und kann doppelt erscheinen.
 5. Das Fenster nennt zuerst die Postfächer, die es hier erstellt, mit demselben Passwort. Lesen Sie **Bevor Sie beginnen** und klicken Sie dann auf **Kopieren starten**.
 

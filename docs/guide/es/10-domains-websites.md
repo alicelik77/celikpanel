@@ -10,7 +10,7 @@ Todo lo que aloja depende de un dominio: el sitio web, su correo, sus bases de d
 
 ## La lista de dominios {#domain-list}
 
-**Dominios**, en el menú, muestra sus dominios con su tipo, uso de disco, tráfico y estado. Elija un dominio, o **Gestionar**, para abrir su página. **Abrir sitio** abre el sitio web; **Eliminar** borra definitivamente el dominio con su sitio y su correo, después de que usted escriba su nombre; la pregunta enumera qué desaparece y qué se conserva. Sus bases de datos permanecen en el servidor de bases de datos, pero salen del panel, así que elimínelas antes si también deben desaparecer. Haga primero una copia de seguridad (consulte [Copias de seguridad](guide:backups#backups)).
+**Dominios**, en el menú, muestra sus dominios con su tipo, uso de disco, tráfico y estado. Elija un dominio, o **Gestionar**, para abrir su página. **Abrir sitio** abre el sitio web; **Eliminar** quita definitivamente el dominio con su sitio y su correo, una vez que usted escribe su nombre; la pregunta indica qué desaparece y qué se conserva. Sus bases de datos se quedan en el servidor de bases de datos, pero salen del panel, así que elimínelas antes si también deben desaparecer. Haga antes una copia de seguridad (consulte [Copias de seguridad](guide:backups#backups)).
 
 ## Añadir un dominio {#adding}
 

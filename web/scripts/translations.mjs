@@ -192,7 +192,8 @@ const MARKS = [/\*\*/g, /\]\([^)]+\)/g];
 /** The pieces of code in a text, each once; what is left of the text without them. */
 export function codeOf(text) {
     const pieces = new Set();
-    let rest = text.replace(FORMS, ' ').replace(/\{\w+\}/g, ' ');
+    // "{size}/mo" is a size and a word, not a path.
+    let rest = text.replace(FORMS, ' ').replace(/\{size\}\/(?=\p{L})/gu, ' ').replace(/\{\w+\}/g, ' ');
     for (const pattern of CODE) {
         rest = rest.replace(pattern, (piece) => {
             pieces.add(piece);

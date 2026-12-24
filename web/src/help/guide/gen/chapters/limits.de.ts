@@ -13,7 +13,7 @@ const chapter = {
     ["h",2,"traffic","Datenverkehr"],
     ["p","Datenverkehr ist, was Ihre Websites in einem Kalendermonat an ihre Besucher senden. Er wird alle 5 Minuten gezählt; eine Website kann das Limit also um das überschreiten, was sie in dieser Zeit sendet."],
     ["p","Wenn der Datenverkehr des Monats verbraucht ist:"],
-    ["ul",["zeigen nur die Websites „Datenverkehrslimit erreicht“;","funktionieren Mail, Datenbanken und Dateizugriff weiter;","öffnen sich die Websites am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem Ihr Anbieter das Limit erhöht hat."]],
+    ["ul",["zeigen nur die Websites den Hinweis auf das erreichte Datenverkehrslimit;","funktionieren Mail, Datenbanken und Dateizugriff weiter;","öffnen sich die Websites am 1. des nächsten Monats von selbst wieder oder wenige Minuten, nachdem Ihr Anbieter das Limit erhöht hat."]],
     ["p","Ist Ihr Anbieter ein Reseller, können sich Ihre Websites auch schließen, wenn der gemeinsame Datenverkehr des Resellers verbraucht ist; das steht dann in der Mitteilung."],
     ["h",2,"disk","Speicherplatz"],
     ["p","Zum belegten Speicherplatz zählen die Dateien der Websites, Mail und Datenbanken; gemessen wird alle paar Stunden. Sicherungen zählen nicht dazu."],

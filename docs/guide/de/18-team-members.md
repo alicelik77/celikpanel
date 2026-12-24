@@ -28,7 +28,7 @@ Der Zugriff wird pro Bereich vergeben: **Dateien**, **Datenbanken**, **Mail**, *
 - **Zugriff auf Domains** ergänzt den Zugriff nur für eine einzelne Domain.
 - **Alle ansehen**, **Alle verwalten** und **Leeren** setzen alle Bereiche auf einmal.
 
-Berechtigungen addieren sich: Es zählt die stärkste vergebene. Ein Mitglied, das nur ansehen darf, sieht die Seiten mit dem Hinweis, dass es nur Lesezugriff hat, und kann nichts ändern.
+Rechte addieren sich: Es gilt das stärkste der vergebenen. Ein Mitglied, das nur ansehen darf, sieht die Seiten mit dem Hinweis „Sie können dies nur ansehen“ und kann nichts ändern.
 
 Einige Teile sind für Teammitglieder nie zugänglich: der **Überblick** der Domain, **FTP, SFTP und SSH**, **Anwendungen**, **KI und Automatisierung**, **Programme**, die Suche nach Schadsoftware, die WordPress-Werkzeuge und die Ziele für entfernte Sicherungen. Ein Teammitglied sieht nur die Bereiche einer Domain, die für es freigegeben wurden.
 

@@ -148,7 +148,7 @@ export const trLimitsScreens: Record<LimitsScreenKey, string> = {
     'err.SETTING_UNKNOWN': 'Hiçbir şey değiştirilmedi: bir değer bu ayarın kabul ettiği aralığın dışında.',
     'err.PHP_SETTINGS_UNREAD': 'Sitenin PHP ayarları şu an sunucudan okunamadı. Hiçbir şey değiştirilmedi. Biraz sonra yeniden deneyin.',
     'err.SITE_SETTINGS_NGINX_REFUSED': 'Hiçbir şey değiştirilmedi: web sunucusu yeni ayar dosyasını reddetti; önceki dosya ve önceki PHP değerleri geri kondu.',
-    'err.WEB_SERVER_STOPPED': 'Hiçbir şey değiştirilmedi: web sunucusu (nginx) durmuş. Sunucu yöneticisi onu Hizmetler sayfasından başlatır; sonra yeniden deneyin.',
+    'err.WEB_SERVER_STOPPED': 'Hiçbir şey değiştirilmedi: web sunucusu (nginx) durmuş. Sunucu yöneticisi onu Bileşenler sayfasından başlatır; sonra yeniden deneyin.',
     'err.PHP_VERSION_UNDONE': 'Hiçbir şey değiştirilmedi: web sunucusu yeni yapılandırmayı almadı; site önceki PHP sürümüne geri alındı ve çalışıyor.',
     'err.POOL_OVERSELLING_NOT_ALLOWED': 'Hiçbir şey değiştirilmedi: bu bayi yalnız havuzunda olanı dağıtır ve bu sınırlar onu aşıyor. Daha küçük sınırlar seçin ya da yöneticiden havuzu yükseltmesini isteyin.',
     'err.PASSWORD_WEAK.needs_digit': 'Parolada bir rakam olmalı (sunucunun parola düzeyi).',

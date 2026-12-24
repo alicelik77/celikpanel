@@ -657,7 +657,7 @@ export const routes: Record<string, Record<string, string>> = {
         'dbgf.state.convert_failed': 'Algunos permisos no se pudieron reescribir después de tres intentos.', // 8032c320
         'dbgf.state.convert_failed.next': 'El motivo está en el registro de CelikPanel (busque “database rights”). También puede restringirlos a mano con la instrucción de Detalles.', // 42dd44db
         'dbgf.state.credential_refused': 'El servidor de bases de datos rechazó la cuenta que CelikPanel usa en él.', // 94a94b1e
-        'dbgf.state.credential_refused.next': 'Dé una contraseña nueva a la cuenta de CelikPanel en esta página: “La cuenta con la que CelikPanel se conecta a este servicio” › Más › Nueva contraseña….', // 4f2f5f02
+        'dbgf.state.credential_refused.next': 'Dé una contraseña nueva a la cuenta de CelikPanel en esta página: “La cuenta con la que CelikPanel se conecta a este servicio” › Más › Nueva contraseña….', // ee4b65b0
         'dbgf.state.credential_refused.nextRegistered': 'Introduzca la contraseña actual de la cuenta en los datos de este servidor de bases de datos.', // f5750716
         'dbgf.state.credential_unreadable': 'No se pudo abrir la cuenta que CelikPanel usa en este servidor de bases de datos.', // 1bac14b5
         'dbgf.state.engine_unreachable': 'El servidor de bases de datos no respondió.', // 2648b377
@@ -1112,7 +1112,7 @@ export const routes: Record<string, Record<string, string>> = {
         'msearch.doneOff': 'La búsqueda dentro de los mensajes está desactivada. Los archivos del índice se están eliminando en segundo plano.', // e6c0e1e4
         'msearch.state.unknown': 'Ahora mismo no se pudieron leer los ajustes de búsqueda del servidor. Se muestra lo que guardó CelikPanel; la página los lee de nuevo por sí sola. No hay que hacer nada.', // 1a24faa7
         'msearch.state.off': 'La búsqueda dentro de los mensajes está desactivada: las búsquedas leen los propios mensajes, lo que es lento en buzones grandes. Usted, el administrador, puede pulsar Activar: primero se preparan los buzones y después se activa por sí sola.', // 017c0baf
-        'msearch.state.on': 'La búsqueda dentro de los mensajes está activada. El correo que entrega el servidor de correo se indexa en su primera búsqueda; todos los buzones se revisan de nuevo una vez al día y después de cada copia de correo. Si una búsqueda tiene que esperar más de dos minutos al índice de un buzón (por ejemplo, justo después de una copia grande), el programa de correo recibe la respuesta "inténtelo de nuevo en breve": no hay que hacer nada, inténtelo de nuevo un poco más tarde.', // 34343e56
+        'msearch.state.on': 'La búsqueda dentro de los mensajes está activada. El correo que entrega el servidor de correo se indexa en su primera búsqueda; todos los buzones se revisan de nuevo una vez al día y después de cada copia de correo. Si una búsqueda tiene que esperar más de dos minutos al índice de un buzón (por ejemplo, justo después de una copia grande), falla en el programa de correo mientras continúa la indexación: no hay que hacer nada, inténtelo de nuevo un poco más tarde.', // 9da322bc
         'msearch.state.preparing': 'En preparación: {done} / {total} buzones. Las búsquedas funcionan como antes (leen los mensajes) hasta que esté lista; se activa por sí sola cuando todos los buzones estén hechos. No hay que hacer nada.', // 7911a385
         'msearch.state.preparingNow': 'En preparación: {done} / {total} buzones; ahora: {current}. Las búsquedas funcionan como antes (leen los mensajes) hasta que esté lista; se activa por sí sola cuando todos los buzones estén hechos. No hay que hacer nada.', // 8fdd264f
         'msearch.state.looking': 'La búsqueda dentro de los mensajes está activada. Se está indexando el correo nuevo: {done} / {total} buzones revisados. No hay que hacer nada.', // 07859503
@@ -1126,7 +1126,7 @@ export const routes: Record<string, Record<string, string>> = {
         'msearch.state.outside': 'El servidor de correo ya busca en un índice con ajustes que no escribió CelikPanel. {detail} El correo funciona. Si quiere los límites de CelikPanel, pulse Activar: CelikPanel escribe sus ajustes después de esos y prepara antes los buzones.', // 0b41eed6
         'msearch.state.removing': 'La búsqueda dentro de los mensajes está desactivada. Se están eliminando los archivos del índice: {done} / {total} buzones. No se toca ningún mensaje. No hay que hacer nada.', // 48aedc8f
         'msearch.state.removeHeld': 'La eliminación de los archivos del índice espera: {done} / {total} buzones están hechos. Usted, el administrador, pulsa Continuar para seguir.', // 182e3c0a
-        'msearch.state.failed': 'En esta pasada no se pudieron indexar {failed} buzones: {detail} Los demás buzones no se ven afectados. Hasta que se active la búsqueda, las búsquedas en estos buzones leen los mensajes como antes; una vez activada, una búsqueda en uno de ellos puede responder a su propio usuario "inténtelo de nuevo en breve" mientras el servidor de correo indexa ese buzón. La próxima revisión diaria los intenta de nuevo; si el número no baja, el administrador del servidor lee el registro del servidor de correo.', // 0db6aa3e
+        'msearch.state.failed': 'En esta pasada no se pudieron indexar {failed} buzones: {detail} Los demás buzones no se ven afectados. Hasta que se active la búsqueda, las búsquedas en estos buzones leen los mensajes como antes; una vez activada, una búsqueda en uno de ellos puede fallarle a su propio usuario mientras el servidor de correo indexa ese buzón; intentarlo de nuevo un poco más tarde funciona. La próxima revisión diaria los intenta de nuevo; si el número no baja, el administrador del servidor lee el registro del servidor de correo.', // 429bb074
         'msearch.state.askedAgain': 'El servidor no respondió sobre el buzón que se está indexando; se le consulta de nuevo en un minuto. No hay que hacer nada.', // 013463f0
         'msearch.hold.unchanged': 'No cambió nada: el estado ya había cambiado mientras tanto. La página muestra el estado actual.', // 6efefe7b
         'msearch.hold.stopUnknown': 'La pasada está en espera, pero el servidor no respondió a la orden de detener; CelikPanel la envía de nuevo en menos de un minuto. No hay que hacer nada.', // ff2a3deb
@@ -1800,7 +1800,7 @@ export const routes: Record<string, Record<string, string>> = {
         'err.mailbox_recovery_login_disabled': 'En este momento no se puede iniciar sesión en este buzón (está suspendido o desactivado), así que no se cambió su contraseña. Consulte con su proveedor.', // 6399e8f0
         'err.mailbox_recovery_result_unknown': 'No se sabe si se estableció la contraseña nueva: el servidor no respondió a tiempo. Pruebe a iniciar sesión con la contraseña nueva; si no funciona, pida un enlace nuevo.', // 4d2accbb
         'err.mailbox_recovery_busy': 'Hay otro cambio de correo en curso en el servidor, así que no se cambió la contraseña y el enlace sigue funcionando. Inténtelo de nuevo dentro de un minuto.', // fc068d05
-        'err.mailbox_recovery_mail_not_sent': 'La dirección de recuperación se guardó, pero el sistema de correo del servidor no aceptó el mensaje de confirmación, así que no se envió. Pulse “Enviar de nuevo la confirmación” dentro de unos minutos; si sigue fallando, el administrador comprueba el servicio de correo.', // 12037a33
+        'err.mailbox_recovery_mail_not_sent': 'La dirección de recuperación se guardó, pero el sistema de correo del servidor no aceptó el mensaje de confirmación, así que no se envió. Pulse “Enviar de nuevo la confirmación” dentro de unos minutos; si sigue fallando, el administrador comprueba el servicio de correo.', // f0a0191f
     },
     monitoringAlerts: {
         'malert.title': 'Alertas', // f62e9267
@@ -1875,7 +1875,7 @@ export const routes: Record<string, Record<string, string>> = {
         'notif.readFailed': 'No se pudieron leer sus notificaciones, así que no se muestra ninguna. Esto no significa que no haya ninguna. No se cambió nada.', // 71b69c46
         'notif.open': 'Abrir la página para corregirlo', // 81bec96c
         'notif.openInfo': 'Abrir', // ed077f3d
-        'notif.seen': 'Marcar como vista', // 20383a22
+        'notif.seen': 'Marcar como visto', // 20383a22
         'notif.seenAll': 'Marcar todo como visto', // 02096395
         'notif.alerts': 'Hay {n} alertas de supervisión abiertas en este servidor.', // e5c1c3cb
         'notif.alertsOne': 'Hay 1 alerta de supervisión abierta en este servidor.', // cd537090
@@ -2030,7 +2030,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mproc.colName': 'Programa', // 90920d93
         'mproc.colUser': 'Usuario', // b512d97e
         'mproc.colValue': 'Uso', // c36d819e
-        'mproc.noKill': 'Para detener un proceso, reinicie su servicio en la página Servicios o use `sudo kill <PID>` desde un terminal.', // 347c88f0
+        'mproc.noKill': 'Para detener un proceso, reinicie su servicio en la página Componentes o use `sudo kill <PID>` desde un terminal.', // fc9c58ce
         'mreboot.title': 'Reiniciar el servidor', // 976274f6
         'mreboot.desc': 'Reinicia el sistema operativo, por ejemplo después de actualizar el kernel. Todos los sitios, buzones y bases de datos, y este panel, se detienen uno o dos minutos y vuelven a iniciarse por sí solos.', // f10aa479
         'mreboot.button': 'Reiniciar el servidor…', // eea4f05e
@@ -2298,7 +2298,7 @@ export const routes: Record<string, Record<string, string>> = {
         'pnow.site_limits_unapplied.title_mixed': 'Los nuevos límites de sitios no han llegado a todos los sitios', // 9c850fb2
         'pnow.site_limits_unapplied.body_mixed': 'Después de un cambio de límites ({domain}), los límites anteriores siguen vigentes en {lacking} ({other}); en {unknown} no se sabe si llegaron los nuevos ({why}). CelikPanel lo reintenta cada hora; este aviso desaparece cuando todos los sitios tengan los nuevos.', // 9406d1f4
         'slim.sites.one': '1 sitio', // ab62b342
-        'slim.sites.many': '{n} {n|one=sitio|other=sitios}', // 54a7deb8
+        'slim.sites.many': '{n} sitios', // 54a7deb8
         'slim.applyReason.unchecked': 'no se pudo leer qué límites tienen sus programas en ejecución', // 8505e4f7
         'slim.applyReason.kernel_differs': 'el kernel conserva todavía los valores anteriores', // 2a5ab6dd
         'slim.applyReason.write_failed': 'no se pudo escribir su archivo de límites', // 1d4ff685
@@ -2674,8 +2674,8 @@ export const routes: Record<string, Record<string, string>> = {
         'dnsEngine.pendingPublication.automatic': '{zone}: el cambio está en vigor en este servidor y aún se está verificando en el servidor DNS secundario. Por ahora nadie tiene que hacer nada: CelikPanel lo comprueba de nuevo por sí solo a las {time}.', // 1f79e437
         'dnsEngine.pendingPublication.automaticSoon': '{zone}: el cambio está en vigor en este servidor y aún se está verificando en el servidor DNS secundario. Por ahora nadie tiene que hacer nada: CelikPanel lo comprueba de nuevo por sí solo en breve.', // 00e56d2f
         'dnsEngine.pendingPublication.owner': '{zone}: el cambio está en vigor en este servidor, pero espera a un administrador del servidor. La página de ese dominio indica qué hacer; CelikPanel no lo reintenta por sí solo.', // 2eb72d2b
-        'dnsEngine.followUp.waits': 'El cambio de servidor DNS está hecho, pero su último paso (abrir el DNS, puerto 53, en el cortafuegos, o poner en orden las zonas de un PowerDNS asumido, y después la comprobación de componentes) está en espera porque hay otro cambio en curso en este servidor o el gestor de paquetes sigue ocupado. Hasta entonces es posible que el DNS no responda desde el exterior como se espera. Nadie tiene que hacer nada: CelikPanel termina este paso por sí solo cuando el servidor quede libre; Actualizar estado, en esta tarjeta, lo intenta de inmediato.', // d76d7e79
-        'dnsEngine.followUp.pending': 'El cambio de servidor DNS está hecho, pero su último paso (abrir el DNS, puerto 53, en el cortafuegos, o poner en orden las zonas de un PowerDNS asumido, y después la comprobación de componentes) no terminó, así que es posible que el DNS no responda desde el exterior como se espera. Quién actúa: el administrador del servidor. Siguiente paso: pulse Actualizar estado en esta tarjeta; ejecuta ese paso de nuevo y la tarjeta indica cuándo ha terminado. Si sigue así, Componentes muestra qué ocurre.', // 70195559
+        'dnsEngine.followUp.waits': 'El cambio de servidor DNS está hecho, pero su último paso (abrir el DNS, puerto 53, en el cortafuegos, o poner en orden las zonas de un PowerDNS que ya existía, y después la comprobación de componentes) está en espera porque hay otro cambio en curso en este servidor o el gestor de paquetes sigue ocupado. Hasta entonces es posible que el DNS no responda desde el exterior como se espera. Nadie tiene que hacer nada: CelikPanel termina este paso por sí solo cuando el servidor quede libre; Actualizar estado, en esta tarjeta, lo intenta de inmediato.', // d76d7e79
+        'dnsEngine.followUp.pending': 'El cambio de servidor DNS está hecho, pero su último paso (abrir el DNS, puerto 53, en el cortafuegos, o poner en orden las zonas de un PowerDNS que ya existía, y después la comprobación de componentes) no terminó, así que es posible que el DNS no responda desde el exterior como se espera. Quién actúa: el administrador del servidor. Siguiente paso: pulse Actualizar estado en esta tarjeta; ejecuta ese paso de nuevo y la tarjeta indica cuándo ha terminado. Si sigue así, Componentes muestra qué ocurre.', // 70195559
         'dnsEngine.followUp.refused': 'El nuevo cambio de servidor DNS no se inició y no se cambió nada; inícielo de nuevo cuando termine este.', // 47f4e63e
         'dnsEngine.pendingPublication.held': 'Los demás cambios de DNS están guardados y se publican cuando se complete este.', // 9cf44d88
         'dnsEngine.pair.primaryWaiting': 'Principal activo · a la espera de que el secundario demuestre tener el catálogo exacto', // be02994c
@@ -2693,24 +2693,24 @@ export const routes: Record<string, Record<string, string>> = {
         'dnsEngine.status.conflict': 'Conflicto', // 014659ab
         'dnsEngine.reviewInstall': 'Revisar la instalación', // f7d90f63
         'dnsEngine.reviewSwitch': 'Revisar el cambio', // fd67d8fb
-        'dnsEngine.reviewAdopt': 'Revisar la asunción', // b719bffc
+        'dnsEngine.reviewAdopt': 'Revisar antes de hacerse cargo', // b719bffc
         'dnsEngine.reviewReconfigure': 'Revisar la configuración del secundario', // 07095456
         'dnsEngine.reviewReinstall': 'Reinstalar el servidor DNS activo', // 5289fe78
         'dnsEngine.activeNow': 'Sirve el DNS ahora', // 2a774cb0
         'dnsEngine.resolveConflict': 'Resuelva antes el conflicto', // 1744c947
-        'dnsEngine.reviewSafety': 'La revisión nunca cambia el servidor. Pide al servidor una vista previa exacta; para instalar, asumir, reconfigurar o cambiar hace falta otra acción confirmada aparte.', // f0cdbb94
+        'dnsEngine.reviewSafety': 'La revisión nunca cambia el servidor. Pide al servidor una vista previa exacta; para instalar, hacerse cargo de lo existente, reconfigurar o cambiar hace falta otra acción confirmada aparte.', // f0cdbb94
         'dnsEngine.topologyEditorTitle': 'Identidad DNS y topología', // bccf3d82
         'dnsEngine.topologyEditorBind': 'BIND debe volver a un estado de listo verificado antes de que se pueda editar su identidad DNS individual.', // b6468808
         'dnsEngine.topologyEditorSwitching': 'Los cambios de identidad DNS están bloqueados mientras el servidor cambia de motor DNS.', // c6dcd494
         'dnsEngine.topologyEditorUnsafe': 'Los cambios de identidad DNS están bloqueados hasta que se resuelva el estado del DNS: no gestionado, en conflicto o degradado.', // 42fc4d35
         'dnsEngine.topologyEditorUnconfigured': 'Hace falta una identidad DNS guardada antes de poder revisar la primera instalación de BIND o PowerDNS.', // d3a5cb39
         'dnsEngine.manualRecoveryTitle': 'No se pudo verificar a quién pertenece el DNS', // 1334b4d1
-        'dnsEngine.manualRecoveryDescription': 'CelikPanel detectó un DNS en este servidor, pero no pudo demostrar que su configuración activa esté gestionada por el panel. Revise y corrija fuera de CelikPanel el servicio DNS existente y después use Actualizar estado. La identidad DNS y todas las acciones de instalar, asumir, reconfigurar o cambiar siguen bloqueadas hasta que se verifique a quién pertenece.', // 38cf072d
+        'dnsEngine.manualRecoveryDescription': 'CelikPanel detectó un DNS en este servidor, pero no pudo demostrar que su configuración activa esté gestionada por el panel. Revise y corrija fuera de CelikPanel el servicio DNS existente y después use Actualizar estado. La identidad DNS y todas las acciones de instalar, hacerse cargo de lo existente, reconfigurar o cambiar siguen bloqueadas hasta que se verifique a quién pertenece.', // 38cf072d
         'dnsEngine.heldTitle': 'Un cambio interrumpido retiene este servidor', // ea735374
         'dnsEngine.identity.stageTitle': 'Prepare la identidad DNS antes de la instalación', // 117df6d9
         'dnsEngine.identity.stageDescription': 'Guarde primero la pareja de servidores de nombres, la función de este servidor y la asignación del servidor asociado. Este paso no instala, inicia ni publica ningún servidor DNS. La instalación de BIND o PowerDNS de más abajo aplica y verifica exactamente el plan guardado.', // ef6c5d09
-        'dnsEngine.identity.takeoverStageTitle': 'Prepare la identidad DNS antes de asumir este servidor DNS', // 59282b98
-        'dnsEngine.identity.takeoverStageDescription': 'Guarde primero la pareja de servidores de nombres, la función de este servidor y la asignación del servidor asociado. Este paso no asume, inicia ni cambia el servidor DNS que ya hay en este servidor. La asunción de más abajo aplica y verifica exactamente el plan guardado.', // b899d7e9
+        'dnsEngine.identity.takeoverStageTitle': 'Prepare la identidad DNS antes de hacerse cargo de este servidor DNS', // 59282b98
+        'dnsEngine.identity.takeoverStageDescription': 'Guarde primero la pareja de servidores de nombres, la función de este servidor y la asignación del servidor asociado. Este paso no se hace cargo del servidor DNS que ya hay en este servidor, ni lo inicia ni lo cambia. La acción de más abajo aplica y verifica exactamente el plan guardado.', // b899d7e9
         'dnsEngine.identity.legacyReconfigureTitle': 'Prepare el PowerDNS existente como secundario unidireccional', // 7905a9c8
         'dnsEngine.identity.legacyReconfigureDescription': 'Guarde primero la identidad exacta de la pareja. La siguiente operación revisada toma una instantánea de la base de datos vacía y la configuración del PowerDNS existente, lo reconfigura directamente como secundario, lo reinicia y demuestra el catálogo del principal. No se usa ningún motor DNS temporal.', // 2a68e698
         'dnsEngine.identity.legacyPairedDirect': 'Configure este PowerDNS existente directamente como secundario de solo lectura. Una instantánea exacta de reversión protege su base de datos y su configuración.', // 55f8185e
@@ -2737,10 +2737,10 @@ export const routes: Record<string, Record<string, string>> = {
         'dnsEngine.preview.downtime': 'Interrupción prevista', // b2b85536
         'dnsEngine.action.install': 'Instalar y activar', // 6479e23d
         'dnsEngine.action.switch': 'Cambiar el servidor activo', // 58bcbee6
-        'dnsEngine.action.adopt': 'Asumir la instalación existente', // 8c506415
+        'dnsEngine.action.adopt': 'Hacerse cargo de la instalación existente', // 8c506415
         'dnsEngine.action.reconfigure': 'Reconfigurar el PowerDNS existente como secundario', // f14aaa97
         'dnsEngine.action.reinstall_active': 'Reinstalar el servidor DNS activo', // 5289fe78
-        'dnsEngine.action.adopt_unmanaged': 'Asumir el servidor DNS existente', // 09138df3
+        'dnsEngine.action.adopt_unmanaged': 'Hacerse cargo del servidor DNS existente', // 09138df3
         'dnsEngine.topology.unconfigured': 'Sin configurar', // dd1841d2
         'dnsEngine.topology.standalone': 'Individual', // c697bed3
         'dnsEngine.topology.paired': 'Servidores emparejados', // 11e6ff9e
@@ -2763,13 +2763,13 @@ export const routes: Record<string, Record<string, string>> = {
         'dnsEngine.impact.keepUnknownZones': 'Las zonas que este servidor responde hoy y que CelikPanel no conoce se siguen respondiendo, pero CelikPanel no las gestiona.', // 03b2470c
         'dnsEngine.impact.unknown': 'El servidor informó de otro cambio gestionado; actualice o recargue el panel para ver su descripción exacta.', // d49e3035
         'dnsEngine.blockersTitle': 'La operación no puede empezar', // 1863e4d0
-        'dnsEngine.blocker.identityRequired': 'Guarde más arriba la identidad DNS y la topología antes de instalar, asumir o reconfigurar la autoridad DNS.', // 17826ffc
+        'dnsEngine.blocker.identityRequired': 'Guarde más arriba la identidad DNS y la topología antes de instalar o reconfigurar la autoridad DNS, o de hacerse cargo de ella.', // 17826ffc
         'dnsEngine.blocker.pairedTopology': 'El motor de destino no admite la topología DNS emparejada de este servidor.', // 123e07cd
         'dnsEngine.blocker.dnssec': 'Una o más zonas usan un DNSSEC que el motor de destino no puede gestionar de forma segura.', // 873181f8
         'dnsEngine.blocker.pendingZones': 'La publicación de zonas sigue pendiente. Espere a que todas las zonas estén al día.', // d2d149ba
         'dnsEngine.blocker.operationRunning': 'Hay otra operación en curso en el servidor.', // a2d15da4
         'dnsEngine.blocker.unmanaged': 'Hay que revisar antes un servidor DNS o una configuración no gestionados.', // 133281f7
-        'dnsEngine.blocker.mutationsHeld': 'Este servidor retiene todos los cambios hasta que se resuelva una operación interrumpida. Es posible que el propio motor DNS esté bien; el panel no puede asumirlo mientras dure la retención.', // 0c1360ff
+        'dnsEngine.blocker.mutationsHeld': 'Este servidor retiene todos los cambios hasta que se resuelva una operación interrumpida. Es posible que el propio motor DNS esté bien; el panel no puede afirmarlo mientras dure la retención.', // 0c1360ff
         'dnsEngine.blocker.portConflict': 'Otro proceso usa el puerto 53 TCP o UDP.', // b894b3d4
         'dnsEngine.blocker.sourceDegraded': 'El servidor DNS activo está degradado; restablézcalo antes de cambiar.', // d2207176
         'dnsEngine.blocker.targetUnavailable': 'El servidor DNS de destino no está disponible en este sistema operativo.', // 39b5d511
@@ -2780,30 +2780,30 @@ export const routes: Record<string, Record<string, string>> = {
         'dnsEngine.blocker.agentIncompatible': 'El panel y el agente no ofrecen la misma capacidad de motor DNS. Termine de actualizar ambos y después actualice la vista.', // d5feb878
         'dnsEngine.blocker.alreadyActive': 'El servidor DNS seleccionado ya está activo.', // 1e233a56
         'dnsEngine.blocker.staleRevision': 'El estado del DNS cambió después de cargarse esta página. Actualice la vista y revise de nuevo.', // 4332edae
-        'dnsEngine.blocker.optionsUnadoptable': 'Este servidor escribe un ajuste que gestiona CelikPanel de una forma que CelikPanel no puede asumir. Se indica abajo, con su archivo y su línea.', // dd1a9cd5
+        'dnsEngine.blocker.optionsUnadoptable': 'Este servidor escribe un ajuste que gestiona CelikPanel de una forma de la que CelikPanel no puede hacerse cargo. Se indica abajo, con su archivo y su línea.', // dd1a9cd5
         'dnsEngine.blocker.viewsUnadoptable': 'La configuración DNS de este servidor está dividida en vistas (view). CelikPanel todavía no puede gestionar un servidor configurado así. Se indica abajo, con su archivo y su línea.', // d5f432e7
         'dnsEngine.blocker.configUnreadable': 'CelikPanel no pudo leer toda la configuración DNS de este servidor, así que no puede demostrar que sea un servidor que pueda gestionar. Se indica abajo, con su archivo y su línea.', // 40c789c7
         'dnsEngine.blocker.unknown': 'El servidor informó de un impedimento desconocido. Recargue o actualice el panel.', // 66298467
         'dnsEngine.downtimeAcknowledgement': 'Entiendo que el DNS autoritativo puede no estar disponible durante un momento en este cambio.', // 1693a3df
         'dnsEngine.adoption.title': 'Este servidor ya tiene un servidor DNS que CelikPanel no instaló.', // 12608d3e
-        'dnsEngine.adoption.body': 'Al asumirlo, se sustituye su configuración por la de CelikPanel y se inicia. Las zonas que responde hoy y que CelikPanel no conoce se siguen respondiendo, pero CelikPanel no las gestiona.', // 3119d600
+        'dnsEngine.adoption.body': 'Al hacerse cargo de él, CelikPanel sustituye su configuración por la propia y lo inicia. Las zonas que responde hoy y que CelikPanel no conoce se siguen respondiendo, pero CelikPanel no las gestiona.', // 3119d600
         'dnsEngine.adoption.acknowledgement': 'Entiendo que CelikPanel sustituirá la configuración de este servidor DNS y lo iniciará, y que las zonas que responde hoy y que CelikPanel no conoce se seguirán respondiendo sin que CelikPanel las gestione.', // 8023c76c
         'dnsEngine.adoption.titleRunning': 'En este servidor está en ejecución un servidor DNS que CelikPanel no instaló.', // 51e77503
-        'dnsEngine.adoption.bodyRunning': 'Al asumirlo, se sustituye su configuración por la de CelikPanel y se recarga sin detenerlo, así que sigue respondiendo en todo momento. Las zonas que responde hoy y que CelikPanel no conoce se siguen respondiendo, pero se quedan en los archivos propios de este servidor y CelikPanel no las gestiona. Además, los ajustes de CelikPanel, sin recursión ni transferencias de zona, se aplican ahora a todo el servidor.', // db95ad03
+        'dnsEngine.adoption.bodyRunning': 'Al hacerse cargo de él, CelikPanel sustituye su configuración por la propia y lo recarga sin detenerlo, así que sigue respondiendo en todo momento. Las zonas que responde hoy y que CelikPanel no conoce se siguen respondiendo, pero se quedan en los archivos propios de este servidor y CelikPanel no las gestiona. Además, los ajustes de CelikPanel, sin recursión ni transferencias de zona, se aplican ahora a todo el servidor.', // db95ad03
         'dnsEngine.adoption.acknowledgementRunning': 'Entiendo que CelikPanel sustituirá la configuración de este servidor DNS y lo recargará, y que las zonas que responde hoy y que CelikPanel no conoce se seguirán respondiendo, pero CelikPanel no las gestionará.', // d0dc521d
-        'dnsEngine.adoption.settingsTitle': 'Ajustes que asume CelikPanel', // bc80e6cd
+        'dnsEngine.adoption.settingsTitle': 'Ajustes de los que se hace cargo CelikPanel', // bc80e6cd
         'dnsEngine.adoption.settingsIntro': 'Este servidor los establece en {file}. A partir de ahora los gestiona CelikPanel, y una reversión deja el archivo exactamente como está hoy.', // 6f3190ed
         'dnsEngine.adoption.settingsNow': 'Ahora', // fe18013d
         'dnsEngine.adoption.settingsAfter': 'Después', // 7b68fe55
         'dnsEngine.adoption.settingsUnchanged': 'Mismo valor: no cambia nada', // 330c723d
         'dnsEngine.adoption.settingsLine': 'línea {line}', // 29e158ea
-        'dnsEngine.adoption.refusalTitle': 'CelikPanel no puede asumir este servidor tal como está', // 66bdefb5
-        'dnsEngine.adoption.refusal.nested_scope': '{directive} está dentro de otro bloque en {file}, línea {line}. CelikPanel solo asume un ajuste escrito directamente en el bloque options. Llévelo allí o quítelo y revise de nuevo este cambio.', // 3384cec6
+        'dnsEngine.adoption.refusalTitle': 'CelikPanel no puede hacerse cargo de este servidor tal como está', // 66bdefb5
+        'dnsEngine.adoption.refusal.nested_scope': '{directive} está dentro de otro bloque en {file}, línea {line}. CelikPanel solo se hace cargo de un ajuste escrito directamente en el bloque options. Llévelo allí o quítelo y revise de nuevo este cambio.', // 3384cec6
         'dnsEngine.adoption.refusal.not_a_statement': '{directive} aparece en {file}, línea {line}, donde CelikPanel no puede leerlo como un ajuste independiente. Escríbalo en su propia línea del bloque options o quítelo y revise de nuevo este cambio.', // 1170f659
         'dnsEngine.adoption.refusal.unterminated': 'A {directive}, en {file}, línea {line}, le falta el punto y coma de cierre dentro del bloque options, así que CelikPanel no puede saber dónde termina. Corríjalo o quítelo y revise de nuevo este cambio.', // a41e5922
-        'dnsEngine.adoption.refusal.unknown': '{directive}, en {file}, línea {line}, está escrito de una forma que CelikPanel no puede asumir. Simplifíquelo o quítelo y revise de nuevo este cambio.', // e3f81a12
+        'dnsEngine.adoption.refusal.unknown': '{directive}, en {file}, línea {line}, está escrito de una forma de la que CelikPanel no puede hacerse cargo. Simplifíquelo o quítelo y revise de nuevo este cambio.', // e3f81a12
         'dnsEngine.adoption.viewsTitle': 'CelikPanel todavía no puede gestionar este servidor', // a9a87bb1
-        'dnsEngine.adoption.views.declared': 'Este servidor responde desde vistas (view): {file} declara una en la línea {line}. BIND permite que una vista prevalezca sobre los ajustes que gestiona CelikPanel y, en cuanto existe una, todas las zonas deben estar dentro de alguna, así que CelikPanel daría por suyos unos ajustes que no controla. Está previsto admitir las vistas. Hasta entonces, asuma un servidor cuyas zonas y ajustes no estén divididos en vistas, o quite las vistas de {file} y revise de nuevo este cambio.', // e0f7d332
+        'dnsEngine.adoption.views.declared': 'Este servidor responde desde vistas (view): {file} declara una en la línea {line}. BIND permite que una vista prevalezca sobre los ajustes que gestiona CelikPanel y, en cuanto existe una, todas las zonas deben estar dentro de alguna, así que CelikPanel daría por suyos unos ajustes que no controla. Está previsto admitir las vistas. Hasta entonces, CelikPanel puede hacerse cargo de un servidor cuyas zonas y ajustes no estén divididos en vistas; si no, quite las vistas de {file} y revise de nuevo este cambio.', // e0f7d332
         'dnsEngine.adoption.views.unreadable': 'CelikPanel no pudo seguir la configuración que este servidor incluye en {file}, línea {line}, así que no puede saber si el servidor responde desde vistas (view), y una vista prevalecería sobre los ajustes que gestiona CelikPanel. Haga que ese archivo se pueda leer o quite la línea que lo incluye y revise de nuevo este cambio.', // e9c933fc
         'dnsEngine.requestIDFailed': 'No se pudo crear un ID de operación seguro. No se cambió nada.', // 8d5dd3bf
         'dnsEngine.recoveryUnavailable': 'Esta pestaña no pudo guardar los datos de recuperación. No se cambió nada.', // d5fcf204
