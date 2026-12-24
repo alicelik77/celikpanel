@@ -61,6 +61,12 @@ func protectedBuildGateOperations() []buildGateOperation {
 			_ = agent.NodeSiteEnvV1(&transport.NodeSiteEnvRequest{ExpectedBuildCommit: expected}, &response)
 			return response.Error
 		}},
+		// beta.10: the programs' door to the virus scanner.
+		{name: "SyncVirusDoorV1", run: func(expected string) string {
+			var response transport.VirusDoorSyncResponse
+			_ = agent.SyncVirusDoorV1(&transport.VirusDoorSyncRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
 		// alpha.128: a site's page cache.
 		{name: "SitePageCacheClearV1", run: func(expected string) string {
 			var response transport.SitePageCacheClearResponse

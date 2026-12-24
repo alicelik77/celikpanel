@@ -15,6 +15,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/systemd"
 	"github.com/alicelik/celikpanel/internal/systemsqlite"
 	"github.com/alicelik/celikpanel/internal/transport"
+	"github.com/alicelik/celikpanel/internal/virusdoor"
 	"log"
 	"net/rpc"
 	"os"
@@ -534,6 +535,11 @@ func main() {
 	// exits before managers, RPC, sockets or background tasks.
 	if sandboxHelperMode() {
 		os.Exit(sandboxbind.Main(os.Args[1:], os.Stderr))
+	}
+	// The programs' door to the virus scanner (virus_door.go), started by its
+	// own unit under its own name; it needs nothing of what follows.
+	if virusDoorMode() {
+		os.Exit(virusdoor.Main(os.Args[1:], os.Stderr))
 	}
 
 	// --version prints the version and nothing else (alpha.124: an unknown

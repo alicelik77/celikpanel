@@ -19,6 +19,40 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-058 · Bir sitenin programı virüs tarayıcısına kendi kapısından sorar, tarayıcının kendisine asla
+
+*2026-12-24 · Sahibin 24 Aralık 2026 yönü · şema 91; v0.1.0-beta.10 ile gelir; kurulu hiçbir panel değişmedi*
+
+**Sahibin sözleri**: "panelden herkesin yapabileceği bir çözüm olmalı." Şimdiye kadar bir sitenin
+çalıştırdığı program tarayıcıya ancak bir root komutundan sonra ulaşabiliyordu.
+
+**Karar.**
+
+1. Tarayıcının kendi soketi kapalı kalır ve hiçbir sitenin hesabı tarayıcının grubuna girmez: oraya bağlanan,
+   eski bir clamd'yi durdurabilir, ona başka dosyaları okutabilir ya da onu meşgul edebilir.
+2. Programlara bunun yerine bir kapı verilir: kendi soketi olan küçük bir süzgeç. `PING`, `VERSION` ve
+   `INSTREAM` geçer, başka her şey tarayıcıya varmadan reddedilir. Boyut, bağlantı ve süre sınırları vardır;
+   bir hesabın aynı anda tek taraması olur. Böylece hiçbir site ötekinin ya da postanın taramasını durduramaz.
+3. Kimin geçebileceğini çekirdek söyler (bağlanan sürecin hesabı); karşılaştırıldığı tek listeyi sunucunun
+   sahibi okuyup düzenleyebilir. İzin sitenin hesabınındır, çünkü sitenin programları, PHP'si ve görevleri o
+   tek hesapla çalışır.
+4. İzin, programın sayfasında bir anahtardır ve biri açana kadar kapalıdır. Sitenin kendi müşterisi açabilir;
+   koddaki tek satır onu yalnız yöneticinin yapar (`virusDoorMayChange`).
+5. Kapı, kendi program dosyası ve listesi olan yerel bir servistir; panel ve Agent olmadan da sürer (D-022).
+   Tarayıcının olmaması bir programın başlamasını hiçbir zaman engellemez.
+6. Kapı ClamAV'ın değil, antivirüs görevinindir (D-056): tarayıcının yarısı `clamAVDoorScanner`'dır; başka
+   bir antivirüs yalnız o yarıyı getirir.
+
+**Seçilmeyenler.** Hesabı `clamav` grubuna eklemek: bütün komutları açar. Taramayı program adına Agent'ın
+yapması: panelle birlikte biterdi. systemd soket etkinleştirmesi: tarayıcı yokken her soru hemen
+reddedilmek yerine başarısız olan bir servis başlatırdı.
+
+**Değişmeyenler.** Postanın taranması, clamd'nin ayarları ve soketinin izinleri. Panel bir siteye yüklenen
+dosyaları kendiliğinden taramaz.
+
+**Yayımlanmış bir yetenek beyanı değildir.** Bir sürümün ne taşıdığını sürüm notları söyler. Bu kayıt
+canlı yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez.
+
 ## D-057 · Panel 1.0'dan önce dokuz dil konuşur; tek listeden ve tek betikle
 
 *2026-12-24 · Sahibin 24 Aralık 2026 kararı · temel, İspanyolca ve Almanca v0.1.0-beta.9 ile gelir; kurulu hiçbir panel değişmedi*

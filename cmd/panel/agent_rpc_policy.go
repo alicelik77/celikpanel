@@ -161,7 +161,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.PostgreSQLClustersV1 Agent.PostgreSQLClusterPortPreviewV1 Agent.PostgreSQLSourceCheckV1
 		Agent.PostgreSQLDatabaseEncodingsV1 Agent.PostgreSQLRoleNamesV1
 		Agent.SiteCertificateRenewalStateV1 Agent.PanelListenConfigV1 Agent.MailAutoresponderState
-		Agent.MailRelayStatusV1 Agent.MailServerSettingsStatusV1 Agent.PasswordlessMailReportV1 Agent.OutgoingMailLimitsStatusV1 Agent.OutgoingMailActivityV1 Agent.MailDeliveryLookupV1 Agent.MailVirusScanStateV1
+		Agent.MailRelayStatusV1 Agent.MailServerSettingsStatusV1 Agent.PasswordlessMailReportV1 Agent.OutgoingMailLimitsStatusV1 Agent.OutgoingMailActivityV1 Agent.MailDeliveryLookupV1 Agent.MailVirusScanStateV1 Agent.VirusDoorStateV1
 		Agent.MailPasswordFingerprintV1
 		Agent.FileAccessStateV1 Agent.FileAccessPreviewV1 Agent.SuspensionInspectV1
 		Agent.FTPLoginsStateV1
@@ -234,6 +234,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.RuntimeAppBuildV1 Agent.RuntimeAppBuildAdvanceV1
 		Agent.SetRuntimeAppSuspensionV1
 		Agent.NodeSiteInstallV1 Agent.NodeSiteEnvV1 Agent.SitePageCacheClearV1 Agent.SiteLogRetentionV1
+		Agent.SyncVirusDoorV1
 		Agent.GitDeployKeyV1 Agent.GitDeployV1
 		Agent.ApplySiteSlicesV1 Agent.MoveSiteSliceV1
 		Agent.MoveSiteTasksV1 Agent.UndoSiteTasksMoveV1 Agent.RebuildSiteTaskSourceV1
@@ -414,6 +415,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.OutgoingMailLimitsStatusV1":    agentRPCQuickReadTimeout,
 	"Agent.MailRelayStatusV1":             agentRPCQuickReadTimeout,
 	"Agent.MailVirusScanStateV1":          agentRPCQuickReadTimeout,
+	"Agent.VirusDoorStateV1":              agentRPCQuickReadTimeout,
 	"Agent.MailServerSettingsStatusV1":    agentRPCQuickReadTimeout,
 	"Agent.ReadFile":                      agentRPCStandardReadTimeout,
 	"Agent.InspectBackup":                 agentRPCStandardReadTimeout,
@@ -770,6 +772,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.RuntimeAppBuildV1":        agentRPCMutationTimeout,
 	"Agent.NodeSiteInstallV1":        agentRPCMutationTimeout,
 	"Agent.NodeSiteEnvV1":            agentRPCMutationTimeout,
+	"Agent.SyncVirusDoorV1":          agentRPCMutationTimeout,
 	"Agent.SitePageCacheClearV1":     agentRPCMutationTimeout,
 	"Agent.SiteLogRetentionV1":       agentRPCMutationTimeout,
 	"Agent.SiteLogStatusV1":          agentRPCStandardReadTimeout,

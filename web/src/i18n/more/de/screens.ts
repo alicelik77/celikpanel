@@ -9637,6 +9637,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.domain.git.key': 'hat einen Deploy-Schlüssel für eine Website erstellt', // b964dfe7
     'dashboard.audit.action.domain.git.deploy': 'hat eine Git-Bereitstellung einer Website gestartet', // 20b16785
     'dashboard.audit.action.domain.node.env': 'hat die Umgebungsvariablen einer Node.js-Website geändert', // 8924b4af
+    'dashboard.audit.action.domain.program.virus_scan': 'änderte, ob das Programm einer Website den Virenscanner fragen darf', // 03e56aef
     'dashboard.audit.action.nginx.directives.offer': 'hat geändert, ob zusätzliche nginx-Direktiven angeboten werden', // c4a227de
     'pnow.site_crontab_outside.title': 'Geplante Aufgaben wurden außerhalb von CelikPanel hinzugefügt', // 51a8f7f6
     'pnow.site_crontab_outside.body': '{value} {value|one=Zeile|other=Zeilen} in der crontab dieser Websites {value|one=wurde|other=wurden} nicht in CelikPanel erstellt: {domain}. Ein Programm der Website oder jemand, der auf dem Server arbeitet, hat das hinzugefügt, und die Limits der Website für Aufgaben wurden dafür nicht geprüft. Öffnen Sie bei jeder Website „Geplante Aufgaben“: Dort sind die Zeilen gekennzeichnet. Der Administrator oder der Eigentümer der Website entfernt, was niemand verlangt hat; eine Zeile, die der Servereigentümer absichtlich gesetzt hat (etwa @reboot, MAILTO= oder PATH=), behält der Administrator mit „Behalten“, und sie wird nicht mehr aufgeführt.', // 906564d6

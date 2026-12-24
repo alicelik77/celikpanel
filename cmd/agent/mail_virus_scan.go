@@ -77,15 +77,24 @@ var (
 	}
 )
 
-// mailVirusFile is one file the panel writes for the role.
+// mailVirusFile is one file the panel writes for the role. header is another
+// first line than the mail scan's (virus_door.go).
 type mailVirusFile struct {
-	path string
-	body string
+	path   string
+	body   string
+	header string
+}
+
+func (f mailVirusFile) head() string {
+	if f.header != "" {
+		return f.header
+	}
+	return mailVirusFileHeader
 }
 
 func (f mailVirusFile) content() string {
 	sum := sha256.Sum256([]byte(f.body))
-	return mailVirusFileHeader + hex.EncodeToString(sum[:]) + "\n" + f.body
+	return f.head() + hex.EncodeToString(sum[:]) + "\n" + f.body
 }
 
 // panelVirusMilters are the two entries the chain composes on this host, both
@@ -500,7 +509,7 @@ func writeMailVirusFiles(files []mailVirusFile) (changed []string, note string, 
 		switch {
 		case readErr == nil && string(current) == file.content():
 			continue
-		case readErr == nil && !digestHeaderIntact(current, mailVirusFileHeader):
+		case readErr == nil && !digestHeaderIntact(current, file.head()):
 			notes = append(notes, file.path+" was changed outside CelikPanel and was kept as it is")
 			continue
 		case readErr != nil && !errors.Is(readErr, os.ErrNotExist):

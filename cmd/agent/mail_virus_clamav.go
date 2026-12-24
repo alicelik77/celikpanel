@@ -624,9 +624,34 @@ func clamAVMailState(units map[string]mailVirusUnit) (state, reason string) {
 	return transport.MailVirusStopped, ""
 }
 
+// clamAVDoorScanner is what the door for the programs of sites needs to know
+// of ClamAV (virus_door.go): where clamd listens, the group that may connect,
+// the variable in which programs commonly look for the socket, and the largest
+// file it takes (its StreamMaxLength). What passes the door is clamd's own
+// protocol (internal/virusdoor).
+func clamAVDoorScanner() virusDoorScanner {
+	return virusDoorScanner{
+		component: "clamav", program: "ClamAV", socket: clamAVSocketPath, group: "clamav",
+		variable: "CLAMD_SOCKET", fileLimit: mailVirusScanLimit,
+		state: func(run postconfRunner) (state, reason string) {
+			units, err := readMailVirusUnits(run)
+			switch {
+			case err != nil:
+				return transport.MailVirusUnknown, ""
+			case !units[clamAVDaemonUnit+".service"].loaded:
+				return transport.MailVirusNoAntivirus, ""
+			}
+			return clamAVMailState(units)
+		},
+		answersAt: pingClamAVAt,
+	}
+}
+
 // pingClamAV asks a running clamd whether it answers.
-func pingClamAV() bool {
-	connection, err := net.DialTimeout("unix", clamAVSocketPath, time.Second)
+func pingClamAV() bool { return pingClamAVAt(clamAVSocketPath) }
+
+func pingClamAVAt(socket string) bool {
+	connection, err := net.DialTimeout("unix", socket, time.Second)
 	if err != nil {
 		return false
 	}

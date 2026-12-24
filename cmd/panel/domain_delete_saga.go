@@ -455,6 +455,11 @@ func (p *Panel) finalizeDomainDeletion(ctx context.Context, domainID int) error 
 		return fmt.Errorf("begin domain ledger deletion: %w", err)
 	}
 	defer tx.Rollback()
+	var virusDoor bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM program_virus_scan v JOIN sites s ON s.id = v.site_id WHERE s.domain_id = ?)`,
+		domainID).Scan(&virusDoor); err != nil {
+		return fmt.Errorf("read the domain's virus scan switch: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE databases_v2 SET domain_id = NULL, updated_at = datetime('now')
 		WHERE domain_id = ?
@@ -492,5 +497,16 @@ func (p *Panel) finalizeDomainDeletion(ctx context.Context, domainID int) error 
 	// The sender-limit lists follow the removed mailboxes (they already left
 	// at the mail step; this is the routine re-check).
 	p.requestOutgoingApply()
+	if virusDoor {
+		// The right itself ended with the account (cmd/agent/virus_door.go);
+		// this takes back what the program was given.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), agentRPCMutationTimeout)
+			defer cancel()
+			if err := p.syncVirusDoor(ctx, nil); err != nil {
+				log.Printf("virus door: after the deletion of domain %d: %v", domainID, err)
+			}
+		}()
+	}
 	return nil
 }

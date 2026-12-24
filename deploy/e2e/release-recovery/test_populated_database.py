@@ -448,7 +448,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
         with self.assertRaises(p.Refused):
             self.verify(result, 57)
 
-    def test_actual_39_through_90_migrations_add_tables_and_change_no_other_old_row(self):
+    def test_actual_39_through_91_migrations_add_tables_and_change_no_other_old_row(self):
         # alpha.118: 58 application catalog operations, 59 WordPress tools and
         # malware scans, 60 remote backups, 61 service apps; all additive.
         # alpha.119: 62 the first-login tour's state (one table, one trigger),
@@ -504,10 +504,12 @@ class PopulatedDatabaseTests(unittest.TestCase):
         # (not an old table) and three rows to the old service_plans.
         # The language of an account (24 December 2026): 90 adds one column with
         # an empty default to the old table users.
-        self.assertEqual(len(self.sql), 90, 'a migration after 90 needs its own pin before a candidate carries it')
+        # A site's program may ask the virus scanner (24 December 2026): 91
+        # adds the table program_virus_scan; no column on an old table.
+        self.assertEqual(len(self.sql), 91, 'a migration after 91 needs its own pin before a candidate carries it')
         counts = {58: 102, 59: 107, 60: 110, 61: 113, 62: 114, 63: 117, 64: 118, 65: 121,
                   66: 123, 67: 129, 68: 134, 69: 135, 70: 136, 71: 137, 72: 140, 73: 140, 74: 141,
-                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148, 83: 148, 84: 149, 85: 149, 86: 150, 87: 152, 88: 156, 89: 156, 90: 156}
+                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148, 83: 148, 84: 149, 85: 149, 86: 150, 87: 152, 88: 156, 89: 156, 90: 156, 91: 157}
         for version, tables in counts.items():
             with self.subTest(version=version):
                 self.setUp()
@@ -527,7 +529,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
                 if version >= 72:
                     expected_columns['sessions'] = expected_columns.get('sessions', ()) + ('last_seen_at', 'client_ip', 'user_agent')
                 self.assertEqual(p.added_columns(version), expected_columns)
-        for version in (91, '90', True):
+        for version in (92, '91', True):
             with self.subTest(version=version), self.assertRaises(p.Refused):
                 self.verify(result, version)
 

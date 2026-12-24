@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowUpCircle, Bot, ExternalLink, KeyRound, Loader2, Play, RotateCw, ScrollText, Square, Trash2 } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -21,6 +21,8 @@ import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
 import { confirmAction } from '../lib/confirmAction';
 import { useAuth } from '../auth/AuthContext';
+
+const ProgramVirusScan = lazy(() => import('./ProgramVirusScan').then((module) => ({ default: module.ProgramVirusScan })));
 
 // The domain's "AI & automation" tab (alpha.118, docs/AI-APPS.md): the apps
 // the administrator offers, each with its risk summary; the installed app with
@@ -115,7 +117,10 @@ export function DomainServiceApps({ domainId, offerNew = true, republishRefused 
                         {(v.install || offerNew) && <Blockers view={v} />}
                         {v.operation && <OperationLine op={v.operation} />}
                         {v.install ? (
-                            <InstalledApp view={v} install={v.install} base={url} after={after} onReinstall={setInstalling} republishRefused={republishRefused} notServing={notServing} />
+                            <>
+                                <InstalledApp view={v} install={v.install} base={url} after={after} onReinstall={setInstalling} republishRefused={republishRefused} notServing={notServing} />
+                                <Suspense fallback={null}><ProgramVirusScan domainId={domainId} domainName={v.domain} /></Suspense>
+                            </>
                         ) : offerNew ? (
                             <Catalog view={v} onInstall={setInstalling} />
                         ) : null}
