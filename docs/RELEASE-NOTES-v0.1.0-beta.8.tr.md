@@ -117,9 +117,9 @@ günceller.**
 - **Geri getirilen postanın sonucu,** sayfayı yenileyince de yerinde durur.
 - **Panel yeniden başlarken,** örneğin bir güncellemede, açık bırakılan posta
   yedekleri sayfası kendiliğinden yeniden okur.
-- **Sistem veritabanlarındaki "Anlık görüntüyü indir",** `/tmp` alanı küçük bir
-  sunucuda küçük bir veritabanının anlık görüntüsünü almayı artık reddetmez.
-  Dosyanın kendisi yine tarayıcıya ulaşmaz; "Bilinen sınırlar"a bakın.
+- **Sistem veritabanlarındaki "Anlık görüntüyü indir"** yeniden çalışır:
+  panelin kendi oturum denetimi dosyayı reddediyordu, `/tmp` alanı küçük bir
+  sunucu da küçük bir veritabanının anlık görüntüsünü almıyordu.
 
 ## Güncelleme kendiliğinden ne yapar
 
@@ -169,9 +169,6 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
 - **Bir IPv6 adresinin denetimi yanıt alamazsa** alan adının üstündeki kısa
   sağlık satırı postayı yine de tam gösterebilir; "Teslim edilebilirlik sağlığı"
   adresin sorgulanamadığını söyler.
-- **Bir sistem veritabanının "Anlık görüntüyü indir" dosyasını,** anlık görüntü
-  alındıktan sonra panelin kendi oturum denetimi hâlâ reddeder. Veritabanlarına
-  dokunulmaz; "Bütünlüğü denetle" ve "Optimize et" çalışır.
 - **Sonucu hesaplanamayan bir SPF kaydı** (gönderene ya da alıcıya bağlı bir
   bölüm ya da yanıtsız kalan bir DNS sorusu) olduğu gibi bırakılır ve ona yanlış
   denmez.

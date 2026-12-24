@@ -80,7 +80,7 @@ hâlinde okur; kısa ömürlü indirme kimliğini JSON olarak döndürmeden önc
 edilen boyutu ve SHA-256 özetini doğrular. Canlı veritabanı dosyası doğrudan
 gönderilmez.
 
-Ardından tarayıcı bu kimliği form gövdesinde
+Ardından sayfa bu kimliği, oturum kanıtıyla birlikte istek gövdesinde
 `POST /api/v1/system-databases/{id}/snapshot-download` adresine gönderir.
 Kimlik hiçbir zaman URL'ye eklenmez. İndirme endpoint'i ek başlıklarını
 kesinleştirmeden önce kimliği ve ilk parçayı doğrular, hazırlanmış dosyayı
@@ -99,8 +99,8 @@ kalır.
 Anlık görüntü indirmelerinde kısa ömürlü ve dışarıdan anlam taşımayan bir
 kimlik, sunucunun belirlediği güvenli dosya adı, `Cache-Control: no-store` ve
 `X-Content-Type-Options: nosniff` kullanılır. Hazırlama hataları panelde görünür
-kalır. İndirme HTTP hataları gizli bir iframe içinde kaybolmaz; tarayıcı hatayı
-aynı sekmede gösterir, başarılı dosya eki ise panel sayfasını yerinde bırakır.
+kalır; indirme hataları da öyle. Dosyayı sayfa ister ve tarayıcıya verir;
+tarayıcı onu kaydedilene kadar tutar.
 Hazırlanıp indirilmeden bırakılan kimlikler agent'ın kısa yaşam süresi temizliği
 ile kaldırılır.
 

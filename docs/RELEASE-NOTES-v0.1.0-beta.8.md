@@ -120,9 +120,9 @@ screen.**
   it.
 - **The mail backup page left open while the panel restarts,** for example
   during an update, reads again by itself.
-- **"Download snapshot" of the system databases** no longer refuses to make the
-  snapshot of a small database on a server with a small `/tmp`. The file itself
-  still does not reach the browser; see "Known limits".
+- **"Download snapshot" of the system databases** works again: the panel's own
+  sign-in check refused the file, and a server with a small `/tmp` refused to
+  make the snapshot of a small database.
 
 ## What the update does by itself
 
@@ -171,9 +171,6 @@ server taken before the update.
 - **When the check of an IPv6 address gets no answer,** the short health line
   above a domain can still say that its mail is complete; "Deliverability
   health" says that the address could not be looked up.
-- **The file of "Download snapshot" of a system database is still refused** by
-  the panel's own sign-in check, after the snapshot was made. The databases are
-  not touched, and "Check integrity" and "Optimize" work.
 - **An SPF record that cannot be worked out** (a part that depends on the sender
   or the recipient, or a DNS question without an answer) is left as it is and
   is not called wrong.

@@ -78,7 +78,7 @@ temporary snapshot. The panel reads the entire snapshot in bounded chunks and
 checks its declared size and SHA-256 digest before returning a short-lived
 download token as JSON. The live database file is not sent directly.
 
-Second, the browser sends that token in the form body to
+Second, the page sends that token in the request body, with its sign-in proof, to
 `POST /api/v1/system-databases/{id}/snapshot-download`. The token is never put
 in the URL. The download endpoint validates the token and first chunk before
 committing attachment headers, streams the prepared file, and releases it when
@@ -96,9 +96,8 @@ re-authentication gate.
 Snapshot downloads use an opaque, short-lived token, a server-selected safe
 filename, `Cache-Control: no-store`, and
 `X-Content-Type-Options: nosniff`. Preparation failures remain visible in the
-panel. Download HTTP failures are not hidden in an iframe; the browser renders
-the error in the same tab, while a successful attachment leaves the panel page
-in place. A prepared token abandoned before download is removed by the agent's
+panel, and so do download failures. The page fetches the file and hands it to
+the browser, which holds it until it is saved. A prepared token abandoned before download is removed by the agent's
 short time-to-live cleanup.
 
 ### Optimize

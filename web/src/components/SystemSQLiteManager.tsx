@@ -7,6 +7,7 @@ import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { showToast } from './Toast';
 import { Button, Card, EmptyState, ErrorBanner } from './ui';
 import { confirmAction } from '../lib/confirmAction';
+import { saveDownload } from '../lib/download';
 
 interface SystemDatabase {
     id: string;
@@ -122,25 +123,16 @@ export function SystemSQLiteManager() {
                 throw { message: t('systemDb.snapshotInvalidResponse') } satisfies ApiError;
             }
 
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = `${API_BASE}/${encodeURIComponent(database.id)}/snapshot-download`;
-            form.target = '_self';
-            form.hidden = true;
-            const token = document.createElement('input');
-            token.type = 'hidden';
-            token.name = 'download_token';
-            token.value = prepared.download_token;
-            form.appendChild(token);
-            document.body.appendChild(form);
-            try {
-                // The native form streams the verified snapshot without buffering a multi-gigabyte Blob.
-                // Yerel form, doğrulanmış anlık görüntüyü çok gigabaytlık bir Blob belleğe almadan akıtır.
-                form.submit();
-                showToast('success', t('systemDb.snapshotReady', { name: database.name }));
-            } finally {
-                form.remove();
-            }
+            // Asked for by the page itself: the panel's sign-in proof is a header, which a plain form cannot send.
+            // Dosyayı sayfanın kendisi ister: oturum kanıtı bir başlıktır ve düz bir form onu gönderemez.
+            const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+            const refused = await saveDownload(
+                `${API_BASE}/${encodeURIComponent(database.id)}/snapshot-download`,
+                `celikpanel-${database.id}-${stamp}.sqlite3`,
+                { method: 'POST', body: new URLSearchParams({ download_token: prepared.download_token }) },
+            );
+            if (refused) throw refused;
+            showToast('success', t('systemDb.snapshotReady', { name: database.name }));
         } catch (cause) {
             const apiError = normalizeError(cause, t('common.error'));
             setError(apiError);

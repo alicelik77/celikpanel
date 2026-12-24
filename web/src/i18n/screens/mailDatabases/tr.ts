@@ -379,7 +379,7 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'systemDb.checkFailed': '{name} tüm bütünlük denetimlerinden geçemedi. Yabancı anahtar ihlali: {count}.',
     'systemDb.snapshot': 'Anlık görüntüyü indir',
     'systemDb.snapshotting': 'Hazırlanıyor ve doğrulanıyor…',
-    'systemDb.snapshotReady': '{name} doğrulandı. Tarayıcınız şimdi indirme isteğini gönderiyor.',
+    'systemDb.snapshotReady': '{name} doğrulandı ve indirildi.',
     'systemDb.snapshotInvalidResponse': 'Sunucu, anlık görüntü hazırlığı için geçersiz bir yanıt döndürdü.',
     'systemDb.optimize': 'Optimize et',
     'systemDb.optimizing': 'Optimize ediliyor…',

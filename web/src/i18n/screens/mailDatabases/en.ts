@@ -391,7 +391,7 @@ export const enMailDatabasesScreens = {
     'systemDb.checkFailed': '{name} did not pass every integrity check. Foreign-key violations: {count}.',
     'systemDb.snapshot': 'Download snapshot',
     'systemDb.snapshotting': 'Preparing and verifying…',
-    'systemDb.snapshotReady': '{name} was verified. Your browser is requesting the download now.',
+    'systemDb.snapshotReady': '{name} was verified and downloaded.',
     'systemDb.snapshotInvalidResponse': 'The server returned an invalid snapshot preparation response.',
     'systemDb.optimize': 'Optimize',
     'systemDb.optimizing': 'Optimizing…',
