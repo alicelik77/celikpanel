@@ -8,6 +8,7 @@ import { showToast } from './Toast';
 import { Button, Card, EmptyState, ErrorBanner } from './ui';
 import { confirmAction } from '../lib/confirmAction';
 import { saveDownload } from '../lib/download';
+import { fixed } from '../lib/decimal.ts';
 
 interface SystemDatabase {
     id: string;
@@ -396,7 +397,7 @@ function formatBytes(value: number, unknown: string): string {
         amount /= 1024;
         unit += 1;
     }
-    return `${amount >= 10 ? amount.toFixed(0) : amount.toFixed(1)} ${units[unit]}`;
+    return `${amount >= 10 ? amount.toFixed(0) : fixed(amount, 1)} ${units[unit]}`;
 }
 
 function formatDate(value: string, locale: string, unknown: string): string {

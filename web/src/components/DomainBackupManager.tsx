@@ -29,6 +29,7 @@ import {
     LARGE_BACKUP_BYTES, PROGRAM_AREA, areaWord, backupAreas, backupLeftOut, contentsBytes, decodeBackupContents,
     holdsProgram, leftOutWords, serviceAppName,
 } from '../lib/backupContents';
+import { fixed } from '../lib/decimal.ts';
 
 // Remote copies (alpha.118): their own screen, fetched with this tab.
 // Uzak kopyalar: kendi ekranı, bu sekmeyle birlikte getirilir.
@@ -612,9 +613,9 @@ export function DomainBackupManager({ domainId, domainName, readOnly = false }: 
 
 function fmtSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (bytes < 1024 * 1024) return `${fixed(bytes / 1024, 1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${fixed(bytes / (1024 * 1024), 1)} MB`;
+    return `${fixed(bytes / (1024 * 1024 * 1024), 2)} GB`;
 }
 
 function fmtDate(dateStr: string, locale: string): string {

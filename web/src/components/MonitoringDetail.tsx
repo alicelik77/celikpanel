@@ -11,6 +11,7 @@ import { startVisibleReads } from '../lib/visibleReads';
 import { Button, inputClass, RemoteGate } from './ui';
 import { ALERTS_URL, alertProblem, isProblemKind, problemTitleKey, problemVars } from './ProblemsNow';
 import { siteLimitsLaneTranslation } from '../i18n/siteLimitsLane';
+import { fixed } from '../lib/decimal.ts';
 
 // Monitoring stages 2 and 3 (alpha.127): the alerts with their one settings
 // block, the services, and the website checks. Every list is the server's
@@ -110,7 +111,7 @@ export function formatBytes(n: number): string {
         value /= 1024;
         unit++;
     }
-    return `${value >= 10 || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+    return `${value >= 10 || unit === 0 ? value.toFixed(0) : fixed(value, 1)} ${units[unit]}`;
 }
 
 // --- Alerts -------------------------------------------------------------------
@@ -361,7 +362,7 @@ export function ServicesSection() {
                                     const facts = [
                                         stateText,
                                         service.restarts_last_hour > 0 ? t('msvc.restarts', { n: service.restarts_last_hour }) : '',
-                                        typeof service.cpu === 'number' ? t('msvc.cpu', { value: t('monitoring.pct', { n: service.cpu.toFixed(1) }) }) : '',
+                                        typeof service.cpu === 'number' ? t('msvc.cpu', { value: t('monitoring.pct', { n: fixed(service.cpu, 1) }) }) : '',
                                         typeof service.memory_bytes === 'number' ? t('msvc.memory', { value: formatBytes(service.memory_bytes) }) : '',
                                     ].filter(Boolean);
                                     return (

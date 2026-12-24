@@ -1,3 +1,4 @@
+import { fixed } from './decimal.ts';
 // Plan limits made real (alpha.118, D-044): website traffic per calendar
 // month, the subscription's real disk use, and the notices at 80% and 100%.
 // One decoder per address; an answer that is not the contract is unknown,
@@ -134,7 +135,7 @@ export function decodeUsageStatus(raw: unknown): UsageStatus {
 /** Bytes for a sentence: MB below one GB, GB with one decimal above. */
 export function formatBytes(bytes: number): string {
     const mb = bytes / (1024 * 1024);
-    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+    if (mb >= 1024) return `${fixed(mb / 1024, 1)} GB`;
     return `${Math.round(mb)} MB`;
 }
 
