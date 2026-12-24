@@ -901,8 +901,8 @@
     ],
     "spec.systems.v_html": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
-        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:186",
+        "says": "- On Ubuntu 26.04 a server was updated from beta.6 to this version from its own"
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",
@@ -1159,8 +1159,8 @@
     ],
     "systems.table.note": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
-        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:186",
+        "says": "- On Ubuntu 26.04 a server was updated from beta.6 to this version from its own"
       },
       {
         "cite": "internal/supportdata/os-releases.json:4",
@@ -1659,8 +1659,8 @@
     ],
     "front.install.systems": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:183",
-        "says": "Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory."
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:186",
+        "says": "- On Ubuntu 26.04 a server was updated from beta.6 to this version from its own"
       },
       {
         "cite": "internal/supportdata/os-releases.json:6",

@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.7.tr.md)
 
+> **Published** on 2026-12-24 (UTC): release commit `32b965d9b`, GitHub pre-release at 00:59:28Z, download portal at about 01:03Z (public check 27/27).
+
 **Mail has backups of its own.** Every mailbox is copied once a night on the
 server, by itself, and a deleted message can be brought back on the screen.
 If you turn it on, an encrypted copy also goes to another place once a day.

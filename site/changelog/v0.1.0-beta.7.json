@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.7",
-  "published": "",
+  "published": "2026-12-24",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.7.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:7",
     "says": "**Mail has backups of its own.**"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Her posta kutusu her gece sunucuda kendiliğinden kopyalanır; son 14 gece saklanır. Debian 13 ve Ubuntu 26.04’te silinen bir ileti ekrandan geri getirilir: yalnız eksik olan gelir, kutudaki hiçbir şey değişmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:27",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:29",
         "says": "**The last 14 nights are kept.**"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "İsteğe bağlı: postaların şifrelenmiş bir kopyası günde bir kez S3 uyumlu bir depoya ya da SFTP sunucusuna gider ve posta oradan da geri getirilebilir (Debian 13, Ubuntu 26.04 ya da sonrası). İki tür kopya da panel olmadan kullanılabilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:57",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:59",
         "says": "mailbox once a day to S3-compatible storage or an SFTP server."
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Bir sitenin iletişim formu, posta sunucusunun reddettiği ileti için “gönderildi” yanıtı alıyor, ileti kayboluyordu. PHP’nin mail() işlevi artık “gönderilmedi” der ve form hatasını gösterebilir. Var olan siteler bunu kendiliğinden alır. Bir sitenin posta göndermesi için bir posta kutusunun kullanıcı adı ve parolası gerekir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:85",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:87",
         "says": "**A contact form no longer hears \"sent\" for a message the server refused.**"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Gecelik kopyalar postalarla aynı diskte durur; disk kaybolursa yalnız başka bir yerdeki kopya yardım eder. İki kopya arasında gelip silinen bir ileti hiçbir kopyada bulunmaz. Panel iletileri geri getirir; süzgeçleri ve web postasının kişilerini getirmez. Zamanlanmış görevlerde PHP, reddedilen bir ileti için hâlâ “gönderildi” der."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:145",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:147",
         "says": "**The nightly copies are on the same disk as the mail.**"
       }
     }
