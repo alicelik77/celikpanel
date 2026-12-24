@@ -591,7 +591,7 @@
  "c4fc6cd6": "DNS y servidores asociados",
  "c5fa0556": "El asistente de configuración prepara un servidor recién instalado para sitios web, correo y DNS. Primero muestra su plan y no cambia nada hasta que usted lo inicia. Los datos existentes se conservan.",
  "c6119447": "Quien puede gestionar el correo del dominio y sus copias de seguridad puede recuperar correo; un miembro del equipo necesita el permiso para gestionar ambas cosas. El servidor necesita Dovecot 2.4 (Debian 13, Ubuntu 26.04 o posterior). En un sistema más antiguo, las copias nocturnas se siguen haciendo, y el administrador extrae los mensajes de una copia con [comandos](guide:without-panel#mail-copies).",
- "c618013d": "**Planes de servicio** y, para el administrador, **Planes de revendedor**: pulse **Añadir plan**, dé un **Nombre del plan**, establezca sus partes y pulse **Guardar**. Un cambio que quita algo muestra primero las cuentas que siguen el plan. **Ilimitado** y **Revendedor ilimitado** vienen incorporados y no se pueden editar.",
+ "c618013d": "**Planes** y, para el administrador, **Planes de revendedor**: pulse **Añadir plan**, dé un **Nombre del plan**, establezca sus partes y pulse **Guardar**. Un cambio que quita algo muestra primero las cuentas que siguen el plan. **Ilimitado** y **Revendedor ilimitado** vienen incorporados y no se pueden editar.",
  "c649d67c": "Saliente (SMTP) | `mail.magaza.celikpanel.net` | 587 | STARTTLS",
  "c6ab7ff5": "Cuando SSH todavía no se puede activar",
  "c8000c85": "Junto a un botón que no puede pulsar está escrito el motivo. El código interno de un problema se encuentra en **Detalles técnicos**; solo lo necesita cuando pide ayuda a alguien.",

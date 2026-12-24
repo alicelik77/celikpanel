@@ -4437,7 +4437,7 @@ export const screens: Record<string, string> = {
     'mail.loadFailed': 'Maildaten konnten nicht geladen werden', // bc5abb73
     'mail.emptyAccounts': 'Noch keine E-Mail-Konten', // a42ccbc0
     'mail.emptyForwarders': 'Noch keine Weiterleitungen', // cc47204b
-    'db.tab.visual': 'Einstellungen im Formular', // d1a8d0b5
+    'db.tab.visual': 'Formular', // d1a8d0b5
     'db.tab.access': 'Zugriffsregeln', // 3b3f3e95
     'db.rawFiles': 'Erweitert: Rohdateien', // 7d300e9d
     'db.selectConfigFile': 'Konfigurationsdatei', // f1c216dd
@@ -7250,7 +7250,7 @@ export const screens: Record<string, string> = {
     'vpn.activeDevices': 'Zugelassene Geräte', // 9a17e699
     'vpn.desiredLedger': 'Verzeichnete Soll-Zustände', // 6c07f45f
     'vpn.syncReady': 'Soll-Zustand und aktueller Zustand stimmen überein', // 3fec0589
-    'vpn.syncAttention': 'Der Abgleich erfordert Aufmerksamkeit', // 08c2968a
+    'vpn.syncAttention': 'Abgleich nicht in Ordnung', // 08c2968a
     'vpn.syncDescription': '{pending} {pending|one=ausstehender Vorgang|other=ausstehende Vorgänge} und {errors} {errors|one=fehlgeschlagener|other=fehlgeschlagene}.', // 277b7e0d
     'vpn.sqliteDesiredState': 'SQLite speichert den Soll-Zustand der Geräte; der Agent wendet die vollständige Momentaufnahme auf WireGuard an.', // 316a0cc8
     'vpn.resync': 'Sicher neu abgleichen', // 5788a447
@@ -8011,7 +8011,7 @@ export const screens: Record<string, string> = {
     'addons.admin.empty': 'Kein Angebot aus dem Katalog ausgewählt', // 8674b831
     'addons.admin.policyTitle': 'Von der Version vorgegebene Regeln für Vorgänge', // 7b293cfd
     'addons.admin.policyManagement': 'Verwaltung', // e5124877
-    'addons.admin.releaseManaged': 'Von der Version vorgegeben · nur Lesezugriff', // e6eb1f79
+    'addons.admin.releaseManaged': 'Von der Version vorgegeben · nur lesbar', // e6eb1f79
     'addons.admin.policyFormat': 'Format des Katalogs', // 649a3454
     'addons.admin.policyVerification': 'Signaturprüfung', // 337c04b8
     'addons.admin.implemented': 'Umgesetzt', // bf546638

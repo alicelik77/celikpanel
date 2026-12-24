@@ -22,7 +22,7 @@ En **Usuarios**, la pestaña **Ofrecidas** del administrador marca cada permiso 
 
 ## Planes {#plans}
 
-**Planes de servicio** y, para el administrador, **Planes de revendedor**: pulse **Añadir plan**, dé un **Nombre del plan**, establezca sus partes y pulse **Guardar**. Un cambio que quita algo muestra primero las cuentas que siguen el plan. **Ilimitado** y **Revendedor ilimitado** vienen incorporados y no se pueden editar.
+**Planes** y, para el administrador, **Planes de revendedor**: pulse **Añadir plan**, dé un **Nombre del plan**, establezca sus partes y pulse **Guardar**. Un cambio que quita algo muestra primero las cuentas que siguen el plan. **Ilimitado** y **Revendedor ilimitado** vienen incorporados y no se pueden editar.
 
 El panel trae seis **planes preparados** que puede usar, editar, renombrar o eliminar: **Inicial**, **Estándar** y **Pro** para clientes; **Revendedor Inicial**, **Revendedor Estándar** y **Revendedor Pro** para revendedores. Mientras la lista marca uno como **Listo**, da todo lo que se ofrece, también lo que instale más adelante, excepto SSH, VPN, sitios de proxy, aplicaciones Python, los programas propios de la cuenta y las aplicaciones de IA y automatización. Al pulsar **Guardar** por primera vez, pasa a ser un plan corriente con las marcas que usted ve. Uno eliminado no vuelve a aparecer.
 

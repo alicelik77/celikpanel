@@ -481,9 +481,9 @@ export const screens: Record<string, string> = {
     'svc.installing': 'Instalando… puede tardar un minuto', // de8dcd08
     'postfix.tab.queue': 'Cola de correo', // e45cc4ca
     'postfix.tab.logs': 'Registros de correo', // 7a209e1c
-    'postfix.active': 'Activos', // 92340695
-    'postfix.deferred': 'Aplazados', // 1fc4d2e6
-    'postfix.hold': 'Retenidos', // 8e685d54
+    'postfix.active': 'Activo', // 92340695
+    'postfix.deferred': 'Aplazado', // 1fc4d2e6
+    'postfix.hold': 'Retenido', // 8e685d54
     'postfix.corrupt': 'Dañados', // 65ab90ab
     'postfix.refresh': 'Actualizar vista', // 0e916101
     'postfix.flush': 'Procesar la cola', // 0b73d564
@@ -1382,7 +1382,7 @@ export const screens: Record<string, string> = {
     'dashboard.hosting': 'Alojamiento', // b4ec9bba
     'dashboard.recentDomains': 'Dominios añadidos recientemente', // 7f599042
     'dashboard.noSsl': 'Sin SSL', // 7df36917
-    'dashboard.mailAccounts': 'Cuentas de correo', // a61b51ea
+    'dashboard.mailAccounts': 'Buzones', // a61b51ea
     'dashboard.countUnread': 'no se pudo leer', // 37b79a14
     'dashboard.bundles.notChecked': 'Los componentes de este servidor todavía no se han comprobado, así que no se sabe el estado de los conjuntos.', // f89cd445
     'dashboard.bundles.checkFailed': 'No se pudieron comprobar los componentes, así que no se sabe el estado de los conjuntos.', // e4ae0fac
@@ -7752,7 +7752,7 @@ export const screens: Record<string, string> = {
     'settings.2fa.resultUnknown': 'La conexión se cortó antes de que llegara la respuesta, así que no se sabe si se hizo el cambio. CelikPanel está leyendo de nuevo el estado actual; no se envía nada por segunda vez.', // 5c8bddcc
     'users.subtitle': 'Crear y gestionar revendedores y clientes', // 51fa0a0d
     'users.tab.accounts': 'Cuentas', // 8a7c8b67
-    'users.tab.plans': 'Planes de servicio', // f84f4f14
+    'users.tab.plans': 'Planes', // f84f4f14
     'users.add': 'Añadir cuenta', // ee7ee583
     'users.col.user': 'Usuario', // b512d97e
     'users.col.role': 'Rol', // 14736a2e
@@ -7880,7 +7880,7 @@ export const screens: Record<string, string> = {
     'plans.ownerGlobal': 'Todos (global)', // 3f168466
     'users.changePlan': 'Plan', // fa8ed0bd
     'users.planFor': 'Plan para {name}', // 16de534d
-    'users.planNone': 'Aún no hay ningún plan que se pueda asignar a esta cuenta. Cree antes uno en la pestaña Planes de servicio.', // e2e41427
+    'users.planNone': 'Aún no hay ningún plan que se pueda asignar a esta cuenta. Cree antes uno en la pestaña Planes.', // e2e41427
     'users.planApply': 'Aplicar plan', // 52a9a8b1
     'users.planApplyAnyway': 'Aplicar de todos modos (no se elimina nada)', // 8de5c877
     'users.planApplied': 'Plan aplicado. Los límites de la cuenta están actualizados.', // 1b67a6cf
@@ -9890,7 +9890,7 @@ export const screens: Record<string, string> = {
     'stasks.state.not_run': 'No se ejecuta', // 91193a41
     'stasks.state.not_on_yet': 'Aún no se pudo activar; CelikPanel lo intenta de nuevo en su próximo inicio o al guardar', // 7c87997f
     'stasks.run.never': 'Sin ejecuciones desde que arrancó el servidor.', // b2b3d1c9
-    'stasks.run.running': 'En ejecución desde {time}.', // ef420972
+    'stasks.run.running': 'En ejecución desde: {time}.', // ef420972
     'stasks.run.succeeded': 'Última ejecución: {time}, {seconds} s, terminó sin errores.', // 4efa7fc6
     'stasks.run.failed': 'Última ejecución: {time}, {seconds} s, terminó con el estado {status} ({result}).', // db849a18
     'stasks.run.unknown': 'Última ejecución: {time}; no se sabe cómo terminó.', // 6f8cf1b5
@@ -10829,7 +10829,7 @@ export const screens: Record<string, string> = {
     'kind.forwarding': 'Redirección', // 171a1065
     'kind.dnsonly': 'Solo DNS', // 9f7f82a4
     'kind.unknown': 'Otro tipo', // fad10dfa
-    'state.active': 'Activos', // 92340695
+    'state.active': 'Activo', // 92340695
     'state.suspended': 'Suspendido', // e392a389
     'state.pending': 'Eliminación pendiente', // 6145243b
     'state.unknown': 'Estado desconocido', // 304c11c1

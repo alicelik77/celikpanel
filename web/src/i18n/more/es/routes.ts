@@ -2011,7 +2011,7 @@ export const routes: Record<string, Record<string, string>> = {
         'mclock.now': 'Hora del servidor: {time}', // ed117d57
         'mclock.zone': 'Zona horaria: {zone} (UTC{offset})', // 065dc8b8
         'mclock.zoneUnknown': 'Zona horaria: el sistema no indica su nombre (UTC{offset})', // d5e19bec
-        'mclock.booted': 'En ejecución desde {time}', // 867f6785
+        'mclock.booted': 'En marcha desde: {time}', // 867f6785
         'mclock.synced': 'Un servicio de hora sincroniza el reloj.', // 212c2325
         'mclock.notSynced': 'Ningún servicio de hora mantiene correcto este reloj, así que puede desajustarse. En ese caso los certificados pueden fallar (“aún no es válido”) y el correo puede ser rechazado. Usted, el administrador: active la sincronización de la hora desde un terminal con `sudo timedatectl set-ntp true`; en unos minutos, `timedatectl` muestra “System clock synchronized: yes”.', // 17941319
         'mclock.syncUnknown': 'No se pudo leer si un servicio de hora mantiene correcto este reloj. Compruébelo desde un terminal con `timedatectl`.', // 666e5d36
