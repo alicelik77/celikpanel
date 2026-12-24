@@ -25,3 +25,6 @@ dist-ssr
 
 # The design harness builds here; it never ships.
 .gallery-dist/
+
+# Portions out for translation (scripts/translations.mjs)
+/translate/
