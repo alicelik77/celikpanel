@@ -361,7 +361,13 @@ en yenisini günde bir kez, geceden sonra alabilir. Kullanımı ve panelsiz yolu
   2 GB'tan az boş yer kalınca iş durur.
 - **Sessiz bir şey yok.** Kaybolan, bozulan, parola cümlesi değişen ya da başka bir kutunun olan bir
   depo o kutunun uzak kopyasını nedeniyle durdurur; yeni depo yalnız bir düğmeyle başlar. Bir kilit,
-  ancak bu sunucunun bitmiş bir çalışmasından kaldıysa kaldırılır.
+  ancak bu sunucunun bitmiş bir çalışmasından kaldıysa kaldırılır; hedefteki bir elektrik kesintisi onu
+  bir gün içinde geri getirdiyse de öyledir.
+- **Bağlantı koptuktan sonra** `restic`, kutu güncel sayılmadan önce depoyu önbelleği olmadan ve
+  postayı okumadan yeniden denetler; bu denetimin yapılacağı panel yeniden başlasa da unutulmaz.
+  Elektriği kesilen bir hedef, aldığını söylediği şeyi yitirmiş olabilir.
+- **Boş bir ayar dosyası** (`config`; içeriğinden ve hedefin bildirdiği boyuttan anlaşılır) hiçbir
+  parola cümlesiyle açılmaz. O depo ancak düğmesi ve onayıyla silinip baştan başlatılır.
 - **Geri getirmek** gecelik kopyalarla aynı yoldan yürür: yalnız eksik olan getirilir, o da
   ancak diskte yaklaşık 3 GB boş kalıyorsa; böylece hiçbir gecelik kopyanın yerini almaz.
 

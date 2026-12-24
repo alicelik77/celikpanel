@@ -89,8 +89,15 @@ type Bridge struct {
 	dead  chan struct{}
 	shut  bool
 
-	broken         atomic.Bool
+	broken, lost   atomic.Bool
 	sent, received atomic.Int64
+
+	// lostAt: when the first request broke off since the place answered last.
+	// waiting is how many requests wait for the place, moved when something of
+	// them moved last.
+	lostAt  time.Time
+	waiting int
+	moved   time.Time
 }
 
 // New makes the bridge of one mailbox's folder at the place. open connects to
@@ -120,6 +127,30 @@ func (b *Bridge) Moved() (sent, received int64) { return b.sent.Load(), b.receiv
 // may lie there as a half file under a hidden name.
 func (b *Bridge) Broken() bool { return b.broken.Load() }
 
+// Lost: the connection to the place broke during this run, also when the same
+// request went through on another one. A place that lost its power can have
+// lost what it said it had stored.
+func (b *Bridge) Lost() bool { return b.lost.Load() }
+
+// Silent says since when nothing came from the place although it was asked;
+// zero while it answers. On a slow line a request can wait for a while, so
+// this is a reason to ask the place, not yet a proof that it is gone.
+func (b *Bridge) Silent() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.lostAt.IsZero() && b.waiting > 0 {
+		return b.moved
+	}
+	return b.lostAt
+}
+
+// movedNow: something went to the place or came from it.
+func (b *Bridge) movedNow() {
+	b.mu.Lock()
+	b.moved = time.Now()
+	b.mu.Unlock()
+}
+
 // Close ends every connection to the place; nothing is answered any more.
 func (b *Bridge) Close() {
 	b.mu.Lock()
@@ -148,6 +179,9 @@ func (b *Bridge) with(ctx context.Context, do func(remotebackup.PartStore) error
 	if n := len(b.idle); n > 0 {
 		store, b.idle = b.idle[n-1], b.idle[:n-1]
 	}
+	if b.waiting++; b.waiting == 1 {
+		b.moved = time.Now()
+	}
 	b.mu.Unlock()
 	var err error
 	if store == nil {
@@ -159,6 +193,10 @@ func (b *Bridge) with(ctx context.Context, do func(remotebackup.PartStore) error
 	kind := remotebackup.KindOf(err)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.waiting--
+	if again, ok := store.(interface{ BrokeOff() bool }); ok && again.BrokeOff() {
+		b.lost.Store(true)
+	}
 	if store != nil {
 		// A connection that broke, or was cut off by the caller, is not used
 		// again.
@@ -169,7 +207,17 @@ func (b *Bridge) with(ctx context.Context, do func(remotebackup.PartStore) error
 		}
 	}
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, errors.Is(err, errLeft):
+		return err
+	case kind == remotebackup.KindNetwork:
+		b.lost.Store(true)
+		if b.lostAt.IsZero() {
+			b.lostAt = time.Now()
+		}
+	default:
+		b.lostAt, b.moved = time.Time{}, time.Now()
+	}
+	switch {
 	case err == nil || kind == remotebackup.KindNotFound:
 		b.fault = nil
 	default:
@@ -406,7 +454,11 @@ func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string, most in
 		w.Header().Set("Content-Type", "application/octet-stream")
 		begun = true
 		w.WriteHeader(status)
-		n, err := io.Copy(w, io.LimitReader(countedBody{body, &b.received}, most))
+		from := &countedBody{r: body, b: b}
+		n, err := io.Copy(w, io.LimitReader(from, most))
+		if err != nil && !from.failed {
+			return errLeft
+		}
 		if err == nil && n == most {
 			if more, _ := io.ReadFull(body, make([]byte, 1)); more > 0 {
 				err = errTooMuch
@@ -426,16 +478,30 @@ func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string, most in
 	failed(w, err)
 }
 
+// errLeft: the engine did not take the answer; that says nothing of the place.
+var errLeft = errors.New("the engine did not take the answer")
+
 type countedBody struct {
-	r io.Reader
-	n *atomic.Int64
+	r      io.Reader
+	b      *Bridge
+	failed bool
 }
 
-func (c countedBody) Read(p []byte) (int, error) {
+func (c *countedBody) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
-	c.n.Add(int64(n))
+	c.failed = err != nil && err != io.EOF
+	c.b.received.Add(int64(n))
+	c.b.movedNow()
 	return n, err
 }
+
+// sentBody is read as the place takes it, piece by piece.
+type sentBody struct {
+	io.Reader
+	b *Bridge
+}
+
+func (s sentBody) Read(p []byte) (int, error) { s.b.movedNow(); return s.Reader.Read(p) }
 
 func (b *Bridge) put(w http.ResponseWriter, r *http.Request, kind, name, key string) {
 	if r.ContentLength < 0 || r.ContentLength > maxObject {
@@ -469,7 +535,7 @@ func (b *Bridge) put(w http.ResponseWriter, r *http.Request, kind, name, key str
 				return fmt.Errorf("the lock could not be noted: %w", err)
 			}
 		}
-		_, err := s.Put(r.Context(), key, bytes.NewReader(body))
+		_, err := s.Put(r.Context(), key, sentBody{bytes.NewReader(body), b})
 		if err != nil {
 			b.broken.Store(true)
 		}

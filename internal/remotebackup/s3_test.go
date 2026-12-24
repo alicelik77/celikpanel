@@ -416,3 +416,34 @@ func TestS3StatusClassification(t *testing.T) {
 		}
 	}
 }
+
+// The store tries again by itself; that the connection broke before is told
+// all the same. A refusal is no broken connection.
+func TestS3TellsThatTheConnectionBroke(t *testing.T) {
+	f, cut := newFakeS3(), 1
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cut > 0 && r.Method == http.MethodPut {
+			cut--
+			panic(http.ErrAbortHandler)
+		}
+		f.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	open := func() Store {
+		store, err := NewS3(S3Config{Endpoint: srv.URL, Region: "eu-central-1", Bucket: "bucket", AccessKeyID: "AKIDTEST",
+			SecretAccessKey: "very-secret-value-123", RetryDelay: time.Millisecond, allowHTTP: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	broke := func(store Store) bool { return store.(interface{ BrokeOff() bool }).BrokeOff() }
+	first, second := open(), open()
+	if _, err := first.Put(context.Background(), "a", strings.NewReader("x")); err != nil || !broke(first) {
+		t.Fatalf("after a second try: %v, broke %v", err, broke(first))
+	}
+	_, missing := second.Stat(context.Background(), "nothing")
+	if _, err := second.Put(context.Background(), "b", strings.NewReader("x")); err != nil || KindOf(missing) != KindNotFound || broke(second) {
+		t.Fatalf("a good line: %v, %v, broke %v", err, missing, broke(second))
+	}
+}

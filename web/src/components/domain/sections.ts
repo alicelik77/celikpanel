@@ -474,10 +474,14 @@ export function requestedPlace(params: URLSearchParams): Place | null {
     return legacyPlace(params.get('tab'));
 }
 
-/** The address of a place: the other parameters kept, an older ?tab= gone. */
+/** The job of "Bring mail back" that is on the screen: a reload shows it again. */
+export const MAIL_BACK_PARAM = 'mailback';
+
+/** The address of a place: the other parameters kept, an older ?tab= gone; what was on the mail section's screen stays there. */
 export function withPlace(params: URLSearchParams, place: Place): URLSearchParams {
     const next = new URLSearchParams(params);
     next.delete('tab');
+    if (next.has('section') && next.get('section') !== place.section) next.delete(MAIL_BACK_PARAM);
     next.set('section', place.section);
     if (place.part) next.set('part', place.part);
     else next.delete('part');

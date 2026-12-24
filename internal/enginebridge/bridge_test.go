@@ -439,3 +439,72 @@ func TestServeAnswersOnlyRoot(t *testing.T) {
 		}
 	}
 }
+
+// A connection that broke is remembered although the next try went through;
+// since when nothing comes is known while it lasts, and only then.
+func TestLostAndSilent(t *testing.T) {
+	b, p, _ := bridgeOf(Work{Write: true})
+	put := func(content string) int {
+		return ask(b, http.MethodPost, Path+"data/"+named(content), content, "").Code
+	}
+	if put("a") != http.StatusOK || b.Lost() || !b.Silent().IsZero() {
+		t.Fatal("a good line")
+	}
+	p.fail = &remotebackup.Error{Kind: remotebackup.KindPermission, Op: "put"}
+	if put("b") == http.StatusOK || b.Lost() || !b.Silent().IsZero() {
+		t.Fatal("a refusal counts as a broken line")
+	}
+	p.fail = &remotebackup.Error{Kind: remotebackup.KindNetwork, Op: "put"}
+	begun := time.Now()
+	if put("b") == http.StatusOK || !b.Lost() || b.Silent().Before(begun) {
+		t.Fatalf("a broken line: %v, %v", b.Lost(), b.Silent())
+	}
+	since := b.Silent()
+	if put("b"); b.Silent() != since {
+		t.Fatal("it begins anew with every try")
+	}
+	p.fail = nil
+	if put("b") != http.StatusOK || !b.Lost() || !b.Silent().IsZero() {
+		t.Fatalf("after the next try: %v, %v", b.Lost(), b.Silent())
+	}
+}
+
+// brokeOff is a connection whose own tries hid that the line broke.
+type brokeOff struct{ *place }
+
+func (brokeOff) BrokeOff() bool { return true }
+
+func TestLostBehindTheStoresOwnTries(t *testing.T) {
+	p := &place{objects: map[string][]byte{}}
+	b := New(box, Work{Write: true}, &locks{}, func(context.Context) (remotebackup.PartStore, error) { return brokeOff{p}, nil })
+	if got := ask(b, http.MethodPost, Path+"data/"+named("a"), "a", ""); got.Code != http.StatusOK || !b.Lost() {
+		t.Fatalf("%d, %v", got.Code, b.Lost())
+	}
+}
+
+// cut sends nothing of what is there.
+type cut struct{ *place }
+
+func (cut) Get(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), nil
+}
+
+// An empty settings file is known by two answers of the place; a place that
+// does not answer, or sends nothing of a file with content, is not that.
+func TestLookEmptySettings(t *testing.T) {
+	p := &place{objects: map[string][]byte{box + "/config": {}, box + "/snapshots/" + named("s"): nil}}
+	if found, err := Look(t.Context(), p, box); err != nil || !found.Empty || found.Other || found.Identity != "" || len(p.objects) != 2 {
+		t.Fatalf("empty: %+v, %v", found, err)
+	}
+	p.objects[box+"/config"] = []byte("settings")
+	if found, err := Look(t.Context(), cut{p}, box); err == nil || found.Empty || remotebackup.KindOf(err) != remotebackup.KindIntegrity {
+		t.Fatalf("an answer without content: %+v, %v", found, err)
+	}
+	if found, err := Look(t.Context(), p, box); err != nil || found.Empty {
+		t.Fatalf("with settings: %+v, %v", found, err)
+	}
+	p.fail = &remotebackup.Error{Kind: remotebackup.KindNetwork, Op: "get"}
+	if found, err := Look(t.Context(), p, box); err == nil || found.Empty {
+		t.Fatalf("no answer: %+v", found)
+	}
+}

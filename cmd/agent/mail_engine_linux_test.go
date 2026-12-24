@@ -354,7 +354,7 @@ func TestMailEngineRunsAreBoundAndNamed(t *testing.T) {
 		"an option":       func(r *transport.MailEngineRunRequest) { r.Server = "--password-command=x" },
 		"no passphrase":   func(r *transport.MailEngineRunRequest) { r.Passphrase = "" },
 		"two lines":       func(r *transport.MailEngineRunRequest) { r.Passphrase = enginePass + "\nmore" },
-		"part 0":          func(r *transport.MailEngineRunRequest) { r.Part = 0 },
+		"part -1":         func(r *transport.MailEngineRunRequest) { r.Part = -1 },
 		"keep an option":  func(r *transport.MailEngineRunRequest) { r.Work, r.Newest = transport.MailEngineKeep, "--all" },
 		"fetch an option": func(r *transport.MailEngineRunRequest) { r.Work, r.Copy = transport.MailEngineFetch, "latest" },
 	} {
@@ -645,6 +645,13 @@ func TestResticEndings(t *testing.T) {
 		if f := mailEngineFailureOf(resticEngine{}.checkStore(t.Context(), run, 1, 7)); f == nil || f.code != reason {
 			t.Errorf("check ended with %d: %v, want %s", code, f, reason)
 		}
+	}
+	// After a broken connection: everything but the mail, and from the place.
+	r.says(t, "check", `{"message_type":"summary","num_errors":0}`+"\n", "", 0)
+	r.read("args")
+	mustDo(t, resticEngine{}.checkStore(t.Context(), run, 0, 7))
+	if args := r.read("args"); !strings.Contains(args, "--no-cache") || strings.Contains(args, "--with-cache") || strings.Contains(args, "--read-data") {
+		t.Errorf("part 0 is asked with %s", args)
 	}
 }
 

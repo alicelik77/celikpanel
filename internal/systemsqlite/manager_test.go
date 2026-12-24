@@ -192,9 +192,15 @@ func TestMutableOperationsAlwaysUseIsolationBoundary(t *testing.T) {
 		operations.snapshotCalls != 1 || operations.optimizeCalls != 1 {
 		t.Fatalf("isolation calls = %+v", operations)
 	}
+	// The worker's own temporary space is often a small piece of memory: no
+	// more is asked for there than a copy of this database can need.
+	info, err := os.Stat(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if operations.snapshotLimits != (SnapshotLimits{
-		MaxBytes:       defaultMaxSnapshotBytes,
-		FreeSpaceFloor: defaultFreeSpaceFloor,
+		MaxBytes:       2*info.Size() + snapshotSpareBytes,
+		FreeSpaceFloor: snapshotSpareBytes,
 	}) {
 		t.Fatalf("snapshot limits = %+v", operations.snapshotLimits)
 	}
@@ -979,4 +985,29 @@ func TestCleanupFailureKeepsSnapshotSlotFailClosedUntilRetrySucceeds(t *testing.
 		t.Fatalf("successful cleanup retry did not open the slot: %v", err)
 	}
 	manager.releaseSnapshotSlot()
+}
+
+// The isolated worker's temporary space is a small piece of memory on many
+// servers: a small database is copied there all the same.
+func TestSmallTemporarySpaceIsEnoughForASmallDatabase(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "small.sqlite3")
+	database := createTestSQLite(t, databasePath, "DELETE")
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	manager := newTestManager(t, []Definition{testDefinition(DatabasePowerDNS, databasePath, true)}, Options{
+		MutableOperations: directMutableOperations{
+			skipOwnerCheckForTests: true,
+			capacityProbe: func(*os.File) (snapshotFilesystemCapacity, error) {
+				if asked++; asked == 1 {
+					return snapshotFilesystemCapacity{ID: 1, AvailableBytes: 400 << 20}, nil
+				}
+				return snapshotFilesystemCapacity{ID: 2, AvailableBytes: math.MaxInt64}, nil
+			},
+		},
+	})
+	if _, err := manager.CreateSnapshot(context.Background(), DatabasePowerDNS); err != nil || asked != 2 {
+		t.Fatalf("snapshot: %v, asked %d times", err, asked)
+	}
 }

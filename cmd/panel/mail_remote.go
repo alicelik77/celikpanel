@@ -49,7 +49,11 @@ import (
 //     every copy there was sent by this server. A copy it does not know comes
 //     from another machine with the same number, a cloned one: nothing is
 //     deleted then, sending goes on, and a person says who goes on there.
+//   - When the connection broke while something was sent or taken away, the
+//     mailbox counts as current only after the program checked the store.
 //   - Only locks this server put there itself are taken back.
+//   - A store whose settings file is empty opens for nobody. It is deleted, as
+//     every store, only when a person confirmed it.
 //   - Copies of a deleted mailbox stay until a person removes them.
 //
 // Posta kutularının uzak kopyaları: gecelik kopyanın en yenisi günde bir kez,
@@ -72,6 +76,12 @@ const (
 	mailRemoteCodeNotAvailable = "DESTINATION_NOT_AVAILABLE"
 	mailRemoteCodeNoNight      = "remote_no_new_night"
 	mailRemoteCodeWaiting      = "remote_waiting"
+	mailRemoteCodeUnchecked    = "remote_unchecked"
+	mailRemoteCodeStoreEmpty   = "remote_store_empty"
+
+	// mailRemoteProven ends broken_at once the store was checked after the
+	// connection broke; until then what was sent there is not proven.
+	mailRemoteProven = " checked"
 )
 
 // Seams for tests.
@@ -157,7 +167,7 @@ type mailRemoteStore struct {
 	RequestedAt   string
 	Removing      bool
 	CreatedAt     string
-	BrokenAt      string
+	BrokenAt      string // when an upload may have broken off; mailRemoteProven after it once that was checked
 	Foreign       int    // copies there that this server did not send
 	SharedWith    string // another place whose entry leads to the same store
 	PlaceOwner    int64  // 0: a place of the server
@@ -167,12 +177,20 @@ type mailRemoteStore struct {
 // a date ahead of the clock does not count as the newest.
 func (s mailRemoteStore) fresh(night string) bool { return night != "" && night != s.NightAt }
 
+// unproven: the connection broke while something was sent there or taken
+// away, or the panel ended meanwhile, and the store was not checked since.
+func (s mailRemoteStore) unproven() bool {
+	return s.BrokenAt != "" && !strings.HasSuffix(s.BrokenAt, mailRemoteProven)
+}
+
 // reason is why the last run did not do its work, or what keeps old copies
 // from being taken away although everything else goes on.
 func (s mailRemoteStore) reason() string {
 	switch {
 	case s.Code != "":
 		return s.Code
+	case s.unproven() && s.Copies > 0:
+		return mailRemoteCodeUnchecked
 	case s.Foreign > 0:
 		return transport.MailEngineCodeForeign
 	case s.NightAt != "" && s.NewestAt > s.NightAt:
@@ -184,6 +202,15 @@ func (s mailRemoteStore) reason() string {
 // onlyEntry: deleting it takes the row away and nothing at the place, because
 // another entry or another server uses the same store.
 func (s mailRemoteStore) onlyEntry() bool { return s.SharedWith != "" || s.Foreign > 0 }
+
+// mayEmpty: it is still sent there, but its settings file is empty, so a
+// person may have it deleted and begun again. mayRenew: a new store beside it.
+func (s mailRemoteStore) mayEmpty() bool {
+	return s.reason() == mailRemoteCodeStoreEmpty && !s.onlyEntry()
+}
+func (s mailRemoteStore) mayRenew() bool {
+	return mailRemoteMayRenew(s.reason()) || s.reason() == mailRemoteCodeStoreEmpty && s.onlyEntry()
+}
 
 const mailRemoteStoreColumns = `s.id, s.destination_id, s.account_id, s.account_created_at, s.address, s.domain_id, s.domain, s.folder, s.identity, s.retired,
 	s.locks, s.copies, s.newest_at, s.oldest_at, s.bytes, s.sent_at, s.checked_at, s.check_part, s.code, s.detail, s.tries, s.tried_at, s.next_try_at,
@@ -389,7 +416,9 @@ type mailRemoteDoing struct {
 	Work    string
 	Done    int64
 	Total   int64
-	stop    context.CancelFunc
+	// SilentSince: the place does not answer since then; the work waits for it.
+	SilentSince string
+	stop        context.CancelFunc
 }
 
 var mailRemoteWork = struct {
@@ -531,7 +560,7 @@ func (p *Panel) mailRemoteTurns(ctx context.Context, now time.Time) ([]mailRemot
 			turn.work = p.sendMailRemote
 			turns = append(turns, turn)
 		}
-		if s.SentAt != "" && (mailRemoteSince(cmp.Or(s.CheckedAt, s.CreatedAt), now, mailRemoteCheckEach) || !fresh && (asked || s.Code != "")) {
+		if s.SentAt != "" && (mailRemoteSince(cmp.Or(s.CheckedAt, s.CreatedAt), now, mailRemoteCheckEach) || s.unproven() || !fresh && (asked || s.Code != "")) {
 			turn.check, turn.work = true, p.checkMailRemote
 			turns = append(turns, turn)
 		}
@@ -742,6 +771,13 @@ func within(ctx context.Context, step func(context.Context) error) error {
 	return err
 }
 
+// within, with the page saying so when the place does not answer meanwhile.
+func (m *mailRemotePlace) within(ctx context.Context, step func(context.Context) error) error {
+	begun := time.Now()
+	defer m.watch(ctx, func() time.Time { return begun })()
+	return within(ctx, step)
+}
+
 func mailRemoteFailure(code, detail string) *remoteFailure {
 	return &remoteFailure{class: mailRemoteClass(code), code: code, detail: detail}
 }
@@ -755,8 +791,8 @@ func (p *Panel) openMailRemotePlace(ctx context.Context, s *mailRemoteStore) (*m
 	if err != nil {
 		return nil, err
 	}
-	place := &mailRemotePlace{p: p, destination: d, server: tag + "-" + id, store: s, locks: &mailRemoteLocks{p: p, store: s.ID, names: strings.Fields(s.Locks)}}
-	if err := within(ctx, func(ctx context.Context) (err error) {
+	place := &mailRemotePlace{p: p, destination: d, server: tag + "-" + id, store: s, locks: p.mailRemoteLocksOf(s)}
+	if err := place.within(ctx, func(ctx context.Context) (err error) {
 		place.conn, place.passphrase, err = place.open(ctx)
 		return err
 	}); err != nil {
@@ -764,7 +800,7 @@ func (p *Panel) openMailRemotePlace(ctx context.Context, s *mailRemoteStore) (*m
 	}
 	// Nothing works on this store now, so the locks this server noted are
 	// those of runs that ended without taking them back.
-	if err := within(ctx, place.unlock); err != nil {
+	if err := place.within(ctx, place.unlock); err != nil {
 		place.close()
 		return nil, err
 	}
@@ -784,12 +820,22 @@ func (m *mailRemotePlace) open(ctx context.Context) (remotebackup.PartStore, str
 	return part, passphrase, nil
 }
 
+// unlock takes this server's own locks back: those of runs that ended without
+// doing it, and those the place brought back. The caller holds the store and
+// no run of it goes on, so all of them are dead. Every other lock stays.
 func (m *mailRemotePlace) unlock(ctx context.Context) error {
-	return enginebridge.Unlock(ctx, m.conn, m.store.Folder, m.locks.all(), m.locks.Gone)
+	if err := enginebridge.Unlock(ctx, m.conn, m.store.Folder, m.locks.all(), m.locks.Gone); err != nil || !m.locks.anyTaken() {
+		return err
+	}
+	there, err := enginebridge.LocksThere(ctx, m.conn, m.store.Folder)
+	if err != nil {
+		return err
+	}
+	return enginebridge.Unlock(ctx, m.conn, m.store.Folder, m.locks.back(there), m.locks.Gone)
 }
 
 func (m *mailRemotePlace) look(ctx context.Context) (found enginebridge.Found, err error) {
-	err = within(ctx, func(ctx context.Context) (err error) {
+	err = m.within(ctx, func(ctx context.Context) (err error) {
 		found, err = enginebridge.Look(ctx, m.conn, m.store.Folder)
 		return err
 	})
@@ -803,6 +849,8 @@ func (m *mailRemotePlace) find(ctx context.Context) (there, adopt bool, err erro
 	switch {
 	case err != nil:
 		return false, false, err
+	case found.Empty:
+		return false, false, mailRemoteFailure(mailRemoteCodeStoreEmpty, "the file "+m.store.Folder+"/config is empty; without it nothing opens the store")
 	case found.Other, m.store.Identity != "" && found.Identity != "" && found.Identity != m.store.Identity:
 		return false, false, mailRemoteFailure(transport.MailEngineCodeStoreOther, "the folder "+m.store.Folder+" holds another store than the one this server made")
 	case m.store.Identity != "" && found.Identity == "":
@@ -874,6 +922,9 @@ func (p *Panel) sendMailRemote(ctx context.Context, s mailRemoteStore) {
 		// Into a store that was found damaged nothing is added before the
 		// same check finds it sound.
 		if s.Code == transport.MailEngineCodeDamaged {
+			if err := place.prove(ctx, ""); err != nil {
+				return err
+			}
 			if err := place.check(ctx); err != nil {
 				return err
 			}
@@ -896,9 +947,15 @@ func (p *Panel) sendMailRemote(ctx context.Context, s mailRemoteStore) {
 		}
 		known[sent.Sent] = true
 		own := func(one transport.MailEngineCopy) bool { return known[one.ID] || one.Here }
-		if !p.recordMailRemoteCopies(ctx, s.ID, sent.Copies, own) ||
-			!p.writeMailRemoteStore(ctx, s.ID, `night_at = ?, sent_at = ?, requested_at = ''`, sent.SentAt, mailNightStamp(mailRemoteNow())) {
-			return errors.New("the sent copy could not be written down")
+		unwritten := errors.New("the sent copy could not be written down")
+		if !p.recordMailRemoteCopies(ctx, s.ID, sent.Copies, own) {
+			return unwritten
+		}
+		if err := place.prove(ctx, sent.SentAt); err != nil {
+			return err
+		}
+		if !p.writeMailRemoteStore(ctx, s.ID, `night_at = ?, sent_at = ?`, sent.SentAt, mailNightStamp(mailRemoteNow())) {
+			return unwritten
 		}
 		place.clearHalfFiles(ctx)
 		// The newest copy is proven to be there: old ones may go now, unless
@@ -920,9 +977,12 @@ func (p *Panel) sendMailRemote(ctx context.Context, s mailRemoteStore) {
 			p.recordMailRemoteCopies(ctx, s.ID, kept.Copies, func(one transport.MailEngineCopy) bool { return one.Here || slices.Contains(ids, one.ID) })
 		}
 		if failure := (*remoteFailure)(nil); errors.As(err, &failure) && failure.code == transport.MailEngineCodeForeign && kept.Listed {
-			return nil // the copy itself was sent; the list says the rest
+			err = nil // the copy itself was sent; the list says the rest
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return place.prove(ctx, sent.SentAt)
 	})
 }
 
@@ -950,10 +1010,10 @@ func (p *Panel) knownMailRemoteCopies(ctx context.Context, store int64) (map[str
 // clearHalfFiles removes what an upload that broke off left at the place, a
 // day later. It is no reason to call a sent copy not sent.
 func (m *mailRemotePlace) clearHalfFiles(ctx context.Context) {
-	if m.store.BrokenAt == "" || !mailRemoteSince(m.store.BrokenAt, mailRemoteNow(), mailRemoteHalfFiles) {
+	if m.store.BrokenAt == "" || !mailRemoteSince(strings.TrimSuffix(m.store.BrokenAt, mailRemoteProven), mailRemoteNow(), mailRemoteHalfFiles) {
 		return
 	}
-	if err := within(ctx, func(ctx context.Context) error {
+	if err := m.within(ctx, func(ctx context.Context) error {
 		return m.conn.RemovePartials(ctx, m.store.Folder, mailRemoteHalfFiles)
 	}); err != nil {
 		log.Printf("[mail-remote] half files of store #%d stay until its next turn: %s", m.store.ID, mailRemoteFailureOf(err).code)
@@ -981,16 +1041,54 @@ func (p *Panel) mailRemoteKeeps(ctx context.Context, s mailRemoteStore) (daily, 
 
 func (m *mailRemotePlace) check(ctx context.Context) error {
 	part := min(max(m.store.CheckPart, 0), transport.MailEngineCheckParts-1) + 1
+	if _, err := m.checked(ctx, part); err != nil {
+		return err
+	}
+	m.p.writeMailRemoteStore(ctx, m.store.ID, `checked_at = ?, check_part = ?`, mailNightStamp(mailRemoteNow()), part%transport.MailEngineCheckParts)
+	return nil
+}
+
+// checked has the program check the store; part 0 reads none of the mail.
+func (m *mailRemotePlace) checked(ctx context.Context, part int) ([]transport.MailEngineCopy, error) {
 	checked, err := m.run(ctx, transport.MailEngineRunRequest{Work: transport.MailEngineCheck, Part: part})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	known, err := m.p.knownMailRemoteCopies(ctx, m.store.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.p.recordMailRemoteCopies(ctx, m.store.ID, checked.Copies, func(one transport.MailEngineCopy) bool { return known[one.ID] || one.Here })
-	m.p.writeMailRemoteStore(ctx, m.store.ID, `checked_at = ?, check_part = ?`, mailNightStamp(mailRemoteNow()), part%transport.MailEngineCheckParts)
+	return checked.Copies, nil
+}
+
+// prove: when the connection broke since the store was found sound last, the
+// program checks all of it anew, without reading the mail. Nothing sent
+// counts as being there before that passed, and nothing is taken away. A place
+// can also have lost a copy as a whole, which leaves a sound store: night is
+// the copy that has to be there, or "".
+func (m *mailRemotePlace) prove(ctx context.Context, night string) error {
+	if !m.store.unproven() {
+		return nil
+	}
+	if err := m.within(ctx, m.unlock); err != nil {
+		return err
+	}
+	copies, err := m.checked(ctx, 0)
+	if err != nil {
+		return err
+	}
+	if night != "" && !slices.ContainsFunc(copies, func(one transport.MailEngineCopy) bool { return one.At == night }) {
+		if !m.p.writeMailRemoteStore(ctx, m.store.ID, `night_at = ''`) {
+			return errors.New("that a copy is gone could not be written down")
+		}
+		return mailRemoteFailure(mailRemoteCodeUnchecked, "the storage lost the newest copy when the connection broke; it is sent again")
+	}
+	proven := m.store.BrokenAt + mailRemoteProven
+	if !m.p.writeMailRemoteStore(ctx, m.store.ID, `broken_at = ?`, proven) {
+		return errors.New("that the store is sound could not be written down")
+	}
+	m.store.BrokenAt = proven
 	return nil
 }
 
@@ -1010,6 +1108,11 @@ func (p *Panel) checkMailRemote(ctx context.Context, s mailRemoteStore) {
 		}
 		if !there {
 			return mailRemoteFailure(transport.MailEngineCodeStoreMissing, "there is no store in the folder "+s.Folder)
+		}
+		if s.unproven() {
+			if err := place.prove(ctx, s.NightAt); err != nil || s.Code != transport.MailEngineCodeDamaged {
+				return err
+			}
 		}
 		return place.check(ctx)
 	})
@@ -1039,9 +1142,26 @@ func (p *Panel) removeMailRemoteStore(ctx context.Context, s mailRemoteStore) {
 			return err
 		}
 		defer place.close()
-		// What is no longer this server's store is not deleted.
-		if _, _, err := place.find(ctx); err != nil {
-			if failure := classifyRemoteError(err); failure.code != transport.MailEngineCodeStoreMissing {
+		// What is no longer this server's store is not deleted, nor is one the
+		// mailbox is still sent to, unless its settings file is still empty.
+		_, _, err = place.find(ctx)
+		code := ""
+		if err != nil {
+			code = classifyRemoteError(err).code
+		}
+		if code != mailRemoteCodeStoreEmpty && code != transport.MailEngineCodeStoreMissing {
+			used, usedErr := p.mailRemoteStores(ctx, `JOIN `+mailRemoteLiving+` WHERE s.id = ? AND `+mailRemoteCovered, s.ID)
+			if usedErr != nil {
+				return usedErr
+			}
+			if len(used) > 0 && (err == nil || code == transport.MailEngineCodeStoreOther) {
+				if !p.writeMailRemoteStore(ctx, s.ID, `removing = 0`) {
+					return errors.New("that the deletion was stopped could not be written down")
+				}
+				p.auditBackupSystem(write, "mail.remote.remove:changed", s.DomainID)
+				return nil
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -1079,7 +1199,7 @@ func (m *mailRemotePlace) unknownCopies(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	var there []string
-	if err := within(ctx, func(ctx context.Context) (err error) {
+	if err := m.within(ctx, func(ctx context.Context) (err error) {
 		there, err = enginebridge.Copies(ctx, m.conn, m.store.Folder)
 		return err
 	}); err != nil {
@@ -1097,8 +1217,12 @@ func (p *Panel) endMailRemote(ctx context.Context, s mailRemoteStore, work func(
 	now := mailRemoteNow()
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	// A press of "Send now" that came while this went on, for a night that is
+	// newer than what was sent, stays asked for.
+	const answered = `requested_at = CASE WHEN requested_at <> ? AND EXISTS (SELECT 1 FROM mail_night_copies n
+		WHERE n.account_id = mail_remote_stores.account_id AND n.copies > 0 AND n.newest_at NOT IN ('', night_at)) THEN requested_at ELSE '' END`
 	if err == nil {
-		p.writeMailRemoteStore(write, s.ID, `code = '', detail = '', tries = 0, tried_at = ?, next_try_at = '', requested_at = ''`, mailNightStamp(now))
+		p.writeMailRemoteStore(write, s.ID, `code = '', detail = '', tries = 0, tried_at = ?, next_try_at = '', `+answered, mailNightStamp(now), s.RequestedAt)
 		return
 	}
 	f := mailRemoteFailureOf(err)
@@ -1109,8 +1233,8 @@ func (p *Panel) endMailRemote(ctx context.Context, s mailRemoteStore, work func(
 		// Its turn was over, nothing more: the others go first, then it goes on.
 		wait, tries = 0, s.Tries
 	}
-	p.writeMailRemoteStore(write, s.ID, `code = ?, detail = ?, tries = ?, tried_at = ?, next_try_at = ?, requested_at = ''`,
-		boundText(f.code, 64), boundText(f.detail, 400), tries, mailNightStamp(now), mailNightStamp(now.Add(wait)))
+	p.writeMailRemoteStore(write, s.ID, `code = ?, detail = ?, tries = ?, tried_at = ?, next_try_at = ?, `+answered,
+		boundText(f.code, 64), boundText(f.detail, 400), tries, mailNightStamp(now), mailNightStamp(now.Add(wait)), s.RequestedAt)
 	if s.Code != f.code && f.code != transport.MailEngineCodeTimeLimit {
 		p.auditBackupSystem(write, "mail.remote.failed:"+f.code, s.DomainID)
 	}
@@ -1189,9 +1313,9 @@ func mailRemoteClass(code string) string {
 	case "REMOTE_CREDENTIALS", "REMOTE_PERMISSION", "REMOTE_NOT_FOUND", "REMOTE_HOST_KEY", "REMOTE_FULL", "SERVER_CLOCK", "REMOTE_SETTINGS",
 		"REMOTE_DESTINATION_NOT_ALLOWED", errCodeRemoteAddressUnchecked, mailRemoteCodeNotAvailable, mailRemoteCodeNoNight:
 		return transport.MailNightClassPrerequisite
-	case "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", mailRemoteCodeWaiting:
+	case "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", mailRemoteCodeWaiting, mailRemoteCodeUnchecked:
 		return transport.MailNightClassUnknown
-	case "REMOTE_INTEGRITY":
+	case "REMOTE_INTEGRITY", mailRemoteCodeStoreEmpty:
 		return transport.MailNightClassFailed
 	}
 	return transport.MailEngineClassOf(code)
@@ -1202,7 +1326,7 @@ func mailRemoteClass(code string) string {
 func mailRemoteWho(code string, serverWide bool) string {
 	switch code {
 	case "", transport.MailEngineCodeTimeLimit, transport.MailEngineCodeInterrupted, transport.MailEngineCodeStopped, transport.MailEngineCodeBusy,
-		transport.MailEngineCodeNoCopy, transport.MailEngineCodeCopyChanged, mailRemoteCodeWaiting, "REMOTE_TIMED_OUT":
+		transport.MailEngineCodeNoCopy, transport.MailEngineCodeCopyChanged, mailRemoteCodeWaiting, mailRemoteCodeUnchecked, "REMOTE_TIMED_OUT":
 		return "nobody"
 	case "REMOTE_CREDENTIALS", "REMOTE_PERMISSION", "REMOTE_NOT_FOUND", "REMOTE_HOST_KEY", "REMOTE_FULL", "REMOTE_SETTINGS", "REMOTE_DESTINATION_NOT_ALLOWED",
 		"REMOTE_UNREACHABLE", "REMOTE_INTEGRITY", transport.MailEngineCodePassphrase, transport.MailEngineCodeLocked:
@@ -1210,10 +1334,18 @@ func mailRemoteWho(code string, serverWide bool) string {
 			return "place_owner"
 		}
 	case transport.MailEngineCodeStoreMissing, transport.MailEngineCodeStoreOther, transport.MailEngineCodeDamaged, transport.MailEngineCodeOtherMailbox,
-		transport.MailEngineCodeNotNewest, transport.MailEngineCodeTooLarge, mailRemoteCodeNotAvailable:
+		transport.MailEngineCodeNotNewest, transport.MailEngineCodeTooLarge, mailRemoteCodeNotAvailable, mailRemoteCodeStoreEmpty:
 		return "mail_manager"
 	}
 	return "administrator"
+}
+
+// mailRemoteOnlyKeeping: with this reason the copies that were sent stand; what
+// it holds up, once the newest one is there, is clearing the older ones.
+func mailRemoteOnlyKeeping(code string) bool {
+	return slices.Contains([]string{transport.MailEngineCodeLocked, "REMOTE_PERMISSION", "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT",
+		transport.MailEngineCodeFailed, transport.MailEngineCodeMemory, transport.MailEngineCodeDisk, transport.MailEngineCodeBusy,
+		transport.MailEngineCodeTimeLimit, transport.MailEngineCodeStopped, transport.MailEngineCodeInterrupted}, code)
 }
 
 // mailRemoteMayRenew: "Start a new store beside it" is offered.

@@ -724,7 +724,9 @@ const screenPartBudgets = {
   // the activity log's words, its refusals). A new part, since "dashboard" and "errors" are near
   // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
   // larger built file (Turkish, measured 3.89 KiB raw / 1.39 KiB gzip).
-  mailRemoteLines: kib(5, 1.75),
+  // 24 December 2026 (sent, but older copies not cleared, is its own line): the Turkish file is 5.14 KiB raw; raw raised
+  // by the smallest step that holds it, +0.25 KiB. gzip unchanged.
+  mailRemoteLines: kib(5.25, 1.75),
   // 23 December 2026: the refusals of the managed package repositories (err.REPO_*), moved out of
   // "errors", whose Turkish file had filled it (52.00 KiB before, 50.78 after). A new part, set with at
   // least 25% headroom from its larger built files: 1.33 / 0.66 KiB.

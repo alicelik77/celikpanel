@@ -70,6 +70,8 @@ type mailBackupEngine interface {
 	// not known was sent by somebody else: nothing is taken away then.
 	keepCopies(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (removed int, err error)
 	// checkStore checks the store and reads one part of so many of its content.
+	// Part 0 reads none of it, but everything else anew from the place, and
+	// not from what this server remembers of it.
 	checkStore(ctx context.Context, run mailEngineRun, part, parts int) error
 	// readCopyFile reads one small file of a copy.
 	readCopyFile(ctx context.Context, run mailEngineRun, copy, path string, most int) ([]byte, error)
@@ -212,7 +214,7 @@ func validMailEngineRun(req *transport.MailEngineRunRequest) bool {
 			!slices.ContainsFunc(req.Known, func(id string) bool { return !mailEngineCopyID.MatchString(id) }) && req.KeepDaily >= 0 && req.KeepDaily <= remotebackup.MaxKeepDaily &&
 			req.KeepWeekly >= 0 && req.KeepWeekly <= remotebackup.MaxKeepWeekly
 	case transport.MailEngineCheck:
-		return req.Part >= 1 && req.Part <= transport.MailEngineCheckParts
+		return req.Part >= 0 && req.Part <= transport.MailEngineCheckParts
 	case transport.MailEngineFetch:
 		_, err := time.Parse(time.RFC3339, req.At)
 		return err == nil && mailEngineCopyID.MatchString(req.Copy) && transport.ValidMailBackJobID(req.BackJob) &&

@@ -172,8 +172,15 @@ function Where({ domainId, view, url, stale, reading, admin, turnOn, reread }: {
 
 function toneOf(box: RemoteBox): StatusDotTone {
     if (box.state === 'current') return 'success';
-    if (box.state === 'problem') return box.class === 'failed' ? 'danger' : 'unknown';
-    return box.state === 'working' || box.state === 'removing' ? 'unknown' : 'idle';
+    if (box.state === 'problem' && !box.kept) return box.class === 'failed' ? 'danger' : 'unknown';
+    return box.kept || box.state === 'working' || box.state === 'removing' ? 'unknown' : 'idle';
+}
+
+/** The place does not answer: since when, and that nobody has to act here. */
+function Silent({ since }: { since: string }) {
+    const { t, locale } = useMailRemoteWords();
+    if (!since) return null;
+    return <p className="mt-1 max-w-[75ch] text-sm text-warning" role="status" data-mail-remote-silent="">{t('mrem.silent', { date: formatDateTime(since, locale) })} <span className="text-fg">{t('mrem.silentNext')}</span></p>;
 }
 
 function Copies({ box }: { box: RemoteBox }) {
@@ -197,6 +204,7 @@ function Reason({ box, view, admin }: { box: RemoteBox; view: View; admin: boole
         : box.who === 'mail_manager' ? t('mrem.who.mail') : whoWord(t, 'administrator');
     return (
         <div className={`mt-1 max-w-[75ch] ${box.class === 'failed' ? 'text-danger' : 'text-warning'}`} data-mail-remote-reason={box.code}>
+            {box.kept && <p data-mail-remote-kept="">{t('mrem.kept')}</p>}
             <p>{t(reason.why)}</p>
             <p className="text-fg">{t('kit.guidance.who')}: {who}. {t(reason.next)}{box.nextTryAt && ` ${t('mrem.retry', { date: formatDateTime(box.nextTryAt, locale) })}`}</p>
             <Detail detail={box.detail} />
@@ -213,6 +221,16 @@ function BoxRow({ box, view, url, admin, reread }: { box: RemoteBox; view: View;
         confirmLabel: t('mrem.renew.confirm'),
         action: () => press(`${url}/renew`, box.store, t('mrem.renew.done'), t('mrem.renew.failed')),
     });
+    // Nothing opens the store any more: it goes, and a new one takes its place.
+    const startOver = () => void confirmAction({
+        title: t('mrem.over.title', { address: box.address, place: box.destination }),
+        message: `${t('mrem.over.message')}\n${t('mrem.left.message')}`,
+        lost: [t('mrem.over.lost', { n: box.copies.toLocaleString(locale) })],
+        kept: [t('mrem.left.kept'), t('mrem.over.kept')],
+        confirmLabel: t('mrem.over.confirm'),
+        tone: 'danger',
+        action: () => press(`${url}/remove`, box.store, t('mrem.over.done'), t('mrem.left.failed')),
+    });
     const press = usePress(reread);
     return (
         <li className="p-3 text-sm" data-mail-remote-box={box.address} data-mail-remote-state={box.state}>
@@ -226,7 +244,9 @@ function BoxRow({ box, view, url, admin, reread }: { box: RemoteBox; view: View;
             </div>
             <Copies box={box} />
             {box.lateSince && <p className="mt-0.5 text-warning">{t('mrem.since', { date: formatDateTime(box.lateSince, locale) })}</p>}
+            {!view.working && <Silent since={box.silentSince} />}
             <Reason box={box} view={view} admin={admin} />
+            {box.mayRemove && view.mayManage && <Button type="button" variant="danger" icon={Trash2} onClick={startOver} className="mt-2 max-sm:min-h-11" data-mail-remote-over="">{t('mrem.over')}</Button>}
             {box.mayRenew && view.mayManage && <Button type="button" icon={Plus} onClick={renew} className="mt-2 max-sm:min-h-11" data-mail-remote-renew="">{t('mrem.renew')}</Button>}
         </li>
     );
@@ -278,12 +298,13 @@ function Boxes({ domainId, view, url, stale, admin, reread }: {
             <p className="text-sm text-fg-muted">
                 {t('mrem.count', { current: number(view.current), covered: number(view.covered) })}{view.late > 0 && <>; <span className="text-warning">{t('mrem.countLate', { late: number(view.late) })}</span></>}
             </p>
-            {view.working?.address && (
+            {view.working?.address && <div>
                 <p className="text-sm text-fg-muted [overflow-wrap:anywhere]" role="status">
                     {t('mrem.now', { address: view.working.address, work: t(workWord(view.working.work)) })}
                     {view.working.total > 0 && ` (${t('mrem.workOf', { done: sizeWord(view.working.done, locale), total: sizeWord(view.working.total, locale) })})`}
                 </p>
-            )}
+                <Silent since={view.working.silentSince} />
+            </div>}
             {view.mayManage && usable && (
                 <div className="flex flex-wrap items-center gap-3">
                     <Button type="button" icon={Send} loading={runner.saving} disabled={stale} onClick={() => void send()} className="max-sm:min-h-11" data-mail-remote-send="">{t('mrem.send')}</Button>
