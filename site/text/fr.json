@@ -301,7 +301,7 @@
   "front.h1.choose": "Votre serveur, votre contrôle.",
   "front.say": "Gérez vos sites, vos e-mails, vos bases de données et vos sauvegardes sur votre propre serveur, depuis votre navigateur. L’outil de base de données, CelikDBManager, est inclus.",
   "front.install.button": "Installer sur mon serveur",
-  "front.shots": "Les écrans de cette page viennent du panneau lui-même et de CelikDBManager ; les domaines, produits et chiffres qu’ils contiennent sont des exemples. L’interface existe en anglais et en turc ; elle est montrée ici en anglais.",
+  "front.shots": "Les écrans de cette page viennent du panneau lui-même et de CelikDBManager ; les domaines, produits et chiffres qu’ils contiennent sont des exemples. L’interface existe en anglais, en turc, en espagnol et en allemand ; elle est montrée ici en anglais.",
   "front.overview.alt": "La vue d’ensemble du domaine magaza.celikpanel.net dans CelikPanel : le domaine est connecté, son certificat est valable encore 78 jours, l’e-mail est entièrement configuré et la dernière sauvegarde date d’aujourd’hui.",
   "front.who.title": "À qui il s’adresse",
   "front.who.own": "Vos propres sites",
@@ -426,5 +426,5 @@
   "front.ask.leave": "Puis-je retirer CelikPanel plus tard ?",
   "front.ask.leave.a": "Retirer le panneau d’un serveur n’est pas pris en charge. Vous pouvez l’arrêter : vos sites, vos e-mails et vos bases de données continuent, et vous pouvez vous en occuper avec les outils standard du système.",
   "front.ask.help": "Où trouver de l’aide ?",
-  "front.ask.help.a": "Le guide de l’utilisateur est en anglais et en turc, et s’ouvre aussi dans le panneau. Vous pouvez nous signaler un bug directement."
+  "front.ask.help.a": "Ici, le guide de l’utilisateur est en anglais et en turc ; dans le panneau, il s’ouvre aussi en espagnol et en allemand. Vous pouvez nous signaler un bug directement."
 }

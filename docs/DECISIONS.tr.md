@@ -19,6 +19,36 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-057 · Panel 1.0'dan önce dokuz dil konuşur; tek listeden ve tek betikle
+
+*2026-12-24 · Sahibin 24 Aralık 2026 kararı · temel, İspanyolca ve Almanca v0.1.0-beta.9 ile gelir; kurulu hiçbir panel değişmedi*
+
+**Karar.**
+
+1. Panelin kendisi 1.0 sürümünden önce, sitesinin dokuz dilini konuşur. Türkçe ve İngilizce vardır;
+   İspanyolca ve Almanca beta.9'da, Fransızca, Portekizce, Rusça ve Çince beta.10'da, sağdan sola
+   yazılan Arapça beta.11'de gelir.
+2. Tek bir dil listesi vardır: `web/src/i18n/languages.ts`; sunucunun aynı listesi
+   `internal/languages` içindedir ve ikisini bir test bir arada tutar. Dile bağlı her şey bu listeye
+   sorar. Hiçbir ekran, mektup ya da sayfa kendi dillerini saymaz.
+3. İngilizce ve Türkçe elle yazılır. Öteki her dil yalnız `web/scripts/translations.mjs` ile,
+   `docs/languages/GLOSSARY.md` sözcükleriyle gelir; dosyalarını kimse elle değiştirmez. Bir insanın
+   okuduğu metnin anahtarı vardır, kodun içinde durmaz.
+4. Bir dil ancak eksiksizse sunulur: bir cümlesi eksik olan ya da eski bir İngilizce cümleden
+   çevrilmiş kalan dili bir test reddeder.
+5. Bir hesaba giden mektup, sahibinin menüden seçtiği dildedir; saklanmış bir dil yoksa İngilizce ve
+   Türkçe birlikte kalır. Saklanan dil başka hiçbir şeyi belirlemez: haklar, oturumlar ve oturum açma
+   onu okumaz.
+
+**Neden.** Panel bütün dünya için yapılıyor. Kodda yan yana yazılmış iki dille her yeni dil bütün
+ekranların değişmesi demekti; tek liste ve tek betikle yalnızca bir çeviridir.
+
+**Değişmeyenler.** Bu depodaki belgeler İngilizce ve Türkçe kalır. Yalnız bu iki dili konuşan yerler
+sürüm notlarının bilinen sınırlarında yazar.
+
+**Yayımlanmış bir yetenek beyanı değildir.** Bir sürümün ne taşıdığını sürüm notları söyler. Bu kayıt
+canlı yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez.
+
 ## D-056 · Her hizmet, birden çok programın doldurabileceği bir görevdir
 
 *2026-12-19 · Sahibin 19 Aralık 2026 yönü · yeni kod için bir kural; bu kayıtla kişinin gördüğü hiçbir şey değişmez; kurulu hiçbir panel değişmedi*

@@ -301,7 +301,7 @@
   "front.h1.choose": "Su servidor, su control.",
   "front.say": "Gestione sus sitios web, correo, bases de datos y copias de seguridad en su propio servidor, desde el navegador. La herramienta de bases de datos, CelikDBManager, está incluida.",
   "front.install.button": "Instalar en mi servidor",
-  "front.shots": "Las pantallas de esta página proceden del propio panel y de CelikDBManager; los dominios, productos y números que aparecen son ejemplos. La interfaz está en inglés y turco; aquí se muestra en inglés.",
+  "front.shots": "Las pantallas de esta página proceden del propio panel y de CelikDBManager; los dominios, productos y números que aparecen son ejemplos. La interfaz está en inglés, turco, español y alemán; aquí se muestra en inglés.",
   "front.overview.alt": "La vista general del dominio magaza.celikpanel.net en CelikPanel: el dominio está conectado, su certificado es válido durante 78 días más, el correo está completo y la última copia de seguridad es de hoy.",
   "front.who.title": "Para quién es",
   "front.who.own": "Sus propios sitios",
@@ -426,5 +426,5 @@
   "front.ask.leave": "¿Puedo quitar CelikPanel más adelante?",
   "front.ask.leave.a": "No se admite quitar el panel de un servidor. Puede detenerlo: sus sitios, su correo y sus bases de datos siguen funcionando, y puede administrarlos con las herramientas estándar del sistema.",
   "front.ask.help": "¿Dónde consigo ayuda?",
-  "front.ask.help.a": "La guía del usuario está en inglés y turco, y también se abre dentro del panel. Puede informarnos directamente de un error."
+  "front.ask.help.a": "La guía del usuario está aquí en inglés y turco; dentro del panel también se abre en español y alemán. Puede informarnos directamente de un error."
 }

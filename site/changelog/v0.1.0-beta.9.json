@@ -1,0 +1,77 @@
+{
+  "version": "v0.1.0-beta.9",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.9.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:5",
+    "says": "**The panel now also speaks Spanish and German:**"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "The panel is now also in Spanish and German: its screens, the first setup and the user guide inside it. You choose the language in a small menu; on a first visit your browser’s language counts. Turkish and English stay as they are.",
+        "tr": "Panel artık İspanyolca ve Almanca da kullanılır: ekranları, ilk kurulumu ve içindeki kullanım kılavuzu. Dili küçük bir menüden seçersiniz; ilk ziyarette tarayıcınızın dili geçerlidir. Türkçe ve İngilizce olduğu gibi kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:25",
+        "says": "**Four languages:**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Letters and notices about your account come in the language you chose in the menu. An account without a kept language gets them in English and Turkish together, as before.",
+        "tr": "Hesabınızla ilgili mektuplar ve bildirimler, menüden seçtiğiniz dilde gelir. Dili saklanmamış bir hesaba önceki gibi İngilizce ve Türkçe birlikte gider."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:42",
+        "says": "**Your language is the one you choose in the menu.**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The welcome page of a new, still empty website follows the language of the visitor’s browser. Existing pages stay as they are.",
+        "tr": "Yeni, içi boş bir sitenin karşılama sayfası, ziyaretçinin tarayıcısının diline uyar. Var olan sayfalar olduğu gibi kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:52",
+        "says": "**The page a new, still empty website shows**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The window that covers the page during an update stays until the update has ended, at most six minutes. This is true for updates started from beta.9 on; the update to beta.9 itself still shows the old window, which can go away after two minutes.",
+        "tr": "Güncelleme sırasında sayfayı kaplayan pencere güncelleme bitene kadar, en çok altı dakika kalır. Bu, beta.9’dan başlatılan güncellemeler için geçerlidir; beta.9’a güncellerken, iki dakika sonra kaybolabilen eski pencere görünür."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:58",
+        "says": "**The window during an update stays until the update has ended,**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "English and Turkish sentences that contradicted each other or named a button or page wrongly were corrected, on the screens and in the guide.",
+        "tr": "Birbiriyle çelişen ya da bir düğmenin veya sayfanın adını yanlış söyleyen İngilizce ve Türkçe cümleler, ekranlarda ve kılavuzda düzeltildi."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:64",
+        "says": "**English and Turkish sentences that contradicted each other**"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "The Spanish and German texts were not read by a native speaker. CelikDBManager, the command-line tools and the pages visitors see on a suspended website speak only English and Turkish.",
+        "tr": "İspanyolca ve Almanca metinleri, ana dili bu diller olan biri okumadı. CelikDBManager, komut satırı araçları ve askıdaki bir sitede ziyaretçilerin gördüğü sayfalar yalnız İngilizce ve Türkçedir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.9.md:99",
+        "says": "**The Spanish and German texts were not read by a native speaker.**"
+      }
+    }
+  ]
+}
