@@ -8172,7 +8172,31 @@ guest `CelikPanel-S2-Debian`). The Agent was not run again.
     an `AUTH_STATUS_UNAVAILABLE` answer still marks the session at once. Not
     measured natively or on an installed server.
 
-17. **The navigation lock through the update's own restart** (set17b F1;
+17. **The navigation lock through the update's own restart.**
+
+    *Changed on 24 December 2026; this is what holds now.* In a real update the
+    owner saw the lock's window gone at T+2:36 with the panel still restarting.
+    The rule below made the lock longer only for a lost read seen inside the
+    first two minutes, and ended it at the next answered read. So it went in the
+    middle of an update whose restart began after two minutes, whose first lost
+    read came later than that (reads are up to 15 seconds apart, a minute or more
+    in a hidden tab), or whose panel answered once between two restarts. Now the
+    lock stays while the update is known to be active: from the server's first
+    word that it is (the start accepted, or a read answered queued or running) to
+    its outcome, a success up to the reload that follows it, and at most six
+    minutes from the start. A lost or unreadable read in between ends nothing. An
+    update the server never answered for keeps the two minutes; "not found", a
+    failure read after two minutes and the sign-in screen release the lock. A page
+    reloaded in the middle begins locked when this browser had read that the
+    update is active. A released lock never comes back. The lock line says: "It
+    unlocks by itself after two minutes; while the update is known to be running
+    it stays locked until the update ends, at the latest six minutes after the
+    start." Tests: `tests/update-window-stays-mounted.test.mjs` (the real provider:
+    a hidden tab, a restart after two minutes, no answer at all, a reload in the
+    middle) and `tests/system-update-navigation-lease-mounted.test.mjs`. Not
+    measured on an installed server.
+
+    The record of 15 October 2026, as it was then (set17b F1;
     recorded in `deploy/e2e/release-recovery/evidence/set17b-20261015/README.md`,
     "F1", screenshot `debian13/upd86-good-a/browser/page/state-06-viewport.png`;
     that record stays as it was written). In both candidate runs the update's
