@@ -276,7 +276,51 @@ type MailHealthResponse struct {
 	// yanit verip vermedigi; eski Agent'ta bostur.
 	ReverseDNSResolver          string `json:"reverse_dns_resolver,omitempty"`
 	ReverseDNSResolversDisagree bool   `json:"reverse_dns_resolvers_disagree,omitempty"`
+	// Additive (2026-12-23): every address mail can leave this server from (at
+	// most one IPv4 and one IPv6), each with its own reverse DNS. An IPv6 entry
+	// is there only when the mail server sends over IPv6 and has a public IPv6
+	// address. Empty: an older Agent, or the mail server could not say; nothing
+	// is then known about IPv6.
+	// Ek alan: postanin bu sunucudan cikabilecegi her adres, kendi ters DNS'iyle.
+	Addresses []MailSendingAddress `json:"addresses,omitempty"`
+	// MailPortsIPv6 (additive, 2026-12-23): whether the mail services listen on
+	// IPv6 wherever they listen (25, 465, 587, 993): MailPortsIPv6Listen,
+	// MailPortsIPv6Missing, or empty when not known or from an older Agent.
+	MailPortsIPv6 string `json:"mail_ports_ipv6,omitempty"`
 }
+
+const (
+	MailPortsIPv6Listen  = "listen"
+	MailPortsIPv6Missing = "missing"
+)
+
+// MailSendingAddress is one address mail can leave the server from.
+type MailSendingAddress struct {
+	Family string `json:"family"` // MailFamilyIPv4 or MailFamilyIPv6
+	IP     string `json:"ip"`
+	// Lookup, LookupError, PTR and PTRAligned: as ReverseDNSLookup,
+	// ReverseDNSLookupError, PTR and PTRAligned above, for this address.
+	Lookup      string `json:"lookup,omitempty"`
+	LookupError string `json:"lookup_error,omitempty"`
+	PTR         string `json:"ptr,omitempty"`
+	PTRAligned  bool   `json:"ptr_aligned,omitempty"`
+	// LeadsBack: whether the reverse name PTR itself has this address in
+	// public DNS (MailNameLeads*). Empty when there is no PTR.
+	LeadsBack string `json:"leads_back,omitempty"`
+	// HostLookup and HostAddresses: the mail server's own name in public DNS,
+	// for this family. MailDNSLookupFailed: no resolver answered.
+	HostLookup    string   `json:"host_lookup,omitempty"`
+	HostAddresses []string `json:"host_addresses,omitempty"`
+}
+
+const (
+	MailFamilyIPv4 = "ipv4"
+	MailFamilyIPv6 = "ipv6"
+
+	MailNameLeadsBack      = "yes"
+	MailNameLeadsElsewhere = "no"
+	MailNameLeadsUnknown   = "unknown"
+)
 
 const (
 	MailDNSLookupDone   = "looked_up"

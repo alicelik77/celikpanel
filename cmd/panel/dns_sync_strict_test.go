@@ -63,6 +63,7 @@ type strictDNSRPCAgent struct {
 	secureDNSCalls      int
 	dnssecStatusCalls   int
 	dnssecStatusError   string
+	mailHealth          transport.MailHealthResponse
 	// dnssecSigningUnsupported is what DNSSECStatus says about signing
 	// (alpha.124); empty like an older Agent.
 	dnssecSigningUnsupported string

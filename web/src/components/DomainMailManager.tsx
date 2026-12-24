@@ -10,6 +10,7 @@ import type { TranslationKey } from '../i18n/en';
 import { invalidate, lastKnown, useRemote, useRereadWhileRechecking, type Remote } from '../lib/remote';
 import { Button, Checking, CouldNotCheck, Dialog, ErrorBanner, KnownEmpty, RemoteGate, UsageBar, inputClass } from './ui';
 import { MailAuthPanel } from './MailAuthPanel';
+import { MailSendingAddresses, type MailHostRecord, type SendingAddress, type SPFMissesIPv6 } from './MailSendingAddresses';
 import { MailSettingsPanel, rblSentence } from './MailSettingsPanel';
 import { MailAutoresponderDialog } from './MailAutoresponderDialog';
 import { confirmAction } from '../lib/confirmAction';
@@ -1152,6 +1153,11 @@ interface MailHealth {
     /** alpha.127: when this check ran; rechecking = it runs again behind the card. */
     checked_at?: string;
     rechecking?: boolean;
+    /** Each address mail leaves from by itself; absent from an older server part. */
+    addresses?: SendingAddress[] | null;
+    host_records?: MailHostRecord[] | null;
+    spf_ipv6?: SPFMissesIPv6 | null;
+    host_added?: MailHostRecord | null;
 }
 
 function decodeMailHealth(raw: unknown): MailHealth {
@@ -1160,14 +1166,15 @@ function decodeMailHealth(raw: unknown): MailHealth {
     return health as MailHealth;
 }
 
-function DeliverabilityCard({ domainId, admin }: { domainId: number; admin: boolean }) {
+export function DeliverabilityCard({ domainId, admin }: { domainId: number; admin: boolean }) {
     const { t, locale } = useI18n();
     // The checks are read from the server. While they are read the card says
     // so; when they could not be read it says that, with Retry, instead of
     // vanishing as it did before 9 Oct 2026.
     // Denetimler sunucudan okunur. Okunamadıklarında kart bunu Tekrar dene ile
     // söyler; önceden kaybolurdu.
-    const { remote, reading, retry } = useRemote(`/api/v1/domains/${domainId}/mail/health`, decodeMailHealth);
+    const healthURL = `/api/v1/domains/${domainId}/mail/health`;
+    const { remote, reading, retry } = useRemote(healthURL, decodeMailHealth);
     const shown = lastKnown(remote);
     useRereadWhileRechecking(shown?.value.rechecking === true, shown?.observedAt, () => void retry());
     if (remote.state !== 'known') {
@@ -1185,7 +1192,12 @@ function DeliverabilityCard({ domainId, admin }: { domainId: number; admin: bool
     const tone: Record<string, string> = {
         ok: 'bg-success', warn: 'bg-warning', fail: 'bg-danger', unknown: 'bg-fg-subtle',
     };
-    const ptr = data.checks.find((c) => c.id === 'ptr');
+    const addresses = data.addresses ?? [];
+    const ptr = addresses.length === 0 ? data.checks.find((c) => c.id === 'ptr') : undefined;
+    // Two addresses, two lines: each is named by its family then.
+    const lineName = (id: string) => (addresses.length > 0 && (id === 'ptr' || id === 'ptr6')
+        ? t('mail.health.ptrOf', { family: id === 'ptr6' ? 'IPv6' : 'IPv4' })
+        : t(`mail.health.${id}` as Parameters<typeof t>[0]));
     // alpha.133: the blocklist line says listed, or could not be checked and
     // why (a grey dot that never colours the card), in words, not codes.
     const rbl = data.checks.find((c) => c.id === 'rbl');
@@ -1207,12 +1219,21 @@ function DeliverabilityCard({ domainId, admin }: { domainId: number; admin: bool
                 {data.checks.map((c) => (
                     <div key={c.id} className="flex items-center gap-2 text-sm">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${tone[c.status] ?? 'bg-fg-subtle'}`} />
-                        <span className="text-fg">{t(`mail.health.${c.id}` as Parameters<typeof t>[0])}</span>
-                        {c.detail && c.id !== 'rbl' && <span className="truncate text-xs text-fg-subtle">{c.detail}</span>}
+                        <span className="text-fg">{lineName(c.id)}</span>
+                        {c.detail && c.id !== 'rbl' && !(c.id === 'spf' && data.spf_ipv6) && <span className="truncate text-xs text-fg-subtle">{c.detail}</span>}
                     </div>
                 ))}
             </div>
-            {ptr && ptr.status !== 'ok' && (
+            <MailSendingAddresses
+                healthURL={healthURL}
+                expected={data.expected_ptr}
+                addresses={addresses}
+                hostRecords={data.host_records ?? []}
+                spf={data.spf_ipv6 ?? null}
+                added={data.host_added}
+                admin={admin}
+            />
+            {ptr && ptr.status !== 'ok' && ptr.status !== 'unknown' && (
                 <p className="mt-3 rounded-lg bg-warning-mark/20 px-3 py-2 text-xs text-fg-muted">
                     {t('mail.health.ptrFix', { ip: data.server_ip, host: data.expected_ptr })}
                 </p>

@@ -1473,7 +1473,7 @@
     ],
     "front.copy.title": [
       {
-        "cite": "docs/guide/en/12-mail.md:76",
+        "cite": "docs/guide/en/12-mail.md:81",
         "says": "The old server is only read"
       }
     ],
@@ -1489,13 +1489,13 @@
     ],
     "front.copy.mail.text": [
       {
-        "cite": "docs/guide/en/12-mail.md:84",
+        "cite": "docs/guide/en/12-mail.md:89",
         "says": "You may close the window or the browser"
       }
     ],
     "front.copy.again.text": [
       {
-        "cite": "docs/guide/en/12-mail.md:95",
+        "cite": "docs/guide/en/12-mail.md:100",
         "says": "Only what reached the old server in the meantime is copied"
       }
     ],

@@ -37,9 +37,10 @@ type serverSetupInfrastructureDNSRecord struct {
 	// the old MX when mail moves now); the exact stored rows, so an owner's
 	// change in between makes the plan stale instead of being overwritten.
 	Replaces []serverSetupInfrastructureDNSReplaced `json:"replaces,omitempty"`
-	// Host (alpha.124) marks this machine's own name record: written like
-	// the setup's other server addresses, but left out when the owner's
-	// zone already has something else at that name.
+	// Host (alpha.124) marks this machine's own name record, and since
+	// 23 Dec 2026 the AAAA records of the panel's and the mail server's name:
+	// written like the setup's other server addresses, but left out when the
+	// owner's zone already has something else at that name.
 	Host bool `json:"host,omitempty"`
 }
 
@@ -433,6 +434,18 @@ func serverSetupInfrastructureDNSDesired(d serverSetupDraft) ([]serverSetupInfra
 			}
 		}
 	}
+	// The same two names over IPv6 (23 Dec 2026): mail also leaves over IPv6,
+	// and a receiver asks that the mail server's name leads back to that
+	// address. Host: an owner's different address there is kept.
+	if d.LocalIPv6 != "" {
+		names := []string{d.PanelDomain}
+		if serverSetupHasSMTPServer(d) && d.MailHostname != "" && d.MailHostname != d.PanelDomain {
+			names = append(names, d.MailHostname)
+		}
+		for _, name := range names {
+			records = append(records, serverSetupInfrastructureDNSRecord{Name: name, Type: "AAAA", Content: d.LocalIPv6, TTL: 300, Action: "add", Host: true})
+		}
+	}
 	own := map[string]bool{zone: false}
 	for _, r := range records {
 		if r.Type == "A" {
@@ -495,7 +508,7 @@ func serverSetupOnePerName(record serverSetupInfrastructureDNSRecord, zone strin
 	return ""
 }
 
-// serverSetupWithoutOwnersHostName leaves the machine's own name record out
+// serverSetupWithoutOwnersHostName leaves a Host record out
 // when the zone already has something else at that name (a different address,
 // an alias, a delegation): that is the owner's, it is kept, and the
 // dashboard's host name check says what it finds.
@@ -509,7 +522,7 @@ func serverSetupWithoutOwnersHostName(desired []serverSetupInfrastructureDNSReco
 				if got.Type == "NS" && name != s.Zone && serverSetupDNSNameWithin(want.Name, name) {
 					owners = true
 				}
-				if name == want.Name && (got.Type == "CNAME" || got.Type == "DNAME" || (got.Type == "A" && (got.Content != want.Content || got.Disabled != 0))) {
+				if name == want.Name && (got.Type == "CNAME" || got.Type == "DNAME" || (got.Type == want.Type && (serverSetupCanonicalStored(got.Type, got.Content) != want.Content || got.Disabled != 0))) {
 					owners = true
 				}
 			}
@@ -584,8 +597,8 @@ func buildServerSetupInfrastructureDNSAgainstSnapshot(d serverSetupDraft, s serv
 				want.Content = got.Content
 				want.TTL = got.TTL
 				want.Action = "keep"
-			} else if want.Type == "A" {
-				if got.Content != want.Content {
+			} else if want.Type == "A" || want.Type == "AAAA" {
+				if serverSetupCanonicalStored(got.Type, got.Content) != want.Content {
 					return nil, infrastructureDNSReviewError(fmt.Sprintf("infrastructure address for %s differs from the reviewed server address", want.Name))
 				}
 				want.TTL = got.TTL

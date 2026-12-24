@@ -56,6 +56,7 @@ export const Button = props => React.createElement('button', props);
 export const KeepWords = props => props.text;
 export const Spinner = () => React.createElement('span', null, 'loading');
 export const ArrowRight = () => null, Check = () => null, Circle = () => null, Loader2 = () => null;
+export const SetupMailAddresses = () => null, useSetupMailAddresses = () => ({ view: null, answers: false, todo: false, unknown: false });
 export const ServerSetupDNSConnection = () => null;
 export const ServerSetupSteps = () => null;
 export const ServerSetupComponents = () => null;

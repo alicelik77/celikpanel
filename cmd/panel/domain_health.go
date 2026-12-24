@@ -366,7 +366,22 @@ func (p *Panel) domainHealthMail(ctx context.Context, domainID int, name string,
 		case "fail":
 			missing = append(missing, id)
 		case "warn":
+			if id == "spf" && report.SPFIPv6 != nil {
+				continue
+			}
 			pending = append(pending, id)
+		}
+	}
+	// Which of the server's addresses other servers refuse mail from, and why.
+	var refused, hostMissing, hostPending []string
+	for _, address := range report.Addresses {
+		switch address.Code {
+		case mailAddressMissing, mailAddressWrongName:
+			refused = append(refused, address.IP)
+		case mailAddressHostRecord:
+			hostMissing = append(hostMissing, address.IP)
+		case mailAddressHostPending:
+			hostPending = append(hostPending, address.IP)
 		}
 	}
 	serverFix := v.serverFix(domainHealthFix{Kind: "tab", Tab: "mail"})
@@ -383,8 +398,16 @@ func (p *Panel) domainHealthMail(ctx context.Context, domainID int, name string,
 		if rbl.Detail == "policy" {
 			check.Code = "listed_policy"
 		}
+	case len(refused) > 0:
+		check.State, check.Code, check.Items, check.Fix = "problem", "ptr_refused", refused, serverFix
+	case len(hostMissing) > 0:
+		check.State, check.Code, check.Items, check.Fix = "problem", "host_address_missing", hostMissing, serverFix
 	case status["ptr"] == "fail":
 		check.State, check.Code, check.Fix = "problem", "ptr_missing", serverFix
+	case report.SPFIPv6 != nil:
+		check.State, check.Code, check.Fix = "problem", "spf_ipv6", mailFix
+	case len(hostPending) > 0:
+		check.State, check.Code, check.Items = "waiting", "host_address_spreading", hostPending
 	case len(pending) > 0:
 		check.State, check.Code, check.Items = "waiting", "auth_spreading", pending
 	default:

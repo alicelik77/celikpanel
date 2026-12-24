@@ -16,8 +16,92 @@ import (
 // Mail identity is an external DNS fact. The hostname operation deliberately
 // puts the local FQDN in /etc/hosts; NSS and net.Resolver address lookups can
 // therefore neither prove nor disprove its public forward/reverse records.
-func publicMailDNSIdentity(ctx context.Context, source, hostname string) (mailDNSIdentityResult, error) {
-	return mailDNSIdentityObserved(ctx, source, hostname, []string{"1.1.1.1:53", "8.8.8.8:53"})
+var mailDNSPublicResolvers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+
+// mailSendingAddressFacts is one address's whole answer: its reverse name,
+// whether that name leads back to it, and what the mail server's own name
+// leads to in the same family. A question nobody answered is said as failed or
+// unknown, never as missing.
+// Bir adresin tam yaniti; yanitsiz soru "eksik" degil, "bilinmiyor"dur.
+func mailSendingAddressFacts(ctx context.Context, family, ip, hostname string, resolvers []string) transport.MailSendingAddress {
+	facts := transport.MailSendingAddress{Family: family, IP: ip}
+	result, err := mailDNSIdentityObserved(ctx, ip, hostname, resolvers)
+	if errors.Is(err, errMailDNSIdentityInvalid) {
+		return facts
+	}
+	host := strings.ToLower(strings.TrimSuffix(hostname, "."))
+	hostAddresses, hostErr := mailNameAddresses(ctx, host, ip, resolvers)
+	facts.HostLookup, facts.HostAddresses = transport.MailDNSLookupDone, hostAddresses
+	if hostErr != nil {
+		facts.HostLookup = transport.MailDNSLookupFailed
+	}
+	if err != nil {
+		facts.Lookup, facts.LookupError = transport.MailDNSLookupFailed, mailDNSLookupErrorClass(err)
+		return facts
+	}
+	facts.Lookup, facts.PTR, facts.PTRAligned = transport.MailDNSLookupDone, result.PTR, result.Aligned
+	switch {
+	case result.PTR == "":
+		return facts
+	case result.Forward:
+		facts.LeadsBack = transport.MailNameLeadsBack
+		return facts
+	}
+	addresses, lookupErr := hostAddresses, hostErr
+	if !result.Aligned {
+		addresses, lookupErr = mailNameAddresses(ctx, result.PTR, ip, resolvers)
+	}
+	switch {
+	case mailAddressListed(addresses, ip):
+		facts.LeadsBack = transport.MailNameLeadsBack
+	case lookupErr != nil:
+		facts.LeadsBack = transport.MailNameLeadsUnknown
+	default:
+		facts.LeadsBack = transport.MailNameLeadsElsewhere
+	}
+	return facts
+}
+
+func mailAddressListed(addresses []string, ip string) bool {
+	want := net.ParseIP(ip)
+	for _, address := range addresses {
+		if want != nil && want.Equal(net.ParseIP(address)) {
+			return true
+		}
+	}
+	return false
+}
+
+// mailNameAddresses asks public DNS for name's addresses in ip's family. The
+// first resolver whose answer has ip decides; otherwise the first answer does.
+// The error is set only when no resolver answered.
+func mailNameAddresses(ctx context.Context, name, ip string, resolvers []string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	qtype := uint16(1)
+	if net.ParseIP(ip).To4() == nil {
+		qtype = 28
+	}
+	answered := false
+	var first []string
+	lastErr := errNoMailDNSResolver
+	for _, resolver := range resolvers {
+		addresses, err := queryMailDNSAnswer(ctx, resolver, name, qtype)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if mailAddressListed(addresses, ip) {
+			return addresses, nil
+		}
+		if !answered {
+			answered, first = true, addresses
+		}
+	}
+	if answered {
+		return first, nil
+	}
+	return nil, lastErr
 }
 
 // mailDNSIdentityResult is what the public resolvers said about the server's

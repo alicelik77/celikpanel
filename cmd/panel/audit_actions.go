@@ -158,6 +158,7 @@ var auditActionNames = []string{
 	"dns.infrastructure.record_add",
 	"dns.infrastructure.record_delete",
 	"dns.infrastructure.record_update",
+	"dns.record_add",
 	"dns.remote.host_record.created",
 	"dns.remote.host_record.pending",
 	"dns.remote.host_record.present",

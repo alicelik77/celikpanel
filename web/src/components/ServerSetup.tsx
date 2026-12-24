@@ -19,6 +19,7 @@ import { readApiError } from '../lib/apiError';
 import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress, webmailAutoComing } from '../lib/webmailAddress';
 import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
+import { SetupMailAddresses, useSetupMailAddresses } from './SetupMailAddresses';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupResultUnknownStep, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
 import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRoleBlockers, setupRolesPreset } from '../lib/serverSetupComponents';
@@ -1005,6 +1006,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // The review's registrar line is true only when the domain does not already
     // point at these servers: read where it points (no record is read).
     const delegation = useSetupDelegation(step === 'review' && localPrimary && !!mainDomain);
+    const readyMailAddresses = useSetupMailAddresses(completed && setupEffectiveComponents(snapshot.draft, catalog).has('postfix'));
     const readyDelegation = useSetupDelegation(snapshot.status === 'ready' && snapshot.draft.dns_mode === 'local' && snapshot.draft.dns_role === 'primary' && !!snapshot.draft.main_domain);
     const panelDNSIP = draft.dns_mode === 'local' ? draft.local_ip : snapshot.server_ip;
     const secondaryHosting = needsDNSPublisher && draft.dns_mode === 'local' && draft.dns_role === 'secondary';
@@ -1118,7 +1120,8 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const readyWebmailComing = !!readyWebmailAuto && (readyWebmailAuto.state === 'pending' || readyWebmailAuto.state === 'working' || (readyWebmailAuto.state === 'waiting' && readyWebmailAuto.who !== 'owner'));
     if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: readyWebmailComing ? t('waddr.ready.working', { host: readyWebmailAuto?.host ? ` (${readyWebmailAuto.host})` : '' }) : t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: readyWebmailComing ? 'waddr.ready.open' : 'mail.webmail.setAddress' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
-    snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
+    // The addresses' own block below says the reverse names when it has an answer.
+    snapshot.checks.filter(check => check.advisory && check.state !== 'ready' && !(readyMailAddresses.answers && ['mail_identity', 'mail_identity_ipv6'].includes(check.id))).forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);
     const readySiteDone = !!readySite && readySite.site !== 'failed' && ['issued', 'active'].includes(readySite.certificate);
     const firstSiteWanted = !!readyDomain && setupEffectiveComponents(readyDraft, catalog).has('nginx') && (readyDraft.main_site !== 'here' || (readySite?.site === 'failed' && readySite.code !== 'server_setup_main_site_dns_only'));
@@ -1126,7 +1129,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
 
     // One way to the same action: when the ready screen offers "Host a website",
     // the bottom button leads away from it; a site that exists makes the next one "another".
-    const readyCount = readyTasks.length + (readyPeerPending ? 1 : 0);
+    const readyCount = readyTasks.length + (readyPeerPending ? 1 : 0) + (readyMailAddresses.todo ? 1 : 0);
     const nextLabel = nextPath === '/dns-infrastructure' ? 'setup.nextDNS' : nextPath === '/components' ? 'setup.nextComponents' : isNode ? 'setup.nextApplication' : offerFirstSite ? 'setup.nextDashboard' : readyDraft.main_site === 'here' || readySiteDone ? 'setup.nextWebsiteMore' : 'setup.nextWebsite';
     const readyNextPath = offerFirstSite && nextPath === '/domains' && !isNode ? '/' : nextPath;
 
@@ -1146,6 +1149,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 <p className="break-words">{task.text}</p>
                 {task.to && task.label && <Link to={task.to} className="mt-2 inline-flex font-medium text-primary underline underline-offset-4">{t(task.label)}</Link>}
             </li>)}</ol>}
+            <SetupMailAddresses state={readyMailAddresses} />
             {readySiteDone && <p className="flex items-start gap-2 text-sm leading-6" data-setup-site="done"><Check className="mt-1 h-4 w-4 shrink-0 text-success" aria-hidden="true" /><span>{t('setup.v7.site.done', { domain: readySite!.domain })}</span></p>}
             {readyTool?.state === 'on' && <p className="flex items-start gap-2 text-sm leading-6" data-setup-database-tool={readyTool.listening ? 'on' : 'on-not-ready'}><Check className="mt-1 h-4 w-4 shrink-0 text-success" aria-hidden="true" /><span>{t(readyTool.listening ? 'setup.v7.dbtool.on' : 'setup.v7.dbtool.onNotReady')}</span></p>}
             {readyDraft.main_site === 'elsewhere' && readyDomain && !firstSiteWanted && <p className="max-w-2xl text-sm leading-6 text-fg-muted" data-setup-site="elsewhere">{t('setup.v7.site.elsewhere.help', { domain: readyDomain })}</p>}

@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1246,7 +1247,24 @@ func wgConfIdentityFrom(config []byte) (public string, port int) {
 // detectPublicIP returns the source address selected for the public internet.
 // detectPublicIP internet için seçilen kaynak adresini döndürür.
 func detectPublicIP() string {
-	output, err := exec.Command("ip", "-o", "route", "get", "1.1.1.1").Output()
+	return routeSource(exec.Command("ip", "-o", "route", "get", "1.1.1.1").Output())
+}
+
+// detectPublicIPv6 is detectPublicIP for IPv6: "" without a route to the
+// internet or without a public address.
+func detectPublicIPv6() string {
+	source := routeSource(exec.Command("ip", "-o", "-6", "route", "get", "2606:4700:4700::1111").Output())
+	if ip := net.ParseIP(source); ip == nil || !publicIPv6(ip) {
+		return ""
+	}
+	return source
+}
+
+func publicIPv6(ip net.IP) bool {
+	return ip.To4() == nil && ip.IsGlobalUnicast() && !ip.IsPrivate()
+}
+
+func routeSource(output []byte, err error) string {
 	if err != nil {
 		return ""
 	}

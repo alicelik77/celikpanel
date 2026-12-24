@@ -727,6 +727,10 @@ const screenPartBudgets = {
   // "errors", whose Turkish file had filled it (52.00 KiB before, 50.78 after). A new part, set with at
   // least 25% headroom from its larger built files: 1.33 / 0.66 KiB.
   repoErrors: kib(2, 1),
+  // 23 December 2026: every address mail leaves from (mail.addr., the button's refusals). A new part,
+  // since "mailDatabases" is near its budget; no existing part's budget is raised; set with at least
+  // 25% headroom from its larger built file (Turkish).
+  mailAddresses: kib(8, 2.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

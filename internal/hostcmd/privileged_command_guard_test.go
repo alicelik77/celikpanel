@@ -145,6 +145,7 @@ var privilegedCommandAllowlist = map[string]string{
 	"cmd/agent/instance_rpc.go:node":                  "reads the installed node version",
 	"cmd/agent/mail_rpc.go:doveconf":                  "reads a dovecot setting",
 	"cmd/agent/mail_health_rpc.go:postconf":           "reads a postfix setting",
+	"cmd/agent/smtp_server.go:postconf":               "reads which addresses mail leaves from (postconf -x -h of three fixed setting names, 5-second deadline); a failure answers no address and nothing of the output is forwarded",
 	"cmd/agent/mail_stack_rpc.go:postconf":            "reads postfix settings",
 	"cmd/agent/introspect_rpc.go:postqueue":           "reads the mail queue",
 	"cmd/agent/introspect_rpc.go:doveadm":             "reads dovecot state",
