@@ -22,8 +22,9 @@ func saysCause(t *testing.T, recorder *httptest.ResponseRecorder, reason dbTools
 	if got := doorReason(recorder); got != string(reason) {
 		t.Fatalf("reason %q, want %q (%d)", got, reason, recorder.Code)
 	}
-	for _, words := range dbToolsWords[reason] {
-		words = strings.ReplaceAll(words, "{n}", fmt.Sprint(minutes))
+	// These requests name no language, so the page says it in these two.
+	for _, language := range []string{"en", "tr"} {
+		words := strings.ReplaceAll(dbToolsWords[reason].Of(language), "{n}", fmt.Sprint(minutes))
 		if !strings.Contains(recorder.Body.String(), html.EscapeString(words)) {
 			t.Fatalf("%s: the page does not say %q", reason, words)
 		}
