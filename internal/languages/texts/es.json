@@ -1,0 +1,18 @@
+{
+  "account.reset.subject": ["Restablezca su contraseña de CelikPanel","f97ad27a"],
+  "account.reset.body": ["Alguien pidió restablecer la contraseña de la cuenta de CelikPanel {user} en {host}.\n\nPara elegir una contraseña nueva, abra este enlace en un plazo de 30 minutos:\n{link}\n\nEl enlace funciona una sola vez. Si usted no lo pidió, ignore este mensaje; su contraseña no cambia.\nSi el enlace ha caducado, pida uno nuevo en la página de inicio de sesión.","00860b48"],
+  "account.invitation.subject": ["Su cuenta de CelikPanel está lista","b8a2afff"],
+  "account.invitation.body": ["{inviter} creó una cuenta de CelikPanel para usted en {host}.\nSu nombre de usuario: {user}\n\nPara elegir su contraseña y empezar, abra este enlace en un plazo de 7 días:\n{link}\n\nEl enlace funciona una sola vez. Solo usted elige su contraseña; nadie más la conoce.\nSi no esperaba este mensaje, ignórelo.","ea713b6a"],
+  "account.verify.subject": ["Confirme su dirección de correo para CelikPanel","5ec54c24"],
+  "account.verify.body": ["Confirme que esta dirección pertenece a la cuenta de CelikPanel {user} en {host}.\n\nPara confirmarla, abra este enlace en un plazo de 24 horas:\n{link}\n\nUna vez confirmada, podrá restablecer su contraseña por correo si la olvida.\nSi usted no lo pidió, ignore este mensaje.","b1813573"],
+  "account.emailChanged.subject": ["Se cambió su dirección de correo de CelikPanel","807102dc"],
+  "account.emailChanged.body": ["Se cambió la dirección de correo de la cuenta de CelikPanel {user} en {host}.\n\nSi lo hizo usted, no tiene que hacer nada.\nSi no fue usted, inicie sesión ahora y cambie su contraseña, o pida ayuda a su proveedor.","b870c32b"],
+  "mailbox.confirm.subject": ["Confirme como dirección de recuperación: {mailbox}","7b39ebec"],
+  "mailbox.confirm.body": ["Quien gestiona el buzón {mailbox} en {host} indicó esta dirección como su dirección de recuperación.\nSi la confirma, aquí se envía un enlace de restablecimiento cuando se olvide la contraseña del buzón. Quien reciba ese enlace puede cambiar la contraseña del buzón.\n\nPara confirmarla, abra este enlace en un plazo de 24 horas:\n{link}\n\nEl enlace funciona una sola vez. Si no conoce este buzón, ignore este mensaje; no cambia nada.","73ee76d3"],
+  "mailbox.reset.subject": ["Restablezca la contraseña del buzón: {mailbox}","1985c19d"],
+  "mailbox.reset.body": ["Alguien pidió restablecer la contraseña del buzón {mailbox} en {host}. Esta dirección es la dirección de recuperación confirmada del buzón.\n\nPara elegir una contraseña nueva, abra este enlace en un plazo de 30 minutos:\n{link}\n\nEl enlace funciona una sola vez. Si usted no lo pidió, ignore este mensaje; la contraseña no cambia.\nSi el enlace ha caducado, pida uno nuevo: {page}","b8981d78"],
+  "mailbox.activated.subject": ["Su buzón tiene una dirección de recuperación","24bbb06a"],
+  "mailbox.activated.body": ["El buzón {mailbox} en {host} tiene ahora una dirección de recuperación: {address}\nSi olvida su contraseña, puede pedir que se envíe allí un enlace de restablecimiento: {page}\n\nSi ni usted ni quien gestiona su buzón estableció esta dirección, pida a su proveedor que la quite.","498007bc"],
+  "mailbox.wasReset.subject": ["Se restableció la contraseña de su buzón","920f7154"],
+  "mailbox.wasReset.body": ["La contraseña del buzón {mailbox} en {host} se cambió con un enlace enviado a su dirección de recuperación ({address}).\nSe desconectaron los programas de correo que tenían la sesión iniciada; piden la contraseña nueva.\n\nSi lo hizo usted, no tiene que hacer nada. Si no fue usted, póngase en contacto con su proveedor ahora.","8999b984"]
+}

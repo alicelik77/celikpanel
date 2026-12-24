@@ -10,4 +10,16 @@ export interface MoreLanguage {
 }
 
 export const moreLanguages: Partial<Record<Locale, MoreLanguage>> = {
+    de: {
+        shell: () => import('./de/shell.ts'),
+        screens: () => import('./de/screens.ts'),
+        routes: () => import('./de/routes.ts'),
+        help: () => import('./de/help.ts'),
+    },
+    es: {
+        shell: () => import('./es/shell.ts'),
+        screens: () => import('./es/screens.ts'),
+        routes: () => import('./es/routes.ts'),
+        help: () => import('./es/help.ts'),
+    },
 };

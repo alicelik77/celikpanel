@@ -6,8 +6,11 @@ import type { GuideIndex } from '../types';
 export const guideIndexes: Record<string, () => Promise<{ default: GuideIndex }>> = {
     'admin.en': () => import('./admin.en'),
     'admin.tr': () => import('./admin.tr'),
+    'admin.es': () => import('./admin.es'),
     'reseller.en': () => import('./reseller.en'),
     'reseller.tr': () => import('./reseller.tr'),
+    'reseller.es': () => import('./reseller.es'),
     'customer.en': () => import('./customer.en'),
     'customer.tr': () => import('./customer.tr'),
+    'customer.es': () => import('./customer.es'),
 };
