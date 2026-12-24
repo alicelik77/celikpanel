@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.8.md)
 
+> **Yayımlandı:** 2026-12-24 (UTC): sürüm commit'i `d7502e189`, GitHub ön sürümü 07:28:42Z, indirme sitesi yaklaşık 07:38Z (herkese açık denetim 27/27).
+
 **Posta sağlığı artık sunucunuzun posta gönderdiği her adresi denetler;** IPv4
 ve IPv6'ya ayrı ayrı bakar. Posta sunucusunun eksik IPv6 kaydını panel kendisi
 ekler. Müşteriler ve bayiler için altı hazır plan baştan gelir. Postalarınızın
