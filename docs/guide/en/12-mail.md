@@ -38,7 +38,7 @@ On **Settings**, the **Catch-all address** delivers mail sent to any unknown nam
 
 ## Out-of-office reply {#autoreply}
 
-Open the mailbox's **Out-of-office reply**, tick **Send an automatic reply**, write the **Subject** and **Message**, optionally a **First day** and **Last day**, and press **Save reply**. The mail server sends the reply itself, to each sender at most once in the number of days you set, and never to mailing lists.
+Open the mailbox's **Out-of-office reply**, tick **Automatic reply on**, write the **Subject** and **Message**, optionally a **First day** and **Last day**, and press **Save**. The mail server sends the reply itself, to each sender at most once in the number of days you set, and never to mailing lists.
 
 ## Webmail {#webmail}
 
@@ -82,7 +82,7 @@ When your mail is still at another provider, this server can copy the messages o
 
 1. On **Accounts**, press **Copy mail from another server…**.
 2. Type the **Old provider's mail server name**, as its mail settings name it, for example `imap.example.com`, and press **Next**. Port 993 is used.
-3. Each mailbox of the domain has a line. Type the **Password at the old server**. **Add a mailbox** adds an address that does not exist here yet; **Paste lines** takes many at once, one `address password` per line, and does not keep the pasted text.
+3. Each mailbox of the domain has a line. Type the **Password at the old server**. **Add a mailbox** adds an address that does not exist here yet; **Paste lines** takes many at once, one **address password** per line, and does not keep the pasted text.
 4. Press **Check**. Each line says whether the old server accepted the sign-in, how many folders and messages it has, and whether they fit in the mailbox here. Mail that reached a mailbox here another way (not copied by this tool) is not recognised and can appear twice.
 5. The window names the mailboxes it creates here first, with the same password. Read **Before you start**, then press **Start copying**.
 

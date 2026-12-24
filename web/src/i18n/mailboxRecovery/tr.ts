@@ -67,5 +67,5 @@ export const trMailboxRecovery: Record<MailboxRecoveryKey, string> = {
     'err.mailbox_recovery_login_disabled': 'Bu posta kutusu şu anda oturum açamıyor (askıda ya da kapatılmış), bu yüzden parolası değiştirilmedi. Hizmet sağlayıcınıza başvurun.',
     'err.mailbox_recovery_result_unknown': 'Yeni parolanın kaydedilip kaydedilmediği bilinmiyor: sunucu zamanında yanıt vermedi. Yeni parolayla girmeyi deneyin; olmazsa yeni bağlantı isteyin.',
     'err.mailbox_recovery_busy': 'Sunucuda başka bir posta değişikliği sürüyor; parola değiştirilmedi, bağlantı hâlâ geçerli. Bir dakika sonra yeniden deneyin.',
-    'err.mailbox_recovery_mail_not_sent': 'Kurtarma adresi kaydedildi, ancak sunucunun posta sistemi onay iletisini kabul etmedi; ileti gönderilmedi. Birkaç dakika sonra yeniden gönderin; sürerse yönetici posta hizmetini denetler.',
+    'err.mailbox_recovery_mail_not_sent': 'Kurtarma adresi kaydedildi, ancak sunucunun posta sistemi onay iletisini kabul etmedi; ileti gönderilmedi. Birkaç dakika sonra “Onayı yeniden gönder”e basın; sürerse yönetici posta hizmetini denetler.',
 };

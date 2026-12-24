@@ -69,7 +69,7 @@ export const enComponentsScreens = {
     'services.cat.system': 'System',
     'services.cat.devtools': 'Developer tools (administrator only)',
     'services.installTitle': 'Install {name}',
-    'services.phpVersionNote': 'The default PHP version for this distribution is installed. Extra versions are managed per site under runtimes.',
+    'services.phpVersionNote': 'The default PHP version for this distribution is installed. Further versions are installed from “Versions” on PHP’s row; each site picks its own.',
     'services.expandAll': 'Expand all',
     'services.collapseAll': 'Collapse all',
     'services.search': 'Search services…',

@@ -135,7 +135,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
                 'Eşlenmiş modda adlardan biri bu makinenin, diğeri eş makinenin IP adresine çözülmelidir. İki ad da aynı IP’yi gösterirse yedeklilik yoktur.',
                 'İki panelde de aynı ad sunucusu çiftini kullanın. Sihirbaz bu makinenin adını ve eş sunucunun adını genel DNS’ten algıladığında forma yerleştirir; son adımda adları ve topolojiyi tek işlemle kaydeder.',
 				'Ad sunucusu adlarının sahibi olan üst domain’de iki eşleşmeyi de yapın: yetkili zone’da A/AAAA, kayıtçıda child nameserver/glue. Barındırılan müşteri alan adı yalnız “ad sunucularını değiştir” ekranında bu çifti seçer; kendi altında child nameserver oluşturmaz.',
-                'İki makinede de Eşlenmiş düğüm modunu kaydedin. Böylece Frankfurt’ta oluşturulan zone Boston’a, Boston’da oluşturulan zone Frankfurt’a kopyalanabilir.',
+                'İki makinede de Eşlenmiş düğüm modunu kaydedin. Böylece bir sunucuda oluşturulan zone ötekine, ötekinde oluşturulan da buraya kopyalanabilir.',
 				'Paneller hesap veya API anahtarı paylaşmaz; PowerDNS normalde NOTIFY için UDP 53, zone aktarımı (AXFR) için TCP 53 kullanır. İki protokol de iki yönde açık olmalıdır.',
             ],
             troubleshoot: [
@@ -151,7 +151,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
                 'In paired mode, one name must resolve to this machine and the other to the peer machine. If both names show one IP, there is no redundancy.',
                 'Use the same nameserver pair on both panels. When public DNS identifies this machine and its peer, the wizard stages that assignment and the final action saves the names and topology together.',
 				'Configure both mappings under the parent domain that owns the names: A/AAAA in its authoritative zone and child-nameserver/glue at its registrar. A hosted customer domain only selects this pair under “change nameservers”; it does not create child nameservers of its own.',
-                'Save Paired node mode on both machines. Zones created in Frankfurt can then be copied to Boston, and zones created in Boston can be copied to Frankfurt.',
+                'Save Paired node mode on both machines. Zones created on one server can then be copied to the other, and the other way round.',
 				'The panels do not share accounts or API keys. PowerDNS normally uses UDP 53 for NOTIFY and TCP 53 for zone transfer (AXFR), so both protocols must be open in both directions.',
             ],
             troubleshoot: [
@@ -760,7 +760,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
             tips: [
                 'Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini içeri alın. Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi 127.0.0.1:6379 adresinden ulaşır.',
                 'Redis zaten kuruluysa Valkey satırı "Redis ile çakışıyor" der; geçiş yapmak isterseniz önce Redis\'i kaldırın. Bu bir ekleme değil, bir değiştirmedir.',
-                'Yalnız sunucunun kendisinden erişilir; açık portlar ekranında 6379 görünmemesi doğrudur. Kimlik doğrulamasız bir önbelleği internete açmak, bulunup boşaltılmasının en kısa yoludur.',
+                'Yalnız sunucunun kendisinden erişilir; açık portlar ekranında onun portunun görünmemesi doğrudur. Kimlik doğrulamasız bir önbelleği internete açmak, bulunup boşaltılmasının en kısa yoludur.',
                 'Önbellekteki veri kalıcı değildir: yeniden başlatmak onu boşaltabilir. Bu bir kayıp değildir — uygulama veriyi gerektiğinde yeniden üretir.',
                 'Bir şey ters gittiğinde ilk bakılacak yer bu sayfadaki günlüktür; son birkaç satır sorunu genelde adıyla söyler.',
             ],

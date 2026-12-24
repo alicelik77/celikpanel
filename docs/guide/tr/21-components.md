@@ -32,7 +32,7 @@ Kaldırılan bileşeni ya da sürümü sunan planlar ve hesaplar o kaydı kaybed
 
 ## Sürümler {#versions}
 
-PHP ve Node.js'in birkaç sürümü yan yana durur; her site kendi sürümünü seçer. Satırdaki **Sürümler** ile **Sürüm kur** ya da **Sürümü kaldır**. phpMyAdmin gibi araçlar bir sürümde çalışıyorsa panel önce onları taşımayı önerir.
+PHP ve Node.js'in birkaç sürümü yan yana durur; her site kendi sürümünü seçer. Satırdaki **Sürümler** altında kurmak için bir sürümü, birini kaldırmak için **Sürümü kaldır** düğmesini seçin. phpMyAdmin gibi araçlar bir sürümde çalışıyorsa panel önce onları taşımayı önerir.
 
 Sistemin sunmadığı PHP ya da PostgreSQL sürümleri için üreticinin deposu, yalnız o bileşene sınırlı olarak **Sınırlama ve güncellemeleriyle aç** ile eklenebilir. Sonradan kapatmak hiçbir şeyi kaldırmaz.
 
@@ -49,12 +49,12 @@ Ayrı bir geliştirici araç kutusu henüz yok; geliştiriciler PHP ve Node.js s
 
 **İleti içinde arama** açıkken posta sunucusu her iletinin metninin dizinini tutar; böylece büyük bir posta kutusunda arama her posta programında ve web postasında hemen yanıt verir. Yeni bir sunucu bunu posta kurulumuyla birlikte alır. Postası zaten olan bir sunucuda **Bileşenler**'den posta sunucusunun sayfasını açın ve **İleti içinde arama** bölümünde **Aç**'a basın. Bir güncelleme bunu asla kendiliğinden açmaz.
 
-Açma iki bölümde olur: önce dizin kurulur, sonra arama açılır. Panel önce posta sunucusunun arama ayarlarını kapalı biçimiyle yazar, sonra eksikse dizinin paketini kurar. Paketin kurulması posta sunucusunu yeniden başlatabilir: posta programlarının bağlantısı bir an kopar ve kendiliğinden yeniden bağlanır. Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin `Hazırlanıyor: 12 / 40 posta kutusu`. Bu sırada aramalar eskisi gibi çalışır: iletileri okur. Bütün posta kutuları bitince panel ayarları açar; posta sunucusu onları denetler ve yeniden yükler. Posta sunucusu kabul etmezse ayarlar kapalı kalır, posta eskisi gibi çalışır ve bölüm nedenini söyler. **Durdur** hazırlığı bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da.
+Açma iki bölümde olur: önce dizin kurulur, sonra arama açılır. Panel önce posta sunucusunun arama ayarlarını kapalı biçimiyle yazar, sonra eksikse dizinin paketini kurar. Paketin kurulması posta sunucusunu yeniden başlatabilir: posta programlarının bağlantısı bir an kopar ve kendiliğinden yeniden bağlanır. Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin **Hazırlanıyor: 12 / 40 posta kutusu**. Bu sırada aramalar eskisi gibi çalışır: iletileri okur. Bütün posta kutuları bitince panel ayarları açar; posta sunucusu onları denetler ve yeniden yükler. Posta sunucusu kabul etmezse ayarlar kapalı kalır, posta eskisi gibi çalışır ve bölüm nedenini söyler. **Durdur** hazırlığı bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da.
 
 Açıldıktan sonra:
 
 - Posta sunucusu üzerinden kaydedilen posta (örneğin Gönderilenler'e) hemen dizine eklenir. Posta sunucusunun teslim ettiği posta ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan her kopyalamadan sonra yeniden bakılır.
-- Bir posta kutusunun dizinini iki dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir kopyalamadan hemen sonra), dizinleme sürerken posta programında "biraz sonra yeniden deneyin" yanıtı alır; biraz sonra yeniden denemek işe yarar.
+- Bir posta kutusunun dizinini iki dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir kopyalamadan hemen sonra), dizinleme sürerken posta programında sonuç vermez; biraz sonra yeniden denemek işe yarar.
 - Bütün sözcükler ve başları bulunur, bir sözcüğün başka biçimleri de bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de: ödeme, ödemeler'i de bulur). Bir sözcüğün ortasından bir parça, örneğin bir sipariş numarasının bir kısmı, bulunmaz.
 - Bir iletinin metninin ilk 512 KB'ı dizine eklenir (uzun bir kitap kadar); daha uzun bir iletinin geri kalanı eklenmez, kutunun öteki iletileri eklenir. Ekler okunmaz.
 - Dizine eklenemeyen bir posta kutusu bölümde sayılır ve bir sonraki günlük bakışta yeniden denenir.

@@ -38,7 +38,7 @@ Yönlendirilen adres aynı zamanda bir posta kutusuysa **Posta kutusunda da kals
 
 ## Otomatik yanıt {#autoreply}
 
-Posta kutusunun otomatik yanıt düğmesini açın, **Otomatik yanıt gönder** kutusunu işaretleyin, **Konu** ve **İleti** yazın; isterseniz **İlk gün** ve **Son gün** seçin ve **Yanıtı kaydet** düğmesine basın. Yanıtı posta sunucusu kendisi gönderir; aynı gönderene belirlediğiniz gün sayısında en çok bir kez yanıt gider, posta listelerine hiç gitmez.
+Posta kutusunun otomatik yanıt düğmesini açın, **Otomatik yanıt açık** kutusunu işaretleyin, **Konu** ve **İleti** yazın; isterseniz **İlk gün** ve **Son gün** seçin ve **Kaydet** düğmesine basın. Yanıtı posta sunucusu kendisi gönderir; aynı gönderene belirlediğiniz gün sayısında en çok bir kez yanıt gider, posta listelerine hiç gitmez.
 
 ## Web postası {#webmail}
 
@@ -82,7 +82,7 @@ Postanız hâlâ başka bir sağlayıcıdaysa bu sunucu, oradaki her posta kutus
 
 1. **Hesaplar** sekmesinde **Postayı başka sunucudan kopyala…** düğmesine basın.
 2. **Eski sağlayıcının posta sunucusu adı** alanına, sağlayıcının posta ayarlarında yazdığı adı yazın, örneğin `imap.example.com`, sonra **İleri** düğmesine basın. 993 numaralı port kullanılır.
-3. Alan adının her posta kutusu için bir satır vardır. **Eski sunucudaki parola** alanını doldurun. **Posta kutusu ekle**, burada henüz olmayan bir adres ekler; **Satırları yapıştır** her satırda bir `adres parola` olmak üzere birçoğunu birden alır ve yapıştırılan metni saklamaz.
+3. Alan adının her posta kutusu için bir satır vardır. **Eski sunucudaki parola** alanını doldurun. **Posta kutusu ekle**, burada henüz olmayan bir adres ekler; **Satırları yapıştır** her satırda bir **adres parola** olmak üzere birçoğunu birden alır ve yapıştırılan metni saklamaz.
 4. **Denetle** düğmesine basın. Her satır, eski sunucunun girişi kabul edip etmediğini, kaç klasör ve ileti bulunduğunu ve bunların buradaki posta kutusuna sığıp sığmadığını söyler. Buradaki bir posta kutusuna başka bir yolla gelmiş (bu araçla kopyalanmamış) posta tanınmaz ve iki kez görünebilir.
 5. Pencere, burada önce oluşturacağı posta kutularını adlarıyla gösterir; bunlar aynı parolayla oluşturulur. **Başlamadan önce** kısmını okuyun, sonra **Kopyalamayı başlat** düğmesine basın.
 

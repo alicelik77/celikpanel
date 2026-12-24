@@ -190,7 +190,7 @@ export const trDnsCertificatesScreens: Record<DnsCertificatesScreenKey, string> 
     'dns.requestedByPeer': 'Diğer sunucu DNS bağlantısı üzerinden istedi',
     'dns.checking': 'DNS denetleniyor…',
 	'dns.statusUnavailable': 'DNS sunucusu durumu denetlenemedi. Bu denetim başarılı olana kadar kayıtlar yayımlanmış gibi gösterilmeyecek.',
-    'dns.teamServerStatusUnavailable': 'Sunucu genelindeki DNS servis durumu ekip üyelerine kapalıdır. Aşağıdaki alan adı bölgesi, kayıtlar ve DNSSEC durumu kiracı kapsamlı uçlardan gelir.',
+    'dns.teamServerStatusUnavailable': 'Sunucu genelindeki DNS servis durumu ekip üyelerine kapalıdır. Aşağıdaki alan adı bölgesi, kayıtlar ve DNSSEC durumu yalnız bu hesabın görebildiklerini gösterir.',
     'dns.noRecords': 'Henüz kayıt yok',
     'ssl.secureMail': 'Maili bu sertifikayla koru',
     'ssl.secureMailHint': 'Sertifika {name} adını kapsıyor; posta (IMAP, POP3, SMTP) bu ada bu sertifikayla yanıt verir. Posta programlarına söylenen ad değişmez.',

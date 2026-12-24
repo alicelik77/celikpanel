@@ -32,7 +32,7 @@ Plans and accounts that offered the removed component or version lose that entry
 
 ## Versions {#versions}
 
-PHP and Node.js keep several versions side by side; each site picks its own. Use **Versions** on the row to **Install version** or **Remove version**. If tools such as phpMyAdmin run on a version, the panel offers to move them first.
+PHP and Node.js keep several versions side by side; each site picks its own. Under **Versions** on the row, choose a version to install it, or **Remove version** to remove one. If tools such as phpMyAdmin run on a version, the panel offers to move them first.
 
 For PHP or PostgreSQL versions the system does not ship, the vendor's repository can be added for that component alone with **Enable with its confinement and updates**. Turning it off later removes nothing.
 
@@ -49,12 +49,12 @@ There is no separate developer toolbox yet; developers use the PHP and Node.js v
 
 With **Search inside messages** on, the mail server keeps an index of the text of every message, so a search in a large mailbox answers at once in every mail program and in webmail. A new server gets it with its mail setup. On a server that already had mail, open the mail server's page from **Components** and press **Turn on** in **Search inside messages**. An update never turns it on by itself.
 
-Turning on happens in two parts: the index is built first, then it is switched on. The panel first writes the mail server's search settings in their off form, then installs the index's package if it is missing. Installing the package can restart the mail server: mail programs are disconnected for a moment and connect again by themselves. The mail already in the mailboxes is then indexed in the background, one mailbox at a time, at the lowest priority; the part shows how far it is, for example `Being prepared: 12 / 40 mailboxes`. Meanwhile searches work as before: they read the messages. When every mailbox is done, the panel switches the settings on, checked by the mail server and reloaded; if the mail server refuses them, they stay off, mail works as before and the part says why. **Stop** makes the preparation wait and **Continue** goes on from there, also after a restart.
+Turning on happens in two parts: the index is built first, then it is switched on. The panel first writes the mail server's search settings in their off form, then installs the index's package if it is missing. Installing the package can restart the mail server: mail programs are disconnected for a moment and connect again by themselves. The mail already in the mailboxes is then indexed in the background, one mailbox at a time, at the lowest priority; the part shows how far it is, for example **Being prepared: 12 / 40 mailboxes**. Meanwhile searches work as before: they read the messages. When every mailbox is done, the panel switches the settings on, checked by the mail server and reloaded; if the mail server refuses them, they stay off, mail works as before and the part says why. **Stop** makes the preparation wait and **Continue** goes on from there, also after a restart.
 
 After it is on:
 
 - Mail saved through the mail server (for example to Sent) is indexed at once. Mail the mail server delivers is indexed at its first search, and every mailbox is looked at again once a day and after every copy from another server.
-- A search that has to wait more than two minutes for a mailbox's index (for example right after a large copy) is answered "try again shortly" in the mail program while the indexing goes on; trying again a little later works.
+- A search that has to wait more than two minutes for a mailbox's index (for example right after a large copy) fails in the mail program while the indexing goes on; trying again a little later works.
 - Whole words and their beginnings are found, and other forms of a word too (English by default, Turkish too where the system has its language data: payment also finds payments). A piece from the middle of a word, such as part of an order number, is not found.
 - The first 512 KB of a message's text is indexed (about the length of a long book); the rest of a longer message is not, the mailbox's other messages are. Attachments are not read.
 - A mailbox that could not be indexed is counted in the part and tried again at the next daily look.

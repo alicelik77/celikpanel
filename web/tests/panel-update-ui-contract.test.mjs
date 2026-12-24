@@ -341,10 +341,10 @@ test('update copy is localized and update components contain no visible Turkish 
     assert.match(tracker, /useI18n\(\)/);
 });
 
-test('navigation lock copy describes the same bounded watchdog policy: two minutes, or the restart up to six', () => {
-    // set17b F1: the restart keeps the lock until the panel answers again, at most 6 minutes from the start.
-    assert.ok(en.includes('It unlocks by itself after two minutes; if the panel is still restarting then, once it answers again, at the latest six minutes after the start. Tracking continues.'));
-    assert.ok(tr.includes('İki dakika sonra kendiliğinden açılır; panel o sırada hâlâ yeniden başlıyorsa yeniden yanıt verdiğinde, en geç başlangıçtan altı dakika sonra açılır.'));
+test('navigation lock copy describes the same bounded watchdog policy: two minutes, or a running update up to six', () => {
+    // Owner report 24 Dec 2026: a running update keeps the lock until it ends, at most 6 minutes from the start.
+    assert.ok(en.includes('It unlocks by itself after two minutes; while the update is known to be running it stays locked until the update ends, at the latest six minutes after the start. Tracking continues.'));
+    assert.ok(tr.includes('İki dakika sonra kendiliğinden açılır; güncellemenin sürdüğü biliniyorsa güncelleme bitince, en geç başlangıçtan altı dakika sonra açılır.'));
     assert.match(watchdog, /const SYSTEM_UPDATE_RESTART_NAVIGATION_LIMIT_MS = 6 \* 60_000/);
     assert.match(watchdog, /const SYSTEM_UPDATE_BLOCKING_DEADLINE_MS = 2 \* 60_000/);
 });

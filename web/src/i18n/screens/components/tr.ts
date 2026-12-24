@@ -60,7 +60,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.cat.system': 'Sistem',
     'services.cat.devtools': 'Geliştirici araçları (yalnız yönetici)',
     'services.installTitle': '{name} kur',
-    'services.phpVersionNote': 'Dağıtımın varsayılan PHP sürümü kurulur. Ek sürümler site başına çalışma zamanlarından yönetilir.',
+    'services.phpVersionNote': 'Dağıtımın varsayılan PHP sürümü kurulur. Başka sürümler PHP satırındaki “Sürümler” ile kurulur; her site kendi sürümünü seçer.',
     'services.expandAll': 'Tümünü aç',
     'services.collapseAll': 'Tümünü kapat',
     'services.search': 'Servis ara…',

@@ -322,7 +322,7 @@ export const en = {
     'panelUpdate.steps.repeated': 'One step was repeated automatically; nothing needs to be done.',
     // --- end of the update steps block ---
     'panelUpdate.canonicalChecking': 'Checking unfinished updates...',
-    'panelUpdate.interactionLocked': 'Navigation is temporarily locked while this update is checked. It unlocks by itself after two minutes; if the panel is still restarting then, once it answers again, at the latest six minutes after the start. Tracking continues.',
+    'panelUpdate.interactionLocked': 'Navigation is temporarily locked while this update is checked. It unlocks by itself after two minutes; while the update is known to be running it stays locked until the update ends, at the latest six minutes after the start. Tracking continues.',
     'panelUpdate.ambiguous': 'The start response is uncertain. This request will not be repeated; its exact server status will be tracked.',
     'panelUpdate.outcome.rolledBackTitle': 'Update not completed; previous version restored',
     'panelUpdate.outcome.rolledBack': 'The update to {target} did not complete. The server was returned to {previous} automatically and is running it now. Panel data comes back from the copy taken before the update, so panel changes made after the update started are not kept.',

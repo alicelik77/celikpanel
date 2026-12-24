@@ -83,7 +83,7 @@ export const enSitesScreens = {
     'domains.infrastructure.what': 'Server setup created this zone for the servers’ own names: the panel addresses, the mail hosts and the nameservers. It is served by this server and copied to the secondary by zone transfer, with or without CelikPanel on either side. It has no website, mailboxes or files until you add a site for this name in Domains.',
     'domains.infrastructure.managed': 'Records marked “Managed by server setup” are kept by setup and cannot be changed or removed here. To change one, extend the server setup: the review shows the change before anything is applied.',
     'domains.infrastructure.yours': 'Every other record is yours: add, change or remove it as for any domain. Setup never overwrites a record you changed; its next review reports the difference instead.',
-    'domains.infrastructure.peer': 'Records marked “Requested by the other server” were asked for by your second server over the DNS connection. You can change or remove them; the other server never overwrites your change, it reports it instead.',
+    'domains.infrastructure.peer': 'Records marked “Requested by the other server over the DNS connection” were asked for by your second server. You can change or remove them; the other server never overwrites your change, it reports it instead.',
     'domains.infrastructure.openSetup': 'Open server setup',
     'domains.infrastructure.back': 'Back to Domains',
     'domains.infrastructure.site': 'A website now uses this name too. Its DNS records are the same zone and are also shown on the website’s page; removing the website keeps this zone.',

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test, { after } from 'node:test';
-import { compare, countForms, gaps, glossary, guideSentences, out, panelSentences, problemsOf, take, tidy } from '../scripts/translations.mjs';
+import { compare, countForms, fix, gaps, glossary, guideSentences, out, panelSentences, problemsOf, take, tidy } from '../scripts/translations.mjs';
 import { guideLocales, readGuide } from '../scripts/build-guide.mjs';
 
 // The translators' script, the whole way round: an invented language ("qx": every
@@ -70,6 +70,39 @@ test('the panel and the guide go out and come back, every sentence', async () =>
     }
     assert.match(readFileSync(join(at, 'docs/guide/qx/02-reading-states.md'), 'utf8'), /\*\*» Retry\*\*/);
     assert.equal((await compare('qx', guideSentences(at), at)).asks.length, 0);
+    // A sentence that was taken in is corrected by its number or its key, with the same checks.
+    const correct = async (...list) => {
+        writeFileSync(file('corrections.txt'), list.join('\r\n'));
+        return fix('qx', file('corrections.txt'), { at, work });
+    };
+    const screensNow = () => readFileSync(join(at, 'web/src/i18n/more/qx/shell.ts'), 'utf8');
+    const chapter = () => readFileSync(join(at, 'docs/guide/qx/02-reading-states.md'), 'utf8');
+    const before = [screensNow(), chapter()];
+    const portions = () => JSON.parse(readFileSync(file('portions.json'), 'utf8'));
+    const numberOf = (address) => Object.keys(portions().taken).find((n) => portions().taken[n] === address);
+    const retry = sentences.find(({ key }) => key === 'common.retry');
+    const line = guideSentences(at).find(({ catalogue, en }) => catalogue === '02-reading-states.md' && en.includes('**Retry**'));
+    const place = `${line.catalogue}:${Number(line.key) + 1}`;
+    const refused = await correct('lang.label\t»» Language', 'no.such.key\tx', '999999\tx', 'lang.label\tx', `${place}\t»» ${line.en}`, 'only words');
+    assert.equal(refused.problems.length, 5, refused.problems.join('\n'));
+    for (const [i, said] of [/no sentence no\.such\.key/, /999999 is not found; give its key/, /lang\.label: is there twice/, /\*\*Retry\*\* is on the screen as » Retry/, /no number, tab/].entries()) assert.match(refused.problems[i], said);
+    assert.deepEqual([screensNow(), chapter()], before, 'a refused file writes nothing');
+    // Numbers are kept when a portion is taken; without them the answer as it was given names the sentence.
+    const label = numberOf('shell//lang.label');
+    assert.equal((await correct(`${label}\t»» Language`)).fixed, 1);
+    assert.match(screensNow(), /'lang\.label': '»» Language'/);
+    writeFileSync(file('portions.json'), JSON.stringify({ ...portions(), taken: undefined }));
+    assert.match((await correct(`${label}\t» Language`)).problems[0], /give its key/, 'its text is no longer the answer that was given');
+    const long = sentences.find(({ file: kind, en }) => kind === 'shell' && en.length > 80 && !/[{*\n]/.test(en));
+    const given = made.map(({ name }) => readFileSync(file(`${name}.txt`), 'utf8').split('\r\n').find((row) => row.split('\t')[1] === `» ${long.en}`)).find(Boolean).split('\t')[0];
+    assert.equal((await correct(`${given}\t»» ${long.en}`)).fixed, 1);
+    assert.equal(numberOf(`shell//${long.key}`), given);
+    // A button's new name and the guide's line that quotes it go in together.
+    const both = await correct(`${retry.catalogue}/common.retry\t»» Retry`, `${place}\t${`» ${line.en}`.replaceAll('**Retry**', '**»» Retry**')}`, 'lang.label\t» Language');
+    assert.deepEqual([both.problems, both.fixed, both.guide], [undefined, 3, true]);
+    assert.match(chapter(), /\*\*»» Retry\*\*/);
+    assert.deepEqual(await gaps('qx', { at, sentences }), []);
+
     // (The check asks the list of languages, so the invented one takes Spanish's place.)
     renameSync(join(at, 'docs/guide/qx'), join(at, 'docs/guide/es'));
     assert.deepEqual(guideLocales(join(at, 'docs/guide')), ['en', 'tr', 'es']);
@@ -84,6 +117,8 @@ test('the panel and the guide go out and come back, every sentence', async () =>
     assert.deepEqual(await gaps('qx', { at }), ['shell//lang.label (its English changed)']);
     await tidy('qx', { at });
     assert.match(readFileSync(join(at, 'web/src/i18n/more/qx/shell.ts'), 'utf8'), /'lang\.label': '» Language'/);
+    writeFileSync(file('corrections.txt'), 'lang.label\t» x');
+    assert.match((await fix('qx', file('corrections.txt'), { at, work })).problems[0], /its English changed; it comes with out/);
     const again = await out('qx', { at, work });
     assert.deepEqual(again.made.map(({ lines }) => lines), [1]);
     assert.equal((await answer(again.made[0].name)).left, 0);
@@ -111,6 +146,10 @@ test('a wrong translation is refused, and told why', () => {
     ]) assert.match(said(en, translation), problem);
     assert.equal(said('Up to 1,234 files of 1.5 GB', 'Hasta 1.234 archivos de 1,5 GB'), '', 'a number may be written the language’s way');
     assert.equal(said('Two of 5 sites', 'Dos de cinco sitios', 'es', true), '', 'ok accepts a number written as a word');
+    // The root of a site or a zone is not the account.
+    assert.equal(said('Document root', 'Carpeta pública'), '');
+    assert.equal(said('@ for root', '@ para el dominio mismo'), '');
+    assert.match(said('The document root is not owned by root', 'La carpeta pública no pertenece al administrador'), /names that stay as they are: root/);
     assert.match(said('Your password', 'dein Passwort', 'de'), /"dein"/);
 });
 
