@@ -2,7 +2,7 @@ import { PanelAddressHint } from './PanelAddressHint';
 import { BrandMark } from './BrandMark';
 import { lazy, Suspense, useState, useEffect, useSyncExternalStore } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { api, type CurrentUser, type DemoAccount } from '../lib/api';
+import { api, type CurrentUser, type DemoAccount, type SigninPause, type SigninPausedError } from '../lib/api';
 import { useI18n } from '../i18n';
 import { useAccessGuidance } from '../lib/accessGuidance';
 import { signinRefusal, subscribeSigninRefusal } from '../auth/signinRefusal';
@@ -15,6 +15,9 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 // (accountAccess), so the boot path carries only the link's label.
 // "Parolamı unuttum" açıldığında getirilir; açılış yolunda yalnız etiketi var.
 const ForgotPassword = lazy(() => import('./ForgotPassword').then((module) => ({ default: module.ForgotPassword })));
+
+// Why the panel did not check a sign-in and when to try again, fetched when it happens.
+const SigninPaused = lazy(() => import('./SigninPaused').then((module) => ({ default: module.SigninPaused })));
 
 // The demo accounts (a server started with --demo only) in their own chunk,
 // fetched only when there is one to show (alpha.134: off the boot path).
@@ -51,6 +54,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
+    const [pause, setPause] = useState<SigninPause | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [pendingToken, setPendingToken] = useState('');
     const [totpCode, setTotpCode] = useState('');
@@ -72,11 +76,13 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
         setUsername(acc.username);
         setPassword(acc.password);
         setError('');
+        setPause(null);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+        setPause(null);
         setSubmitting(true);
         try {
             const res = await api.login(username, password);
@@ -88,6 +94,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
             onSuccess(res);
         } catch (err) {
             const code = (err as Error).message;
+            setPause((err as Partial<SigninPausedError>).pause ?? null);
             setError(
                 code === 'invalid_credentials'
                     ? t('login.invalid')
@@ -102,19 +109,43 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
     const handleTotp = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+        setPause(null);
         setSubmitting(true);
         try {
             const user = await api.loginTOTP(pendingToken, useRecovery ? recoveryCode.trim() : totpCode.trim(), useRecovery);
             onSuccess(user);
         } catch (err) {
             const code = (err as Error).message;
+            setPause((err as Partial<SigninPausedError>).pause ?? null);
             setError(code === 'invalid_code' ? t('login.invalidCode') : code === 'too_many' ? t('login.tooMany') : t('login.failed'));
             setSubmitting(false);
         }
     };
 
+    const openForgot = () => {
+        setError('');
+        setPause(null);
+        setPendingToken('');
+        setForgot(true);
+    };
+
+    const errorLine = error && (
+        <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+            {error}
+        </p>
+    );
+    const problem = pause && screensReady ? (
+        <Suspense fallback={errorLine}>
+            <SigninPaused pause={pause} onReset={openForgot} onBack={pendingToken ? () => {
+                setError('');
+                setPause(null);
+                setPendingToken('');
+            } : undefined} />
+        </Suspense>
+    ) : errorLine;
+
     return (
-        <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 text-fg">
+        <div className={`relative flex min-h-screen items-center justify-center bg-bg px-4 text-fg ${pause ? 'py-16' : ''}`}>
             <div className="absolute right-4 top-4 flex items-center gap-2">
                 <LanguageSwitcher />
                 <SkinSwitcher />
@@ -183,6 +214,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
                                 onClick={() => {
                                     setUseRecovery((current) => !current);
                                     setError('');
+                                    setPause(null);
                                 }}
                                 className="mt-2 text-xs text-primary hover:underline"
                             >
@@ -190,11 +222,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
                             </button>
                         </div>
 
-                        {error && (
-                            <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                                {error}
-                            </p>
-                        )}
+                        {problem}
 
                         <button
                             type="submit"
@@ -260,11 +288,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
                         </div>
                     </div>
 
-                    {error && (
-                        <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                            {error}
-                        </p>
-                    )}
+                    {problem}
 
                     <button
                         type="submit"
@@ -275,10 +299,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
                     </button>
                     <button
                         type="button"
-                        onClick={() => {
-                            setError('');
-                            setForgot(true);
-                        }}
+                        onClick={openForgot}
                         className="block w-full text-center text-sm font-medium text-primary hover:underline"
                         data-forgot-open=""
                     >

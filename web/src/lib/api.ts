@@ -208,6 +208,32 @@ export class ApiResponseError extends Error {
     }
 }
 
+/** A sign-in the panel did not check: why, and until when (components/SigninPaused.tsx). */
+export interface SigninPause {
+    code: 'SIGNIN_BRAKED' | 'SIGNIN_ADDRESS_LIMIT' | 'SIGNIN_BUSY';
+    until: number;
+}
+
+export class SigninPausedError extends Error {
+    constructor(readonly pause: SigninPause) {
+        super('too_many');
+    }
+}
+
+async function notTried(res: Response): Promise<Error> {
+    let code: unknown;
+    try {
+        code = ((await res.json()) as { code?: unknown } | null)?.code;
+    } catch {
+        code = undefined; // not the panel's own answer: the general words
+    }
+    const seconds = Number(res.headers.get('Retry-After'));
+    if ((code === 'SIGNIN_BRAKED' || code === 'SIGNIN_ADDRESS_LIMIT' || code === 'SIGNIN_BUSY') && seconds > 0) {
+        return new SigninPausedError({ code, until: Date.now() + seconds * 1000 });
+    }
+    return new Error(res.status === 429 ? 'too_many' : 'login_failed');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -521,9 +547,7 @@ class API {
             body: JSON.stringify({ username, password }),
         });
         if (!res.ok) {
-            if (res.status === 401) throw new Error('invalid_credentials');
-            if (res.status === 429) throw new Error('too_many');
-            throw new Error('login_failed');
+            throw res.status === 401 ? new Error('invalid_credentials') : await notTried(res);
         }
         const payload: unknown = await res.json();
         if (
@@ -549,9 +573,7 @@ class API {
                 : { pending_token: pendingToken, code }),
         });
         if (!res.ok) {
-            if (res.status === 401) throw new Error('invalid_code');
-            if (res.status === 429) throw new Error('too_many');
-            throw new Error('login_failed');
+            throw res.status === 401 ? new Error('invalid_code') : await notTried(res);
         }
         return parseCurrentUser(await res.json());
     }

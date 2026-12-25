@@ -205,6 +205,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.account.password_reset.requested': 'parola sıfırlama bağlantısı istedi',
     'dashboard.audit.action.app.install': '{target} uygulamasını kurdu',
     'dashboard.audit.action.auth.login': 'oturum açtı',
+    'dashboard.audit.action.auth.login.braked': 'için giriş, 10 hatalı denemeden sonra 15 dakika duraklatıldı',
     'dashboard.audit.action.auth.login.2fa': 'iki faktörlü doğrulamayla oturum açtı',
     'dashboard.audit.action.auth.login.2fa.recovery': 'iki faktörlü kurtarma koduyla oturum açtı',
     'dashboard.audit.action.auth.login.address_refused': 'listede olmayan bir adresten yönetici girişi reddedildi',

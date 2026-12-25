@@ -44,7 +44,13 @@ func (l *rateLimiter) reset() {
 // limit. Timestamps older than the window are pruned on each call.
 // allow, key için bir deneme kaydeder ve limitin içinde olup olmadığını
 // bildirir. Pencereden eski zaman damgaları her çağrıda budanır.
-func (l *rateLimiter) allow(key string) bool {
+func (l *rateLimiter) allow(key string) bool { return l.allowUpTo(0, key) }
+
+// allowUpTo is allow with a ceiling on the keys kept at once (0: none). While
+// that many keys are kept, a key that is not one of them passes uncounted; the
+// ones already counted stay counted.
+// allowUpTo, aynı anda tutulan anahtar sayısına tavan koyan allow'dur.
+func (l *rateLimiter) allowUpTo(keys int, key string) bool {
 	now := time.Now()
 	cutoff := now.Add(-l.window)
 
@@ -55,6 +61,9 @@ func (l *rateLimiter) allow(key string) bool {
 	recent := l.recentLocked(key, cutoff)
 	if len(recent) >= l.limit {
 		return false
+	}
+	if keys > 0 && len(recent) == 0 && len(l.hits) >= keys {
+		return true
 	}
 
 	l.hits[key] = append(recent, now)

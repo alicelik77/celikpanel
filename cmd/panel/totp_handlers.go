@@ -113,6 +113,14 @@ func consumePendingToken(tok string) (pendingLogin, bool) {
 	return p, true
 }
 
+// peekPendingToken reads whom a pending token is for without using it up.
+func peekPendingToken(tok string) (pendingLogin, bool) {
+	pendingMu.Lock()
+	defer pendingMu.Unlock()
+	p, ok := pendingStore[tok]
+	return p, ok && !time.Now().After(p.expires)
+}
+
 func revokePendingLogins(userID int) {
 	pendingMu.Lock()
 	defer pendingMu.Unlock()
@@ -278,19 +286,21 @@ func (p *Panel) changeTOTPStateAndRevokeSessions(
 
 // replaceSessionAfterTOTPChange rotates the authenticated browser onto the
 // new credential epoch. All old sessions were deleted by the transaction;
-// only this freshly reauthenticated browser receives a replacement.
+// only this freshly reauthenticated browser receives a replacement, and a new
+// known-browser mark, because the old one ended with the epoch.
 func (p *Panel) replaceSessionAfterTOTPChange(
-	ctx context.Context,
 	w http.ResponseWriter,
+	r *http.Request,
 	userID int,
 	authEpoch int64,
 	requireTOTP bool,
 ) error {
-	token, err := p.sessions.CreateForAuthEpoch(ctx, userID, authEpoch, requireTOTP)
+	token, err := p.sessions.CreateForAuthEpoch(r.Context(), userID, authEpoch, requireTOTP)
 	if err != nil {
 		return fmt.Errorf("replace session after TOTP state change: %w", err)
 	}
 	p.issueSessionCookie(w, token, time.Now().Add(auth.SessionDuration))
+	p.markKnownBrowser(w, r, userID, authEpoch)
 	return nil
 }
 
@@ -298,7 +308,7 @@ func (p *Panel) allowSensitiveAuthAttempt(r *http.Request, userID int, action st
 	if p.loginLimiter == nil {
 		return true
 	}
-	return p.loginLimiter.allow(fmt.Sprintf("%s:%d:%s", action, userID, clientIP(r)))
+	return p.loginLimiter.allow(fmt.Sprintf("%s:%d:%s", action, userID, signinAddressKey(r)))
 }
 
 // handleLoginTOTP completes a two-step sign-in: a valid pending token plus a
@@ -310,8 +320,8 @@ func (p *Panel) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		writeClientError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !p.loginLimiter.allow(clientIP(r)) {
-		writeClientError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+	known := p.knownBrowsers(r)
+	if len(known) == 0 && !p.allowSigninAddress(w, r, nil) {
 		return
 	}
 	var req struct {
@@ -324,6 +334,15 @@ func (p *Panel) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
+	}
+	var browser *knownBrowser
+	if len(known) > 0 {
+		if waiting, ok := peekPendingToken(req.PendingToken); ok {
+			browser = knownBrowserOf(known, waiting.userID, waiting.authEpoch)
+		}
+		if !p.allowSigninAddress(w, r, browser) {
+			return
+		}
 	}
 	pending, ok := consumePendingToken(req.PendingToken)
 	if !ok {
@@ -358,6 +377,12 @@ func (p *Panel) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		writeSignInStatusUnavailable(w)
 		return
 	}
+	// The wrong codes count with the wrong passwords (signin_brake.go).
+	try := p.takeSigninTry(w, state.username, state.authEpoch, browser)
+	if try == nil {
+		return
+	}
+	defer try.release()
 	usedRecovery := false
 	if req.RecoveryCode != "" {
 		// A recovery code is spent before the session is made: a session
@@ -373,11 +398,13 @@ func (p *Panel) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !spent {
+			p.wrongSigninTry(r, try, pending.userID, browser)
 			writeClientError(w, http.StatusUnauthorized, "invalid code")
 			return
 		}
 		usedRecovery = true
 	} else if !state.totpEnabled || !auth.ValidateTOTP(state.totpSecret, req.Code) {
+		p.wrongSigninTry(r, try, pending.userID, browser)
 		writeClientError(w, http.StatusUnauthorized, "invalid code")
 		return
 	}
@@ -392,6 +419,7 @@ func (p *Panel) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p.describeNewSession(r, token)
 	p.setSessionCookie(w, r, token, time.Now().Add(auth.SessionDuration))
+	p.markKnownBrowser(w, r, pending.userID, pending.authEpoch)
 	if usedRecovery {
 		p.auditAs(r, pending.userID, "auth.login.2fa.recovery", "", 0)
 	} else {
@@ -505,7 +533,7 @@ func (p *Panel) handle2FASetup(w http.ResponseWriter, r *http.Request, userID in
 		return
 	}
 	revokePendingLogins(userID)
-	if err := p.replaceSessionAfterTOTPChange(r.Context(), w, userID, newEpoch, false); err != nil {
+	if err := p.replaceSessionAfterTOTPChange(w, r, userID, newEpoch, false); err != nil {
 		writeServerError(w, err)
 		return
 	}
@@ -572,7 +600,7 @@ func (p *Panel) handle2FAEnable(w http.ResponseWriter, r *http.Request, userID i
 		return
 	}
 	revokePendingLogins(userID)
-	if err := p.replaceSessionAfterTOTPChange(r.Context(), w, userID, newEpoch, true); err != nil {
+	if err := p.replaceSessionAfterTOTPChange(w, r, userID, newEpoch, true); err != nil {
 		writeServerError(w, err)
 		return
 	}
@@ -638,7 +666,7 @@ func (p *Panel) handle2FADisable(w http.ResponseWriter, r *http.Request, userID 
 		return
 	}
 	revokePendingLogins(userID)
-	if err := p.replaceSessionAfterTOTPChange(r.Context(), w, userID, newEpoch, false); err != nil {
+	if err := p.replaceSessionAfterTOTPChange(w, r, userID, newEpoch, false); err != nil {
 		writeServerError(w, err)
 		return
 	}
