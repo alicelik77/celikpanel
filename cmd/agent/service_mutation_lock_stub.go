@@ -109,3 +109,7 @@ func syncDNSClusterConfigDirectory(string) error {
 func realPackageManagerMutationBusy() (bool, error) {
 	return false, nil
 }
+
+func realPackageManagerAdmissionBusy() (bool, error) {
+	return false, nil
+}

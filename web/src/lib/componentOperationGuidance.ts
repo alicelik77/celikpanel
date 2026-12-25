@@ -74,6 +74,7 @@ const phaseKeys: Record<string, TranslationKey> = {
     syncing: 'services.operation.phase.syncing',
     syncing_dns: 'services.operation.phase.syncing_dns',
     firewall_waiting: 'services.operation.phase.firewall_waiting',
+    package_manager_waiting: 'services.operation.phase.package_manager_waiting',
     panel_busy: 'services.operation.phase.panel_busy',
     panel_stayed_busy: 'services.operation.phase.panel_stayed_busy',
     // alpha.145 lab, D1: the row of a change whose end the panel is recording
@@ -98,7 +99,8 @@ export function componentOperationPhaseKey(phase: string): TranslationKey {
 
 // alpha.145 lab, D1: the sentence of a row that is being settled after the
 // panel lost contact with its agent (it ends by itself), or that could not be
-// (the server owner's step); null for every other phase. Every screen that
+// (the server owner's step), or that waits for a short package task before it
+// starts; null for every other phase. Every screen that
 // follows a server change says it instead of a bare "in progress".
 // Ayarlanan ya da ayarlanamayan satırın cümlesi; başka aşamada null.
 export function settlePhaseKey(phase: string | undefined | null): TranslationKey | null {
@@ -106,6 +108,7 @@ export function settlePhaseKey(phase: string | undefined | null): TranslationKey
         case 'settling_contact':
         case 'settling_recording':
         case 'unsettled':
+        case 'package_manager_waiting':
             return phaseKeys[phase];
         default:
             return null;

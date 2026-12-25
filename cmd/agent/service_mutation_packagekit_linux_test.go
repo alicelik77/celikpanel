@@ -334,9 +334,9 @@ func TestSystemUpdateStartRefusalForPackageActivityCarriesTheReason(t *testing.T
 // independent mail renewal still treats it as an exclusion wait.
 func TestBeginRefusalForPackageActivityNamesThePackageManager(t *testing.T) {
 	manager, _ := newMutationTestManager(t)
-	original := packageManagerMutationBusyProbe
-	packageManagerMutationBusyProbe = func() (bool, error) { return true, nil }
-	t.Cleanup(func() { packageManagerMutationBusyProbe = original })
+	original := packageManagerAdmissionBusyProbe
+	packageManagerAdmissionBusyProbe = func() (bool, error) { return true, nil }
+	t.Cleanup(func() { packageManagerAdmissionBusyProbe = original })
 	job, err := manager.begin(&ServiceMutationBeginRequest{
 		RequestID: testMutationRequestID,
 		OwnerID:   testMutationOwnerID,

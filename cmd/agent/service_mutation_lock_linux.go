@@ -372,7 +372,14 @@ func syncDNSClusterConfigDirectory(path string) error {
 }
 
 func realPackageManagerMutationBusy() (bool, error) {
-	busy, err := linuxPackageProcessBusy()
+	return packageManagerBusyExcept(nil)
+}
+
+// packageManagerBusyExcept is the busy check. notActivity, asked only for a
+// process the scan would count, may say that it is not package activity; nil
+// counts every one.
+func packageManagerBusyExcept(notActivity func(name string) bool) (bool, error) {
+	busy, err := linuxPackageProcessBusyExcept("/proc", linuxPackageKitTransactionLockPaths(), notActivity)
 	if err != nil || busy {
 		return busy, err
 	}
@@ -534,6 +541,10 @@ const (
 )
 
 func linuxPackageProcessBusyWith(procRoot string, packageKitLocks []string) (bool, error) {
+	return linuxPackageProcessBusyExcept(procRoot, packageKitLocks, nil)
+}
+
+func linuxPackageProcessBusyExcept(procRoot string, packageKitLocks []string, notActivity func(name string) bool) (bool, error) {
 	entries, err := os.ReadDir(procRoot)
 	if err != nil {
 		return false, fmt.Errorf("read process table: %w", err)
@@ -571,6 +582,9 @@ func linuxPackageProcessBusyWith(procRoot string, packageKitLocks []string) (boo
 		}
 		if _, found := packageProcesses[process]; found {
 			if linuxPackageProcessNotRoot(procRoot, name) {
+				continue
+			}
+			if notActivity != nil && notActivity(name) {
 				continue
 			}
 			return true, nil

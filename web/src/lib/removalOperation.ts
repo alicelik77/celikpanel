@@ -66,12 +66,13 @@ export async function followRemovalOperation(first: unknown, onUpdate: (op: Remo
     return op;
 }
 
-type Say = (key: 'services.operation.phase.removing' | 'services.operation.phase.removeSetting' | 'services.operation.phase.syncing' | 'services.operation.starting', vars?: Record<string, string>) => string;
+type Say = (key: 'services.operation.phase.removing' | 'services.operation.phase.removeSetting' | 'services.operation.phase.syncing' | 'services.operation.phase.package_manager_waiting' | 'services.operation.starting', vars?: Record<string, string>) => string;
 
 // The phase a running removal is in, said plainly.
 export function removalPhaseText(t: Say, phase: string, nameOf: (id: string) => string): string {
     if (phase.startsWith('removing:')) return t('services.operation.phase.removing', { name: nameOf(phase.slice(9)) });
     if (phase === 'setting:malware_schedule') return t('services.operation.phase.removeSetting');
     if (phase.startsWith('firewall')) return t('services.operation.phase.syncing');
+    if (phase === 'package_manager_waiting') return t('services.operation.phase.package_manager_waiting');
     return t('services.operation.starting');
 }

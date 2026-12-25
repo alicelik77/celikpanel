@@ -535,6 +535,7 @@ export const en = {
     'services.operation.phase.syncing': "Applying the related service configuration…",
     'services.operation.phase.syncing_dns': "Publishing the required DNS configuration…",
     'services.operation.phase.firewall_waiting': "Waiting: another change or the package manager is busy on this server, so the firewall update waits and has started nothing. Nobody needs to act: it continues by itself once the server is free.",
+    'services.operation.phase.package_manager_waiting': "Waiting: a package task is running on this server, for example the system's own update check. This operation has not started and has changed nothing. Nobody needs to act: it starts by itself when the task ends. If that takes longer than half a minute, it stops and says so.",
     'services.operation.failed': 'The installation failed on the server.',
     'services.operation.resultUnknown': "CelikPanel could not confirm the result of one step of this installation, so it stopped instead of guessing. Nothing needs to be checked or repaired on the server for this. What you do: start the same installation again; what is already finished is kept and this step is applied once more. If it stops at the same step a second time, pass the line under Details to the server’s administrator or to support.",
     'services.operation.phase.queued': 'Queued on the server…',

@@ -7,6 +7,8 @@ import (
 	"log"
 	"sync"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // A durable operation whose end the Panel could not record (alpha.145 lab,
@@ -267,7 +269,8 @@ func (p *Panel) settleAbandonedServiceOperation(op serviceOperation, deadline ti
 // because the host is busy (the package manager, a release) is asked again
 // with a growing pause until serviceOperationResumeBusyBound has passed: right
 // after an interrupted step the package manager may still be finishing. A
-// first start is asked once, as before.
+// first start refused because a package task runs waits for it a short time
+// (waitForPackageTask); every other refusal of a first start is final at once.
 func (p *Panel) beginServiceOperationLease(op serviceOperation, ownerID string, resume bool) (*agentMutationJob, time.Time, error) {
 	wait := serviceOperationResumeBusyBound.get()
 	// A server setup step waits for a busy host as long as setup itself does
@@ -277,11 +280,15 @@ func (p *Panel) beginServiceOperationLease(op serviceOperation, ownerID string, 
 	}
 	bound := time.Now().Add(wait)
 	pause := serviceOperationSettleRetry.get()
+	packageBound := time.Now().Add(serviceOperationPackageWait.get())
 	for {
 		beginCtx, beginCancel := context.WithTimeout(context.Background(), panelMutationFinishTimeout)
 		askedAt := time.Now()
 		job, err := p.beginAgentMutation(beginCtx, op, ownerID, resume)
 		beginCancel()
+		if err != nil && !resume && p.waitForPackageTask(op, err, packageBound) {
+			continue
+		}
 		if err == nil || !resume || !hostMutationRefusedAsBusy(err) || !time.Now().Add(pause).Before(bound) {
 			return job, askedAt, err
 		}
@@ -291,6 +298,43 @@ func (p *Panel) beginServiceOperationLease(op serviceOperation, ownerID string, 
 			pause = 15 * time.Second
 		}
 	}
+}
+
+// A package task of the server itself often ends within seconds (apt's own
+// list refresh, a query of another program). The owner's operation waits for
+// it that long and says so in its row, instead of being refused for something
+// that is over at the second press (25 December 2026).
+// Kısa bir paket işi için kullanıcının işlemi sınırlı süre bekler ve bunu söyler.
+var (
+	serviceOperationPackageWait      = newTunableDuration(30 * time.Second)
+	serviceOperationPackageWaitPause = newTunableDuration(2 * time.Second)
+)
+
+const serviceOperationPackageWaitPhase = "package_manager_waiting"
+
+// waitForPackageTask pauses once and answers true when the operation may be
+// asked for again: the Agent refused it at admission, so nothing ran, the
+// package manager was the reason, and the bound has not passed. A step of the
+// server setup is not held here: setup has its own, longer wait.
+func (p *Panel) waitForPackageTask(op serviceOperation, refusal error, bound time.Time) bool {
+	pause := serviceOperationPackageWaitPause.get()
+	if !hostMutationRefusedAsBusy(refusal) ||
+		hostMutationBusyReason(refusal) != transport.HostMutationReasonPackageManager ||
+		!time.Now().Add(pause).Before(bound) ||
+		p.markServerSetupChild(context.Background(), op).SetupChild {
+		return false
+	}
+	phase := serviceOperationPackageWaitPhase
+	if op.Kind == serviceOperationKindMailProfileInstall {
+		phase = mailProfilePhase(op.ServiceID, phase)
+	}
+	phaseCtx, cancelPhase := context.WithTimeout(context.Background(), panelMutationFinishTimeout)
+	if err := p.noteWaitingServiceOperationPhase(phaseCtx, op.ID, phase); err != nil {
+		log.Printf("service operation %s waits for the package manager; its row could not say so: %v", op.ID, err)
+	}
+	cancelPhase()
+	time.Sleep(pause)
+	return true
 }
 
 // The outcome of a run again that startup could not begin because the host

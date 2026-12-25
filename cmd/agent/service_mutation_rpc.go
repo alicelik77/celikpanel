@@ -1062,7 +1062,14 @@ func (m *serviceMutationManager) begin(request *ServiceMutationBeginRequest) (*S
 			))
 		}
 	}
-	busy, err := packageManagerMutationBusy()
+	// A new operation is not refused for the Agent's own read-only package
+	// query. The continuation of an interrupted operation and the independent
+	// mail renewal ask the strict question, as before.
+	packageActivity := packageManagerAdmissionBusy
+	if request.Resume || m.mailRenewalScope != nil {
+		packageActivity = packageManagerMutationBusy
+	}
+	busy, err := packageActivity()
 	if err != nil {
 		return closeLock(nil, fmt.Errorf("verify package manager lease: %w", err))
 	}
