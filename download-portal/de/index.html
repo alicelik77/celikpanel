@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Ihre eigenen Websites</h3><p>Richten Sie eine Website, ihre E-⁠Mail und ihre Datenbank an einem Ort ein. Kostenlose Zertifikate erneuern sich von selbst, und Backups können täglich laufen.</p></div>
 <div><h3>Die Websites Ihrer Kunden</h3><p>Geben Sie jedem Kunden ein eigenes Konto; er sieht nur seine eigenen Websites. Er kann einem Teammitglied oder Ihnen einen eigenen Zugang geben, nur für die Bereiche, die er auswählt.</p></div>
-<div><h3>Wer Hosting verkauft</h3><p>Pakete legen Limits für Domains, Postfächer, Datenbanken, Speicherplatz und Datenverkehr fest. Ihre Reseller verwalten ihre eigenen Kunden, im Rahmen der Rechte, die Sie ihnen geben.</p></div>
+<div><h3>Wer Hosting verkauft</h3><p>Kundentarife legen Limits für Domains, Postfächer, Datenbanken, Speicherplatz und Datenverkehr fest. Ihre Reseller verwalten ihre eigenen Kunden, im Rahmen der Rechte, die Sie ihnen geben. Fertige Kunden- und Resellertarife kommen mit dem Panel.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Im Browser lesen</h3><p>Für Webmail ist kein Panel-Konto nötig: Adresse und Passwort genügen. Das Panel gibt dem Webmail eine eigene Adresse, die Sie ändern können.</p></div>
 <div><h3>An mehrere Personen weiterleiten</h3><p>E-⁠Mails an eine Adresse können an bis zu 20 weitere gehen. Auf Wunsch bleiben sie auch im Postfach.</p></div>
 <div><h3>In Nachrichten suchen</h3><p>Unter Ubuntu 26.04 und Debian 13 führt der Mailserver einen Index der Texte; so antwortet die Suche ohne Wartezeit, auch in einem großen Postfach. Anhänge werden nicht durchsucht.</p></div>
+<div><h3>Sehen, warum E-⁠Mails im Spam landen</h3><p>Das Panel prüft die SPF-, DKIM- und DMARC-Einträge Ihrer Domain und die Adresse Ihres Servers und sagt, was falsch ist oder fehlt. Liegt das DNS auf diesem Server, veröffentlicht das Panel die Einträge selbst; liegt es anderswo, zeigt es Ihnen, was Sie dort eintragen müssen.</p></div>
+<div><h3>E-⁠Mails mit Viren abweisen</h3><p>Optional: Installieren Sie ClamAV unter „Komponenten“, dann werden ein- und ausgehende E-⁠Mails samt Anhängen geprüft. Eine Nachricht mit einem Virus wird abgewiesen und kommt nicht ins Postfach. Der Inhalt passwortgeschützter Archive und Nachrichten über 25 MB werden nicht geprüft.</p></div>
+<div><h3>Den Versand eines Postfachs begrenzen</h3><p>Optional: Legen Sie fest, an wie viele Empfänger ein Postfach pro Stunde senden darf. Wird sein Passwort gestohlen und sendet es weit mehr als üblich, kann es erst wieder senden, wenn das Passwort geändert ist.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">Versehentlich gelöschte E-⁠Mails kommen zurück</h2>
+<p class="big">Das Panel kopiert jedes Postfach jede Nacht von selbst und bewahrt die letzten 14 Nächte auf dem Server auf. Aus diesen Kopien holen Sie eine gelöschte Nachricht zurück.</p>
+<ul class="facts">
+<li>Wählen Sie eine Nacht, in der die Nachricht noch da war. Sie sehen, was jetzt fehlt, Ordner für Ordner, mit Absender, Betreff und Datum.</li>
+<li>Haken Sie an, was Sie möchten. Jede Nachricht kommt mit ihrem eigenen Datum in den Ordner zurück, in dem sie war; ein gelöschter Ordner wird neu angelegt.</li>
+<li>Die übrigen Nachrichten im Postfach bleiben, wie sie sind: Keine wird geändert oder gelöscht.</li>
+</ul>
+<p class="small">Das Zurückholen funktioniert unter Ubuntu 26.04 und Debian 13. Die Kopien liegen auf demselben Server wie Ihre E-⁠Mails; eine Kopie auch an einen anderen Ort zu senden, ist optional.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="Die Seite „Bring mail back“: 17 Nachrichten, die in bilgi@magaza.celikpanel.net fehlen, Ordner für Ordner; drei Nachrichten im Posteingang und der Ordner „Contracts“ sind angehakt, darunter die Schaltfläche „Put back“." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Die Website auf den Stand von gestern zurücksetzen</h2>
@@ -147,7 +168,7 @@
 <li>Sichern Sie die Dateien, eine Datenbank oder alles zusammen, und laden Sie das Backup herunter.</li>
 <li>Vor einer Wiederherstellung wird auch der aktuelle Stand gesichert; gefällt Ihnen das Ergebnis nicht, kehren Sie dorthin zurück.</li>
 <li>Optional: Senden Sie verschlüsselte Kopien Ihrer Websites und Ihrer E-⁠Mails an einen anderen Ort, in einen S3-kompatiblen Speicher oder auf einen SFTP-Server. Für E-⁠Mails braucht der Server Ubuntu 26.04 oder Debian 13.</li>
-<li>E-⁠Mails sind nicht im Website-Backup: Das Panel kopiert jedes Postfach jede Nacht von selbst und bewahrt die letzten 14 Nächte auf dem Server auf.</li>
+<li>E-⁠Mails sind nicht im Website-Backup; für sie gibt es eigene nächtliche Kopien.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Jeder Kunde bleibt in seinem eigenen Bereich</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Vom alten Server kopieren; dort wird nichts gelöscht</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel ist kostenlos</h2>
 <div class="gifts">
-<div><h3>Alle Funktionen sind offen</h3><p>Legen Sie so viele Websites, Konten und Domains an, wie Sie möchten; CelikPanel setzt keine Grenze.</p></div>
+<div><h3>Alle Funktionen sind offen</h3><p>Websites, E-⁠Mail, Datenbanken, DNS, Backups und Sicherheit: Sie nutzen alles vom ersten Tag an.</p></div>
 <div><h3>Keine Karte nötig</h3><p>Sie erstellen die Lizenz für Ihren Server in wenigen Schritten in Ihrem Konto auf celikpanel.net.</p></div>
 <div><h3>CelikDBManager ist dabei</h3><p>Unser eigenes Datenbankwerkzeug kommt kostenlos mit dem Panel.</p></div>
 </div>

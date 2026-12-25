@@ -85,14 +85,30 @@
 </div>
 {{template "screen" (dict "Name" "mail" "Sizes" "(max-width: 1320px) 94vw, 1256px")}}
 <div class="thirds under">
-{{- range $k := (list "webmail" "forward" "search")}}
+{{- range $k := (list "webmail" "forward" "search" "spam" "virus" "limit")}}
 <div><h3>{{t (print "front.mail." $k)}}</h3><p>{{t (print "front.mail." $k ".text")}}</p></div>
 {{- end}}
 </div>
 </div>
 </section>
 
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">{{t "front.mailback.title"}}</h2>
+<p class="big">{{t "front.mailback.text"}}</p>
+<ul class="facts">
+{{- range $k := (list "1" "2" "3")}}
+<li>{{t (print "front.mailback." $k)}}</li>
+{{- end}}
+</ul>
+<p class="small">{{t "front.mailback.limits"}}</p>
+</div>
+{{template "screen" (dict "Name" "mailback" "Sizes" "(max-width: 1000px) 94vw, 770px")}}
+</div>
+</section>
+
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">{{t "front.backups.title"}}</h2>
@@ -107,7 +123,7 @@
 </div>
 </section>
 
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">{{t "front.security.title"}}</h2>
@@ -123,7 +139,7 @@
 </div>
 </section>
 
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">{{t "front.copy.title"}}</h2>
 <div class="copying">

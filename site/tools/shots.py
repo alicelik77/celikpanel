@@ -20,9 +20,9 @@ from PIL import Image
 
 # the capture's name: the name of the file on the site
 NAMES = {"overview": "overview", "apps": "apps", "mail": "mail", "copy": "copy",
-         "backups": "backups", "security": "security", "dbmanager": "dbmanager"}
+         "backups": "backups", "security": "security", "dbmanager": "dbmanager", "mailback": "mailback"}
 # the phone cuts, and the height each is cut to (None: as captured)
-PHONE = {"overview": 1040, "apps": None, "dbmanager": None}
+PHONE = {"overview": 1040, "apps": None, "dbmanager": None, "mailback": None}
 OUT = pathlib.Path(__file__).resolve().parents[2] / "download-portal" / "assets" / "shots"
 
 desktop, phone = (pathlib.Path(argument) for argument in sys.argv[1:3])

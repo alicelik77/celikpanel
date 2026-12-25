@@ -1251,13 +1251,13 @@
     ],
     "front.shots": [
       {
-        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:16",
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:19",
         "says": "Every name, address and number is SAMPLE data"
       }
     ],
     "front.overview.alt": [
       {
-        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:56",
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:59",
         "says": "code: 'valid', days: 78"
       }
     ],
@@ -1293,6 +1293,10 @@
       {
         "cite": "docs/guide/en/22-plans-rights.md:33",
         "says": "You can only narrow"
+      },
+      {
+        "cite": "docs/guide/en/22-plans-rights.md:27",
+        "says": "The panel comes with six **ready plans**"
       }
     ],
     "front.sites.title": [
@@ -1379,6 +1383,86 @@
         "says": "on Debian 13 and Ubuntu 26.04). On a server"
       }
     ],
+    "front.mail.spam.text": [
+      {
+        "cite": "docs/guide/en/12-mail.md:61",
+        "says": "**Authentication** shows SPF, DKIM and DMARC"
+      },
+      {
+        "cite": "docs/guide/en/12-mail.md:63",
+        "says": "The card says which address is wrong"
+      }
+    ],
+    "front.mail.virus.text": [
+      {
+        "cite": "docs/guide/en/25-security.md:50",
+        "says": "Messages over 25 MB and the inside of password-protected archives are not scanned"
+      },
+      {
+        "cite": "docs/guide/en/12-mail.md:70",
+        "says": "A message with a virus is not accepted"
+      }
+    ],
+    "front.mail.limit.text": [
+      {
+        "cite": "docs/OUTGOING-MAIL-LIMITS.md:3",
+        "says": "500 recipients per hour per mailbox"
+      },
+      {
+        "cite": "docs/OUTGOING-MAIL-LIMITS.md:6",
+        "says": "spike pauses the mailbox with a permanent refusal (5xx) until its password is"
+      }
+    ],
+    "front.mailback.title": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:16",
+        "says": "A deleted message can be brought back"
+      }
+    ],
+    "front.mailback.text": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:13",
+        "says": "Every mailbox is copied once a night by itself"
+      },
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:13",
+        "says": "The last 14 nights are kept"
+      }
+    ],
+    "front.mailback.1": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:50",
+        "says": "with sender, subject and date"
+      }
+    ],
+    "front.mailback.2": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:53",
+        "says": "a folder that was deleted is made again"
+      }
+    ],
+    "front.mailback.3": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:53",
+        "says": "Nothing that is in the mailbox is changed, replaced or deleted"
+      }
+    ],
+    "front.mailback.limits": [
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:57",
+        "says": "The server needs Dovecot 2.4 (Debian 13, Ubuntu 26.04 or later)"
+      },
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:16",
+        "says": "The copies are on the same server and the same disk as the mail"
+      }
+    ],
+    "front.mailback.alt": [
+      {
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:117",
+        "says": "missing: 17, unlisted: 0"
+      }
+    ],
     "front.backups.title": [
       {
         "cite": "docs/guide/en/16-backups.md:23",
@@ -1425,10 +1509,6 @@
       {
         "cite": "docs/guide/en/16-backups.md:21",
         "says": "Mail is not in these backups: every mailbox has nightly copies of its own"
-      },
-      {
-        "cite": "docs/guide/en/19-mail-backups.md:13",
-        "says": "The last 14 nights are kept"
       }
     ],
     "front.security.title": [
@@ -1851,10 +1931,14 @@
         "says": "unlimited. One edition with every feature"
       }
     ],
-    "pricing.get.unlimited.text": [
+    "pricing.get.accounts.text": [
       {
-        "cite": "docs/DECISIONS.md:769",
-        "says": "unlimited. One edition with every feature"
+        "cite": "docs/guide/en/23-customers.md:9",
+        "says": "holds the accounts you manage"
+      },
+      {
+        "cite": "docs/guide/en/22-plans-rights.md:27",
+        "says": "The panel comes with six **ready plans**"
       }
     ],
     "pricing.get.dbtool.text": [

@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Your own sites</h3><p>Set up a site, its mail and its database in one place. Free certificates renew by themselves, and backups can run every day.</p></div>
 <div><h3>Your customers’ sites</h3><p>Give each customer an account of their own; they see only their own sites. They can give a teammate, or you, a separate login for just the areas they pick.</p></div>
-<div><h3>People who sell hosting</h3><p>Plans set limits for domains, mailboxes, databases, disk and traffic. Your resellers manage their own customers, within the rights you give them.</p></div>
+<div><h3>People who sell hosting</h3><p>Plans set limits for domains, mailboxes, databases, disk and traffic. Your resellers manage their own customers, within the rights you give them. Ready plans for customers and resellers come with the panel.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Read it in the browser</h3><p>Webmail needs no panel account: the address and its password are enough. The panel gives webmail its own address, and you can change it.</p></div>
 <div><h3>Forward to several people</h3><p>Mail to one address can go to as many as 20 others. It can stay in the mailbox too.</p></div>
 <div><h3>Search inside messages</h3><p>On Ubuntu 26.04 and Debian 13 the mail server keeps an index of the text, so a search answers without a wait, also in a large mailbox. Attachments are not searched.</p></div>
+<div><h3>See why mail lands in spam</h3><p>The panel checks your domain’s SPF, DKIM and DMARC records and your server’s address, and says what is wrong or missing. When the DNS is on this server it publishes the records itself; when it is elsewhere, it gives you what to add.</p></div>
+<div><h3>Refuse mail with a virus</h3><p>Optional: install ClamAV from Components, and incoming and outgoing mail is scanned with its attachments. A message with a virus is refused and does not reach the mailbox. The inside of password-protected archives and messages over 25 MB are not scanned.</p></div>
+<div><h3>Limit what a mailbox sends</h3><p>Optional: set how many recipients a mailbox may send to in an hour. When a stolen password makes it send far more than usual, the mailbox cannot send until its password is changed.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">Mail deleted by mistake comes back</h2>
+<p class="big">The panel copies every mailbox by itself each night and keeps the last 14 nights on the server. You bring a deleted message back from those copies.</p>
+<ul class="facts">
+<li>Choose a night when the message was still there. You see what is missing now, folder by folder, with sender, subject and date.</li>
+<li>Tick what you want. Each message goes back to the folder it was in, with its own date; a deleted folder is made again.</li>
+<li>The other messages in the mailbox stay as they are: none is changed or deleted.</li>
+</ul>
+<p class="small">Bringing mail back works on Ubuntu 26.04 and Debian 13. The copies are on the same server as your mail; sending a copy elsewhere too is optional.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="The Bring mail back page: 17 messages missing from bilgi@magaza.celikpanel.net, folder by folder; three messages in the inbox and the Contracts folder are ticked, with the Put back button below." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Put your site back to yesterday</h2>
@@ -147,7 +168,7 @@
 <li>Back up the files, one database, or everything together, and download the backup.</li>
 <li>Before a restore, the current state is backed up too; if you do not like the result, go back to it.</li>
 <li>Optional: send encrypted copies of your sites and your mail elsewhere, to S3-compatible storage or an SFTP server. For mail the server needs Ubuntu 26.04 or Debian 13.</li>
-<li>Mail is not in the site backup: the panel copies every mailbox by itself each night and keeps the last 14 nights on the server.</li>
+<li>Mail is not in the site backup; it has nightly copies of its own.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Every customer stays in their own space</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Copy from your old server; nothing there is deleted</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel is free</h2>
 <div class="gifts">
-<div><h3>Every feature is open</h3><p>Open as many sites, accounts and domains as you like; CelikPanel sets no limit.</p></div>
+<div><h3>Every feature is open</h3><p>Sites, mail, databases, DNS, backups and security: you use all of it from the first day.</p></div>
 <div><h3>No card needed</h3><p>You create the licence for your server in your celikpanel.net account in a few steps.</p></div>
 <div><h3>CelikDBManager included</h3><p>Our own database tool comes with the panel, free of charge.</p></div>
 </div>

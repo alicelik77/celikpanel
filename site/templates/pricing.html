@@ -19,7 +19,7 @@
 <table class="stack kv">
 <caption>{{t "common.table"}} 1 · {{t "pricing.get.caption"}}</caption>
 <tbody>
-{{- range $k := (list "features" "unlimited" "dbtool" "start")}}
+{{- range $k := (list "features" "accounts" "dbtool" "start")}}
 <tr><th scope="row">{{t (print "pricing.get." $k)}}</th><td>{{t (print "pricing.get." $k ".text")}}</td></tr>
 {{- end}}
 </tbody>
