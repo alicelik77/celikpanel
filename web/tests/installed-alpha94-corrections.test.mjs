@@ -113,7 +113,8 @@ test('the Domains count includes the infrastructure DNS zone the Domains page li
   assert.match(layout, /lastKnown\(domainsCount\(domainList\.remote, role === 'admin' \? zoneList\.remote : null\)\)\?\.value/);
   // The Domains page lists the same zones the same way.
   const domains = read('../src/components/Domains.tsx');
-  assert.match(domains, /infrastructureZones\.filter\(\(zone\) => zone\.domainId === null/);
+  assert.match(domains, /domainListView\(domains, infrastructureZones, query/);
+  assert.match(read('../src/lib/domainList.ts'), /zones\.filter\(\(zone\) => zone\.domainId === null/);
 });
 
 test('DESIGN.md records the stop icon, the one action shape and the version rule', () => {

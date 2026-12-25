@@ -1132,7 +1132,7 @@ export const screens: Record<string, string> = {
     'services.mailProfiles.secondary.nameUnknown': 'der Mail-Hostname', // 869dd694
     'services.mailProfiles.secondary.valueUnknown': 'die öffentliche IPv4-Adresse dieses Servers', // ac87deb3
     'services.mailProfiles.secondary.channel': 'Dieser Server hat eine autorisierte DNS-Verbindung zum Haupt-DNS-Server. Während die Ersteinrichtung den Mail-Hostnamen prüft, bittet sie den Haupt-DNS-Server von selbst, diesen Eintrag zu erstellen; von Hand fügen Sie ihn nur hinzu, wenn der Haupt-DNS-Server ablehnt oder nicht erreichbar ist, und die Ersteinrichtung nennt dann den Grund.', // 4421e419
-    'services.mailProfiles.secondary.noChannel': 'Dieser Server hat keine autorisierte DNS-Verbindung zum Haupt-DNS-Server; deshalb wird dieser Eintrag nicht automatisch erstellt. Fügen Sie ihn von Hand hinzu: auf dem Haupt-DNS-Server unter „Domains“ in dessen Infrastrukturzone oder bei Ihrem DNS-Anbieter.', // e2ec3ddd
+    'services.mailProfiles.secondary.noChannel': 'Dieser Server hat keine autorisierte DNS-Verbindung zum Haupt-DNS-Server; deshalb wird dieser Eintrag nicht automatisch erstellt. Fügen Sie ihn von Hand hinzu: auf dem Haupt-DNS-Server unter „Domains“ in der Zeile mit der Kennzeichnung „Eigener Name des Servers“ oder bei Ihrem DNS-Anbieter.', // 9ce3b116
     'services.mailProfiles.secondary.next': 'Sagen Sie diesem Panel danach, wo die Einträge dieses Servers erstellt werden: Wählen Sie in der Ersteinrichtung, wie die DNS-Einträge der hier gehosteten Websites verwaltet werden. Danach werden die Mailprofile verfügbar.', // 7896c9bd
     'services.mailProfiles.secondary.extend': 'Ersteinrichtung dieses Servers erweitern', // 3845b466
     'services.mailProfiles.secondary.openSetup': 'Ersteinrichtung des Servers öffnen', // e12c8aa4
@@ -1537,9 +1537,9 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.dns.engine.reinstall.succeeded': 'hat das DNS-Programm neu installiert', // 7aad152d
     'dashboard.audit.action.dns.engine.reinstall.uncertain': 'konnte das Ergebnis der Neuinstallation des DNS-Programms noch nicht bestätigen', // cb47ba67
     'dashboard.audit.action.dns.engine.switch.accepted': 'hat den Wechsel des DNS-Programms gestartet', // 32e05e60
-    'dashboard.audit.action.dns.infrastructure.record_add': 'hat der Infrastruktur-DNS-Zone einen Eintrag hinzugefügt', // 678840d7
-    'dashboard.audit.action.dns.infrastructure.record_delete': 'hat einen Eintrag aus der Infrastruktur-DNS-Zone entfernt', // b3a37068
-    'dashboard.audit.action.dns.infrastructure.record_update': 'hat einen Eintrag in der Infrastruktur-DNS-Zone geändert', // 9d37aa9f
+    'dashboard.audit.action.dns.infrastructure.record_add': 'hat der DNS-Zone des servereigenen Namens einen Eintrag hinzugefügt', // 48dadfdc
+    'dashboard.audit.action.dns.infrastructure.record_delete': 'hat einen Eintrag aus der DNS-Zone des servereigenen Namens entfernt', // 2fea181a
+    'dashboard.audit.action.dns.infrastructure.record_update': 'hat einen Eintrag in der DNS-Zone des servereigenen Namens geändert', // 70c09b12
     'dashboard.audit.action.dns.remote.host_record.created': 'hat einen Hosteintrag erstellt, den der andere Server angefordert hat', // 749eadf6
     'dashboard.audit.action.dns.remote.host_record.pending': 'hat einen Hosteintrag gespeichert, den der andere Server angefordert hat; die Veröffentlichung ist noch nicht bestätigt', // 95bbb8a5
     'dashboard.audit.action.dns.remote.host_record.present': 'hat dem anderen Server geantwortet: Der Hosteintrag existiert bereits', // bea9cf51
@@ -3123,6 +3123,9 @@ export const screens: Record<string, string> = {
     'domain.notInPlan.ask.reseller': 'Das Recht „{right}“.', // 18ad6a87
     'domain.notInPlan.then': 'Dieser Bereich öffnet sich dann hier. Es muss nichts installiert werden.', // f1204f7d
     'domain.notInPlan.openUsers': 'Benutzer öffnen', // c8c051b2
+    'domains.subdomainOf': 'Subdomain von {name}', // 9495f908
+    'domains.ssl.active': 'SSL-Zertifikat aktiv', // 23937cb6
+    'domains.ssl.none': 'Kein SSL-Zertifikat', // b1d3fc5c
     'domains.subdomains.title': '{name} kann jetzt nicht gelöscht werden', // ae622df0
     'domains.subdomains.show': 'In der Liste anzeigen', // b3f0068c
     'domains.subdomains.more': '{names} und {n} weitere', // c9878992
@@ -3286,7 +3289,7 @@ export const screens: Record<string, string> = {
     'err.DNS_SETUP_REQUIRED.action': 'DNS-Einrichtung öffnen', // 913dfcfe
     'err.DNS_PUBLICATION_FAILED': 'Die DNS-Zone ist gespeichert, aber der DNS-Dienst konnte sie nicht veröffentlichen. Prüfen Sie den Dienst und versuchen Sie es erneut.', // 89d7dd7c
     'err.INFRASTRUCTURE_DNS_RECORD_MANAGED_BY_SETUP': 'Dieser Adresseintrag gehört zur Ersteinrichtung des Servers und wird deshalb nicht hier geändert. Erweitern Sie die Ersteinrichtung, um ihn zu ändern; die Übersicht vor dem Start zeigt zuerst die Änderung. Andere Einträge in dieser Zone bearbeiten Sie selbst.', // c10b7778
-    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'Dieser Server hat keine DNS-Infrastrukturzone mit diesem Namen. Öffnen Sie „Domains“, um seine Zonen zu sehen.', // c116a7d8
+    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'Dieser Name ist nicht als eigener Name dieses Servers eingetragen. Öffnen Sie „Domains“, um seine Zonen zu sehen.', // ef15e0f9
     'err.DNS_ENGINE_PLAN_REJECTED': 'Der Agent des Servers hat den geprüften DNS-Plan abgelehnt. Der Wechsel des DNS-Programms wurde nicht übernommen. Prüfen Sie den aktuellen DNS-Stand, bevor Sie eine neue Prüfung erstellen; wiederholen Sie die alte Bestätigung nicht.', // 2a1c6996
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED': 'Der Wechsel des DNS-Programms wurde nicht übernommen. Bestätigt ist, dass DNS wie vor dem Vorgang antwortet; Pakete oder Einrichtungsdateien können sich dennoch geändert haben. Laden Sie den Stand neu, bevor Sie eine neue Prüfung erstellen.', // 02bee434
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file': 'Es wurde nichts geändert, und PowerDNS antwortet weiter: Neben seiner Datenbank liegen noch Dateien eines unvollendeten Schreibvorgangs (pdns.sqlite3-wal, -shm oder -journal); deshalb kann CelikPanel die Zonen nicht nachweisen. Der Administrator des Servers startet PowerDNS auf dem Server neu (sudo systemctl restart pdns), prüft, dass in /var/lib/powerdns nur noch pdns.sqlite3 liegt, und beginnt dieselbe Änderung dann erneut.', // 204e0300
@@ -10236,13 +10239,13 @@ export const screens: Record<string, string> = {
     'domains.col.traffic': 'Datenverkehr', // 4876efb7
     'domains.perMonth': '{size}/Monat', // 0f4d42c7
     'domains.col.status': 'Status', // 920e413c
-    'domains.infrastructure.badge': 'Infrastrukturzone · nur DNS', // 9ada25bf
+    'domains.infrastructure.badge': 'Eigener Name des Servers · nur DNS', // 8c30c327
     'domains.infrastructure.status': 'Nur DNS-Einträge', // 30e32944
     'domains.infrastructure.manage': 'DNS-Einträge verwalten', // 9ea80a9c
-    'domains.infrastructure.siteBadge': 'Infrastrukturzone', // dc78649c
-    'domains.infrastructure.checking': 'Die Infrastruktur-DNS-Zone wird geprüft…', // 0553ddfb
-    'domains.infrastructure.unknown': 'Die Infrastruktur-DNS-Zone dieses Servers konnte nicht geprüft werden. Es wurde nichts geändert; „Erneut versuchen“ liest sie erneut.', // 690d142a
-    'domains.infrastructure.title': 'Infrastrukturzone {zone}', // 2232b5f8
+    'domains.infrastructure.siteBadge': 'Eigener Name des Servers', // 40c9a254
+    'domains.infrastructure.checking': 'Die DNS-Zone des servereigenen Namens wird geprüft…', // 18e14cf9
+    'domains.infrastructure.unknown': 'Die DNS-Zone des eigenen Namens dieses Servers konnte nicht geprüft werden. Es wurde nichts geändert; „Erneut versuchen“ liest sie erneut.', // 2b045132
+    'domains.infrastructure.title': 'Eigener Name des Servers: {zone}', // 9afd82df
     'domains.infrastructure.subtitle': 'DNS-Einträge für die eigenen Namen der Panels', // 22a79304
     'domains.infrastructure.what': 'Die Ersteinrichtung des Servers hat diese Zone für die eigenen Namen der Server erstellt: die Paneladressen, die Mail-Hosts und die Nameserver. Dieser Server liefert sie aus, und sie wird per Zonenübertragung auf den sekundären Server kopiert, ob CelikPanel auf einer der beiden Seiten läuft oder nicht. Sie hat keine Website, keine Postfächer und keine Dateien, bis Sie unter „Domains“ für diesen Namen eine Website hinzufügen.', // 01a8a5ae
     'domains.infrastructure.managed': 'Einträge mit der Kennzeichnung „Von der Ersteinrichtung verwaltet“ pflegt die Ersteinrichtung; sie können hier nicht geändert oder entfernt werden. Um einen davon zu ändern, erweitern Sie die Ersteinrichtung des Servers: Die Prüfung zeigt die Änderung, bevor etwas angewendet wird.', // 68e97745
@@ -10252,7 +10255,7 @@ export const screens: Record<string, string> = {
     'domains.infrastructure.back': 'Zurück zu „Domains“', // d1dc32ad
     'domains.infrastructure.site': 'Diesen Namen verwendet jetzt auch eine Website. Ihre DNS-Einträge liegen in derselben Zone und werden auch auf der Seite der Website angezeigt; wird die Website entfernt, bleibt diese Zone.', // 300852f5
     'domains.infrastructure.openSite': 'Website öffnen', // 6c9f012e
-    'domains.infrastructure.missing': 'Dieser Server hat keine Infrastruktur-DNS-Zone namens {zone}. Vielleicht wurde sie entfernt, oder die Adresse ist falsch geschrieben.', // 6372034c
+    'domains.infrastructure.missing': '{zone} ist nicht als eigener Name dieses Servers eingetragen. Vielleicht wurde der Name entfernt, oder die Adresse ist falsch geschrieben.', // b20097b1
     'domains.empty': 'Noch keine Domains', // 96cd1f06
     'domains.emptyHint': 'Fügen Sie zuerst Ihre erste Domain hinzu', // 8579cf94
     'domains.action.visit': 'Website öffnen', // e926f9e5

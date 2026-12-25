@@ -146,7 +146,7 @@ const guide: GuideIndex = {
     [15,"registrar","En su registrador",""],
     [15,"outside","Cambios hechos fuera del panel",""],
     [15,"advanced","Avanzado",""],
-    [15,"infrastructure-zone","La zona de infraestructura",""],
+    [15,"infrastructure-zone","El nombre propio del servidor",""],
     [16,"","Seguridad: cortafuegos, Fail2ban, emergencias y software malicioso","cortafuegos firewall nftables fail2ban desbloquear auditor emergencia retirar clamav software malicioso malware cuarentena retenci actualizaciones"],
     [16,"firewall","Cortafuegos",""],
     [16,"fail2ban","Fail2ban y la auditoría",""],

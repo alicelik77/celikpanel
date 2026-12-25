@@ -30,6 +30,6 @@ El servidor DNS principal envía sus dominios al secundario mediante la transfer
 
 **Avanzado** contiene el programa DNS (**Servidor DNS autoritativo**), el emparejamiento y **Conexiones con servidores DNS**, para los paneles que publican registros aquí. **Revocar los cambios de DNS** termina una de esas conexiones; las zonas existentes se siguen publicando.
 
-## La zona de infraestructura {#infrastructure-zone}
+## El nombre propio del servidor {#infrastructure-zone}
 
-La configuración crea una zona para los nombres propios del panel: direcciones del panel, servidores de correo y servidores de nombres. Está marcada como **Zona de infraestructura · solo DNS** y no tiene sitio web ni buzones. Los registros marcados como **Gestionado por la configuración del servidor** solo cambian al ampliar la configuración; los demás registros son suyos.
+La configuración crea una zona para los nombres propios del panel: direcciones del panel, servidores de correo y servidores de nombres. Está marcada como **Nombre propio del servidor · solo DNS** y no tiene sitio web ni buzones. Los registros marcados como **Gestionado por la configuración del servidor** solo cambian al ampliar la configuración; los demás registros son suyos.

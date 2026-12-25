@@ -30,6 +30,6 @@ Ana DNS sunucusu alan adlarını standart bölge aktarımıyla yedeğe gönderir
 
 **Gelişmiş** bölümünde DNS yazılımı (**Yetkili DNS sunucusu**), eşleşme ve buraya kayıt yayımlayan paneller için **DNS sunucularına bağlantılar** durur. **DNS değişiklik iznini iptal et** böyle bir bağlantıyı bitirir; mevcut bölgeler yanıt vermeyi sürdürür.
 
-## Altyapı bölgesi {#infrastructure-zone}
+## Sunucunun kendi adı {#infrastructure-zone}
 
-Kurulum, panelin kendi adları için bir bölge oluşturur: panel adresleri, posta sunucuları ve ad sunucuları. **Altyapı bölgesi · yalnız DNS** olarak işaretlidir; web sitesi ya da posta kutusu yoktur. **Sunucu kurulumu yönetiyor** işaretli kayıtlar yalnız kurulum genişletilerek değişir; diğer kayıtlar sizindir.
+Kurulum, panelin kendi adları için bir bölge oluşturur: panel adresleri, posta sunucuları ve ad sunucuları. **Sunucunun kendi adı · yalnız DNS** olarak işaretlidir; web sitesi ya da posta kutusu yoktur. **Sunucu kurulumu yönetiyor** işaretli kayıtlar yalnız kurulum genişletilerek değişir; diğer kayıtlar sizindir.

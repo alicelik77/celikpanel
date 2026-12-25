@@ -58,7 +58,7 @@ export const enErrorsScreens = {
     'err.DNS_SETUP_REQUIRED.action': 'Open DNS setup',
     'err.DNS_PUBLICATION_FAILED': 'The DNS zone is saved, but the DNS service could not publish it. Check the service and retry.',
     'err.INFRASTRUCTURE_DNS_RECORD_MANAGED_BY_SETUP': 'Server setup keeps this address record, so it is not changed here. Extend the server setup to change it; the review shows the change first. Other records in this zone are yours to edit.',
-    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'This server has no infrastructure DNS zone with this name. Open Domains to see the zones it has.',
+    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'This name is not recorded as this server’s own name. Open Domains to see the zones it has.',
     'err.DNS_ENGINE_PLAN_REJECTED': 'The server agent rejected the reviewed DNS plan. The DNS engine change was not committed. Verify current DNS state before creating a new review; do not retry the old confirmation.',
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED': 'The DNS engine change was not committed. The pre-operation serving state was verified; packages or setup files may still have changed. Refresh state before creating a new review.',
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file': 'Nothing was changed and PowerDNS keeps answering: its database still has files of an unfinished write beside it (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones. The server’s administrator restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again.',

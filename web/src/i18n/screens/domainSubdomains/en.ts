@@ -4,9 +4,14 @@
 // release began that waits for a subdomain, and nothing created under a domain
 // that is being deleted (err.PARENT_DOMAIN_UNAVAILABLE).
 //
+// Also what a row of the Domains list says of its place and of its lock.
+//
 // "domainSubdomains" ekran parçası: alt alan adı olan alan adı silinmez.
 
 export const enDomainSubdomainsScreens = {
+    'domains.subdomainOf': 'subdomain of {name}',
+    'domains.ssl.active': 'SSL certificate active',
+    'domains.ssl.none': 'No SSL certificate',
     'domains.subdomains.title': '{name} cannot be deleted now',
     'domains.subdomains.show': 'Show in the list',
     'domains.subdomains.more': '{names} and {n} more',

@@ -3,6 +3,9 @@
 import type { DomainSubdomainsScreenKey } from './en';
 
 export const trDomainSubdomainsScreens: Record<DomainSubdomainsScreenKey, string> = {
+    'domains.subdomainOf': '{name} alt alanı',
+    'domains.ssl.active': 'SSL sertifikası etkin',
+    'domains.ssl.none': 'SSL sertifikası yok',
     'domains.subdomains.title': '{name} şimdi silinemez',
     'domains.subdomains.show': 'Listede göster',
     'domains.subdomains.more': '{names} ve {n} tane daha',

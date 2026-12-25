@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, domainDeletionQuestionURL, domainSubdomainsURL, reactURL, remoteURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import { compileSource, dataModule, domainDeletionQuestionURL, domainListURL, domainSubdomainsURL, reactURL, remoteURL, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enScreens, trScreens } from './locale-catalogue.mjs';
 
 const unexpected = (file) => (specifier) => { throw new Error(`${file} imports ${specifier}`); };
@@ -63,6 +63,7 @@ const { Domains } = await import(shared.compile('components/Domains.tsx', {
   '/lib/deletionGuide': guideURL,
   '/lib/domainDeletionQuestion': domainDeletionQuestionURL,
   '/lib/domainSubdomains': domainSubdomainsURL,
+  '/lib/domainList': domainListURL,
   '/lib/remote': remoteURL,
 }));
 

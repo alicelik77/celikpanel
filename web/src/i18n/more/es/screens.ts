@@ -1132,7 +1132,7 @@ export const screens: Record<string, string> = {
     'services.mailProfiles.secondary.nameUnknown': 'el nombre del servidor de correo', // 869dd694
     'services.mailProfiles.secondary.valueUnknown': 'la dirección IPv4 pública de este servidor', // ac87deb3
     'services.mailProfiles.secondary.channel': 'Este servidor tiene una conexión DNS autorizada con el servidor DNS principal. Mientras la configuración inicial comprueba el nombre del servidor de correo, pide por sí sola al servidor DNS principal que cree este registro; usted lo añade a mano solo si el servidor DNS principal lo rechaza o no se puede contactar con él, y la configuración inicial indica entonces el motivo.', // 4421e419
-    'services.mailProfiles.secondary.noChannel': 'Este servidor no tiene una conexión DNS autorizada con el servidor DNS principal, así que nada crea este registro automáticamente. Añádalo a mano: en el servidor DNS principal, en Dominios, dentro de su zona de infraestructura, o en su proveedor de DNS.', // e2ec3ddd
+    'services.mailProfiles.secondary.noChannel': 'Este servidor no tiene una conexión DNS autorizada con el servidor DNS principal, así que nada crea este registro automáticamente. Añádalo a mano: en el servidor DNS principal, en Dominios, en la fila marcada como “Nombre propio del servidor”, o en su proveedor de DNS.', // 9ce3b116
     'services.mailProfiles.secondary.next': 'Después indique a este panel dónde se crean los registros de este servidor: en la configuración inicial del servidor, elija cómo se gestionan los registros DNS de los sitios web alojados aquí. A partir de entonces los perfiles de correo están disponibles.', // 7896c9bd
     'services.mailProfiles.secondary.extend': 'Ampliar la configuración de este servidor', // 3845b466
     'services.mailProfiles.secondary.openSetup': 'Abrir la configuración del servidor', // e12c8aa4
@@ -1537,9 +1537,9 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.dns.engine.reinstall.succeeded': 'reinstaló el motor DNS', // 7aad152d
     'dashboard.audit.action.dns.engine.reinstall.uncertain': 'todavía no pudo confirmar el resultado de la reinstalación del motor DNS', // cb47ba67
     'dashboard.audit.action.dns.engine.switch.accepted': 'empezó a cambiar el motor DNS', // 32e05e60
-    'dashboard.audit.action.dns.infrastructure.record_add': 'añadió un registro a la zona DNS de infraestructura', // 678840d7
-    'dashboard.audit.action.dns.infrastructure.record_delete': 'quitó un registro de la zona DNS de infraestructura', // b3a37068
-    'dashboard.audit.action.dns.infrastructure.record_update': 'cambió un registro de la zona DNS de infraestructura', // 9d37aa9f
+    'dashboard.audit.action.dns.infrastructure.record_add': 'añadió un registro a la zona DNS del nombre propio del servidor', // 48dadfdc
+    'dashboard.audit.action.dns.infrastructure.record_delete': 'quitó un registro de la zona DNS del nombre propio del servidor', // 2fea181a
+    'dashboard.audit.action.dns.infrastructure.record_update': 'cambió un registro de la zona DNS del nombre propio del servidor', // 70c09b12
     'dashboard.audit.action.dns.remote.host_record.created': 'creó un registro de nombre que pidió el otro servidor', // 749eadf6
     'dashboard.audit.action.dns.remote.host_record.pending': 'guardó un registro de nombre que pidió el otro servidor; su publicación aún no está verificada', // 95bbb8a5
     'dashboard.audit.action.dns.remote.host_record.present': 'respondió al otro servidor: su registro de nombre ya existe', // bea9cf51
@@ -3123,6 +3123,9 @@ export const screens: Record<string, string> = {
     'domain.notInPlan.ask.reseller': 'El permiso “{right}”.', // 18ad6a87
     'domain.notInPlan.then': 'Esta sección se abre aquí. No hay que instalar nada.', // f1204f7d
     'domain.notInPlan.openUsers': 'Abrir Usuarios', // c8c051b2
+    'domains.subdomainOf': 'subdominio de {name}', // 9495f908
+    'domains.ssl.active': 'Certificado SSL activo', // 23937cb6
+    'domains.ssl.none': 'Sin certificado SSL', // b1d3fc5c
     'domains.subdomains.title': '{name} no se puede eliminar ahora', // ae622df0
     'domains.subdomains.show': 'Mostrar en la lista', // b3f0068c
     'domains.subdomains.more': '{names} y {n} más', // c9878992
@@ -3286,7 +3289,7 @@ export const screens: Record<string, string> = {
     'err.DNS_SETUP_REQUIRED.action': 'Abrir la configuración DNS', // 913dfcfe
     'err.DNS_PUBLICATION_FAILED': 'La zona DNS está guardada, pero el servicio DNS no pudo publicarla. Compruebe el servicio e inténtelo de nuevo.', // 89d7dd7c
     'err.INFRASTRUCTURE_DNS_RECORD_MANAGED_BY_SETUP': 'La configuración del servidor mantiene este registro de dirección, así que no se cambia aquí. Amplíe la configuración del servidor para cambiarlo; la revisión muestra antes el cambio. Los demás registros de esta zona los edita usted.', // c10b7778
-    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'Este servidor no tiene ninguna zona DNS de infraestructura con este nombre. Abra Dominios para ver las zonas que tiene.', // c116a7d8
+    'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'Este nombre no está registrado como nombre propio de este servidor. Abra Dominios para ver las zonas que tiene.', // ef15e0f9
     'err.DNS_ENGINE_PLAN_REJECTED': 'El agente del servidor rechazó el plan DNS revisado. El cambio de motor DNS no se confirmó. Verifique el estado DNS actual antes de crear una nueva revisión; no reintente la confirmación antigua.', // 2a1c6996
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED': 'El cambio de motor DNS no se confirmó. Se verificó el estado de servicio anterior a la operación; aun así, pueden haber cambiado paquetes o archivos de configuración. Actualice la vista del estado antes de crear una nueva revisión.', // 02bee434
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file': 'No se cambió nada y PowerDNS sigue respondiendo: junto a su base de datos aún hay archivos de una escritura sin terminar (pdns.sqlite3-wal, -shm o -journal), así que CelikPanel no puede demostrar sus zonas. El administrador del servidor reinicia PowerDNS en el servidor (sudo systemctl restart pdns), comprueba que en /var/lib/powerdns solo quede pdns.sqlite3 e inicia de nuevo el mismo cambio.', // 204e0300
@@ -10236,13 +10239,13 @@ export const screens: Record<string, string> = {
     'domains.col.traffic': 'Tráfico', // 4876efb7
     'domains.perMonth': '{size}/mes', // 0f4d42c7
     'domains.col.status': 'Estado', // 920e413c
-    'domains.infrastructure.badge': 'Zona de infraestructura · solo DNS', // 9ada25bf
+    'domains.infrastructure.badge': 'Nombre propio del servidor · solo DNS', // 8c30c327
     'domains.infrastructure.status': 'Solo registros DNS', // 30e32944
     'domains.infrastructure.manage': 'Gestionar registros DNS', // 9ea80a9c
-    'domains.infrastructure.siteBadge': 'Zona de infraestructura', // dc78649c
-    'domains.infrastructure.checking': 'Comprobando la zona DNS de infraestructura…', // 0553ddfb
-    'domains.infrastructure.unknown': 'No se pudo comprobar la zona DNS de infraestructura de este servidor. No se cambió nada; Reintentar la lee de nuevo.', // 690d142a
-    'domains.infrastructure.title': 'Zona de infraestructura {zone}', // 2232b5f8
+    'domains.infrastructure.siteBadge': 'Nombre propio del servidor', // 40c9a254
+    'domains.infrastructure.checking': 'Comprobando la zona DNS del nombre propio de este servidor…', // 18e14cf9
+    'domains.infrastructure.unknown': 'No se pudo comprobar la zona DNS del nombre propio de este servidor. No se cambió nada; Reintentar la lee de nuevo.', // 2b045132
+    'domains.infrastructure.title': 'Nombre propio del servidor: {zone}', // 9afd82df
     'domains.infrastructure.subtitle': 'Registros DNS de los nombres propios de los paneles', // 22a79304
     'domains.infrastructure.what': 'La configuración del servidor creó esta zona para los nombres propios de los servidores: las direcciones de los paneles, los servidores de correo y los servidores de nombres. La publica este servidor y se copia al secundario por transferencia de zona, con o sin CelikPanel en cualquiera de los dos lados. No tiene sitio web, buzones ni archivos hasta que añada un sitio para este nombre en Dominios.', // 01a8a5ae
     'domains.infrastructure.managed': 'Los registros marcados como “Gestionado por la configuración del servidor” los mantiene la configuración y aquí no se pueden cambiar ni quitar. Para cambiar uno, amplíe la configuración del servidor: la revisión muestra el cambio antes de aplicar nada.', // 68e97745
@@ -10252,7 +10255,7 @@ export const screens: Record<string, string> = {
     'domains.infrastructure.back': 'Volver a Dominios', // d1dc32ad
     'domains.infrastructure.site': 'Ahora también usa este nombre un sitio web. Sus registros DNS son la misma zona y se muestran además en la página del sitio web; al quitar el sitio web se conserva esta zona.', // 300852f5
     'domains.infrastructure.openSite': 'Abrir el sitio web', // 6c9f012e
-    'domains.infrastructure.missing': 'Este servidor no tiene ninguna zona DNS de infraestructura llamada {zone}. Puede que se haya quitado o que la dirección esté mal escrita.', // 6372034c
+    'domains.infrastructure.missing': '{zone} no está registrado como nombre propio de este servidor. Puede que se haya quitado o que la dirección esté mal escrita.', // b20097b1
     'domains.empty': 'Aún no hay dominios', // 96cd1f06
     'domains.emptyHint': 'Empiece por añadir su primer dominio', // 8579cf94
     'domains.action.visit': 'Abrir sitio', // e926f9e5

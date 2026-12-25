@@ -525,7 +525,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.mailProfiles.secondary.nameUnknown': 'posta sunucusu adı',
     'services.mailProfiles.secondary.valueUnknown': 'bu sunucunun genel IPv4 adresi',
     'services.mailProfiles.secondary.channel': 'Bu sunucunun ana DNS sunucusuna yetkili bir DNS bağlantısı var. Kurulum posta sunucusu adını denetlerken bu kaydı ana DNS sunucusundan kendisi ister; kaydı elle yalnız ana DNS sunucusu reddederse ya da ulaşılamazsa eklersiniz ve kurulum nedenini söyler.',
-    'services.mailProfiles.secondary.noChannel': 'Bu sunucunun ana DNS sunucusuna yetkili bir DNS bağlantısı yok; bu kaydı hiçbir şey kendiliğinden oluşturmaz. Kaydı elle ekleyin: ana DNS sunucusunda Alan adları sayfasındaki altyapı bölgesinde ya da DNS sağlayıcınızda.',
+    'services.mailProfiles.secondary.noChannel': 'Bu sunucunun ana DNS sunucusuna yetkili bir DNS bağlantısı yok; bu kaydı hiçbir şey kendiliğinden oluşturmaz. Kaydı elle ekleyin: ana DNS sunucusunda Alan adları sayfasında “Sunucunun kendi adı” işaretli satırda ya da DNS sağlayıcınızda.',
     'services.mailProfiles.secondary.next': 'Ardından bu panele, bu sunucunun kayıtlarının nerede oluşturulduğunu söyleyin: sunucu kurulumunda, burada barındırılan sitelerin DNS kayıtlarının nasıl yönetileceğini seçin. Posta profilleri bundan sonra kullanılabilir olur.',
     'services.mailProfiles.secondary.extend': 'Bu sunucunun kurulumunu genişletin',
     'services.mailProfiles.secondary.openSetup': 'Sunucu kurulumunu açın',

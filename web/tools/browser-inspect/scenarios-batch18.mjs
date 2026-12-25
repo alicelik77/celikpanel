@@ -69,7 +69,7 @@ const DRAFT = { purpose: 'web', panel_domain: 'frankfurt.celikhost.com', mail_ho
 const CATALOG = { version: 1, inventory_state: 'ready', presets: { web: ['nginx', 'php-fpm', 'mariadb', 'certbot'], web_mail: [], application: [], dns: [], custom: [] }, required_components: ['certbot'], components: [] };
 
 // What the floor asks of a state, measured on the page.
-const ENGLISH = ['Infrastructure zone', 'DNS only', 'DNS records only', 'Manage DNS records', 'Managed by server setup', 'Requested by the other server', 'Other server', 'mail host name', 'Nothing more is needed', 'did not create', 'no authorized DNS connection', 'Back to Domains', 'Open server setup', 'could not', 'Record to create'];
+const ENGLISH = ['own name', 'DNS only', 'DNS records only', 'Manage DNS records', 'Managed by server setup', 'Requested by the other server', 'Other server', 'mail host name', 'Nothing more is needed', 'did not create', 'no authorized DNS connection', 'Back to Domains', 'Open server setup', 'could not', 'Record to create'];
 const TOKENS = /domains\.infrastructure|dns\.managed|dns\.requested|setup\.guide|setup\.infrastructure|services\.mailProfiles|REMOTE_DNS|INFRASTRUCTURE_DNS|managed_by|peer_host_record|\{[a-z]+\}/;
 const facts = (page, locale) => page.evaluate((english, tokens, locale) => {
     const visible = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
