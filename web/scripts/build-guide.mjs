@@ -687,6 +687,57 @@ const PORTAL = {
         tagline: 'Sunucunuz sizin. Yönetimi de öyle.', bottom: 'Ücretsiz · Linux amd64',
         choose: 'Bir dil seçin',
     },
+    // The other languages: their pages are written once their chapters are in
+    // docs/guide. Their switch leads to English; the pages at /guide/ list them all.
+    fr: {
+        lang: 'fr', other: 'en', guide: 'Guide d’utilisation', skip: 'Aller au contenu', home: 'Page d’accueil de CelikPanel',
+        menu: 'Menu principal', languages: 'Choix de la langue', otherName: 'English', chapters: 'Chapitres',
+        note: 'Note', warning: 'Avertissement', table: 'Tableau', previous: 'Précédent', next: 'Suivant', footer: 'Navigation du pied de page',
+        description: 'Comment utiliser CelikPanel\u00a0: sites, e-mails, domaines, fichiers et serveur, pour les administrateurs, les revendeurs et les clients.',
+        lede: 'Comment utiliser CelikPanel, chapitre par chapitre. Le même guide se trouve dans le panneau\u00a0: cliquez sur ? en haut à droite de n’importe quelle page.',
+        groups: { all: 'Pour tous', admin: 'Pour les administrateurs', reseller: 'Pour les revendeurs', customer: 'Pour les clients' },
+        site: '/fr/',
+        nav: [['Fonctions', '/fr/#features'], ['Détails techniques', '/fr/technical-details.html'], ['Systèmes pris en charge', '/fr/systems.html'], ['Guide d’utilisation', '/guide/fr/'], ['Mon compte', '/account/?lang=en']],
+        tagline: 'Votre serveur, votre contrôle.', bottom: 'Gratuit · Linux amd64',
+        choose: 'Choisissez une langue',
+    },
+    pt: {
+        lang: 'pt', other: 'en', guide: 'Guia do usuário', skip: 'Ir para o conteúdo', home: 'Página inicial do CelikPanel',
+        menu: 'Menu principal', languages: 'Escolha do idioma', otherName: 'English', chapters: 'Capítulos',
+        note: 'Observação', warning: 'Aviso', table: 'Tabela', previous: 'Anterior', next: 'Próximo', footer: 'Navegação do rodapé',
+        description: 'Como usar o CelikPanel: sites, e-mail, domínios, arquivos e o servidor, para administradores, revendedores e clientes.',
+        lede: 'Como usar o CelikPanel, capítulo por capítulo. O mesmo guia está no painel: clique em ? no canto superior direito de qualquer página.',
+        groups: { all: 'Para todos', admin: 'Para administradores', reseller: 'Para revendedores', customer: 'Para clientes' },
+        site: '/pt/',
+        nav: [['Recursos', '/pt/#features'], ['Detalhes técnicos', '/pt/technical-details.html'], ['Sistemas compatíveis', '/pt/systems.html'], ['Guia do usuário', '/guide/pt/'], ['Minha conta', '/account/?lang=en']],
+        tagline: 'Seu servidor, seu controle.', bottom: 'Grátis · Linux amd64',
+        choose: 'Escolha um idioma',
+    },
+    ru: {
+        lang: 'ru', other: 'en', guide: 'Руководство пользователя', skip: 'Перейти к содержанию', home: 'Главная страница CelikPanel',
+        menu: 'Главное меню', languages: 'Выбор языка', otherName: 'English', chapters: 'Главы',
+        note: 'Примечание', warning: 'Предупреждение', table: 'Таблица', previous: 'Предыдущая глава', next: 'Следующая глава', footer: 'Меню внизу страницы',
+        description: 'Как пользоваться CelikPanel: сайты, почта, домены, файлы и сервер; для администраторов, реселлеров и клиентов.',
+        lede: 'Как пользоваться CelikPanel, глава за главой. То же руководство есть в панели: нажмите ? в правом верхнем углу любой страницы.',
+        groups: { all: 'Для всех', admin: 'Для администраторов', reseller: 'Для реселлеров', customer: 'Для клиентов' },
+        site: '/ru/',
+        nav: [['Возможности', '/ru/#features'], ['Технические подробности', '/ru/technical-details.html'], ['Поддерживаемые системы', '/ru/systems.html'], ['Руководство пользователя', '/guide/ru/'], ['Моя учетная запись', '/account/?lang=en']],
+        tagline: 'Ваш сервер. Ваш контроль.', bottom: 'Бесплатно · Linux amd64',
+        choose: 'Выберите язык',
+    },
+    // The site's own Chinese pages are at /cn/.
+    zh: {
+        lang: 'zh', other: 'en', guide: '使用指南', skip: '跳到正文', home: 'CelikPanel 首页',
+        menu: '主菜单', languages: '选择语言', otherName: 'English', chapters: '章节',
+        note: '说明', warning: '警告', table: '表格', previous: '上一章', next: '下一章', footer: '页脚导航',
+        description: '如何使用 CelikPanel：网站、邮件、域名、文件和服务器；适用于管理员、代理商和客户。',
+        lede: '逐章介绍如何使用 CelikPanel。面板中也有同一份指南：在任意页面点击右上角的 ? 即可打开。',
+        groups: { all: '所有人', admin: '管理员', reseller: '代理商', customer: '客户' },
+        site: '/cn/',
+        nav: [['功能', '/cn/#features'], ['技术细节', '/cn/technical-details.html'], ['支持的系统', '/cn/systems.html'], ['使用指南', '/guide/zh/'], ['我的账户', '/account/?lang=en']],
+        tagline: '您的服务器，由您掌控。', bottom: '免费 · Linux amd64',
+        choose: '请选择语言',
+    },
 };
 
 const escapeHTML = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -766,12 +817,13 @@ function firstParagraph(chapter) {
     const text = first ? inlineText(first[1]) : chapter.title;
     if (text.length <= 160) return text;
     const cut = text.slice(0, 157).replace(/\s+\S*$/, '');
-    return /[.!?]$/.test(cut) ? cut : `${cut}…`;
+    return /[.!?。！？]$/.test(cut) ? cut : `${cut}…`;
 }
 
 function portalPages(locales) {
     const files = {};
-    for (const locale of Object.keys(locales).filter((code) => PORTAL[code])) {
+    const further = Object.keys(locales).filter((code) => PORTAL[code] && !LOCALES.includes(code));
+    for (const locale of [...LOCALES, ...further]) {
         const words = PORTAL[locale];
         const chapters = locales[locale];
         files[`${locale}/index.html`] = page(words, {
@@ -813,7 +865,7 @@ ${pager ? `<nav class="guide-pager" aria-label="${escapeHTML(words.chapters)}">$
 <a class="brand" href="/" aria-label="${escapeHTML(PORTAL.tr.home)}">${BRAND}</a>
 <h1>Kullanım kılavuzu <span lang="en">· User guide</span></h1>
 <p class="section-lede">${escapeHTML(PORTAL.tr.choose)} <span lang="en">· ${escapeHTML(PORTAL.en.choose)}</span></p>
-<nav class="technical-nav" aria-label="${escapeHTML(PORTAL.tr.languages)}"><a href="/guide/tr/" lang="tr" hreflang="tr">Türkçe</a><a href="/guide/en/" lang="en" hreflang="en">English</a></nav>
+<nav class="technical-nav" aria-label="${escapeHTML(PORTAL.tr.languages)}"><a href="/guide/tr/" lang="tr" hreflang="tr">Türkçe</a><a href="/guide/en/" lang="en" hreflang="en">English</a>${further.map((code) => `<a href="/guide/${code}/" lang="${code}" hreflang="${code}">${languages.find((language) => language.code === code).name}</a>`).join('')}</nav>
 </div></section></main></body></html>
 `;
     const manifest = Object.keys(files).sort().map((name) => `${sha256(files[name])}  ${name}`).join('\n');

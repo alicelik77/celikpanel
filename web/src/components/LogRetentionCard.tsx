@@ -41,7 +41,7 @@ const CHOICES = [0, 3, 7, 14, 30, 90, 180, 365];
 type Scope = 'subscription' | 'plan' | 'server';
 
 export function LogRetentionCard({ domainId }: { domainId: number }) {
-    const { t } = useWebWords();
+    const { t, locale } = useWebWords();
     const words = t as unknown as (key: TranslationKey, values?: Record<string, string | number>) => string;
     const url = `/api/v1/domains/${domainId}/logs/retention`;
     const view = useRemote(url, decodeRetention);
@@ -52,8 +52,10 @@ export function LogRetentionCard({ domainId }: { domainId: number }) {
     const valueOf = (s: Scope) => (s === 'subscription' ? state.subscription_days : s === 'plan' ? state.plan_days : state.server_days) ?? 0;
     const chosen = days ?? valueOf(scope);
     const label = (n: number) => (n === 0 ? t('logs.keep.system') : t('logs.keep.days', { n }));
+    // The rule's own word is English ("daily"): said in the page's language where the panel has the word.
+    const often = (word?: string) => (word === 'daily' || word === 'weekly' ? t(`backup.auto.${word}`).toLocaleLowerCase(locale) : word ?? '—');
     const system = state.system.found
-        ? t('logs.keep.systemRule', { frequency: state.system.frequency ?? '—', rotate: state.system.rotate ?? '—' })
+        ? t('logs.keep.systemRule', { frequency: often(state.system.frequency), rotate: state.system.rotate ?? '—' })
         : t('logs.keep.systemUnknown');
 
     const save = async () => {

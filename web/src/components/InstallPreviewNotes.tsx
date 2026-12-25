@@ -11,6 +11,7 @@ import type { TranslationKey } from '../i18n/en';
 import { Checking, CouldNotCheck, KeepWords } from './ui';
 import { capitalize, confirmationGroups, distroWords, hasVendorReplacement, installPreviewReasonKeys, versionPair, versionsSaid, type InstallPreview, type NotableInstall } from '../lib/installPreview';
 import type { RemoteHandle } from '../lib/remote';
+import { colon } from '../lib/decimal';
 
 // installPreviewGate: what the confirmation may send. A known answer with
 // notable packages holds Install until they are confirmed; the confirmed
@@ -85,7 +86,7 @@ export function InstallPreviewNotes({
         const reason = preview?.state === 'unknown' ? preview.reason : undefined;
         const keys = reason ? installPreviewReasonKeys(reason) : null;
         const repo = repoLabel(reason?.repo ?? '');
-        const list = reason && reason.packages.length > 0 ? `: ${reason.packages.join(', ')}` : '';
+        const list = reason && reason.packages.length > 0 ? `${colon()}${reason.packages.join(', ')}` : '';
         return (
             <CouldNotCheck
                 className="mt-3"
@@ -166,7 +167,7 @@ export function InstallPreviewNotes({
                                         {group.items.map((item) => (
                                             <li key={item.package} className="break-words" title={fullTitle(item)} data-notable-package={item.package}>
                                                 <strong className="font-semibold">{item.package}</strong>
-                                                {': '}
+                                                {colon()}
                                                 {item.from && item.to
                                                     ? t('services.installPreview.replaced', { ...distro, repo, ...versionPair(item.from, item.to) })
                                                     : t('services.installPreview.replacedNoVersions', { ...distro, repo })}

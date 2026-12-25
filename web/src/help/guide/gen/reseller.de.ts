@@ -101,7 +101,7 @@ const guide: GuideIndex = {
     [9,"remote","Entfernte Kopien",""],
     [9,"gpg","Eine entfernte Kopie ohne das Panel öffnen",""],
     [9,"cron-logs","Geplante Aufgaben und Protokolle",""],
-    [10,"","Limits und Sperre","limit quota datenverkehr bandbreite speicherplatz voll gesperrt tarif gro erer 100"],
+    [10,"","Limits und Sperre","limit quota datenverkehr bandbreite speicherplatz voll gesperrt tarif grosserer 100"],
     [10,"my-plan","Wo Sie Ihre Nutzung sehen",""],
     [10,"traffic","Datenverkehr",""],
     [10,"disk","Speicherplatz",""],

@@ -589,10 +589,14 @@ export function Checking({ label, className }: { label: string; className?: stri
 // stood in three narrow columns. One span is one flex item that takes the
 // row's remaining width and wraps inside it, at 390 and at 1440.
 // Cümle tek kutudur: esnek satırda her parça ayrı sütun olmaz.
+//
+// A Chinese sentence has no spaces: its characters are never part of the kept
+// word, or half the sentence would be kept on one line with it.
+const HYPHENATED = /((?:(?![\p{Script=Han}\u3000-\u303f\uff00-\uffef])\S)+-(?:(?![\p{Script=Han}\u3000-\u303f\uff00-\uffef])\S)+)/u;
 export function KeepWords({ text }: { text: string }) {
     return (
         <span data-keep-words="">
-            {text.split(/(\S+-\S+)/).map((part, index) => (index % 2 === 1 && part.length <= 40
+            {text.split(HYPHENATED).map((part, index) => (index % 2 === 1 && part.length <= 40
                 ? <span key={index} className="whitespace-nowrap">{part}</span>
                 : part))}
         </span>

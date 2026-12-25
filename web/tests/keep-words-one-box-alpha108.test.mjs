@@ -32,3 +32,11 @@ test('the refusal that showed the columns puts the sentence beside its icon as o
   // alpha.109: the sentence and its package lines are one box beside the icon.
   assert.match(preview, /<li key=\{repo\} className="flex items-start gap-2"[^>]*>\s*<AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-danger" aria-hidden="true" \/>\s*<div className="min-w-0 flex-1">\s*<KeepWords/);
 });
+
+test('a kept word is the hyphenated word alone, also in a sentence without spaces', () => {
+  const [, source, flags] = /^const HYPHENATED = \/(.+)\/(\w+);$/m.exec(ui);
+  const kept = (text) => text.split(new RegExp(source, flags)).filter((_, index) => index % 2 === 1);
+  assert.deepEqual(kept('Run sudo systemctl start celikpanel-agent now.'), ['celikpanel-agent']);
+  assert.deepEqual(kept('Наша веб-почта: dns1.registrar-servers.example'), ['веб-почта:', 'dns1.registrar-servers.example']);
+  assert.deepEqual(kept('请在服务器上启动celikpanel-agent，然后再次检查。'), ['celikpanel-agent']);
+});

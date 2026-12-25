@@ -17,6 +17,7 @@ import { useDraft, type Draft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
 import { useLeaveGuard } from './kit/save/leaveGuard';
 import { useSaveWords } from './kit/save/words';
+import { colon } from '../lib/decimal';
 
 // alpha.128: the site's PHP values within its limits, a chunk of its own.
 const SitePHPLimits = lazy(() => import('./SitePHPLimits').then((module) => ({ default: module.SitePHPLimits })));
@@ -402,7 +403,7 @@ export function DomainPHPSettings({
                         >
                         <div ref={setFoldBody} />
                         {isAdmin && (
-                        <FormSection title={t('limits.php.poolAdmin')} description={`${t('php.poolName')}: ${shown.value.pool_name}`}>
+                        <FormSection title={t('limits.php.poolAdmin')} description={`PHP-FPM${colon()}${shown.value.pool_name}`}>
                             {pending ? (
                                 <div className="rounded-lg border border-warning-mark/60 bg-warning-mark/20 p-4">
                                     <p className="text-sm font-medium text-fg">{t('php.applyFirst')}</p>

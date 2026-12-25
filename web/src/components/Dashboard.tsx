@@ -1052,7 +1052,7 @@ function AdminDashboard() {
                     label={t('dashboard.cpuUsage')}
                     percent={stats?.cpu_percent ?? 0}
                     value={stats ? t('dashboard.percentValue', { n: Math.round(stats.cpu_percent) }) : '—'}
-                    hint={stats ? `${t('dashboard.cores', { n: stats.cpu_cores })} · ${t('dashboard.loadValue', { n: stats.load_avg[0]?.toFixed(2) ?? '—' })}` : ''}
+                    hint={stats ? `${t('dashboard.cores', { n: stats.cpu_cores })} · ${t('dashboard.loadValue', { n: stats.load_avg[0] === undefined ? '—' : fixed(stats.load_avg[0], 2) })}` : ''}
                 />
                 <GaugeCard
                     icon={MemoryStick}

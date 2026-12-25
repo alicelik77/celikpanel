@@ -11,10 +11,10 @@ export function ViewAsSwitch({ value, onChange }: { value: GuideRole; onChange: 
     const { t } = useI18n();
     const name = useId();
     return (
-        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-guide-view-as="">
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-guide-view-as="">
             <legend className="sr-only">{t('guide.viewAs')}</legend>
             <span aria-hidden="true" className="text-xs text-fg-muted">{t('guide.viewAs')}</span>
-            <div className="inline-flex rounded-lg border border-border-strong p-0.5">
+            <div className="inline-flex flex-wrap rounded-lg border border-border-strong p-0.5">
                 {roles.map((role) => (
                     <label
                         key={role}

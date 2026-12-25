@@ -124,6 +124,30 @@ test('search folds Turkish letters and matches the start of words', async () => 
     assert.match(page, /t\('guide\.search\.partial'\)/);
 });
 
+test('search finds the words of every language, with and without their accents', () => {
+    const guide = (sections) => ({
+        chapters: [{ id: 'one', title: sections[0][0] }],
+        search: sections.map(([heading, keywords = ''], at) => [0, at === 0 ? '' : `s${at}`, heading, search.wordsOf(keywords).join(' ')]),
+    });
+    const found = (index, query, bodies) => search.searchGuide(index, query, bodies).map((hit) => hit.anchor).sort();
+    const cases = {
+        french: [guide([['Sécurité', 'œuvre, clé'], ['Le mot de passe d’un compte']]), { securite: [''], SÉCURITÉ: [''], oeuvre: [''], 'mot de passe': ['s1'], compte: ['s1'], 'passe inconnu': [] }],
+        portuguese: [guide([['Definição de senhas', 'configuração'], ['Caixa de correio']]), { definicao: [''], definição: [''], configuracoes: [], configurac: [''], 'caixa de correio': ['s1'], cao: [] }],
+        spanish: [guide([['Contraseñas'], ['Página del menú']]), { contrasena: [''], contraseña: [''], pagina: ['s1'], menú: ['s1'], menu: ['s1'] }],
+        german: [guide([['Größe ändern'], ['Schließen']]), { groesse: [], grosse: [''], größe: [''], schließ: ['s1'], schliess: ['s1'] }],
+        russian: [guide([['Почтовые ящики', 'учётная запись'], ['Пароль для почты']]), { почтов: [''], ПОЧТ: ['', 's1'], учетная: [''], учётная: [''], 'пароль почты': ['s1'], 'пароль для почты': ['s1'], ящик: [''], чтовые: [] }],
+        chinese: [guide([['邮箱与密码'], ['使用SSH密钥登录']]), { 密码: [''], 码: [''], 密钥登: ['s1'], ssh: ['s1'], 'SSH密钥': ['s1'], ＳＳＨ: ['s1'], '邮箱，密码': [''], 密码邮箱: [] }],
+    };
+    for (const [language, [index, queries]] of Object.entries(cases)) {
+        for (const [query, anchors] of Object.entries(queries)) assert.deepEqual(found(index, query), anchors, `${language}: ${query}`);
+    }
+    // The text of a chapter too: a Chinese sentence is kept whole, and "de" between two words is not asked for.
+    const text = (said) => ({ one: search.chapterBodies({ blocks: [['p', said]] }) });
+    assert.deepEqual(found(guide([['一']]), '备份保存', text('每晚的备份保存在此服务器上。')), ['']);
+    assert.deepEqual(found(guide([['X']]), 'mot de passe', text('Saisissez votre mot de passe.')), ['']);
+    assert.deepEqual(found(guide([['X']]), 'восстановление', text('Восстановление сайта')), ['']);
+});
+
 test('the shell carries the guide lazily, after the screen copy, with tour anchors', () => {
     const layout = read('../src/components/Layout.tsx');
     assert.match(layout, /const helpReady = !setupMode && screensReady && !screensFailed;/);

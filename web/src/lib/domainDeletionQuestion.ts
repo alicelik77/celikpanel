@@ -267,7 +267,7 @@ export function domainDeletionEnd(t: Translate, kept: DomainDeletionKept | null,
         rows.push(t('domains.deleted.row.unitKept'));
         lines.push(t('domains.deleted.detail.kept', { path: kept.accessUnit }));
     }
-    const message = sentences.map((sentence) => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ');
+    const message = sentences.map((sentence) => (/[.!?。！？]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ');
     return {
         message,
         ...(rows.length ? { kept: { title: t('domains.deleted.keptTitle'), rows } } : {}),

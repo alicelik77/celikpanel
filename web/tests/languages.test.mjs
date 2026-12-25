@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { colon, fixed, setDecimalMark } from '../src/lib/decimal.ts';
 import { fill } from '../src/i18n/fill.ts';
 import { firstLocale, languageOf, languages, offeredLocale, readyLanguages } from '../src/i18n/languages.ts';
 import { moreLanguages } from '../src/i18n/more/index.ts';
@@ -77,4 +78,30 @@ test('no screen writes a language tag of its own', () => {
         assert.doesNotMatch(read(path), /'(tr-TR|en-US)'/, path);
         assert.match(read(path), /i18n\/languages|\.\/languages/, path);
     }
+});
+
+test('a size has the decimal mark of its language; English and Turkish keep the point', () => {
+    for (const { code } of languages) {
+        setDecimalMark(code);
+        const own = new Intl.NumberFormat(code, { numberingSystem: 'latn' }).format(1.5)[1];
+        assert.equal(fixed(1.52, 1), code === 'tr' ? '1.5' : `1${own}5`, code);
+    }
+    setDecimalMark('en');
+});
+
+test('the colon the code writes itself: a space that never breaks before it in French, its own mark in Chinese', () => {
+    const marks = {};
+    for (const { code } of languages) {
+        setDecimalMark(code);
+        marks[code] = colon();
+    }
+    setDecimalMark('en');
+    assert.equal(marks.fr, '\u00a0: ');
+    assert.equal(marks.zh, '\uff1a');
+    for (const code of ['en', 'tr', 'es', 'de', 'pt', 'ru']) assert.equal(marks[code], ': ', code);
+});
+
+test('a share and its percent sign stay on one line, and a log rule says its frequency in the page\'s language', () => {
+    assert.match(read('../src/lib/settingLimits.ts'), /limits\.unit\.percent', \{ n \}\)\.replace\(' ', '\\u00a0'\)/);
+    assert.match(read('../src/components/LogRetentionCard.tsx'), /t\(`backup\.auto\.\$\{word\}`\)\.toLocaleLowerCase\(locale\)/);
 });

@@ -4,23 +4,27 @@ import type { GuideBlock, GuideChapter, GuideIndex, GuideInline } from './types'
 // which writes the index with these same functions (Node strips the types).
 // Keep this file free of runtime imports so both can load it.
 //
-// Words are folded so that Turkish and English are typed the same way on any
-// keyboard: "Şifre", "sifre" and "ŞİFRE" all match. A term matches the start of
-// a word, so "dosya" finds "dosyaları".
+// Words are folded so that every language is typed the same way on any
+// keyboard: "Şifre", "sifre" and "ŞİFRE" all match, "definicao" is "definição"
+// and "ещё" is "еще". Letters of every script count. A term matches the start
+// of a word, so "dosya" finds "dosyaları". Chinese has no spaces between its
+// words: a run of its characters stands on its own beside Latin words and
+// digits, and is found anywhere inside a longer run.
 // Kılavuz araması; panel ve build-guide.mjs aynı işlevleri kullanır. Sözcükler
-// katlanır, terim sözcüğün başıyla eşleşir.
+// katlanır, terim sözcüğün başıyla eşleşir; Çincede metnin her yerinde aranır.
 
-const FOLD: Record<string, string> = {
-    ı: 'i', ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u', é: 'e', è: 'e', ä: 'a',
-};
+// Letters that are not a plain letter with a mark, which NFKD takes apart.
+const FOLD: Record<string, string> = { ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd' };
+const HAN = /\p{Script=Han}/u;
 
 export function fold(text: string): string {
     return text
-        .replace(/İ/g, 'i')
-        .replace(/I/g, 'i')
         .toLowerCase()
-        .replace(/[ışğüöçâîûéèä]/g, (c) => FOLD[c] ?? c)
-        .replace(/[^a-z0-9]+/g, ' ')
+        .normalize('NFKD')
+        .replace(/\p{M}+/gu, '')
+        .replace(/[ıßæœøłđ]/g, (c) => FOLD[c] ?? c)
+        .replace(/\p{Script=Han}+/gu, ' $& ')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
 }
 
@@ -31,11 +35,21 @@ const STOP = new Set([
     'bir', 'icin', 'gibi', 'olan', 'daha', 'her', 'cok', 'sonra', 'once', 'veya', 'yalniz', 'ancak', 'nasil',
 ]);
 
+// Small words a person types between the words they look for ("mot de passe",
+// "caixa de correio", "пароль для почты"). A search with other words in it does
+// not ask for them, nor for a word the index leaves out. They stay in the index.
+const SMALL = new Set([
+    'los', 'las', 'una', 'para', 'con', 'por', 'der', 'die', 'das', 'und', 'mit', 'fur', 'les', 'des', 'une', 'pour',
+    'dans', 'avec', 'uma', 'dos', 'как', 'для', 'что', 'это', 'или', 'при',
+]);
+
+const indexed = (word: string) => HAN.test(word) || (word.length >= 3 && !STOP.has(word));
+
 /** The distinct folded words of a text worth indexing, in first-seen order. */
 export function wordsOf(text: string): string[] {
     const seen = new Set<string>();
     for (const word of fold(text).split(' ')) {
-        if (word.length >= 3 && !STOP.has(word)) seen.add(word);
+        if (indexed(word)) seen.add(word);
     }
     return [...seen];
 }
@@ -89,21 +103,24 @@ export interface GuideHit {
 }
 
 /**
- * Sections whose heading, keywords or (when given) text start with every term
- * of the query. bodies: chapter id -> chapterBodies of that chapter.
+ * Sections whose heading, keywords or (when given) text hold a word that starts
+ * with each term of the query, small words aside. bodies: chapter id -> chapterBodies of that chapter.
  */
 export function searchGuide(index: GuideIndex, query: string, bodies: Record<string, Record<string, string>> = {}, limit = 20): GuideHit[] {
-    const terms = [...new Set(fold(query).split(' ').filter((term) => term.length >= 2))];
+    const terms = [...new Set(fold(query).split(' ').filter((term) => term.length >= 2 || HAN.test(term)))];
     if (terms.length === 0) return [];
+    const asked = terms.filter((term) => indexed(term) && !SMALL.has(term));
+    const needed = new Set(asked.length > 0 ? asked : terms);
+    const has = (words: string, term: string) => words.includes(HAN.test(term) ? term : ` ${term}`);
     const hits: GuideHit[] = [];
     index.search.forEach(([chapter, anchor, heading, words], order) => {
         const head = ` ${fold(heading)} ${words} `;
         const body = ` ${bodies[index.chapters[chapter]?.id ?? '']?.[anchor] ?? ''} `;
         let score = 0;
         for (const term of terms) {
-            if (head.includes(` ${term}`)) score += 3;
-            else if (body.includes(` ${term}`)) score += 1;
-            else return;
+            if (has(head, term)) score += 3;
+            else if (has(body, term)) score += 1;
+            else if (needed.has(term)) return;
         }
         // The chapter's own entry wins a tie with one of its sections, and
         // earlier entries come first among equals.

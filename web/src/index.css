@@ -298,6 +298,26 @@
     --font-sans: 'Open Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
+/*
+  Scripts the shipped fonts lack. Overpass and Open Sans hold no Russian
+  letters, so a Russian line would be drawn in two typefaces: Latin words in
+  one, Russian ones in the system's. Inter is shipped whole and holds both, so
+  Russian uses it in every style. No shipped font holds Chinese characters
+  (such a file weighs megabytes): Chinese uses the system's own font for the
+  whole line, Latin words included. Commands and names are Latin; a Russian or
+  Chinese word among them takes the system's font.
+
+  Dağıtılan yazı tiplerinde olmayan yazılar: Rusça her stilde Inter ile, Çince
+  sistemin kendi yazı tipiyle çizilir; bir satır iki ayrı yazı tipine düşmez.
+*/
+:root:lang(ru) {
+    --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+:root:lang(zh) {
+    --font-sans: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif;
+    --font-mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', monospace;
+}
+
 /* Sky: sky blue actions, deep navy rail. / Gök: gök mavisi eylemler, koyu
    lacivert kenar çubuğu. */
 [data-theme='sky']:not(.dark) {

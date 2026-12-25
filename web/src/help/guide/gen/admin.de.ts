@@ -177,7 +177,7 @@ const guide: GuideIndex = {
     [21,"server","Einschalten (Administrator)",""],
     [21,"devices","Ein Gerät hinzufügen",""],
     [21,"sync","Wenn etwas nicht übereinstimmt",""],
-    [22,"","Den Server ohne CelikPanel betreiben","unabhangigkeit eigenstandig systemd nginx postfix bind powerdns clamav virus clamd cron certbot lizenz erhalb mail sicherung doveadm import restic unlock"],
+    [22,"","Den Server ohne CelikPanel betreiben","unabhangigkeit eigenstandig systemd nginx postfix bind powerdns clamav virus clamd cron certbot lizenz ausserhalb mail sicherung doveadm import restic unlock"],
     [22,"keeps-running","Was weiterläuft",""],
     [22,"needs-panel","Was das Panel weiterhin braucht",""],
     [22,"own-changes","Änderungen, die Sie selbst vornehmen",""],

@@ -5,6 +5,12 @@
    Kullanım kılavuzu sayfaları: başlık, alt bilgi ve belirteçler site.css'ten;
    bu dosya yalnız okuma düzenini ekler. */
 
+/* Overpass holds no Russian or Chinese letters: the whole line is drawn in the
+   system's font, as on the site's own pages (public.css). */
+:root:lang(ru) { --font-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif; --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Noto Sans Mono", "DejaVu Sans Mono", monospace; }
+:root:lang(zh) { --font-sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif; --font-mono: ui-monospace, "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei", monospace; }
+.guide-page :is(h1, h2, h3, td, th, a) { overflow-wrap: break-word; }
+
 .language-switch.guide-language a {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 44px; min-height: 44px; padding: 0.5rem; border-radius: 3px;

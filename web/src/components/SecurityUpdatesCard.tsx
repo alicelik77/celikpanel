@@ -25,6 +25,7 @@ import { OSUpdatesChoice, originPhrases, type OSUpdatesAutoConfig } from './OSUp
 import { ArchUpdateGuide } from './ArchUpdateGuide';
 import { LANE_FOR_COMPONENT, LANE_SERVICE } from '../lib/vendorLane';
 import { componentName } from '../lib/componentName';
+import { colon } from '../lib/decimal';
 
 export interface OSUpdates {
     state: 'read' | 'unknown';
@@ -198,7 +199,7 @@ function UpdatesFacts({ value, onChanged }: { value: OSUpdates; onChanged: () =>
                             text={vendor.covered
                                 ? t('life.updates.vendor.covered', { name: vendor.name })
                                 : vendor.packages > 0
-                                  ? t('life.updates.vendor.uncovered', { name: vendor.name, count: vendor.packages, names: (vendor.names ?? []).length ? ': ' + (vendor.names ?? []).join(', ') : '' })
+                                  ? t('life.updates.vendor.uncovered', { name: vendor.name, count: vendor.packages, names: (vendor.names ?? []).length ? colon() + (vendor.names ?? []).join(', ') : '' })
                                   : t('life.updates.vendor.uncoveredNone', { name: vendor.name })}
                         />
                     </LifeLine>

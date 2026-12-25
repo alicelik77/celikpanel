@@ -194,6 +194,33 @@ test('the committed chunks and portal pages are exactly what docs/guide builds',
     }
 });
 
+// celikpanel.net's own words of a language are ready before its chapters are.
+test('a further language gets its pages, in its own words, when its chapters are there', () => {
+    const start = chapter('start', { roles: '[admin, reseller, customer]' }, 'Hi.\n\n:::note\nLook.\n:::\n');
+    const more = ['fr', 'pt', 'ru', 'zh'];
+    const before = fixture(pair('01-start.md', start));
+    const root = fixture({ ...pair('01-start.md', start), ...Object.fromEntries(more.map((code) => [`docs/guide/${code}/01-start.md`, start])) });
+    try {
+        const { files, errors } = buildGuide({ repoRoot: root });
+        assert.deepEqual(errors, []);
+        const english = files.get('download-portal/guide/en/start.html');
+        assert.equal(english, buildGuide({ repoRoot: before }).files.get('download-portal/guide/en/start.html'), 'the English page is as it was');
+        const words = (html) => new Set([...html.replace(/<title>.*?<\/title>/, '').matchAll(/>([^<>]*\p{L}[^<>]*)<|(?:aria-label|content)="([^"]*)"/gu)].map((m) => (m[1] ?? m[2]).trim()));
+        for (const code of more) {
+            const html = files.get(`download-portal/guide/${code}/start.html`);
+            assert.match(html, new RegExp(`<html lang="${code}">`));
+            assert.match(html, /href="\/guide\/en\/start\.html" lang="en"/);
+            assert.match(files.get('download-portal/guide/index.html'), new RegExp(`href="/guide/${code}/" lang="${code}"`));
+            assert.doesNotMatch(html, /undefined/);
+            const same = [...words(html)].filter((word) => words(english).has(word));
+            // What stays: names, the chapter's own text here, and the switch.
+            assert.deepEqual(same.filter((word) => !word.startsWith('#') && !['Celik', 'Panel', 'CelikPanel', 'Hi.', 'Look.', 'start', 'EN', '© 2026 CelikPanel', 'width=device-width, initial-scale=1'].includes(word) && !(code === 'fr' && word === 'Note')), [], code);
+        }
+    } finally {
+        for (const dir of [root, before]) rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test('the portal pages are static, bilingual and listed in their manifest', () => {
     const dir = join(repoRoot, 'download-portal', 'guide');
     const manifest = readFileSync(join(dir, 'manifest.sha256'), 'utf8').trim().split('\n').map((line) => line.split('  '));
