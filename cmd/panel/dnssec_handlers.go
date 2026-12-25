@@ -225,6 +225,9 @@ func (p *Panel) handleDomainDNSSEC(w http.ResponseWriter, r *http.Request, domai
 		}
 		publisher, publisherReady, err := p.activeDNSPublisher(r.Context())
 		if err != nil {
+			if refusedDNSCheckTimedOut(w, err) {
+				return
+			}
 			writeServerError(w, fmt.Errorf("verify DNSSEC publisher identity: %w", err))
 			return
 		}

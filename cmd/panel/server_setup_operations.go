@@ -2448,6 +2448,8 @@ func serverSetupFailureForStep(step serverSetupExecutionStep, cause error) *serv
 		return &serviceOperationError{Code: serverSetupPanelStayedBusyCode, Message: serverSetupPanelStayedBusyText}
 	case errors.Is(cause, errServerSetupHostNotStarted):
 		return &serviceOperationError{Code: serverSetupHostNotStartedCode, Message: serverSetupHostNotStartedText}
+	case errors.Is(cause, errDNSReadinessTimedOut):
+		return &serviceOperationError{Code: errCodeDNSCheckTimedOut, Message: dnsCheckTimedOutMessage}
 	case errors.Is(cause, errServerSetupAgentNotAnswering):
 		return &serviceOperationError{Code: serverSetupAgentNotAnsweringCode, Message: serverSetupAgentNotAnsweringText}
 	case errors.Is(cause, errServerSetupHostRestartRequired):

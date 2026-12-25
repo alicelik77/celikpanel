@@ -22,7 +22,10 @@ const (
 	maxDNSRequestBytes = 64 << 10
 	maxDNSTTL          = 1<<31 - 1
 	maxDNSTXTBytes     = 4096
-	dnsPublishTimeout  = 30 * time.Second
+	// A publication first asks whether the DNS program is ready (up to 40 s on
+	// a slow server, dnsBackendReadinessTimeout of the Agent), then publishes:
+	// the 30 s it always had for that stay its own.
+	dnsPublishTimeout = 75 * time.Second
 )
 
 var errDNSZoneNotFound = errors.New("DNS zone not found")

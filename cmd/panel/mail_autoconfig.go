@@ -536,7 +536,8 @@ func (p *Panel) handleMailAutoconfig(w http.ResponseWriter, r *http.Request, dom
 		_ = json.NewEncoder(w).Encode(answer)
 		return
 	}
-	if _, ready := p.requireActiveDNSPublisherForMutation(w, ctx); !ready {
+	// The site's file is written already.
+	if _, ready := p.requireActiveDNSPublisher(w, ctx, false); !ready {
 		return
 	}
 	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())

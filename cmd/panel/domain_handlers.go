@@ -99,7 +99,7 @@ func (p *Panel) domainAppRecords(ctx context.Context) (domainAppRecords, error) 
 const (
 	errCodeDNSPublicationPending = "DNS_PUBLICATION_PENDING"
 	domainCreateTimeout          = 2 * time.Minute
-	domainDNSPublicationTimeout  = 30 * time.Second
+	domainDNSPublicationTimeout  = dnsPublishTimeout
 )
 
 // domainCreatePartialSuccess is deliberately an error-shaped response with
@@ -410,6 +410,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	caps, err := p.hostingCaps(r.Context())
 	if err != nil {
+		if refusedDNSCheckTimedOut(w, err) {
+			return
+		}
 		writeAgentError(w, err, "hosting capabilities")
 		return
 	}

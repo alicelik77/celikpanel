@@ -39,7 +39,13 @@ const (
 	dnsEngineSwitchFinalizedPhasePrefix = dnsengineartifact.SwitchFinalizedPhasePrefix
 )
 
-const dnsBackendReadinessTimeout = 10 * time.Second
+// dnsBackendReadinessTimeout is what one whole check may take. Measured on a
+// server with two processors (24 December 2026): the check starts 79 small
+// programs, 23 of them dpkg-query, and took 11.4 s while the server was busy;
+// with the slowest dpkg-query seen there (0.9 s) it comes to about 26 s. 10 s
+// refused such a server. 40 s keeps half as much again, and stays below the
+// Panel's wait behind a screen (45 s) and for this call (60 s).
+const dnsBackendReadinessTimeout = 40 * time.Second
 
 const (
 	dnsZoneSyncV3PublishedPhasePrefix = dnsZoneSyncV3CommitPhasePrefix +
@@ -123,10 +129,13 @@ func (a *Agent) DNSBackendReadiness(_ *transport.Empty, response *DNSBackendRead
 		context.Background(), dnsBackendReadinessTimeout,
 	)
 	readiness, err := agentDNSEngineBackend.Readiness(readinessCtx)
+	timedOut := errors.Is(readinessCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded)
 	readinessCancel()
 	if err != nil {
 		log.Printf("DNS backend readiness probe failed: %v", err)
 		response.Error = "DNS backend readiness could not be verified"
+		// Out of time is an unknown state, not a finding about an engine.
+		response.TimedOut = timedOut
 		return nil
 	}
 	readiness.Error = ""

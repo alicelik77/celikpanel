@@ -1347,6 +1347,28 @@ func TestDNSBackendReadinessHidesProbeDetail(t *testing.T) {
 		strings.Contains(response.Error, "/root") {
 		t.Fatalf("unsafe readiness response %+v", response)
 	}
+	if response.TimedOut {
+		t.Fatalf("an ordinary failure was reported as a check that ran out of time: %+v", response)
+	}
+}
+
+// 25 December 2026: a check that ran out of time says so, and still says
+// nothing about an engine.
+func TestDNSBackendReadinessNamesARunOutTimeAsUnknown(t *testing.T) {
+	useFakeDNSEngineBackend(t, &fakeDNSEngineBackend{
+		readiness: []transport.DNSBackendRuntimeState{
+			{Engine: transport.DNSEngineBIND, Installed: true, Running: true, Managed: true, Unit: "named.service"},
+			{Engine: transport.DNSEnginePowerDNS, Unit: "pdns.service"},
+		},
+		readyErr: fmt.Errorf("inspect named.service: %w", context.DeadlineExceeded),
+	})
+	var response DNSBackendReadinessResponse
+	if err := (&Agent{}).DNSBackendReadiness(&transport.Empty{}, &response); err != nil {
+		t.Fatal(err)
+	}
+	if !response.TimedOut || response.Error != "DNS backend readiness could not be verified" || len(response.Engines) != 0 {
+		t.Fatalf("a check that ran out of time answered %+v", response)
+	}
 }
 
 func TestDNSBackendReadinessReportsOnlyBoundedPort53Conflict(t *testing.T) {
@@ -1365,7 +1387,7 @@ func TestDNSBackendReadinessReportsOnlyBoundedPort53Conflict(t *testing.T) {
 	if !response.Port53Conflict || response.Error != "" || len(response.Engines) != 2 {
 		t.Fatalf("unexpected readiness response: %+v", response)
 	}
-	if dnsBackendReadinessTimeout != 10*time.Second ||
+	if dnsBackendReadinessTimeout != 40*time.Second ||
 		!backend.readinessBounded ||
 		backend.readinessRemaining <= 0 ||
 		backend.readinessRemaining > dnsBackendReadinessTimeout {
