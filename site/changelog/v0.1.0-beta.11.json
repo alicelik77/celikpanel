@@ -47,7 +47,7 @@
         "tr": "Lisans metni artık lisansların ücretsiz olduğunu açıkça söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:108",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:109",
         "says": "**The licence text now says plainly that licences are free of charge.**"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "WireGuard ile VPN isteğe bağlıdır; Ubuntu 26.04’te artık kurulabilir ve kullanıcıları değiştirilebilir. VPN’e dokunmadan başarısız olan bir değişiklik sunucudaki öteki değişiklikleri artık engellemez; Başlat, sunucu yeniden başlayınca da VPN’i geri getirir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:81",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:82",
         "says": "**WireGuard works on Ubuntu 26.04.**"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Yavaş bir sunucuda alan adı eklemek ya da silmek, DNS denetimi on saniyeden uzun sürdü diye artık “iç hata” ile bitmez. Bir bileşenin sayfası daha hızlı açılır; panelin kendisi paket listesini okuyor diye bir kurulum da artık reddedilmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:94",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:95",
         "says": "**Adding or deleting a domain on a slow server** no longer ends with"
       }
     },
@@ -91,7 +91,7 @@
         "tr": "Biri bir hesabın parolasını tahmin etmeyi sürdürdükçe yeni bir tarayıcının defalarca beklemesi gerekebilir. Daha önce kullanılan tarayıcı ya da postayla parola sıfırlama, hesabın sahibini içeri alır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:144",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:145",
         "says": "**While somebody keeps guessing at your account,**"
       }
     }

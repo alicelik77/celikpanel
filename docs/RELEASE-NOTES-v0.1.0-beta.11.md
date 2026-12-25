@@ -72,7 +72,8 @@ with the server again. A server without this problem needs none of this.
 - **The page says why and in how many minutes to try again.** With a new
   device you do not have to wait if the server can send mail and your account
   has a confirmed address: reset the password with the link in the mail and
-  sign in from that browser.
+  sign in from that browser. A new password set by the administrator or by the
+  server command also lets a new browser try again at once.
 - **The limit for each address stays,** and an IPv6 connection now counts as
   one address. The audit log notes once when a wait for an account begins.
 

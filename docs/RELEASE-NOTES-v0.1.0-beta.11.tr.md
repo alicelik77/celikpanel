@@ -70,7 +70,8 @@ hiçbiri gerekmez.
 - **Sayfa nedenini ve kaç dakika sonra yeniden deneneceğini söyler.** Yeni bir
   cihazdaysanız, sunucu posta gönderebiliyorsa ve hesabınızın onaylı bir adresi
   varsa beklemeniz gerekmez: parolayı postayla gelen bağlantıdan sıfırlayın ve
-  o tarayıcıdan giriş yapın.
+  o tarayıcıdan giriş yapın. Yöneticinin ya da sunucu komutunun belirlediği yeni
+  bir parola da yeni bir tarayıcının hemen yeniden denemesini sağlar.
 - **Adres başına sınır sürer;** bir IPv6 bağlantısı artık tek adres sayılır. Bir
   hesap için bekleme başladığında denetim günlüğüne bir kez yazılır.
 
