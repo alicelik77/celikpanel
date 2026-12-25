@@ -285,9 +285,9 @@
   "systems.yours.guide": "Running the server without the panel",
 
   "pricing.title": "CelikPanel is free",
-  "pricing.description": "CelikPanel is free: every feature is open and no card is needed. No limit on sites, accounts or domains, and the database tool CelikDBManager is included.",
+  "pricing.description": "CelikPanel is free: every feature is open and no card is needed. The database tool CelikDBManager is included.",
   "pricing.h1": "CelikPanel is free",
-  "pricing.def": "Every feature is open, and there is no limit on sites, accounts or domains. No card is needed: you create the licence in your account in a few steps.",
+  "pricing.def": "Every feature is open. No card is needed: you create the licence in your account in a few steps.",
   "pricing.register": "Create a free account",
   "pricing.get.id": "included",
   "pricing.get.title": "What you get free",

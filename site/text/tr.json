@@ -285,9 +285,9 @@
   "systems.yours.guide": "Sunucuyu panelsiz yönetmek",
 
   "pricing.title": "CelikPanel ücretsiz",
-  "pricing.description": "CelikPanel ücretsiz: bütün özellikler açık, kart istenmez. Site, hesap ve alan adı sayısında sınır yok; veritabanı aracı CelikDBManager da içinde.",
+  "pricing.description": "CelikPanel ücretsiz: bütün özellikler açık, kart istenmez. Veritabanı aracı CelikDBManager da içinde.",
   "pricing.h1": "CelikPanel ücretsiz",
-  "pricing.def": "Bütün özellikler açık; site, hesap ve alan adı sayısında sınır yok. Kart istenmez: lisansınızı hesabınızda birkaç adımda oluşturursunuz.",
+  "pricing.def": "Bütün özellikler açık. Kart istenmez: lisansınızı hesabınızda birkaç adımda oluşturursunuz.",
   "pricing.register": "Ücretsiz hesap oluştur",
   "pricing.get.id": "neler-var",
   "pricing.get.title": "Ücretsiz neler var",
