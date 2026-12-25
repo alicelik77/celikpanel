@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.8 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.8 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.8.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.8.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.8.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.8 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.8">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><strong>Posta sağlığı artık sunucunuzun posta gönderdiği her adresi denetler;</strong> IPv4
+ve IPv6&#39;ya ayrı ayrı bakar. Posta sunucusunun eksik IPv6 kaydını panel kendisi
+ekler. Müşteriler ve bayiler için altı hazır plan baştan gelir. Postalarınızın
+başka bir yerdeki kopyası da oranın bağlantısı ya da elektriği kesildiğinde
+daha iyi toparlanır. Panelin veritabanı düzeni değişir (şema 88&#39;den 89&#39;a).
+<strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme ekranından
+günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta7-gibi-kurulur">
+<header><h2 id="beta7-gibi-kurulur">beta.7 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.7
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.7&#39;de
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="her-adres-için-posta-sağlığı">Her adres için posta sağlığı</h3>
+<ul>
+<li><strong>Bir sunucu hem IPv4 hem IPv6 üzerinden posta gönderebilir.</strong> Şimdiye kadar
+yalnız IPv4 adresi denetleniyordu; bu yüzden Gmail, IPv6 üzerinden giden
+postayı reddederken sunucu sağlıklı görünebiliyordu.</li>
+<li><strong>Artık her adresin kendi sonucu var.</strong> Alan adının posta sayfasındaki
+&#34;Teslim edilebilirlik sağlığı&#34;, şimdi ne yazdığını, ne olması gerektiğini ve
+kimin değiştireceğini söyler; değerleri kopyala düğmeleriyle verir. Herkese
+açık IPv6 adresi olmayan bir sunucuda IPv6&#39;dan söz edilmez.</li>
+<li><strong>Bir adresin ters adını</strong> yalnız sunucuyu kiraladığınız firma
+değiştirebilir. Önce başka bir kaydın eklenmesi gerekiyorsa sayfa bunu söyler;
+çünkü bazı firmalar adı ancak o zaman kabul eder.</li>
+<li><strong>Posta sunucusunun eksik IPv6 kaydını (AAAA),</strong> DNS bölgesini bu sunucuda ilk
+kurulum hazırladıysa panel bir kez kendisi ekler. Bölge bu sunucudaysa ama
+panel kaydı eklemediyse yönetici &#34;AAAA kaydını ekle&#34; düğmesine basar. DNS
+başka yerdeyse sayfa, kopyalayacağınız kaydı verir.</li>
+<li><strong>Panel var olan bir kaydı değiştirmez ya da silmez;</strong> sizin sildiğiniz kaydı
+da geri koymaz.</li>
+<li><strong>Yeni bir sunucuda IPv6 kaydını ilk kurulum hazırlar.</strong> Kurulumun son
+sayfası, firmanızda ayarlamanız gereken ters adları listeler.</li>
+<li><strong>IPv6 adresini içermeyen bir SPF kaydı</strong> da yeni değeriyle birlikte
+gösterilir.</li>
+</ul>
+<h3 id="posta-kayıtlarının-düğmeleri-yalnız-kendi-kaydını-değiştirir">Posta kayıtlarının düğmeleri yalnız kendi kaydını değiştirir</h3>
+<ul>
+<li><strong>SPF için &#34;DNS&#39;e ekle&#34; başka TXT kayıtlarını silebiliyordu.</strong> Alan adının
+posta sayfasındaki bu düğme beta.7&#39;ye kadar, alan adının kendi adındaki
+bütün TXT kayıtlarının üzerine yazıyordu; bir site ya da posta
+sağlayıcısının doğrulama kaydı da buna dahildi. <strong>Bu düğmeye bastıysanız
+alan adının DNS kayıtlarında bir doğrulama kaydının eksik olup olmadığına
+bakın</strong> ve eksikse yeniden ekleyin; değeri, onu isteyen hizmetin
+sayfasındadır.</li>
+<li><strong>Artık her düğme yalnız kendi kaydını değiştirir.</strong> Sizin SPF kaydınız
+tamamlanır: izin verdikleri ve bitişi kalır, yalnız bu sunucunun eksik
+adresleri eklenir. Yeni bir DMARC politikası kaydın geri kalanını, örneğin
+rapor adresinizi korur. Sizin farklı bir DKIM kaydınız olduğu gibi kalır.</li>
+<li><strong>Kart, düğmeye basmadan önce şu anki ve yeni değeri gösterir.</strong> Bu sunucuyu
+zaten kapsayan bir SPF kaydına artık eksik ya da yanlış demez.</li>
+<li><strong>Panelin güvenle yapamadığı yerde,</strong> örneğin bir adda iki SPF kaydı varsa,
+hiçbir şey değişmez; kart nedenini, kimin ne yapacağını ve bu sunucuya neyin
+gerektiğini söyler.</li>
+</ul>
+<h3 id="hazır-planlar">Hazır planlar</h3>
+<ul>
+<li><strong>Panelle altı plan gelir:</strong> müşteriler için Başlangıç, Standart ve Pro;
+bayiler için Bayi Başlangıç, Bayi Standart ve Bayi Pro.</li>
+<li><strong>Sayıları:</strong></li>
+</ul>
+<div class="table" tabindex="0">
+<table>
+<thead>
+<tr><th scope="col">Plan</th><th scope="col">Müşteri</th><th scope="col">Alan adı</th><th scope="col">Veritabanı</th><th scope="col">Posta kutusu</th><th scope="col">Disk</th></tr>
+</thead>
+<tbody>
+<tr><td>Başlangıç</td><td>-</td><td>1</td><td>2</td><td>10</td><td>5 GB</td></tr>
+<tr><td>Standart</td><td>-</td><td>5</td><td>10</td><td>50</td><td>20 GB</td></tr>
+<tr><td>Pro</td><td>-</td><td>20</td><td>40</td><td>200</td><td>50 GB</td></tr>
+<tr><td>Bayi Başlangıç</td><td>10</td><td>20</td><td>40</td><td>100</td><td>50 GB</td></tr>
+<tr><td>Bayi Standart</td><td>25</td><td>50</td><td>100</td><td>250</td><td>100 GB</td></tr>
+<tr><td>Bayi Pro</td><td>50</td><td>100</td><td>200</td><td>500</td><td>200 GB</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>Aylık trafikte sınır yoktur.</strong> Giden postada saatlik sınır bir posta kutusu
+için 100, bir alan adı için 200, bir barındırma hesabı için 500 alıcıdır.</li>
+<li><strong>Öteki planlardan farkları yoktur:</strong> düzenler, adını değiştirir ya da
+silersiniz. Silinen plan geri gelmez.</li>
+<li><strong>Neyi vermezler:</strong> SSH, VPN, proxy siteler, Python uygulamaları, hesabın
+kendi programları ile yapay zekâ ve otomasyon uygulamaları. Sunucuda sunulan
+geri kalan her şeyi, sonradan kurduklarınızı da verirler.</li>
+<li><strong>İlk &#34;Kaydet&#34;ten sonra</strong> böyle bir plan, her plan gibi tam olarak formda
+işaretli olanları verir. Sonradan kurduklarınız artık kendiliğinden
+eklenmez.</li>
+<li><strong>Plan formu daha anlaşılır:</strong> boş bırakılan bir sınırın ne anlama geldiği
+tam yazılır, örneğin &#34;sınır yok&#34; ya da &#34;Boşsa: en çok 512 MB&#34;. Yeni bir bayi
+planı da Bayi Standart&#39;ın sayılarıyla başlar.</li>
+</ul>
+<h3 id="postaların-başka-bir-yerdeki-kopyasında-düzeltmeler">Postaların başka bir yerdeki kopyasında düzeltmeler</h3>
+<ul>
+<li><strong>Kopan bir bağlantıdan sonra</strong> posta kutusu yeniden güncel sayılmadan önce
+oradaki kopyalar denetlenir; en yeni kopya orada kaybolduysa bir kez daha
+gönderilir.</li>
+<li><strong>Uzak yer yanıt vermez olursa</strong> sayfa bunu yaklaşık bir dakika içinde, ne
+zamandan beri olduğuyla birlikte söyler. Yeniden yanıt verince gönderme
+kendiliğinden sürer.</li>
+<li><strong>Bir kutunun oradaki deposunun ayar dosyası boşsa</strong> (orada elektrik kesilince
+böyle kalabilir) o kopyaları hiç kimse açamaz. &#34;Oradan sil ve baştan başla…&#34;
+artık yalnız o depoyu, siz onaylayınca siler ve kutu yeniden gönderilir.</li>
+<li><strong>Bu sunucunun orada bıraktığı</strong> ve elektrik kesintisiyle geri gelen bir
+kilit kendiliğinden kalkar.</li>
+<li><strong>Yalnız eski kopyalar temizlenemiyorsa</strong> sayfa en yeni kopyanın
+gönderildiğini söyler, temizliği ayrıca yazar.</li>
+<li><strong>Kopan bir bağlantıdan sonraki denetim</strong> artık yeni bir bağlantı açar. Şimdiye
+kadar kopan bağlantıyı kullanıp başarısız olabiliyordu; yer geri geldiği hâlde
+on dakika bekleniyordu.</li>
+<li><strong>&#34;Şimdi gönder&#34;,</strong> son göndermenin hemen ardından da daha yeni bir gecenin
+kopyasını gönderir.</li>
+</ul>
+<h3 id="başka-düzeltmeler">Başka düzeltmeler</h3>
+<ul>
+<li><strong>Geri getirilen postanın sonucu,</strong> sayfayı yenileyince de yerinde durur.</li>
+<li><strong>Panel yeniden başlarken,</strong> örneğin bir güncellemede, açık bırakılan posta
+yedekleri sayfası kendiliğinden yeniden okur.</li>
+<li><strong>Sistem veritabanlarındaki &#34;Anlık görüntüyü indir&#34;</strong> yeniden çalışır:
+panelin kendi oturum denetimi dosyayı reddediyordu, <code>/tmp</code> alanı küçük bir
+sunucu da küçük bir veritabanının anlık görüntüsünü almıyordu.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bir DNS kaydı ekleyebilir.</strong> Panel açıldıktan yaklaşık üç dakika sonra posta
+sunucusunun eksik AAAA kaydını bir kez ekler. Bunu ancak şunların hepsi
+doğruysa yapar: o bölgeyi bu sunucuda ilk kurulum hazırlamıştır, adın yalnız
+bu sunucunun IPv4 adresi vardır, posta sunucunun kendi herkese açık IPv6
+adresinden çıkar ve posta hizmetleri IPv6&#39;yı dinler. &#34;Teslim edilebilirlik
+sağlığı&#34; sonra kaydı CelikPanel&#39;in eklediğini söyler.</li>
+<li><strong>Altı hazır planı ekler, hiç kimseyi bir plana geçirmez.</strong> Var olan planlar,
+hesaplar ve haklar olduğu gibi kalır.</li>
+<li><strong>Uzak yere son göndermesi yarıda kalmış bir kutunun</strong> oradaki kopyaları bir
+kez denetlenir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Kendi DNS kayıtlarınız kalır.</strong> Güncelleme, yukarıdaki tek kayıt dışında DNS
+kaydı yazmaz.</li>
+<li><strong>Var olan veriler kalır.</strong> Güncelleme panelin veritabanına bir sütun ile hazır
+planları ekler; var olan hiçbir planı ya da hesabı değiştirmez.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta7ye-dönüş">
+<header><h2 id="beta7ye-dönüş">beta.7&#39;ye dönüş</h2></header>
+<div class="notes">
+<p><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.7&#39;ye ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a>,
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a>,
+<a href="surum-notlari-v0.1.0-beta.6.html#bilinen-sınırlar">beta.6</a> ve
+<a href="surum-notlari-v0.1.0-beta.7.html#bilinen-sınırlar">beta.7</a> notlarında
+listelenir. beta.7&#39;dekilerden ikisi artık orada yazıldığı gibi değildir:
+gönderme sürerken ulaşılamaz olan bir yer yarım saatte değil, yaklaşık bir
+dakikada söylenir; bu sunucunun orada bıraktığı kilit de aşağıdaki durum
+dışında kendiliğinden kalkar.</li>
+<li><strong>Posta sağlığı, güvenlik duvarının</strong> IPv6 üzerinden postaya izin verip
+vermediğini denetlemez; başka bir firmanın posta sunucusu üzerinden
+gönderdiğiniz postayı da hesaba katmaz.</li>
+<li><strong>Bir IPv6 adresinin denetimi yanıt alamazsa</strong> alan adının üstündeki kısa
+sağlık satırı postayı yine de tam gösterebilir; &#34;Teslim edilebilirlik sağlığı&#34;
+adresin sorgulanamadığını söyler.</li>
+<li><strong>Sonucu hesaplanamayan bir SPF kaydı</strong> (gönderene ya da alıcıya bağlı bir
+bölüm ya da yanıtsız kalan bir DNS sorusu) olduğu gibi bırakılır ve ona yanlış
+denmez.</li>
+<li><strong>İkinci bir DNS sunucusu varsa</strong> o sunucunun kendi adlarına yine yalnız IPv4
+kaydı yazılır.</li>
+<li><strong>Adını değiştirmeden düzenlediğiniz bir hazır plan</strong> &#34;Hazır&#34; işaretini
+yitirir ama adını korur; aynı adı taşıyan kendi planınızla karışabilir.</li>
+<li><strong>Bir hazır planın yalnız giden posta sınırlarını</strong> posta sunucusunun
+sayfasında değiştirmek planı kaydetmek sayılmaz; &#34;Hazır&#34; işareti kalır.</li>
+<li><strong>Uzak yerde geri gelen bir kilit</strong> ancak onu bu sunucu, bu sürümle ve son 24
+saat içinde kaldırdıysa kendiliğinden gider. Yoksa siz onu kılavuzdaki
+<code>restic unlock</code> komutuyla kaldırana kadar kalır.</li>
+<li><strong>Ayar dosyası boş bir depoyu başka bir kayıt ya da başka bir sunucu da
+kullanıyorsa</strong> o depo sayfadan silinmez; &#34;Yeni bir depo başlat…&#34; ile onsuz
+sürdürülür.</li>
+<li><strong>Uzak yerden posta getirilirken ya da oradaki bir depo silinirken</strong> sayfa, o
+yerin yanıt vermez olduğunu söylemez.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Adreslerin denetimi, eklenen kayıt, hazır planlar ve plan formu otomatik
+testlerle denendi; sayfalarına örnek verilerle gerçek bir tarayıcıda bakıldı.
+Uzak kopyanın düzeltmeleri gerçek <code>restic</code> programıyla da denendi: boş bir ayar
+dosyası, yanlış bir parola cümlesi, kaybolmuş bir kopya ve geri gelen bir kilit
+birbirinden ayırt edildi ve yukarıda yazıldığı gibi işlendi. Oradaki depo
+gerçek bir sağlayıcı değil, bir benzeriydi. Posta kayıtlarının düğmeleri
+otomatik testlerle denendi, kartlarına örnek verilerle gerçek bir tarayıcıda
+bakıldı; gerçek bir sunucuda basılmadılar.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<ul>
+<li>Ubuntu 26.04&#39;te bir sunucu, kendi güncelleme ekranından beta.7&#39;den bu sürüme
+güncellendi. Posta, siteler, web postası ve DNS yanıt vermeyi sürdürdü;
+planlar, hesaplar ve posta kutuları sonrasında aynıydı.</li>
+<li>PHP kurulmadan önce hazır bir plana konan müşteri, PHP eklenir eklenmez onu
+kullanabildi. Panel yeniden başlatıldıktan sonra düzenlenen plan
+düzenlenmiş, silinen plan silinmiş kaldı.</li>
+<li>Posta sunucusunun eksik IPv6 kaydı, açılıştan yaklaşık üç dakika sonra bir
+kez eklendi. Elle silinince, panel yeniden başlatıldığında geri gelmedi.</li>
+<li>Gönderme sürerken uzak yerin elektriği kesildi. Sayfa bunu bir dakika içinde
+söyledi, gönderme kendiliğinden sürdü ve en yeni kopya oradan eksiksiz geri
+yüklenebildi.</li>
+<li>Sunucunun tamamı yeniden başlatıldıktan sonra bütün hizmetler kendiliğinden
+geri geldi ve sıradaki gece planlandı.</li>
+<li>Bunlar; posta kayıtlarının düğmelerindeki, kopan bağlantıdan sonraki
+denetimdeki ve açık bırakılan posta yedekleri sayfasındaki düzeltmelerden
+önce denendi. O üçü gerçek bir sistemde denenmedi.</li>
+<li>Bu sürümle denenmeyenler: Debian 13 ve gerçek bir S3 sağlayıcısı.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

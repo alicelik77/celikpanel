@@ -169,10 +169,11 @@ kılavuz ile hesap sayfalarının ortak stil dosyasının ve üyelik seçicisini
 değiştirebilir (`deploy/promote-download-portal.py` içindeki `SITE_CONTENT_FILES` ve
 `SITE_CONTENT_SCREENS`). Bir yolu ancak şu durumda ekleyebilir ya da kaldırabilir: yol
 normal bir dosyadır ve ya sitenin `SITE_OWN_FILES` içinde tek tek adı yazılı, üretilen
-kendi dosyalarından biridir ya da adı `SITE_CONTENT_SCREENS` kalıbına uyan bir panel
-ekranıdır (`assets/shots/<ad>-<en|tr>-<light|dark>[-2x|-phone].webp`). Eklenen ya da
+kendi dosyalarından biridir, adı `SITE_CONTENT_SCREENS` kalıbına uyan bir panel
+ekranıdır (`assets/shots/<ad>-<en|tr>-<light|dark>[-2x|-phone].webp`) ya da adı
+`SITE_NOTES_PAGES` kalıbına uyan, bir betanın ya da rc'nin sürüm notları sayfasıdır. Eklenen ya da
 kaldırılan başka her yol güncellemeyi reddeder; ortaya çıkacak ya da yok olacak bir dizin
-de öyle. Bu yüzden yeni bir sayfanın adı aynı değişiklikte `SITE_OWN_FILES` içine yazılır;
+de öyle. Bu yüzden başka yeni bir sayfanın adı aynı değişiklikte `SITE_OWN_FILES` içine yazılır;
 bir test bu listeyi `download-portal/site.sha256` ile karşılaştırır. Kılavuz korunur:
 değişen bir kılavuz sayfası bir sonraki sürümle yayımlanır. Eski sürümler korunduktan sonra
 yayın kilidi altında aday ile canlı içeriğin bütün envanteri karşılaştırılır: diğer her yol

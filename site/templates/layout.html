@@ -1,11 +1,11 @@
 {{define "layout" -}}
 <!doctype html>
-<html lang="{{tag}}"{{if eq dir "rtl"}} dir="rtl"{{end}} data-page="{{.Key}}">
+<html lang="{{tag}}"{{if eq dir "rtl"}} dir="rtl"{{end}} data-page="{{.Kind}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{tp (print .Key ".title")}}</title>
-<meta name="description" content="{{tp (print .Key ".description")}}">
+<title>{{headtext "title"}}</title>
+<meta name="description" content="{{headtext "description"}}">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">

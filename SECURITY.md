@@ -15,9 +15,9 @@ reports are triaged according to impact and maintainer availability.
 Do not disclose a suspected vulnerability in a public issue, discussion, pull
 request, log paste or screenshot.
 
-Use GitHub's private vulnerability reporting flow:
+Use GitHub's private vulnerability reporting flow of our feedback repository:
 
-<https://github.com/alicelik77/celikpanel/security/advisories/new>
+<https://github.com/alicelik77/celikpanel-feedback/security/advisories/new>
 
 If private reporting is unavailable, contact the repository owner through an
 existing private channel and ask for a secure reporting channel without

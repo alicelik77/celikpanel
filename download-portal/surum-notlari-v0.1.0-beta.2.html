@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.2 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.2 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.2.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.2.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.2.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.2 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.2">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><strong>Her ekran panelin veritabanı aracını adıyla anıyor: CelikDBManager.</strong>
+Şimdiye kadar ekranlarda &#34;Veritabanı aracı&#34; yazıyordu ve aracın adı hiçbir
+ekranda geçmiyordu. Bu sürüm yalnız sözcükleri değiştirir: hiçbir şey farklı
+davranmaz, hiçbir şey çalıştırılmaz ya da kapatılmaz ve panelin veritabanı
+düzeni değişmez (şema 82&#39;de kalır). beta.1 ile aynı sürümü, CelikDBManager
+v0.1.0-beta.3&#39;ü taşır. <strong>Kurulu panelleri yalnız sahibi, panelin kendi
+güncelleme ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta1-gibi-kurulur">
+<header><h2 id="beta1-gibi-kurulur">beta.1 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.1
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.1&#39;de
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="her-ekranda-ad">Her ekranda ad</h3>
+<ul>
+<li><strong>Bileşenler:</strong> aracın satırının adı CelikDBManager&#39;dır; hazır paketler
+&#34;PostgreSQL + CelikDBManager&#34; ve &#34;MariaDB + CelikDBManager&#34; adını taşır.
+Aracı çalıştıran ve kapatan pencereler ile phpMyAdmin ve phpPgAdmin&#39;in
+yanındaki not (&#34;Yerini CelikDBManager aldı&#34;) da adı söyler.</li>
+<li><strong>Veritabanları:</strong> bir veritabanının yanındaki Aç düğmesi, araç açılırken
+görünen sözler ve aracın neden açılamadığını ve ne yapılacağını söyleyen
+her cümle CelikDBManager&#39;ı adıyla anar. Aracın kendi başlangıç sayfası ile
+bir pencere kapatıldığında ya da bir istek reddedildiğinde gösterdiği
+sayfalar da öyledir.</li>
+<li><strong>İlk kurulum</strong> onu adımında ve hazır ekranında adıyla anar.</li>
+<li><strong>Ana sayfadaki işlem kayıtları, 1925 portu ve güvenlik duvarı notları,
+kılavuz ve desteklenen sistemler sayfaları</strong> onu adıyla anar.</li>
+<li><strong>Adın ilk kez görüldüğü yerde bir cümle ne olduğunu söyler:</strong> &#34;Panelin
+veritabanı aracı CelikDBManager&#34;. Kapalı bir aracın kartı da bunu hem
+müşteriye hem yöneticiye söyler.</li>
+<li><strong>İngilizce ve Türkçe aynıdır.</strong> Türkçede ad eklerini kesme işaretinden
+sonra alır (&#34;CelikDBManager&#39;ı çalıştır&#34;).</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-ne-yapmaz">
+<header><h2 id="güncelleme-ne-yapmaz">Güncelleme ne YAPMAZ</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir şeyi çalıştırmaz ya da kapatmaz.</strong> Kapalı araç kapalı, çalışan
+araç çalışır kalır.</li>
+<li><strong>Hiçbir ayarı, veritabanını ve barındırılan hizmeti değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Aracın nasıl çalıştığını:</strong> portu (1925), sunucudaki birimleri
+(<code>celikpanel-dbmanager@…</code>), korumalı alanı, kimin ne kadar süreyle
+açabildiği aynıdır.</li>
+<li><strong>phpMyAdmin ve phpPgAdmin:</strong> çoğul &#34;veritabanı araçları&#34; sözü yine onları
+anar; kurulu bir kopya, yönetici kaldırana kadar durur.</li>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Hiçbir hak değişmez.</strong> Müşterinin ve bayinin hakları aynıdır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>beta.1&#39;in bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">onun notlarında</a>
+listelenir.</li>
+<li><strong>Sunucunun kendi günlüğü önceki sözcükleri korur:</strong> panelin ve ajanının
+günlüğe yazdığı satırlar ile aracın birimlerinin açıklamaları hâlâ
+&#34;database tool&#34; der.</li>
+<li><strong>Önceki sürümlerin notları ve değişiklik listeleri yayımlandıkları
+sözcüklerle kalır.</strong></li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Aracı anan her cümle, İngilizce ve Türkçe, panelin kendi sözleriyle;
+Bileşenler sayfasında hazır paketlerin adları; aracı çalıştıran ve kapatan
+pencereler; ilk kurulumun adımı; kılavuz ve sitenin sayfaları kaynaklarıyla;
+panelin sayfa dosyalarının boyut sınırları (hiçbiri yükseltilmedi). Değişen
+her cümlenin bağımsız bir okuması, aracın kapalı olduğu yerde açıklamasız
+anıldığını buldu; bu, yayından önce düzeltildi.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="laboratuvarda-denenenler">
+<header><h2 id="laboratuvarda-denenenler">Laboratuvarda denenenler</h2></header>
+<div class="notes">
+<p>18 Aralık 2026&#39;da, 2 GB bellekli ve Ubuntu 26.04.1 kurulu bir sanal makinede,
+bu sürümün koduyla kısa bir deneme yapıldı. Bir sunucu kurulum komutuyla
+beta.1 olarak kuruldu, kendi DNS&#39;i (PowerDNS) ve postası olan tek sunucu
+olarak ayarlandı ve hazır paketten PostgreSQL ile aracı aldı; bir müşterinin
+alan adına bir veritabanı açıldı ve araçta açıldı. Sunucu sonra panelin kendi
+güncelleme ekranından bu sürüme güncellendi.</p>
+<p>Güncellemeden sonra gerçek bir tarayıcıda, İngilizce ve Türkçe görülenler:
+Bileşenler satırı CelikDBManager, paketleri &#34;PostgreSQL + CelikDBManager&#34; ve
+&#34;MariaDB + CelikDBManager&#34; diye adlandırır; Aç düğmesi ve araç açılırken
+görünen sözler onu adıyla anar; araç, güncellemeden önce açılan veritabanını
+içeriğiyle açtı; aracı kapatan pencere, kapalı bir aracın yöneticinin ve
+müşterinin gördüğü kartı ve aracın yeniden çalıştırılması; ana sayfadaki Aç
+işlem kayıtları. Hiçbir hizmet hata vermedi, site yanıt verdi, aracın
+birimleri ve portu önceki gibiydi. Güncelleme boyunca açık bırakılan bir araç
+penceresi &#34;Veritabanını panelden yeniden açın.&#34; dedi. Bu sürümle yeni
+kurulan ikinci bir sunucu, ilk kurulumun gözden geçirme ve hazır ekranlarında
+CelikDBManager&#39;ı adıyla andı ve Aç çalıştı.</p>
+<p>Denenmeyenler: Debian; MariaDB; phpMyAdmin ya da phpPgAdmin kurulu bir sunucu
+(&#34;Yerini CelikDBManager aldı&#34; notu); gerçek bir sistemde kılavuz ve sitenin
+sayfaları; 1925 portunun işlem kaydı; bir bayi; çift olarak iki sunucu;
+lisans hizmetinden alınan bir lisans ve genel bir yetkiliden alınan bir
+sertifika (ikisinin de yerini laboratuvarın kendisininki tuttu); Arch Linux.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

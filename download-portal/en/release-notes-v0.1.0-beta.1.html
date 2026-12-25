@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.1 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.1 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.1.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.1.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.1.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.1 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.1">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><strong>The first beta: one site no longer sees another, a new server sets itself up and signs its mail, and Ubuntu 26.04 is supported.</strong>
+A site&#39;s own code (its PHP, programs and scheduled tasks) and whatever
+CelikPanel runs with a site&#39;s account no longer see other customers&#39;
+accounts, processes, mailbox lists or folders. A newly installed server&#39;s
+first setup works for one server on its own, signs its mail and asks for
+its site certificates without the server&#39;s mail name. Node.js downloads are
+installed only when the publisher&#39;s signature verifies. The panel&#39;s
+database layout does not change (it stays schema 82). <strong>Only the owner
+updates installed panels, from the panel&#39;s own update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-alpha170">
+<header><h2 id="installed-like-alpha170">Installed like alpha.170</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs alpha.170.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with alpha.169 and alpha.170.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="ubuntu-2604-lts">Ubuntu 26.04 LTS</h3>
+<ul>
+<li><strong>Ubuntu 26.04 LTS is a supported system.</strong> The installation command
+accepts it, and the systems page lists it. PHP 8.5 and PostgreSQL 18 come
+from the distribution&#39;s own packages.</li>
+<li><strong>Other PHP and PostgreSQL versions and the Netdata monitoring agent are
+offered there as on the other apt systems,</strong> from their vendors&#39;
+repositories, as a deliberate choice.</li>
+<li><strong>In the first setup of one Ubuntu 26.04 server, PowerDNS can be chosen
+as that server&#39;s own DNS server,</strong> beside BIND. The setup installs
+Ubuntu&#39;s own PowerDNS 5.0 package, and offers it only when the build the
+server would install is Ubuntu&#39;s own archive build of that series; with a
+build from another source the screen names what it found and BIND stays
+offered. As the main DNS server of a pair PowerDNS is not offered on
+Ubuntu, and the setup says so.</li>
+<li><strong>PowerDNS is also offered there where Ubuntu 24.04 offers it:</strong> on
+Server → DNS and peer servers for a server that has no DNS server yet, as
+the backup DNS server in the first setup, and on a server that joins
+another by code. On Ubuntu 24.04 a server&#39;s own DNS server in the first
+setup stays BIND.</li>
+<li><strong>A PHP version from the vendor&#39;s repository that needs a newer system
+library</strong> (<code>libpcre2-8-0</code>) says so in the install confirmation before
+anything is installed: one sentence says that this library, which other
+programs use too, is updated from that repository from then on.</li>
+</ul>
+<h3 id="first-setup-of-one-server">First setup of one server</h3>
+<ul>
+<li><strong>A server set up on its own no longer shows a paired server&#39;s fields.</strong>
+Its DNS step can be continued, also after the setup was left and opened
+again, and every sentence speaks of this server&#39;s two names, never of a
+backup DNS server.</li>
+<li><strong>When a certificate cannot be issued, the setup names the real cause:</strong>
+&#34;point the name to this server&#34; only when the certificate authority&#39;s own
+answer says the name has no address or no valid one; a failed CAA lookup
+and a DNSSEC failure have sentences of their own.</li>
+<li><strong>An installed program that takes a role&#39;s place (Exim, which blocks
+mail) is named in the roles and components steps</strong> with what it blocks
+and the command the server&#39;s owner runs to remove it, with what that
+command also deletes. The panel never removes it, and the step notices the
+removal by itself.</li>
+<li><strong>The ready page names the webmail address step</strong> when webmail was
+installed without an address of its own, with the way to its settings.</li>
+<li><strong>When the plan cannot be made because the server&#39;s check refused a system
+tool or file,</strong> the setup says so with the reason, instead of a general
+error.</li>
+<li><strong>A new server installs the newest signed webmail</strong> (Roundcube) of its
+line, verified with Roundcube&#39;s signing key; when that cannot be fetched
+or verified, the pinned release is installed after its checksum is
+checked.</li>
+<li><strong>PHP installed in the first setup, or from Components without a chosen
+version on a server without PHP, brings the extensions a chosen version
+gets</strong> (the MySQL and PostgreSQL drivers among them), so an application
+that uses MySQL installs without a further step in Components.</li>
+<li><strong>The first press of Start is no longer lost on a small server.</strong> The
+server checks the plan once more before the setup begins; on a small
+machine that took almost twenty seconds, the page stopped waiting at
+twenty, nothing was started, and the page said that nothing needed to be
+done. A start that reached the server now runs to its end whatever the
+page does, and stays one start. The page waits longer, says that the
+server received the start and is preparing it, and, when the server has
+no setup for it, says so and names the press that continues.</li>
+</ul>
+<h3 id="mail-signing-on-a-new-server">Mail signing on a new server</h3>
+<ul>
+<li><strong>A new server signs its outgoing mail.</strong> The OpenDKIM package&#39;s own,
+unchanged configuration file is no longer taken for one changed by the
+server&#39;s owner: CelikPanel puts its own text in place and keeps the
+original beside it as <code>/etc/opendkim.conf.package-original</code>. A file the
+owner changed is still kept.</li>
+<li><strong>When a kept file cannot sign mail for this server&#39;s Postfix,</strong> Problems
+now says that outgoing mail leaves without a DKIM signature, instead of
+saying that the file was changed by hand.</li>
+</ul>
+<h3 id="an-ftp-server-installed-before-celikpanel">An FTP server installed before CelikPanel</h3>
+<ul>
+<li><strong>An FTP server (vsftpd) whose files are still the package&#39;s own</strong> is no
+longer reported as &#34;configured by hand&#34;. At the next save of a site&#39;s file
+access or an FTP login, CelikPanel puts its FTP-over-TLS configuration in
+place and keeps the originals beside it as <code>.package-original</code>.</li>
+<li><strong>When CelikPanel takes such an FTP server over</strong> (at a save of a site&#39;s
+file access, or when an FTP login is added, changed or removed), <strong>it
+opens FTP&#39;s ports in the server&#39;s firewall,</strong> as an install from
+Components does. If that fails, the file access card or the FTP login
+screen says so, with who acts and the next step. An FTP server with the
+owner&#39;s own configuration opens no port.</li>
+</ul>
+<h3 id="site-certificates-and-the-servers-mail-name">Site certificates and the server&#39;s mail name</h3>
+<ul>
+<li><strong>A site&#39;s certificate is requested without the server&#39;s own mail name,</strong>
+the panel&#39;s name and webmail&#39;s name, which have certificates of their own;
+a request that named it failed before.</li>
+<li><strong>The SSL page says that the server&#39;s own mail name is covered by the
+server&#39;s mail certificate,</strong> with that certificate&#39;s state, and no longer
+offers to add it to the site&#39;s certificate.</li>
+</ul>
+<h3 id="the-ssh-setting-on-the-security-page">The SSH setting on the Security page</h3>
+<ul>
+<li><strong>The Security page can read again whether passwords can sign in over
+SSH.</strong> CelikPanel writes its SSH file for file access owned by root, and an
+earlier one of its own is set to root at the Agent&#39;s start, without
+touching its content or restarting SSH.</li>
+</ul>
+<h3 id="nodejs-downloads-are-checked-against-the-publishers-signature">Node.js downloads are checked against the publisher&#39;s signature</h3>
+<ul>
+<li><strong>A Node.js release is installed only when the signature on Node.js&#39;s
+checksum list verifies</strong> with a key of Node.js&#39;s releasers that the panel
+carries, and the archive matches that list. Otherwise nothing is installed
+and nothing else is tried.</li>
+<li><strong>The three newest long-term lines are offered</strong> (today 26, 24 and 22).
+Line 20 is no longer offered: its newest release was signed with a key
+that Node.js has revoked.</li>
+</ul>
+<h3 id="what-one-site-can-see-of-another">What one site can see of another</h3>
+<ul>
+<li><strong>A site&#39;s own PHP, programs and scheduled tasks no longer see other
+customers&#39; processes, accounts or mailbox lists,</strong> and no longer see other
+sites&#39; folders or names in the server&#39;s mount table.</li>
+<li><strong>What the panel itself runs with a site&#39;s account</strong> (a MariaDB import,
+restore or move, an application install, PHP&#39;s own checks) now sees no
+more than that site&#39;s scheduled task, runs inside that site&#39;s own memory,
+process and network limits, and leaves nothing running behind. A database
+import, restore or move and PHP&#39;s own checks have no IP network (a
+database is reached over its local socket); the install step of an
+application on a site whose PHP or program runs in a service of its own
+has that service&#39;s network and rules, because an install can need to
+fetch parts of the application.</li>
+<li><strong>A site account&#39;s SSH and SFTP sign-in sessions run within the site&#39;s
+limits</strong> (memory, processes and processor): a budget of their own beside
+the site&#39;s programs, not added to it. A <code>systemctl set-property</code> of the
+server&#39;s owner on the account&#39;s <code>user-&lt;uid&gt;.slice</code> decides over
+CelikPanel&#39;s numbers, and the Agent&#39;s journal names it when it reads the
+unit back.</li>
+<li><strong>A database file that is imported can start no program on the server.</strong></li>
+<li><strong>A site&#39;s programs, PHP and scheduled tasks, and what the panel runs with
+the site&#39;s account, open only internet and local sockets, whichever way
+they ask,</strong> and get no io_uring: a program that asks for it is told it is
+not permitted, and Node.js goes on without it.</li>
+<li><strong>A site&#39;s scheduled task runs in a closed view:</strong> its <code>/tmp</code> and
+<code>/var/tmp</code> are its own and are emptied when a run ends, it does not see the
+server&#39;s mail, web or name server settings and logs, and where systemd can
+enforce it, it cannot listen on a port.</li>
+<li><strong>Postfix&#39;s mailbox and forwarding lists</strong> can be read only by root and
+Postfix.</li>
+<li><strong>A running site program keeps its own short list of accounts after an
+account change.</strong> A site&#39;s program reads a short copy of the server&#39;s
+account lists: its own account and the system&#39;s, not the other
+customers&#39;. Adding or removing any account on the server (a site, an FTP
+or SFTP login, SSH switched on or off for a site) replaced those lists,
+and every running site program read the full lists from then until its
+next start. CelikPanel now puts each running program&#39;s short copy back by
+itself: at once after its own account changes, when anyone else replaces
+the lists, at the Agent&#39;s start and every ten minutes. When a copy cannot
+be put back for more than ten minutes, Problems now names the programs
+and says what the administrator does.</li>
+</ul>
+<h3 id="scheduled-tasks">Scheduled tasks</h3>
+<ul>
+<li><strong>A percent sign in a task&#39;s command is an ordinary character,</strong> so
+<code>date +%F</code> works as written.</li>
+<li><strong>A task added after the site moved to its own task units can be edited.</strong></li>
+<li><strong>A limit on tasks is said in words:</strong> how many minutes must lie between
+two runs, or how many tasks a site may have.</li>
+<li><strong>A customer&#39;s or reseller&#39;s task output no longer shows the path of the
+task&#39;s script on the server.</strong></li>
+<li><strong>A removed task whose unit had failed leaves no failed unit behind,</strong> and
+neither do the tasks of a deleted site.</li>
+</ul>
+<h3 id="the-application-catalogues-current-releases">The application catalogue&#39;s current releases</h3>
+<ul>
+<li><strong>The catalogue installs current releases:</strong> PrestaShop 9.2.1, Nextcloud
+35.0.4, Drupal 11.5.0, Joomla 5.4.12 and MediaWiki 1.43.14.</li>
+</ul>
+<h3 id="small-screen-corrections">Small screen corrections</h3>
+<ul>
+<li><strong>The SQLite page no longer refuses after the Agent was restarted.</strong></li>
+<li><strong>The ready page of a server whose own name cannot be told</strong> gives a plain
+refusal and the next step, not an error page.</li>
+<li><strong>Components shows webmail&#39;s version,</strong> and the two PHP database tools&#39;
+rows only on a server where one of them is installed.</li>
+<li><strong>The line that the file system does not enforce disk limits is shown
+under Problems now only when a disk limit is set.</strong></li>
+<li><strong>A browser that blocks site data no longer shows an unexpected error</strong>
+for the theme preference.</li>
+<li><strong>On a server with a licence file, a clock that is behind is compared with
+the date the file was signed,</strong> and the message names what the
+administrator does.</li>
+<li><strong>Recent activity says that an install waiting for the administrator&#39;s
+confirmation is waiting,</strong> not that it could not be installed.</li>
+<li><strong>A domain with DNS only is no longer listed under Problems as a site that
+failed to move into its limits,</strong> and it is not moved. It is no longer
+reported there as a site outside the reach table either: it has no
+account and no program to keep apart.</li>
+<li><strong>Right after a panel update, Problems now no longer says that site
+programs lack a protection when CelikPanel has only not looked at them
+yet.</strong> Such a line now says that CelikPanel has not checked them yet; it
+leaves by itself at the next check, within about an hour.</li>
+<li><strong>A site can be deleted on a server where file access was never saved.</strong>
+Until SFTP or FTP had been saved for some site, a site&#39;s deletion stopped
+at its cleanup, at Retry too. A deletion that waits in this state
+finishes with Retry after the update.</li>
+</ul>
+<h3 id="signed-zones-and-the-switch-to-bind-with-powerdns">Signed zones and the switch to BIND with PowerDNS</h3>
+<ul>
+<li><strong>A zone signed with DNSSEC stays changeable and deletable.</strong> Before,
+signing answered with an error and left the zone unable to take any
+change, its deletion included. A signed zone is put in order again
+(PowerDNS&#39;s rectify) after each change, before the change is passed on.</li>
+<li><strong>The switch from PowerDNS to BIND is no longer refused because of side
+files beside PowerDNS&#39;s database:</strong> CelikPanel&#39;s PowerDNS setting now
+keeps that database as one file. When such files really are in the way
+(left by an unfinished write), the screen says what happened, that
+nothing was changed, and what the server&#39;s owner does.</li>
+<li><strong>A zone deleted under PowerDNS no longer blocks the switch to BIND.</strong>
+The record PowerDNS keeps of a finished deletion was counted as
+something the switch would leave behind, so the switch was refused for
+good once any zone had been deleted. When PowerDNS really serves a zone,
+record or key that CelikPanel did not publish, the refusal now says so
+and what the server&#39;s owner does.</li>
+<li><strong>A DNS server change that ended while the package manager was busy
+finishes its last step by itself.</strong> That step opens DNS in the firewall
+and checks the components. Refused because the server was busy, it was
+not tried again: port 53 stayed closed from outside until the panel
+restarted, and a new change answered with a server error. CelikPanel now
+runs the step again once the server is free; the Authoritative DNS
+server card says that the change is done and what its last step waits
+for, and a new change started meanwhile is refused with that reason.</li>
+</ul>
+<h3 id="operations-that-wait-now-say-why-and-go-on-by-themselves">Operations that wait now say why and go on by themselves</h3>
+<ul>
+<li><strong>A domain or subdomain deletion that waits while the operating system
+installs or updates packages</strong> says so, then finishes by itself once the
+server is free; pressing Retry meanwhile sends nothing again. A deletion
+whose answer was lost reads its result by itself. While a site is being
+deleted, Problems does not list it as a site outside its limits.</li>
+<li><strong>A MariaDB import or restore that the site&#39;s memory limit stopped says
+so in one sentence:</strong> what became of the database (put back from the
+safety copy taken just before), who acts (the administrator, on the
+site&#39;s page or in its plan; a customer asks the provider) and the next
+step.</li>
+<li><strong>The update screen names what holds the package system</strong> after five
+minutes: the periodic package list refresh (with the command that stops
+only that refresh), an automatic upgrade, PackageKit or a package command,
+and for how long.</li>
+<li><strong>A disk notice that is no longer true goes away</strong> at the next read, after
+a limit is lifted or raised, and a notice names a built-in subscription in
+words, not as &#34;Unlimited&#34;.</li>
+</ul>
+<h3 id="updates-in-a-row">Updates in a row</h3>
+<ul>
+<li><strong>The database check of a returned update and the new version&#39;s start
+check read the database again</strong> when it was changed while they read it,
+and a start check that refuses names which part it refused.</li>
+<li><strong>A returned update no longer leaves its update unit failed.</strong></li>
+<li><strong>An unreachable release server is named as such</strong> (a name that does not
+resolve, no connection, a certificate problem or a server error), not as a
+signed-update trust problem. A release server that refuses the TLS
+connection is named as a TLS failure, not as unreachable.</li>
+</ul>
+<h3 id="the-daily-virus-definition-one-shot">The daily virus-definition one-shot</h3>
+<ul>
+<li><strong>Where CelikPanel&#39;s ClamAV runs its definition updater,</strong> the
+distribution&#39;s one-shot updater is switched off, both its daily timer and
+its start at every boot, so it no longer fails beside it and no longer
+makes the updater fail at boot. An updater that a boot left failed is
+started again once. This happens when ClamAV is installed and at the
+Agent&#39;s start (after a boot, once the boot has finished), and the Agent&#39;s
+journal says so.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-changes-at-the-update-from-alpha170">
+<header><h2 id="what-changes-at-the-update-from-alpha170">What changes at the update from alpha.170</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Sites&#39; programs and PHP are restarted once,</strong> a few minutes after
+the update, to receive the new protection: a short interruption per site.
+<code>@reboot</code> tasks are not run again. A program the server&#39;s owner changed by
+hand is left as it is and named under Problems now.</li>
+<li><strong>In a scheduled task&#39;s command a percent sign is now an ordinary
+character.</strong> It no longer starts the task&#39;s standard input as in cron: a
+task that relied on that is edited once.</li>
+<li><strong>Scheduled tasks run in their closed view from their next run.</strong> A task
+that kept files in <code>/tmp</code> between runs keeps them in the site&#39;s folder
+instead; a program that must listen on a port belongs under the site&#39;s
+Programs.</li>
+<li><strong>A MariaDB import or restore now counts against the site&#39;s own memory
+limit:</strong> its client runs inside the site&#39;s limits (a static site without
+programs or tasks keeps the fixed limit named under Known limits). A file
+with one very large statement may stop where it ran before: the site&#39;s
+limit is raised, or the file is split. A PostgreSQL import or restore is
+sent by the Agent&#39;s own process and is bounded by no site limit.</li>
+<li><strong>What the panel runs with a site&#39;s account for a database (an import,
+restore or move) and PHP&#39;s own checks never have the IP network;</strong> a
+database is reached over its local socket.</li>
+<li><strong>The sign-in sessions of every existing site account get the site&#39;s
+limits</strong> after the update, with no action of the owner: CelikPanel writes
+one systemd file per site account,
+<code>/etc/systemd/system/user-&lt;uid&gt;.slice.d/40-celikpanel-site-limits.conf</code>.
+A session that is open keeps running and gets the numbers. Nothing is
+written on a server that cannot hold a site&#39;s limits.</li>
+<li><strong>A scheduled task can no longer run a 32-bit program.</strong></li>
+<li><strong>A site&#39;s programs, PHP and scheduled tasks get no io_uring.</strong> Node.js
+asks for it, is told it is not permitted and goes on without it; a program
+that requires io_uring does not run.</li>
+<li><strong>Node.js line 20 is no longer offered.</strong> An installed Node.js 20 keeps
+running and gets no newer patch from the panel.</li>
+<li><strong>Node.js is installed only when the publisher&#39;s signature verifies.</strong></li>
+<li><strong>An FTP server whose configuration files are still the package&#39;s own</strong> is
+configured by CelikPanel at the next save of file access, which also opens
+FTP&#39;s ports in the server&#39;s firewall; the originals are kept beside them
+as <code>.package-original</code>.</li>
+<li><strong>An OpenDKIM file that is still the package&#39;s own</strong> is replaced at the
+Agent&#39;s start, with the original kept as
+<code>/etc/opendkim.conf.package-original</code>, and a pending text of CelikPanel&#39;s
+left beside it is removed.</li>
+<li><strong>The virus-definition one-shot is switched off,</strong> its daily timer and its
+start at boot, where CelikPanel&#39;s ClamAV runs its updater; an updater that
+had failed is started again.</li>
+<li><strong>A server where alpha.170 installed PowerDNS keeps working as it is.</strong>
+A PowerDNS that CelikPanel installs from this release on has one more
+line in CelikPanel&#39;s setting file,
+<code>gsqlite3-pragma-journal-mode=DELETE</code>. The update does not rewrite that
+file: alpha.170&#39;s file stays, the panel goes on managing zones, records
+and DNSSEC with it, and Components → PowerDNS → Run auto-repair writes
+the new line and restarts PowerDNS when the server&#39;s owner chooses (see
+Known limits for the switch to BIND).</li>
+<li><strong>Three folders are mount points of their own:</strong> <code>/run/celikpanel-sandbox</code>,
+<code>/run/celikpanel-ftp</code> and, on servers with file access,
+<code>/var/www/celikpanel/access</code>. Before you unmount <code>/var/www</code> or remove
+<code>/var/www/celikpanel</code>, run <code>umount -R /var/www/celikpanel/access</code>, as
+<code>docs/OWNER-INDEPENDENCE.md</code> says.</li>
+<li><strong>Where a server (an unusual container) does not let a command have a
+mount table of its own,</strong> the panel does not run database imports, new PHP
+sites, PHP changes or application installs with a site&#39;s account until it
+can, and says why. Sites that run keep running.</li>
+<li><strong>The SSH file for file access and Postfix&#39;s mailbox lists</strong> are set to
+their new owners at the Agent&#39;s start; nothing is restarted.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-an-update-does-not-do">
+<header><h2 id="what-an-update-does-not-do">What an update does NOT do</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It does not reissue a certificate.</strong></li>
+<li><strong>It removes nothing:</strong> no PHP database tool, no site, no database and no
+file of the server&#39;s owner.</li>
+<li><strong>It changes no licence and no right.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>A configuration file the server&#39;s owner changed is kept,</strong> and the panel
+says so.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>A site&#39;s scheduled task can still confirm that a domain it guesses has a
+site on this server;</strong> it cannot list the sites or read their folders.</li>
+<li><strong>A site program that the server&#39;s owner changed by hand, and the database
+tool&#39;s own service,</strong> still see in their mount table the other sites&#39;
+folders that are bound while they run.</li>
+<li><strong>In PostgreSQL every database user can read the names of the server&#39;s
+other database users and databases,</strong> not their data.</li>
+<li><strong>Scheduled tasks of different sites share the server&#39;s <code>/dev/shm</code>.</strong></li>
+<li><strong>A site certificate issued before this release with the server&#39;s own mail
+name keeps that name until &#34;Reissue certificate&#34;</strong> is pressed on the site&#39;s SSL page;
+until then its renewal can fail for that name, and the SSL page says so.</li>
+<li><strong>A static site without scheduled tasks or programs runs its MariaDB
+imports within a fixed limit</strong> of 2304 MiB of memory and 32 processes, not
+within its own limit; imports for several domains without hosting at once
+have no common limit.</li>
+<li><strong>On a server that cannot hold a site&#39;s limits (an unusual container),</strong>
+what the panel runs with a site&#39;s account runs without those limits and
+without the network block; Problems now says that the server cannot hold
+site limits.</li>
+<li><strong>A PostgreSQL import or restore is sent by the Agent itself:</strong> a file
+with one very large statement is held in the Agent&#39;s own memory, bounded
+only by the server&#39;s memory.</li>
+<li><strong>When a site&#39;s memory limit stops a database load during a site copy, a
+database copy, a WordPress tool or an account brought in with Import,</strong>
+the answer is still a short technical line, not a plain sentence.</li>
+<li><strong>A site account&#39;s SSH and SFTP sessions get the site&#39;s limits, not the
+closed view and system-call rules</strong> of the site&#39;s programs and tasks.</li>
+<li><strong>When a site account&#39;s sessions use every process its limit allows,</strong> a
+new SSH or SFTP sign-in is accepted and then cut, and no screen says why;
+the server&#39;s owner ends the account&#39;s sessions with
+<code>loginctl terminate-user &lt;account&gt;</code>.</li>
+<li><strong>If the server starts refusing the panel&#39;s steps with a site&#39;s account in
+the seconds of a MariaDB import,</strong> the database can be left empty; the
+safety copy taken before the import is kept and brings it back.</li>
+<li><strong>A scheduled task that starts at boot before any site&#39;s program</strong> can see
+in its mount table a file-access view that is mounted in that moment.</li>
+<li><strong>On a server updated from alpha.170, save each site&#39;s file access once:</strong>
+until then its view is mounted at boot the earlier way.</li>
+<li><strong>If CelikPanel&#39;s sandbox helper is stopped at one exact moment,</strong> some
+site folders can stay hidden until the server restarts; Problems now names
+them.</li>
+<li><strong>A site whose account the server&#39;s owner names in his own
+<code>/etc/cron.allow</code> stays on the system&#39;s cron,</strong> and its jobs run outside
+the site&#39;s limits and view.</li>
+<li><strong>A task with a percent sign that the administrator puts back into the
+system&#39;s cron</strong> (undoing the move to task units) is read the cron way
+there again.</li>
+<li><strong>If a customer names an additional login exactly like a group of the
+system</strong> (for example <code>ssl-cert</code>), sites show that group&#39;s files with its
+number instead of its name.</li>
+<li><strong>When the server&#39;s owner hands Postfix&#39;s mail to OpenDKIM another way than
+CelikPanel&#39;s</strong> (his own socket, for example), Problems now can say that
+mail leaves unsigned although it is signed.</li>
+<li><strong>A package&#39;s own OpenDKIM or FTP file copied back unchanged is replaced
+again</strong> by CelikPanel; to keep the package&#39;s text, change it in at least
+one place.</li>
+<li><strong>Only Exim gets a removal command in the first setup.</strong> Another installed
+program that blocks a choice is named with what it blocks, without a
+command.</li>
+<li><strong>A certificate stop of any other cause</strong> is said in the first setup as
+not known, with the log to read.</li>
+<li><strong>The mail setup window outside the first setup</strong> still says only that the
+plan could not be made when the server&#39;s check refuses a system tool.</li>
+<li><strong>The e-mail of a disk notice</strong> still names the subscription by its stored
+name.</li>
+<li><strong>While a server still runs alpha.170,</strong> its update screen says that an
+unreachable release server is a trust problem; this release names the true
+cause from then on.</li>
+<li><strong>The closed panel&#39;s page</strong> still explains a clock set back with the words
+for a licence check, also for a licence file.</li>
+<li><strong>After ClamAV is removed,</strong> the one-shot definition updater that
+CelikPanel switched off stays off where the server&#39;s owner kept its
+package; the Agent&#39;s journal names the command that turns it on again.</li>
+<li><strong>If ClamAV&#39;s definition updater fails again for another cause,</strong> the
+Agent&#39;s journal says so once and no screen names it; it is started again
+at the Agent&#39;s next start.</li>
+<li><strong>On a server where alpha.170 installed PowerDNS, the switch from
+PowerDNS to BIND is refused until PowerDNS&#39;s settings are this
+release&#39;s:</strong> the screen says so and names Components → PowerDNS → Run
+auto-repair, which writes them and restarts PowerDNS. On a server that is
+one of a main and backup DNS pair that repair is not offered, and the
+screen says that the switch is not possible there in this release;
+everything else keeps working.</li>
+<li><strong>Between an account change and the moment a running site program&#39;s short
+copy of the account lists is back</strong> (tens of milliseconds with a few
+sites, a few hundred on a small, busy server, longer on a server with
+many sites), a program of a site that reads in
+a loop can read every account&#39;s name and home folder on the server,
+never their files. A site&#39;s own panel user can cause such a change, for
+example by adding and removing an FTP login. While the Agent is stopped,
+a running program reads the full lists after an account change until its
+next start.</li>
+<li><strong>When the switch to BIND is refused because of side files beside
+PowerDNS&#39;s database,</strong> the DNS server card shows the reason in English;
+the refusal itself is shown in the panel&#39;s language.</li>
+<li><strong>A DNS server change on Server → DNS and peer servers that another
+package task blocks</strong> (right after the first setup, for example) is
+refused with the words that the change was not committed, not that the
+server was busy; start it again once that task has ended.</li>
+<li><strong>A server whose DNS server is BIND cannot be changed to PowerDNS from
+Server → DNS and peer servers,</strong> on any system: the screen says so and
+BIND keeps serving. A server that should run PowerDNS chooses it in the
+first setup.</li>
+<li><strong>The switch from PowerDNS to BIND is refused while any zone is signed
+with DNSSEC,</strong> and the panel cannot switch DNSSEC off for a zone. The
+screen says that a zone uses DNSSEC, without naming the zone. PowerDNS
+keeps answering.</li>
+<li><strong>A record change made while the operating system installs or updates
+packages</strong> answers that it was saved but could not be published, and
+asks to retry; CelikPanel publishes it by itself once the server is free.</li>
+<li><strong>In the first setup, while the last part of the DNS step waits for the
+package manager,</strong> the page says that the step&#39;s result is being
+confirmed, not what it waits for; the step finishes by itself.</li>
+<li><strong>On Ubuntu 26.04, <code>libpcre2-8-0</code> stays at the vendor&#39;s version when the
+vendor&#39;s PHP repository is switched off later,</strong> and is not updated until
+Ubuntu&#39;s own version is newer.</li>
+<li><strong>A task that is still running when it is removed is not stopped;</strong> if it
+then fails, the server lists its unit as failed until
+<code>systemctl reset-failed</code> is run.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+<li><strong>Limits named in the notes of earlier releases</strong> and not fixed since stay
+as those notes say.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>Every change carries its own tests on Linux: the site view of programs, PHP,
+tasks and steps; the mount table; the steps&#39; limits, network and leftovers;
+the database client that starts no program; the Node.js signature and keys;
+the OpenDKIM and FTP package files; the certificate names; the first setup
+of one server; the waiting operations; the update checks; the
+virus-definition one-shot; the sessions&#39; limits; the import&#39;s memory
+sentence; PowerDNS&#39;s signed zones and its setting file in both forms; the
+PHP extensions, the FTP ports and the removed tasks&#39; units; the running
+programs&#39; account lists after an account change; the first setup&#39;s PowerDNS
+rule for each system and Ubuntu&#39;s build rule; the sites the reach table is
+made from; the DNS server change&#39;s last step after a busy server and a
+deleted zone&#39;s record at the switch to BIND; a site&#39;s deletion with no file
+access folder; a start that outlives its request. The whole Agent and Panel test
+runs, the site&#39;s tests and the web tests ran on the release&#39;s tree.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-in-the-lab">
+<header><h2 id="checked-in-the-lab">Checked in the lab</h2></header>
+<div class="notes">
+<p>Three runs on real systems on 17 and 18 December 2026: virtual machines with
+2 GB of memory, Debian 13 and Ubuntu 26.04.1, with a lab portal, a lab
+licence and a lab certificate authority. The first two used earlier builds
+of this release and found the defects these notes name as corrected; the
+third walked those corrections on the code of this release.</p>
+<p>In the third run a new Ubuntu 26.04.1 server was installed with the owner&#39;s
+one command (about a minute) and set up as one server with PowerDNS 5.0.2 as
+its own DNS server and with mail: the setup began at the first press of
+Start and finished its twenty steps in under seven minutes with nothing done
+by hand; port 53 answered from outside over UDP and TCP, mail left signed
+and no unit had failed. A start whose answer was lost, pressed again and
+reloaded stayed one setup; a start that never reached the server was said as
+such, with the press that continues on the screen, in English and Turkish. A
+hosted domain was deleted in twelve seconds on that server, where file
+access had never been saved. A zone was deleted under PowerDNS, added and
+deleted again, and the change to BIND then went through in 33 seconds with
+every kept zone answering. A Debian 13 server was installed with alpha.170,
+set up with BIND and mail, and updated to this release from the panel&#39;s own
+update screen: the sites answered, mail left signed, Problems now showed
+only what was true in the minutes after the update, a domain kept with DNS
+only was named nowhere in it, and a hosted domain was deleted afterwards.
+PowerDNS was installed from Server → DNS and peer servers on Debian 13 while
+a package installation held the server: the card said that the change was
+done and what its last step waited for, a second change was refused with
+that reason, and port 53 opened from outside by itself within a minute of
+the server being free, also when the panel&#39;s service was restarted
+meanwhile.</p>
+<p>In the first two runs: a Debian 13 server updated from alpha.170 and
+restarted, with its sites, signed mail, an import, FTP&#39;s ports and the virus
+definitions; a running site&#39;s own account lists after an account change on
+both systems, with the dangerous steps and the owner&#39;s mounts; the sessions&#39;
+limits; the dialog of the vendor&#39;s PHP repository; PowerDNS installed from
+Server → DNS and peer servers on both systems, zones signed and records
+changed while every name kept answering; a server that served PowerDNS under
+alpha.170, updated, put right with Run auto-repair and changed to BIND;
+a new Ubuntu 26.04.1 server set up with BIND and mail; with PowerDNS from
+the first setup also WordPress with a certificate, a signed zone, a restart
+and an update between two builds; a setup started while the package manager
+was busy, which waited and then finished; a draft for two servers, which
+refused PowerDNS as the main server on Ubuntu; and a new Debian 13 server
+set up with PowerDNS 4.9.</p>
+<p>Not checked: two servers as a pair; a licence from the licence service and a
+certificate from a public authority (the lab&#39;s own stood in for both);
+Ubuntu 24.04, Ubuntu 22.04 and Debian 12 with this release; Arch Linux; the
+line that says CelikPanel has not checked the site programs yet (that state
+did not occur in the third run); a deletion that waited under alpha.170 and
+is finished with Retry after the update; the refusal for a zone that
+PowerDNS serves and CelikPanel did not publish; a server with more than a
+few sites.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

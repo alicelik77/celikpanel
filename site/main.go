@@ -3,7 +3,9 @@
 // The pages are static HTML generated from Go html/template templates
 // (templates/) and one text catalogue per language (text/). Turkish is at the
 // root of the site and every other language in its folder (en/, de/, fr/, cn/,
-// ar/, ru/, es/, pt/). Turkish and English carry the whole site; the other
+// ar/, ru/, es/, pt/). Turkish and English carry the whole site, the
+// notes of every beta and the licence among it (notes.go, read from docs/ and
+// LICENSE); the other
 // seven carry the home, free, technical details, download and systems pages
 // and link the English page for the rest, saying so. The stylesheet and the two small scripts (assets/) are
 // copied beside them. Nothing is needed at run time: every page reads without
@@ -34,7 +36,8 @@
 // site/sources.json (a "cite" of path:line and a phrase of that line in
 // "says": the phrase is the proof, the line number is kept current with
 // -fix-sources), link the page from the navigation if it belongs there, then
-// run `go run ./site` and the tests.
+// run `go run ./site` and the tests. A release's notes need none of this: a
+// changelog file of a beta or rc makes their two pages.
 //
 // Herkese açık sitenin üreticisi: sayfalar şablonlardan ve dil başına bir metin
 // kataloğundan üretilir, download-portal/ altına yazılır ve site.sha256 ile

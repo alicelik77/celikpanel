@@ -235,12 +235,13 @@ func (r *renderer) recordFuncs(v view, lookup func(string) (string, error)) map[
 		target, _ := pagePath(key, v.Lang)
 		return v.href(target) + "#" + fragment
 	}
+	// The page of a release's notes; an alpha has none.
 	notes := func(version string) string {
-		file := "docs/RELEASE-NOTES-" + version + ".md"
-		if v.Lang == "tr" {
-			file = "docs/RELEASE-NOTES-" + version + ".tr.md"
+		target, ok := pagePath(notesPrefix+version, v.Lang)
+		if !ok {
+			return ""
 		}
-		return "https://github.com/alicelik77/celikpanel/blob/main/" + file
+		return v.href(target)
 	}
 	return map[string]any{
 		"changelog": func() ([]map[string]any, error) {

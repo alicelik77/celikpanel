@@ -179,6 +179,9 @@ var (
 func TestOptionalFeaturesSayOptional(t *testing.T) {
 	files, _ := rendered(t)
 	for _, name := range pageNames(files) {
+		if asPublished(name) {
+			continue
+		}
 		for _, match := range textBlock.FindAllStringSubmatch(string(files[name]), -1) {
 			plain := anyTag.ReplaceAllString(match[2], "")
 			if optionalFeature.MatchString(plain) && !optionalWord.MatchString(plain) {
@@ -311,6 +314,9 @@ var undecidedTalk = regexp.MustCompile(`(?i)\bundecided\b|\b(not|yet|to be|are|i
 func TestNoUndecidedTalk(t *testing.T) {
 	files, _ := rendered(t)
 	for _, name := range pageNames(files) {
+		if asPublished(name) {
+			continue
+		}
 		plain := anyTag.ReplaceAllString(string(files[name]), " ")
 		if found := undecidedTalk.FindString(plain); found != "" {
 			t.Errorf("%s says %q: state the fact, or leave out what is not settled", name, found)
@@ -336,12 +342,13 @@ var moneyTalk = regexp.MustCompile(`(?i)\bUSD\b|\bEUR\b|[0-9]\s*TL\b|[$€₺£]
 
 // The public site names no price. It says that CelikPanel is free, and nothing
 // more about it (owner, 23 December 2026), in every language. The changelog is
-// history and keeps the words of its releases. The words "free of charge" stay.
+// history and keeps the words of its releases, as the release notes and the
+// licence keep theirs. The words "free of charge" stay.
 func TestNoMoneyTalk(t *testing.T) {
 	files, _ := rendered(t)
 	head := regexp.MustCompile(`<meta name="description" content="([^"]*)">`)
 	for _, name := range pageNames(files) {
-		if strings.HasSuffix(name, "changelog.html") || strings.HasSuffix(name, "degisiklikler.html") {
+		if strings.HasSuffix(name, "changelog.html") || strings.HasSuffix(name, "degisiklikler.html") || asPublished(name) {
 			continue
 		}
 		body := string(files[name])

@@ -39,14 +39,17 @@ while read -r digest file; do
          || fail "site asset bytes changed: $file" ;;
   esac
 done < "$site_manifest"
-turkish="index.html teknik-bilgiler.html fiyat.html indir.html sistemler.html surumler.html degisiklikler.html sorunlar.html"
-english="en/index.html en/technical-details.html en/pricing.html en/download.html en/systems.html en/releases.html en/changelog.html en/problems.html"
+turkish="index.html teknik-bilgiler.html fiyat.html indir.html sistemler.html surumler.html degisiklikler.html sorunlar.html lisans.html"
+english="en/index.html en/technical-details.html en/pricing.html en/download.html en/systems.html en/releases.html en/changelog.html en/problems.html en/licence.html"
+# The notes of every beta and rc, in both languages.
+notes=$(awk '$2 ~ /^(en\/release-notes|surum-notlari)-/ { print $2 }' "$site_manifest")
+[[ -n "$notes" ]] || fail "the site has no release notes"
 translated=$(for lang in de fr cn ar ru es pt; do
   printf '%s ' "$lang/index.html" "$lang/technical-details.html" "$lang/pricing.html" "$lang/download.html" "$lang/systems.html"; done)
 # Every address the site had in two languages; none of them may go.
 old="technical-details.html pricing.html download.html systems.html releases.html changelog.html problems.html technical.html
   tr/index.html tr/teknik-bilgiler.html tr/fiyat.html tr/indir.html tr/sistemler.html tr/surumler.html tr/degisiklikler.html tr/sorunlar.html"
-for page in $turkish $english $translated $old; do
+for page in $turkish $english $translated $old $notes; do
   grep -Fq "  $page" "$site_manifest" || fail "site page is not in the manifest: $page"
   ! grep -Eq 'CP_RELEASE|cp:/?signed' "$tmp/site/$page" || fail "release placeholder left in: $page"
   ! grep -Eq '<script>|<script [^>]*>[^<]' "$tmp/site/$page" || fail "inline script in: $page"
@@ -79,6 +82,10 @@ grep -Fq '3 Ağustos 2026' "$tmp/site/surumler.html" || fail "releases page does
 for lang in de fr cn ar ru es pt; do
   grep -Fq '2026-08-03' "$tmp/site/$lang/technical-details.html" || fail "the $lang technical details do not date the release"
 done
+grep -Fq "href=\"release-notes-$version.html\"" "$tmp/site/en/releases.html" || fail "releases page does not link the release's notes"
+grep -Fq "href=\"surum-notlari-$version.html\"" "$tmp/site/surumler.html" || fail "Turkish releases page does not link the release's notes"
+# The product's repository is not public: no shipped page links into it.
+! grep -rEq --include='*.html' 'github\.com/alicelik77/celikpanel([^-]|$)' "$tmp/site" || fail "a page links into the product's repository"
 grep -Fq "/releases/$version/$archive" "$tmp/site/en/releases.html" || fail "releases page does not link the archive"
 ! grep -Fq '.sig"' "$tmp/site/en/releases.html" || fail "unsigned release links a signature"
 # The supported-systems page names every supported
@@ -193,8 +200,11 @@ names = {"tr": "Türkçe", "en": "English", "de": "Deutsch", "fr": "Français", 
 folders = {"en": "en", "de": "de", "fr": "fr", "zh-Hans": "cn", "ar": "ar", "ru": "ru", "es": "es", "pt": "pt"}
 turkish = {"index.html": "index.html", "technical-details.html": "teknik-bilgiler.html", "pricing.html": "fiyat.html",
            "download.html": "indir.html", "systems.html": "sistemler.html", "releases.html": "surumler.html",
-           "changelog.html": "degisiklikler.html", "problems.html": "sorunlar.html"}
-two = {"releases.html", "changelog.html", "problems.html"}
+           "changelog.html": "degisiklikler.html", "problems.html": "sorunlar.html", "licence.html": "lisans.html"}
+two = {"releases.html", "changelog.html", "problems.html", "licence.html"}
+for notes in sorted((site / "en").glob("release-notes-*.html")):
+    turkish[notes.name] = notes.name.replace("release-notes-", "surum-notlari-")
+    two.add(notes.name)
 
 class Page(HTMLParser):
     def __init__(self):

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.2 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.2 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.2.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.2.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.2.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.2.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.2 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.2">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><strong>Every screen names the panel&#39;s database tool by its name: CelikDBManager.</strong>
+Until now the screens said &#34;Database tool&#34;, and the tool&#39;s name appeared on
+none of them. This release changes words only: nothing behaves differently,
+nothing is turned on or off, and the panel&#39;s database layout does not change
+(it stays schema 82). It carries CelikDBManager v0.1.0-beta.3, the same
+version as beta.1. <strong>Only the owner updates installed panels, from the
+panel&#39;s own update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta1">
+<header><h2 id="installed-like-beta1">Installed like beta.1</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.1.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.1.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="the-name-on-every-screen">The name on every screen</h3>
+<ul>
+<li><strong>Components:</strong> the tool&#39;s row is named CelikDBManager, and the ready
+bundles are &#34;PostgreSQL + CelikDBManager&#34; and &#34;MariaDB + CelikDBManager&#34;.
+The windows that turn it on and off, and the note beside phpMyAdmin and
+phpPgAdmin (&#34;Replaced by CelikDBManager&#34;), say the name too.</li>
+<li><strong>Databases:</strong> the Open button beside a database, the words while the
+tool opens, and every sentence that says why it cannot open and what to
+do, name CelikDBManager. So do the tool&#39;s own start page and the pages it
+shows when a window is closed or a request is refused.</li>
+<li><strong>The first setup</strong> names it in its step and on its ready screen.</li>
+<li><strong>The dashboard&#39;s activity lines, the notes about port 1925 and the
+firewall, the guide, and the supported systems pages</strong> name it.</li>
+<li><strong>Where a person first meets the name, one sentence says what it is:</strong>
+&#34;CelikDBManager, the panel&#39;s database tool&#34;. The card of a tool that is
+turned off says so too, for the customer and for the administrator.</li>
+<li><strong>English and Turkish alike.</strong> In Turkish the name takes its endings after
+an apostrophe (&#34;CelikDBManager&#39;ı çalıştır&#34;).</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-an-update-does-not-do">
+<header><h2 id="what-an-update-does-not-do">What an update does NOT do</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It turns nothing on or off.</strong> A tool that is off stays off, and a tool
+that is on stays on.</li>
+<li><strong>It changes no setting, no database and no hosted service.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>How the tool works:</strong> its port (1925), its units on the server
+(<code>celikpanel-dbmanager@…</code>), its sandbox, who may open it and for how long.</li>
+<li><strong>phpMyAdmin and phpPgAdmin:</strong> &#34;database tools&#34; in the plural still names
+them, and a copy that is installed stays until the administrator removes
+it.</li>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>No right changes.</strong> A customer&#39;s and a reseller&#39;s rights are the same.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of beta.1 remain;</strong> they are listed in
+<a href="release-notes-v0.1.0-beta.1.html#known-limits">its notes</a>.</li>
+<li><strong>The server&#39;s own log keeps the earlier words:</strong> lines that the panel and
+its agent write to the journal, and the descriptions of the tool&#39;s units,
+still say &#34;database tool&#34;.</li>
+<li><strong>Notes and change lists of earlier releases keep the words they were
+published with.</strong></li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>Every sentence that names the tool, in English and Turkish, against the
+panel&#39;s own words; the ready bundles&#39; names on the mounted Components page;
+the windows that turn the tool on and off; the first setup&#39;s step; the
+guide and the site&#39;s pages against their sources; the size limits of the
+panel&#39;s page files, none of which was raised. An independent reading of
+every changed sentence found the tool named without a description where it
+is turned off; that was corrected before release.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-in-the-lab">
+<header><h2 id="checked-in-the-lab">Checked in the lab</h2></header>
+<div class="notes">
+<p>One short run on 18 December 2026 on a virtual machine with 2 GB of memory
+and Ubuntu 26.04.1, on this release&#39;s code. A server was installed with
+beta.1 by the installation command, set up as one server with its own DNS
+(PowerDNS) and mail, and given PostgreSQL and the tool from the ready bundle;
+a customer&#39;s domain got a database, and it was opened in the tool. The
+server was then updated to this release from the panel&#39;s own update screen.</p>
+<p>Seen after the update, in English and Turkish in a real browser: Components
+names the row CelikDBManager and the bundles &#34;PostgreSQL + CelikDBManager&#34;
+and &#34;MariaDB + CelikDBManager&#34;; the Open button and the words while the tool
+opens name it; the tool opened the database made before the update, with its
+content; the window that turns the tool off, the card of a tool that is off
+as the administrator and as the customer see it, and turning it on again;
+the dashboard&#39;s activity lines for Open. No service failed, the site
+answered, and the tool&#39;s units and port were as before. A tool window left
+open across the update showed &#34;Open the database again from the panel.&#34; A
+second server, installed new with this release, named CelikDBManager on the
+first setup&#39;s review and ready screens, and Open worked.</p>
+<p>Not checked: Debian; MariaDB; a server that has phpMyAdmin or phpPgAdmin (the
+note &#34;Replaced by CelikDBManager&#34;); the guide and the site&#39;s pages on a real
+system; the activity line for port 1925; a reseller; two servers as a pair;
+a licence from the licence service and a certificate from a public authority
+(the lab&#39;s own stood in for both); Arch Linux.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

@@ -371,7 +371,8 @@ mkdir -p -- "$output/assets" "$release_dir" "$output/.well-known"
 # SHA-256 in download-portal/site.sha256 (site.TestCommittedSiteIsCurrent keeps
 # that list equal to what the generator writes). Every listed file is copied
 # and proved byte for byte; a page at the top level or in a language's folder
-# that the list does not name, a link or a malformed line refuses the build. The list itself
+# that the list does not name, a link or a malformed line refuses the build. A
+# release's notes carry its version in their name. The list itself
 # is not published. The pages' release placeholders are filled further down,
 # after the release's values have been checked.
 # Herkese açık site: sayfalar site.sha256 listesindeki baytlarla kopyalanır.
@@ -380,6 +381,7 @@ site_manifest="$template/site.sha256"
   || die "reviewed site manifest is unavailable"
 site_listed=$(awk '
   NF == 2 && $1 ~ /^[0-9a-f]{64}$/ && $2 ~ /^((tr|en|de|fr|cn|ar|ru|es|pt|assets)\/)?[a-z0-9]+(-[a-z0-9]+)*\.(html|css|js)$/ { print $2; next }
+  NF == 2 && $1 ~ /^[0-9a-f]{64}$/ && $2 ~ /^(en\/release-notes|surum-notlari)-v[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+\.html$/ { print $2; next }
   { print "MALFORMED" }
 ' "$site_manifest" | LC_ALL=C sort)
 [[ -n "$site_listed" && "$site_listed" != *MALFORMED* ]] \
@@ -391,6 +393,7 @@ site_pages_present=$(cd "$template" && find . -maxdepth 2 -name '*.html' \
   || die "site pages differ from their reviewed manifest"
 for required_page in index.html indir.html en/index.html en/download.html \
   de/index.html fr/index.html cn/index.html ar/index.html ru/index.html es/index.html pt/index.html \
+  en/licence.html lisans.html \
   systems.html technical.html download.html tr/index.html; do
   grep -Fxq -- "$required_page" <<< "$site_pages" \
     || die "reviewed portal page is unavailable: $required_page"

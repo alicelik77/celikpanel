@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.6 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.6 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.6.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.6.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.6.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.6 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.6">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><strong>Mail is scanned for viruses, and every mail program finds the same folders.</strong>
+Where the mail server and ClamAV are both installed, every message is
+scanned with its attachments; there is nothing to switch on. Every mailbox
+has Drafts, Sent, Junk and Trash from the start, existing mailboxes too. On
+Debian 13 and Ubuntu 26.04, SpamAssassin now really scores mail. It carries
+CelikDBManager v0.1.0-beta.6. The panel&#39;s database layout does not change
+(schema 86). <strong>Only the owner updates installed panels, from the panel&#39;s own
+update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta5">
+<header><h2 id="installed-like-beta5">Installed like beta.5</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.5.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.5.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="mail-scanned-for-viruses">Mail scanned for viruses</h3>
+<ul>
+<li><strong>What is scanned:</strong> every message coming in, going out and between the
+mailboxes of the server, attachments included.</li>
+<li><strong>What happens to a message with a virus:</strong>
+<ul>
+<li>from outside, or sent with a mailbox&#39;s password by a mail program or a
+website: the server refuses it, and the sending side is told so;</li>
+<li>made by the server itself, such as an automatic reply: it is dropped and
+delivered to nobody, no notice is sent, and &#34;Did a message arrive?&#34;
+shows it as dropped.</li>
+</ul></li>
+<li><strong>The antivirus never stops mail.</strong> When ClamAV is stopped or does not
+answer, mail is delivered unscanned, after a wait of about ten seconds at
+most. Scanning resumes by itself once ClamAV answers again.</li>
+<li><strong>Where you see it:</strong> the line at the top of the mail server&#39;s page
+(Components, Postfix, Manage) says whether mail is scanned and, when it is
+not, why, with the one button that helps: &#34;Install ClamAV&#34;, &#34;Connect&#34;,
+&#34;Start&#34; or &#34;Restart&#34;. When the scan is interrupted, &#34;Problems now&#34; says so
+too.</li>
+<li><strong>A new mail server gets ClamAV with it</strong> when the server has 4 GB of
+memory or more. With less it is offered but not ticked, because ClamAV
+uses about 1.1 GB. If ClamAV cannot be installed, the mail setup still
+completes and the mail server&#39;s page offers it again.</li>
+<li><strong>On a server with less than 8 GB of memory,</strong> the panel keeps ClamAV from
+using twice its memory while its virus signatures are renewed. A value you
+wrote yourself is kept.</li>
+<li><strong>To switch the scan off for good,</strong> run on the server:
+<code>sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local</code>.
+The panel leaves it off, also after an update, and says so on the mail
+server&#39;s page; &#34;Connect&#34; there switches it on again.</li>
+<li><strong>Removing ClamAV</strong> in Components takes mail off it first. If a filter line
+you wrote in Postfix yourself uses ClamAV, the removal is refused before
+anything changes, and the line is named.</li>
+<li><strong>While mail is scanned, only root and the group <code>clamav</code> can ask ClamAV.</strong>
+A program of your own that asks it needs that group.</li>
+</ul>
+<h3 id="the-same-folders-in-every-mail-program">The same folders in every mail program</h3>
+<ul>
+<li><strong>Every mailbox has Drafts, Sent, Junk and Trash from the start,</strong>
+each marked for its purpose. A mail program that reads these marks uses
+these folders instead of making its own in its own language.</li>
+<li><strong>Existing mailboxes have them too,</strong> after the update. No message and no
+existing folder is changed.</li>
+<li><strong>Older double folders are neither merged nor deleted,</strong> for example a
+&#34;Sent Items&#34; beside &#34;Sent&#34;. You may delete an empty one. If there is mail
+in it, move the mail first, then delete the folder.</li>
+</ul>
+<h3 id="the-database-tool">The database tool</h3>
+<p>CelikDBManager v0.1.0-beta.6 takes the place of v0.1.0-beta.4:</p>
+<ul>
+<li><strong>Views, functions, procedures and a table&#39;s triggers</strong> are read, made,
+changed and dropped on the screens. You see the exact statements before
+they run.</li>
+<li><strong>The rows of a PostgreSQL materialized view</strong> can be read, sorted and
+filtered.</li>
+<li><strong>Changes you have not run are not lost without a question</strong> when you
+close a tab or the connection, or go back to the panel.</li>
+<li><strong>Correction:</strong> when a time limit or a stop fell into the last moment of a
+change, the tool said that nothing was changed, though the change could
+have been made. It now says what the database answered, or that the result
+is not known.</li>
+</ul>
+<h3 id="corrections">Corrections</h3>
+<ul>
+<li><strong>SpamAssassin did not score mail on Debian 13 and Ubuntu 26.04.</strong> The panel
+did not find its filter there, so mail passed it by. Now mail is really
+scored: a message that scores as spam arrives marked, by default wrapped
+in SpamAssassin&#39;s report; its subject is marked too where you set that.
+Servers with Rspamd were not affected.</li>
+<li><strong>SpamAssassin&#39;s rules are renewed every day.</strong> The system&#39;s package leaves
+this switched off, and with the rules it brings, ordinary mail could get
+about 3 points too many. The panel switches the package&#39;s own daily renewal
+on once, when it connects SpamAssassin to mail. If you switch it off, it
+stays off. Ubuntu 22.04&#39;s package has no such renewal.</li>
+<li><strong>An update is no longer blocked by a program a package left running.</strong>
+SpamAssassin&#39;s package starts one while the panel installs it, and every
+later update was refused with nothing changed. The update now moves such a
+program aside, still running, and goes on. If it is not certain that the
+program was left behind, the update is refused as before, and the screen
+says what to do.</li>
+<li><strong>Mail is signed after the filters, no longer before.</strong> When a spam filter
+changed a message on its way out, its DKIM signature no longer matched.</li>
+<li><strong>The installer&#39;s link to the supported systems</strong> opens the page in the
+language of the message.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>On a server that already has mail and a running ClamAV,</strong> the panel
+installs one small package from the system&#39;s own package sources,
+<code>clamav-milter</code>, and connects mail to ClamAV. It starts about two minutes
+after the panel does. ClamAV is restarted once; until it answers again,
+mail passes unscanned.</li>
+<li><strong>A server without an antivirus gets none.</strong> The mail server&#39;s page offers
+it.</li>
+<li><strong>On a server with SpamAssassin</strong> scoring starts when the panel starts
+after the update, and the daily renewal of its rules is switched on.</li>
+<li><strong>The four folders</strong> are added to the mail server&#39;s settings, and the mail
+server is reloaded.</li>
+<li><strong>Settings you arranged yourself are kept:</strong> Postfix filter lists with an
+entry of your own, and the panel&#39;s Dovecot file
+(<code>/etc/dovecot/conf.d/99-celikpanel.conf</code>) if you edited it. The panel then
+does not know whether mail is scanned and says so, or the four folders are
+not added.</li>
+<li><strong>The database tool is replaced.</strong> A tool that is off stays off, and a tool
+that is on stays on.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before;</strong> the virus scan does too.</li>
+<li><strong>The panel&#39;s database layout, user names, licences and rights stay as they
+are.</strong> So do mailbox sizes, forwarders and the setting of the search inside
+messages.</li>
+<li><strong>Who may open the database tool,</strong> for how long, and its port (1925).</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta5">
+<header><h2 id="going-back-to-beta5">Going back to beta.5</h2></header>
+<div class="notes">
+<ul>
+<li><strong>A completed update is not taken back.</strong> The panel offers no way back, and
+the release&#39;s <code>rollback.sh</code> refuses a completed update before it stops
+anything. A server returns to beta.5 only by restoring a snapshot or backup
+of the whole server taken before the update.</li>
+<li><strong>If an update fails and the server puts beta.5 back by itself,</strong> beta.5 may
+take this version&#39;s list of mail filters for your own and leave it as it
+is. To hand the list back to the panel, run
+<code>sudo postconf -X smtpd_milters non_smtpd_milters</code>, then
+<code>sudo systemctl restart celikpanel-panel</code>. This was not tried on a server.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of the earlier betas remain;</strong> they are listed in the
+notes of <a href="release-notes-v0.1.0-beta.1.html#known-limits">beta.1</a>,
+<a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3</a>,
+<a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4</a> and
+<a href="release-notes-v0.1.0-beta.5.html#known-limits">beta.5</a>.</li>
+<li><strong>Messages over 25 MB pass unscanned,</strong> and the inside of a
+password-protected archive cannot be scanned.</li>
+<li><strong>In the first seconds after ClamAV restarts</strong> a message can pass
+unscanned. Until ClamAV&#39;s first virus signatures are downloaded, all mail
+does.</li>
+<li><strong>Mailboxes are not part of the panel&#39;s backups.</strong> A site&#39;s backup holds
+its files and its databases, not its mail. The server&#39;s own snapshot or
+another copy of the mail protects it.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>The virus scan was tried with the real packages in containers, on Ubuntu 26.04
+and, for its main steps, on Debian 13: clean mail passes, the harmless EICAR
+test virus is refused or dropped, a stopped or hanging ClamAV lets mail pass, a
+scan switched off by hand stays off, and removing ClamAV leaves nothing
+behind. SpamAssassin&#39;s scoring was seen on both systems. The database tool was
+opened through the panel&#39;s own door with MariaDB. The folders&#39; settings have
+tests for both generations of Dovecot.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<p>Checked on December 23, 2026 on two Ubuntu 26.04 servers with 4 GB of memory.
+This release was not checked on a Debian 13 server.</p>
+<ul>
+<li><strong>New installation:</strong> the first setup offered ClamAV already chosen and
+finished with mail being scanned. The harmless EICAR test virus was refused
+on port 25 and when sent with a mailbox&#39;s password; clean mail arrived. With
+ClamAV stopped, switched off by hand, or being removed, mail kept arriving.
+SpamAssassin marked a test spam message. New mailboxes had the four folders,
+and Turkish webmail used them. The database tool changed a row in a MariaDB
+and in a PostgreSQL database.</li>
+<li><strong>Update from beta.5, from the panel&#39;s update screen:</strong> it finished in under
+two and a half minutes. A website, webmail, mail and DNS, asked once a
+second, answered throughout, and every message sent meanwhile arrived. The
+panel then connected mail to ClamAV by itself, and EICAR was refused.
+SpamAssassin began to score mail and renewed its rules. A mailbox from
+beta.5 got the four folders; its messages and its own folders were
+unchanged.</li>
+<li><strong>Corrected by this check:</strong> the first attempt at this update was refused,
+with nothing changed, because a helper program of SpamAssassin&#39;s package was
+still running. The update now goes on in this case.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

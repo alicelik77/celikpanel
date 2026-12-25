@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/dbmanagerrelease"
 )
 
 // fetchedFolder makes a folder holding one file whose text says whether it
@@ -93,4 +95,18 @@ func TestTwoFetchesAtOnce(t *testing.T) {
 			t.Fatal("the folder that does not verify was changed")
 		}
 	})
+}
+
+// A plain address that gives no file says what to do next; the build without
+// files names both ways.
+func TestAFailedDownloadSaysWhatToDo(t *testing.T) {
+	text := notDownloaded("https://example.test/x", errors.New("the server answered 404 Not Found")).Error()
+	for _, want := range []string{"https://example.test/x", "404 Not Found", "make dbmanager-fetch-gh", "gh auth login", "DBM_FILES"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q does not name %q", text, want)
+		}
+	}
+	if text := noFiles(dbmanagerrelease.Pin{}, "cache").Error(); !strings.Contains(text, "make dbmanager-fetch-gh") || !strings.Contains(text, "DBM_FILES") {
+		t.Errorf("%q does not name both ways", text)
+	}
 }

@@ -27,7 +27,9 @@
 </tbody>
 </table>
 </div>
+{{- if $r.Notes}}
 <p class="more"><a href="{{$r.Notes}}">{{t "changelog.notes"}} {{$r.Version}}</a></p>
+{{- end}}
 </div>
 </section>
 {{- end}}
@@ -36,7 +38,6 @@
 {{template "head" (dict "Num" "" "ID" "h-earlier" "Title" (t "changelog.earlier.title") "Text" "")}}
 <div>
 <p>{{t "changelog.earlier.text"}}</p>
-<p class="more"><a href="https://github.com/alicelik77/celikpanel/releases">{{t "changelog.earlier.link"}}</a></p>
 </div>
 </section>
 {{- end}}

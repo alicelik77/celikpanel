@@ -164,10 +164,11 @@ the panel screens, the style sheet the guide and account pages share and the
 membership selector (`SITE_CONTENT_FILES` and `SITE_CONTENT_SCREENS` in
 `deploy/promote-download-portal.py`). It may add or remove a path only when that
 path is a regular file and is one of the site's own generated files, named one by
-one in `SITE_OWN_FILES`, or a panel screen whose name fits `SITE_CONTENT_SCREENS`
-(`assets/shots/<name>-<en|tr>-<light|dark>[-2x|-phone].webp`). Every other added
+one in `SITE_OWN_FILES`, a panel screen whose name fits `SITE_CONTENT_SCREENS`
+(`assets/shots/<name>-<en|tr>-<light|dark>[-2x|-phone].webp`), or the page of a beta's or
+rc's release notes, whose name fits `SITE_NOTES_PAGES`. Every other added
 or removed path refuses the update, and so does a directory that would appear or
-go. A new page is therefore named in `SITE_OWN_FILES` in the same change; a test
+go. Any other new page is therefore named in `SITE_OWN_FILES` in the same change; a test
 compares that list with `download-portal/site.sha256`. The guide is protected: a
 changed guide page is published with the next release.
 After preserving historical releases, the transaction compares the complete

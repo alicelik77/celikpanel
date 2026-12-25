@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.3 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.3 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.3.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.3.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.3.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.3 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.3">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><strong>İlk kurulum hangi posta sunucusunun kullanılacağını soruyor; bir site, ikinci bir web ya da posta sunucusunun klasörlerini artık görmüyor.</strong>
+Exim kurulu bir sunucuda ilk kurulum artık sunucunun hangi posta
+sunucusunu kullanacağını sorar. Bir alan adı yönlendirme olarak
+eklenebilir, daha büyük bir ileti boyutu posta teslimini artık durdurmaz,
+bir hesabın kullanıcı adı değiştirilebilir ve Bileşenler yalnız bu sunucuya
+kurulabilenleri listeler. Panelin veritabanı düzeni değişir (şema 82&#39;den
+83&#39;e). CelikDBManager v0.1.0-beta.4&#39;ü taşır. <strong>Kurulu panelleri yalnız
+sahibi, panelin kendi güncelleme ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta2-gibi-kurulur">
+<header><h2 id="beta2-gibi-kurulur">beta.2 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.2
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.2&#39;de
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="ilk-kurulumda-posta-sunucusu">İlk kurulumda posta sunucusu</h3>
+<ul>
+<li><strong>Exim kurulu bir sunucuda,</strong> ister sistemle gelmiş olsun ister
+<code>apt-get install exim4</code> ile kurulmuş (Debian 13 ve Ubuntu 26.04), ilk
+kurulum E-posta&#39;yı artık çıkış yolu göstermeden kapalı bırakmaz. Bu
+sunucunun hangi posta sunucusunu kullanacağını sorar ve Postfix&#39;i önerir.</li>
+<li><strong>&#34;Exim&#39;i kaldır…&#34; önce panelin kendi onay penceresini açar.</strong> Pencere,
+kaldırmanın sileceği her paketi paket yöneticisinin kendi listelediği gibi
+sayar: Exim&#39;in kendi paketleri (<code>exim4</code> de aralarında), bsd-mailx
+(terminale <code>mail</code> komutunu verir ve bir posta sunucusu ister) ve yalnız
+bunlar için kurulmuş, başka hiçbir şeyin kullanmadığı paketler.
+<code>/etc/exim4</code> altına eklediğiniz dosyaların önce
+<code>/var/backups/celikpanel/kept</code> altında yalnız root&#39;un okuyabildiği bir
+klasöre kopyalandığını ve Debian-exim sistem hesabının kaldığını da
+söyler.</li>
+<li><strong>Onayınız olmadan hiçbir şey kaldırılmaz; bir kaldırma hiçbir şey
+kurmaz.</strong> Paket yöneticisi pencerenin listelemediği bir paketi de
+götürecekse ya da liste pencere gösterdikten sonra değiştiyse, kaldırma
+hiçbir şey değiştirmeden durur ve ne yapılacağını söyler.</li>
+<li><strong>Kurulu başka bir program bir posta sunucusu istiyorsa</strong> (örneğin
+logwatch), Exim&#39;i kaldırmak paket yöneticisinin onun yerine başka bir
+posta sunucusu kurmasına yol açar. CelikPanel o zaman hiçbir şey
+değiştirmeden reddeder; o programı ve neyin kurulacağını adıyla söyler,
+programı kaldıran komutu verir. Programa ihtiyacınız yoksa onu bir
+terminalde kaldırıp &#34;Exim&#39;i kaldır…&#34; düğmesine yeniden basın; ya da Exim
+kalsın.</li>
+<li><strong>Exim&#39;in kuyruğunda bekleyen posta silinmez.</strong> Hiçbir zaman teslim
+edilmez; dosyaları siz silene kadar <code>/var/spool/exim4</code> içinde kalır ve
+pencere kaç iletinin beklediğini söyler.</li>
+<li><strong>Adımlar çalışırken gösterilir</strong> ve sonuç açıkça söylenir: kaldırıldı;
+kaldırıldı ama sonraki bir adım tamamlanmadı (neye bakılacağıyla);
+hiçbir şey değiştirilmeden reddedildi; ya da sonuç bilinmiyor, o zaman
+sayfa denetlemeyi sürdürür ve hiçbir şeyi ikinci kez göndermez.</li>
+<li><strong>Exim gidince E-posta seçilir</strong> ve kurulum onu Postfix ile kurar.</li>
+<li><strong>&#34;Exim kalsın&#34; Exim&#39;i olduğu gibi bırakır.</strong> Onu siz yönetirsiniz;
+CelikPanel bu sunucuda e-posta kurmaz. Exim&#39;i bir terminalde kendiniz
+kaldırmanın komutu sorunun altındadır; Exim kaldırıldığında sayfa bunu
+kendiliğinden fark eder.</li>
+</ul>
+<h3 id="ilk-kurulum-bir-adımı-doğrulayamadığında">İlk kurulum bir adımı doğrulayamadığında</h3>
+<ul>
+<li><strong>İlk kurulum, CelikPanel postanın şifreleme ayarlarının sonucunu
+doğrulayamadığı için durursa</strong> (web postası adımında görüldü), ekran artık
+doğru olanı söyler: sunucuda bir şeyi kontrol etmeniz ya da onarmanız
+gerekmez; &#34;Düzeltilmiş planı incele&#34;yi seçip kurulumu yeniden başlatın;
+tamamlanan işler korunur ve adım bir kez daha uygulanır. Önceden ekran,
+yöneticiye sunucuda olmayan bir nedeni bulup düzeltmesini söylüyordu. İç
+satır Teknik ayrıntılar altında kalır. Bileşenler ve bir posta profilinin
+son denemesi de aynısını söyler.</li>
+</ul>
+<h3 id="alan-adı-eklemek">Alan adı eklemek</h3>
+<ul>
+<li><strong>Alan adı ekle, Web sitesi ve Yalnız DNS&#39;nin yanında Yönlendirme de
+sunar.</strong> Hedef adresi <code>http://</code> ya da <code>https://</code> ile başlayarak yazın ve
+301&#39;i (önceden seçilidir) ya da 302&#39;yi seçin: alan adı ziyaretçilerini ilk
+andan itibaren oraya gönderir, yolun geri kalanı ve sorgu korunur. Adres
+<code>http://</code> ya da <code>https://</code> ile başlamadıkça formun düğmesi kapalı kalır;
+sunucu adresi Site bölümündeki gibi denetler. Bir web sitesi gibi
+yönlendirme de bir web sunucusu ister; sertifika sorusu yerinde kalır.</li>
+</ul>
+<h3 id="posta">Posta</h3>
+<ul>
+<li><strong>Daha büyük bir ileti boyutu posta teslimini artık durdurmaz.</strong> En büyük
+ileti, Postfix&#39;in yazabileceği en büyük posta kutusu dosyasından büyük
+olabiliyorsa Postfix posta kutularına teslim etmez. Önceden Postfix
+sayfasında daha büyük bir boyut kaydetmek, gelen postayı kuyrukta
+bekletiyordu. Artık bir boyut kaydedilince o dosya sınırı aynı adımda
+yükseltilir; ekran ve değişiklik geçmişi hangi sınırın hangi değerden
+hangi değere yükseltildiğini söyler. 0 (sınırsız) olan ya da zaten
+yeterince büyük bir sınır olduğu gibi kalır; hiçbir sınır düşürülmez.</li>
+<li><strong>Teslim bu yüzden durmuşsa Postfix sayfası bunu en üstte,</strong> kuyruğun
+üzerinde, &#34;Posta teslimini düzelt&#34; düğmesiyle söyler; Şu anki sorunlar da
+bunu kritik olarak listeler. Düzeltme yalnız o dosya sınırını yükseltir;
+Postfix bekleyen postayı ardından yaklaşık bir dakika içinde kendisi
+teslim eder. İleti boyutunun sınırı yoksa dosya sınırı da kaldırılır;
+ekran ve değişiklik geçmişi bunu &#34;sınır yok&#34; diye söyler.</li>
+<li><strong><code>/etc/postfix/main.cf</code> içinde Postfix&#39;in tam sayı olarak kabul etmediği
+bir dosya sınırı</strong> Postfix sayfasında adıyla gösterilir; sunucunun sahibi
+onu sunucuda düzeltir, nasıl yapılacağını sayfa söyler.</li>
+<li><strong>Posta kutusu kotasıyla Dovecot&#39;un payının toplamından büyük bir ileti,
+gönderen daha bağlıyken reddedilir;</strong> gönderen sunucu iletinin boyutunu
+bildiriyorsa hiçbir şey saklanmaz. Bu pay Dovecot&#39;un kendi
+<code>quota_storage_grace</code> ayarıdır, varsayılanı 10 MB&#39;tır. Önceden Debian 13
+ve Ubuntu 26.04&#39;te böyle bir ileti kabul ediliyor ve posta kutusunun
+sınırını aşarak saklanıyordu. Kotayı aşan daha küçük bir ileti yine kabul
+edilir ve posta kutusu kotasının üstüne çıkar; ondan sonra gelen posta
+reddedilir.</li>
+<li><strong>Sistemle gelen, CelikPanel&#39;in ne kurduğu ne çalıştırdığı bir Exim, Şu
+anki sorunlar&#39;da artık durmuş bir hizmet olarak listelenmez.</strong></li>
+<li><strong>Exim elle kurulan bir Postfix ile değiştirildikten ya da ayarları
+yerinde bırakılarak kaldırıldıktan sonra</strong> geride kalanlar artık kurulu ve
+durmuş bir Exim gibi okunmaz; Postfix&#39;in satırı da yerinin dolu olduğunu
+artık söylemez.</li>
+</ul>
+<h3 id="kullanıcı-adları">Kullanıcı adları</h3>
+<ul>
+<li><strong>Bir hesabın kullanıcı adı değiştirilebilir.</strong> Hesabım&#39;daki yeni
+&#34;Kullanıcı adı&#34; kartı, mevcut parolanızı girdiğinizde kendi adınızı
+değiştirir; bu tarayıcıda oturumunuz açık kalır, hesabınızın diğer bütün
+oturumları kapanır. Kullanıcılar sayfasında yönetici, yönetici olmayan her
+hesabın adını, bayi de kendi müşterilerinin adlarını parola sorulmadan
+değiştirir; o hesabın bütün oturumları, &#34;Olarak giriş yap&#34; oturumları da
+dahil, kapanır.</li>
+<li><strong>Yalnız ad değişir.</strong> Abonelikler, siteler, haklar ve değişiklik geçmişi
+hesapta kalır; değişiklik geçmişine eski ve yeni adı taşıyan bir satır
+eklenir. Yeni ad, yeni bir hesabın ad kuralına uyar; başka bir hesabın
+kullandığı ad reddedilir.</li>
+<li><strong>Sunucuda yönetici oluşturan komut artık başka bir hesabı yöneticiye
+çevirmez.</strong> Verilen ad bir müşteriye ya da bayiye aitse komut reddeder ve
+hiçbir şeyi değiştirmez; önceden o hesabı verilen parolayla yönetici
+yapıyordu.</li>
+<li><strong>Bir abonelik devri isteği, alıcının adını müşterinin yazdığı gibi
+korur.</strong> İsteği onaylayan pencere o yazıyı gösterir; alıcı hesabı
+onaylayan seçer.</li>
+</ul>
+<h3 id="bileşenler">Bileşenler</h3>
+<ul>
+<li><strong>Bileşenler yalnız bu sunucuya kurulabilenleri ya da kurulu olanları
+listeler.</strong> Burada hiçbir zaman kurulamayacak bir satır (Apache, Exim,
+phpMyAdmin, phpPgAdmin ya da bu sistem için paketi olmayan bir program)
+artık gri bir etiketle gösterilmez. İlk kurulumun bileşen listesi de aynı
+kurala uyar. Bir çakışmanın ya da eksik bir gereksinimin kapattığı satır
+kalır ve neyin engel olduğunu söyler.</li>
+<li><strong>CelikPanel&#39;in yönetmediği kurulu bir program satırını korur</strong> (sistemle
+gelen bir Exim, kendiniz kurduğunuz bir Apache). Satır, CelikPanel&#39;in onu
+yönetmediğini, o kuruluyken hangi programların kurulamayacağını ve
+satırdaki Kaldır düğmesinin onu kaldırdığını söyler. Başlat, Durdur,
+Yeniden başlat, Yönet ve Kaldır sunar; kaldırmak yine sizin işinizdir.
+Kurulu bir phpMyAdmin ya da phpPgAdmin önceki gibi satırını ve kaldırma
+seçeneğini korur.</li>
+<li><strong>Beklemeye aldığınız bir paket kurulu sayılır</strong> (Debian ve Ubuntu).
+Önceden Bileşenler beklemedeki, çalışan bir programın üzerinde Kur
+düğmesini sunuyordu ve bir kaldırma onun kurulu olmadığını söylüyordu.</li>
+</ul>
+<h3 id="veritabanı-aracı">Veritabanı aracı</h3>
+<ul>
+<li><strong>CelikDBManager v0.1.0-beta.4:</strong> içinde hiçbir şey olmayan bir veritabanı
+ya da şema, gruplarını 0 ile gösterir; tabloların satırında tablo
+tasarımcısını açan bir &#34;Yeni tablo&#34; düğmesi vardır. Güncellemeden sonra
+Aç yeni sürümü açar.</li>
+</ul>
+<h3 id="bir-sitenin-görebildikleri">Bir sitenin görebildikleri</h3>
+<ul>
+<li><strong>Bir sitenin kendi kodu, ikinci bir web sunucusunun ya da ikinci bir posta
+sunucusunun klasörlerini artık görmez.</strong> PHP&#39;si, programları ve
+zamanlanmış işleri <code>/etc/apache2</code>, <code>/etc/httpd</code>, <code>/etc/exim4</code>,
+<code>/etc/exim</code>, <code>/etc/mail</code>, <code>/var/spool/exim4</code>, <code>/var/spool/exim</code> ve
+<code>/var/lib/exim4</code> klasörlerini listeleyemez ve okuyamaz. Bir sitenin
+kullanabileceği hiçbir şey orada değildir: site postayı bir posta
+kutusunun girişiyle SMTP üzerinden gönderir.</li>
+</ul>
+<h3 id="küçük-düzeltmeler">Küçük düzeltmeler</h3>
+<ul>
+<li><strong>Tarayıcı girişten önce panelin daha azını yükler:</strong> girişin arkasındaki
+sayfalar girişten sonra getirilir. Bu yükleme başarısız olursa sayfa
+bunu yerinde, &#34;Tekrar dene&#34; ile söyler.</li>
+<li><strong>Şu anki sorunlar, elle değiştirilmiş bir site hizmetini doğru anlatır:</strong>
+CelikPanel&#39;in hizmeti olduğu gibi, bu sürümün gizli klasör listesi
+olmadan bıraktığını söyler. Önceden hizmetin diğer müşterilerin
+süreçlerini ve hesaplarını gizlemediğini söylüyordu; bu doğru değildi.</li>
+<li><strong>Tek bileşeni kalan bir hazır paket &#34;1 bileşeni kur&#34; der.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Panelin veritabanı düzeni değişir</strong> (şema 82&#39;den 83&#39;e): panelin siteler
+için yazdığı dosyaların listesi, Apache için bir site dosyasını da
+tutabilecek biçimde yeniden kurulur. Her satır olduğu gibi korunur.</li>
+<li><strong>Panel başladıktan yaklaşık üç dakika sonra, sunucu sakinken, her sitenin
+hizmetleri gizli klasörlerin yeni listesine getirilir.</strong> Çalışan her site
+hizmeti (bir program, bir Python uygulaması, bir hizmet uygulaması, bir
+Node.js sitesi, bir sitenin kendi PHP hizmeti) yeniden yazılır ve birbiri
+ardından bir kez yeniden başlatılır: ölçüldüğü üzere bir program için
+yaklaşık 1 saniye, bir sitenin PHP hizmeti için 1 ila 5 saniye. Durmuş bir
+hizmet durmuş kalır ve listeyi bir sonraki başlangıcında alır. Zamanlanmış
+işler onu bir sonraki çalışmalarından itibaren alır.</li>
+<li><strong>Elle değiştirdiğiniz bir site hizmeti olduğu gibi bırakılır</strong> ve Şu anki
+sorunlar&#39;da adıyla gösterilir. Yeniden başlatıldıktan sonra yeniden
+çalışmayan bir hizmet de, çalışana kadar orada yönetici için adıyla
+gösterilir.</li>
+<li><strong>Bu tur sürerken, sunucunun hizmetlerine dokunan ve sizin başlattığınız
+bir değişiklik</strong> (örneğin Bileşenler&#39;de bir kurulum) meşgul diye
+reddedilir; tur bitince onu yeniden başlatın.</li>
+<li><strong>Dovecot&#39;un kota ayarı, CelikPanel&#39;in kendi değiştirilmemiş dosyası olduğu
+yerde yeniden yazılır;</strong> böylece posta kutusu kotasıyla Dovecot&#39;un payının
+toplamından büyük bir ileti reddedilir. Dovecot yeniden başlatılmaz,
+ayarlarını yeniden yükler. Bu panel başladığında olur, dolayısıyla
+güncellemede de. Sizin değiştirdiğiniz dosya korunur ve panel onu adıyla
+anar.</li>
+<li><strong>Taşınan CelikDBManager&#39;ın yerini v0.1.0-beta.4 alır.</strong> Kapalı araç kapalı,
+çalışan araç çalışır kalır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-ne-yapmaz">
+<header><h2 id="güncelleme-ne-yapmaz">Güncelleme ne YAPMAZ</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir şeyi çalıştırmaz ya da kapatmaz; Exim dahil hiçbir programı
+kaldırmaz.</strong></li>
+<li><strong>Hiçbir posta sunucusunu değiştirmez.</strong> Exim sorusu yalnız ilk kurulumda
+sorulur.</li>
+<li><strong>Hiçbir Postfix sınırını değiştirmez.</strong> Bir sınır yalnız bir ileti boyutu
+kaydedildiğinde ya da &#34;Posta teslimini düzelt&#34; düğmesine basıldığında
+yükseltilir.</li>
+<li><strong>Hiçbir kullanıcı adını, lisansı ve hakkı değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="kodda-var-bu-sürümde-sunulmuyor">
+<header><h2 id="kodda-var-bu-sürümde-sunulmuyor">Kodda var, bu sürümde sunulmuyor</h2></header>
+<div class="notes">
+<ul>
+<li><strong>CelikPanel artık bir sitenin dosyalarını Apache için yazabilir (düz ve
+PHP siteler) ve Exim&#39;i bir hizmet olarak kurabilir, çalıştırabilir ve
+kaldırabilir.</strong> Bu sürümde ikisi de Bileşenler&#39;de sunulmaz; bu yüzden
+panelden hiçbir şey onları kurmaz. Nginx ve Postfix kullanan bir sunucu,
+bu notların söyledikleri dışında önceki gibi davranır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Hiçbir hak değişmez.</strong> Başka bir hesabın kullanıcı adını değiştirmek,
+onun parolasını sıfırlamanın kuralına uyar: yönetici, yönetici olmayan
+hesaplar için; bayi, kendi müşterileri için.</li>
+<li><strong>Veritabanı aracının nasıl çalıştığı:</strong> portu (1925), sunucudaki
+birimleri, korumalı alanı, kimin ne kadar süreyle açabildiği beta.2&#39;deki
+gibidir.</li>
+<li><strong>Sunucunun sahibinin değiştirdiği bir yapılandırma dosyası korunur</strong> ve
+panel bunu söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta2ye-dönüş">
+<header><h2 id="beta2ye-dönüş">beta.2&#39;ye dönüş</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. beta.2, panelin veritabanını bu sürümün düzeninde
+(şema 83) açmaz. Bir sunucu beta.2&#39;ye ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>beta.1&#39;in bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">onun notlarında</a>
+listelenir.</li>
+<li><strong>İlk kurulum, CelikPanel bir adımın sonucunu doğrulayamadığı için o
+adımda durursa</strong> sunucuda onarılacak bir şey yoktur: &#34;Düzeltilmiş planı
+incele&#34;yi seçip kurulumu yeniden başlatın; tamamlanan işler korunur. Bu
+bir kez, web postası adımında görüldü. Nedenin kendisi sonraki bir
+sürümde düzeltilir.</li>
+<li><strong>Postfix&#39;in alıcı kısıtlarını sahibinin yazmadığı bir sunucuda,</strong> ilk
+kurulumdan sonraki yeni bir sunucuda olduğu gibi, Postfix sayfası engel
+listesi (DNSBL) ayarını kilitli gösterir ve kısıtların elle yazıldığını
+söyler; beta.2 de aynısını yapar. İleti boyutu ve hız sınırı orada yine
+kaydedilebilir. Engel listesi, sayfanın söylediği gibi
+<code>/etc/postfix/main.cf</code> içindeki <code>smtpd_recipient_restrictions</code> değeri
+düzenlenerek eklenir.</li>
+<li><strong>Apache&#39;yi ya da Exim&#39;i sunucuya kendiniz kurarsanız,</strong> zaten çalışan
+bir site hizmeti onların klasörlerini bir sonraki başlangıcına kadar
+görür.</li>
+<li><strong>Site hizmetleri güncellemeden sonra hepsi birden değil, birbiri ardından
+yeniden başlatılır;</strong> bu yüzden çok sayıda sitesi olan bir sunucuda tur,
+bu yeniden başlatmaların toplamı kadar sürer. Panel onu beklemeyi
+bırakırsa (yaklaşık yirmi dakika sonra) tur sunucuda yine sonuna kadar
+sürer; doğrulayamadığı şeyi daha sonraki bir denetim kendiliğinden
+tamamlar.</li>
+<li><strong>Beklemeye aldığınız bir DNS sunucusu paketi</strong> (bind9 ya da pdns-server),
+panelin DNS sunucusu adımlarının hiçbir şey değişmeden reddetmesine yol
+açar ve ret, nedenin paketin beklemede olması olduğunu söylemez.</li>
+<li><strong>Kurulumu tamamlanmamış bir paket kurulu değilmiş gibi okunur.</strong></li>
+<li><strong>Boyutunu gönderen sunucunun önceden bildirmediği bir ileti</strong> bu yolla
+reddedilmez: posta kutusunun sınırını aşarak yine saklanabilir.</li>
+<li><strong>Yalnız bir Postfix hizmeti için konan bir dosya sınırı</strong>
+(<code>/etc/postfix/master.cf</code> içinde) okunmaz; panel <code>/etc/postfix/main.cf</code>
+dosyasını okur.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Her değişiklik Linux&#39;ta kendi testlerini taşır: ilk kurulumun posta sorusu
+ve Exim&#39;in kaldırılması, bir paket kuracak bir kaldırma da dahil bütün
+sonuçlarıyla; sonucu doğrulanamayan bir adımın cümlesi; alan adı eklenirken
+yönlendirme, sunucunun reddettiği her adresle; posta kutusu dosya sınırları
+ve düzeltmeleri; Dovecot ayarlarının iki biçiminde kota yanıtı; bir hesabın
+yeniden adlandırılması ve retleri; Bileşenler&#39;in neyi listelediğinin kuralı;
+beklemedeki bir paket; yayımlanmış sürümlerin dondurulmuş gizli klasör
+listeleri ve beta.1 ile beta.2&#39;nin yazdığı birimlerin yeni listeye
+getirilmesi; her satırı koruyan düzen adımı. Bir sitenin görebildiklerine
+dair değişikliği iki bağımsız inceleme onayladı.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>19 Aralık 2026&#39;da, Debian 13 ve Ubuntu 26.04 kurulu yeni sanal makinelerde
+(2 GB bellek), gerçek bir tarayıcıda ve sahibin yolundan: kurulum komutu,
+ekrandaki ilk kurulum ve panelin kendi güncelleme ekranından güncelleme.
+Gerçeklerinin yerine laboratuvarın kendi lisansı, sertifika yetkilisi ve
+posta karşılayıcısı kullanıldı.</p>
+<p>Ubuntu 26.04&#39;te eksiksiz bir beta.2 sunucusu (PowerDNS ile kendi DNS&#39;i,
+posta, veritabanı aracıyla PostgreSQL, PHP, düz ve Node.js siteleri olan iki
+müşteri, bir posta kutusu ve bir zamanlanmış iş) bu sürüme güncellendi.
+Panel başladıktan yaklaşık üç dakika sonra sitelerin hizmetleri yeni gizli
+klasörleri kendiliğinden aldı: yeniden başlatılan tek PHP sitesi bir
+saniyeden kısa süre 502 yanıtı verdi, öteki siteler hep yanıt verdi.
+Sahibin durdurduğu bir site programı durmuş kaldı; elle değiştirilmiş bir
+site hizmeti olduğu gibi bırakıldı ve Şu anki sorunlar&#39;da adıyla gösterildi.
+Veritabanı aracı beta.2&#39;de yapılmış bir veritabanını açtı; &#34;Yeni tablo&#34; boş
+bir veritabanında tablo oluşturdu. Daha büyük bir ileti boyutu posta kutusu
+dosya sınırını da yükseltti ve 57 MB&#39;lık bir ileti teslim edildi. Bir
+müşteri kullanıcı adını değiştirdi; sitesi, postası, veritabanı ve
+zamanlanmış işi yerinde kaldı. Beklemeye alınmış bir paket kurulu göründü.</p>
+<p>Debian 13&#39;te Exim ile gelen ve kuyruğunda bir ileti bekleyen bir sunucu
+beta.2 ile kuruldu, ilk kurulumu bitirilmeden bırakıldı. Kurulum sayfasının
+altındaki &#34;Erişim ve kurtarma&#34; bölümünde &#34;Güncellemeleri denetle&#34; ile
+güncellendi. Kurulum ardından hangi posta sunucusunun kullanılacağını
+sordu. Vazgeç hiçbir şeyi değiştirmedi; onaydan sonra Exim, pencerenin
+listelediği paketlerin tam aynısıyla kaldırıldı, ayarları saklanan
+klasöre kopyalandı ve bekleyen iletinin dosyaları yerinde kaldı. Kurulum
+sonra Postfix ile başlatıldı: ilk başlatma web postası adımında bir kez,
+bu sürümün değiştirdiği cümleyle durdu; ikinci başlatma kurulumu bitirdi.
+Bir müşterinin PHP sitesi, imzalı posta ve veritabanı aracı çalıştı;
+sitenin kendi PHP&#39;si gizli klasörleri listeleyemedi.</p>
+<p>Bu denemeden sonra üç düzeltme eklendi: alan adı eklenirken yönlendirme ve
+olağan kurulumda Exim&#39;in kaldırılması, her biri ayrıca iki sistemde gerçek
+bir tarayıcıda denendi; sonucu doğrulanamayan bir adımın cümlesi testlerle
+denetlendi. Bitmiş sürüm ardından iki sistemde bir kez daha beta.2&#39;nin
+üzerine güncelleme olarak kuruldu ve orada bir yönlendirme alan adı
+eklendi.</p>
+<p>Denenmeyenler: yeniden başlatma turu sürerken başlatılan bir değişiklik
+(tur yaklaşık dört saniye sürdü); çok sayıda sitesi olan bir sunucu;
+Exim&#39;in kaldırılmasının Debian&#39;da reddi (Ubuntu&#39;da görüldü); kurulumun yeni
+cümlesi bir tarayıcıda; bir bayinin ya da müşterinin eklediği yönlendirme;
+internetten gelen ve internete giden posta; lisans hizmetinden bir lisans
+ve genel bir yetkiliden bir sertifika; deneysel olan ve denemeye girmeyen
+Arch Linux.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

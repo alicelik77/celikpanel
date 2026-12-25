@@ -60,10 +60,7 @@ func full(lang string) string {
 // language. Turkish is the root of the site and keeps its own file names;
 // every other language lives in its folder under the English ones. A page that
 // exists in Turkish and English only is linked in English by the others.
-var pages = []struct {
-	Key   string
-	Paths map[string]string
-}{
+var pages = append([]sitePage{
 	{"home", inEvery("index.html", "index.html")},
 	{"technical", inEvery("teknik-bilgiler.html", "technical-details.html")},
 	{"pricing", inEvery("fiyat.html", "pricing.html")},
@@ -72,6 +69,22 @@ var pages = []struct {
 	{"releases", map[string]string{"en": "en/releases.html", "tr": "surumler.html"}},
 	{"changelog", map[string]string{"en": "en/changelog.html", "tr": "degisiklikler.html"}},
 	{"problems", map[string]string{"en": "en/problems.html", "tr": "sorunlar.html"}},
+	{"licence", map[string]string{"en": "en/licence.html", "tr": "lisans.html"}},
+}, notesPages()...)
+
+type sitePage struct {
+	Key   string
+	Paths map[string]string
+}
+
+// notesPages are the pages of the releases' notes (notes.go), one for each beta
+// and rc that has a changelog file.
+func notesPages() []sitePage {
+	var out []sitePage
+	for _, version := range notesVersions() {
+		out = append(out, sitePage{notesPrefix + version, notesPaths(version)})
+	}
+	return out
 }
 
 func inEvery(tr, others string) map[string]string {
@@ -191,6 +204,19 @@ type view struct {
 	Preview bool
 }
 
+// Kind is the page's template and the beginning of its catalogue keys: the key
+// itself, and "notes" for every release's notes.
+func (v view) Kind() string {
+	kind, _, _ := strings.Cut(v.Key, "/")
+	return kind
+}
+
+// Version is the release whose notes the page holds, or nothing.
+func (v view) Version() string {
+	_, version, _ := strings.Cut(v.Key, "/")
+	return version
+}
+
 // root is the relative way back to the site root from the page.
 func (v view) root() string {
 	return strings.Repeat("../", strings.Count(v.Path, "/"))
@@ -248,6 +274,8 @@ type renderer struct {
 	preview  bool
 	releases []changelogRelease
 	cases    []problemCase
+	notes    map[string]*notesDoc // by page
+	licence  *licenceDoc
 }
 
 var allowedMarkup = regexp.MustCompile(`</?(strong|em|code|br|abbr|small)( title="[^"<>]*")?>`)
@@ -278,8 +306,15 @@ func (r *renderer) funcs(v view) template.FuncMap {
 			}
 			return written(value), err
 		},
-		// tp is the bare text, for the title and the description.
-		"tp": lookup,
+		// headtext is the page's title or description as bare text; the notes of a
+		// release begin with its version.
+		"headtext": func(which string) (string, error) {
+			value, err := lookup(v.Kind() + "." + which)
+			if v.Version() != "" {
+				value = v.Version() + " " + value
+			}
+			return value, err
+		},
 		// punct is a mark between two parts of a line, as the language writes it.
 		"punct": func(mark string) string {
 			if own, ok := punctuation[v.Lang][mark]; ok {
@@ -358,9 +393,18 @@ func (r *renderer) funcs(v view) template.FuncMap {
 			}
 			return "", fmt.Errorf("unknown feedback kind %q", kind)
 		},
-		"repo": func(file string) string {
-			return "https://github.com/alicelik77/celikpanel/blob/main/" + file
+		// notes are the release notes this page holds, licence the licence.
+		"notes": func() (*notesDoc, error) {
+			doc, ok := r.notes[v.Path]
+			if !ok {
+				return nil, fmt.Errorf("no release notes for %s", v.Path)
+			}
+			return doc, nil
 		},
+		"licence": func() *licenceDoc { return r.licence },
+		// currentnotes is the address of the notes of the release the portal
+		// builder fills in; TestNotesOfTheNewestRelease proves that it exists.
+		"currentnotes": func() string { return v.href(notesPaths(phVersion)[full(v.Lang)]) },
 		"screen": func(name string) (map[string]any, error) {
 			size, ok := parts[name+"-"+full(v.Lang)]
 			if !ok {
@@ -502,7 +546,7 @@ func (r *renderer) page(key, lang, out string) ([]byte, error) {
 	}
 	set = set.Funcs(r.funcs(v))
 	if key != "moved" {
-		if set, err = set.ParseFS(sources, "templates/"+key+".html"); err != nil {
+		if set, err = set.ParseFS(sources, "templates/"+v.Kind()+".html"); err != nil {
 			return nil, err
 		}
 	}
@@ -531,8 +575,9 @@ func tidy(page []byte) []byte {
 	return []byte(strings.Join(kept, "\n") + "\n")
 }
 
-// render returns every generated file by its path below the site root.
-func render(preview bool) (map[string][]byte, map[string]map[string]bool, error) {
+// render returns every generated file by its path below the site root. root is
+// the repository, where the release notes and the licence are read.
+func render(root string, preview bool) (map[string][]byte, map[string]map[string]bool, error) {
 	text, err := loadCatalogues()
 	if err != nil {
 		return nil, nil, err
@@ -541,7 +586,15 @@ func render(preview bool) (map[string][]byte, map[string]map[string]bool, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	r := &renderer{text: text, used: map[string]map[string]bool{}, preview: preview, releases: releases, cases: cases}
+	notes, err := loadNotes(root, notesVersions())
+	if err != nil {
+		return nil, nil, err
+	}
+	licence, err := loadLicence(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	r := &renderer{text: text, used: map[string]map[string]bool{}, preview: preview, releases: releases, cases: cases, notes: notes, licence: licence}
 	files := map[string][]byte{}
 	for _, page := range pages {
 		for _, lang := range languages {
@@ -688,7 +741,7 @@ func manifest(files map[string][]byte) []byte {
 // writeSite writes the generated files and their manifest into out, and
 // removes a file the previous manifest listed that is no longer generated.
 func writeSite(out string) error {
-	files, _, err := render(false)
+	files, _, err := render(".", false)
 	if err != nil {
 		return err
 	}
@@ -721,7 +774,7 @@ func writeSite(out string) error {
 // with file links, the portal's assets and guide beside them, and the
 // release placeholders filled with the release download-portal/get.sh pins.
 func writePreview(portal, dir string) error {
-	files, _, err := render(true)
+	files, _, err := render(".", true)
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@
 </dl>
 <div class="actions">
 <a class="btn primary" href="@@CP_RELEASE_ARCHIVE_URL@@">{{t "releases.package"}}</a>
-<a class="btn plain" href="{{repo (print "docs/RELEASE-NOTES-@@CP_RELEASE_VERSION@@" (t "releases.notes.ext"))}}">{{t "releases.notes"}}</a>
+<a class="btn plain" href="{{currentnotes}}">{{t "releases.notes"}}</a>
 </div>
 </div>
 </div>
@@ -71,7 +71,6 @@ sha256sum @@CP_RELEASE_ARCHIVE_NAME@@</code></pre>
 <li><a href="{{link "changelog"}}">{{t "releases.update.changelog"}}</a></li>
 <li><a href="{{link "problems"}}">{{t "releases.update.problems"}}</a></li>
 <li><a href="{{guide "panel-settings"}}">{{t "releases.update.guide"}}</a></li>
-<li><a href="https://github.com/alicelik77/celikpanel/releases">{{t "releases.update.all"}}</a></li>
 <li><a href="{{link "download"}}">{{t "releases.update.new"}}</a></li>
 </ul>
 </div>

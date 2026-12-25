@@ -120,6 +120,7 @@ jobs:
       - run: bash deploy/test-install-toolchain-contract.sh
       - run: bash deploy/test-release-publish-contract.sh
       - run: bash deploy/test-download-portal-contract.sh
+      - run: bash deploy/test-dbmanager-download.sh
       - run: python3 deploy/test-download-portal-public-verifier.py
       - run: python3 deploy/test-download-portal-promotion.py
       - run: python3 deploy/test-hosted-portal-publisher.py
@@ -617,6 +618,8 @@ jobs:
     name: Release — reproducible archive and checksum
     runs-on: ubuntu-24.04
     needs: [go, panel-race, web, linux-arm64-compile, publisher-windows, membership]
+    permissions:
+      contents: read
     outputs:
       release_version: ${{ steps.release_version.outputs.value }}
     steps:
@@ -668,13 +671,19 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       # The release carries the pinned database tool (docs/DBMANAGER-JOIN-DESIGN.md
-      # E.4). Its files come from CelikPanel's own public copy (the assets of the
-      # release tag carried-celikdbmanager-<version>), are kept only when they
-      # verify against the committed pin and key, and need no secret, so a pull
-      # request from a fork fetches them the same way.
-      - name: Fetch and verify the pinned database tool release
+      # E.4). Its files come from CelikPanel's own copy (the assets of the
+      # release tag carried-celikdbmanager-<version>) and count only when they
+      # verify against the committed pin and key. The job's read-only token
+      # downloads them, public repository or private, and is known to this one
+      # step only: the build reads the files from DBM_FILES.
+      - name: Download the pinned database tool release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/dbmanager/download.sh "$RUNNER_TEMP/dbmanager-files"
+      - name: Verify the pinned database tool release
         run: |
-          make dbmanager-fetch
+          export DBM_FILES="$RUNNER_TEMP/dbmanager-files"
+          printf 'DBM_FILES=%s\n' "$DBM_FILES" >> "$GITHUB_ENV"
           DBM_REQUIRE_FILES=1 go test -count=1 -v -run '^(TestRealReleaseFiles|TestCommittedPinAndKey)$' ./internal/dbmanagerrelease
       - name: Build the exact commit release archive
         env:
