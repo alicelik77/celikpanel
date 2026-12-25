@@ -2741,6 +2741,15 @@ only the pin.
 > - **Not sent:** the two members `look` and `style` of a later release. This one refuses a
 >   registration that carries them.
 
+> **Amendment of 25 December 2026: the build signs in to fetch our copy** (E.4; the source, the pin
+> and every check stay as they are). The plain address answers only while CelikPanel's repository is
+> public. CI's package job therefore downloads the three files with `gh` and its own read-only token
+> (`deploy/dbmanager/download.sh`), in a step of its own; the later steps read them from `DBM_FILES`
+> without the token, and they count only once verified. On a developer's computer
+> `make dbmanager-fetch-gh` does the same with the person's own `gh` sign-in and fills the cache.
+> `make dbmanager-fetch` stays and, when its address gives no file, names that way. The pin's
+> `source=` line is a record that is carried in the release's `SOURCE` text; nothing fetches it.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end

@@ -47,6 +47,17 @@ require_literal 'umask 077'
 require_literal 'test "$first" = "$second"'
 require_literal 'run: sha256sum -c "celikpanel-${RELEASE_VERSION}.tar.gz.sha256"'
 
+# The database tool's files come with the job's read-only token, which only the
+# download step knows; they are verified before the archive is built from them.
+require_literal 'bash deploy/dbmanager/download.sh "$RUNNER_TEMP/dbmanager-files"'
+require_literal 'DBM_REQUIRE_FILES=1 go test'
+require_before 'Download the pinned database tool release' 'Verify the pinned database tool release'
+require_before 'Verify the pinned database tool release' 'Build the exact commit release archive'
+package_job=$(sed -n '/^  package:$/,/^  [a-z-]*:$/p' "$WORKFLOW" | sed '1!{/^  [a-z-]*:$/d}')
+grep -Fxq '      contents: read' <<< "$package_job" || die "the package job may do more than read the repository"
+[[ "$(grep -c 'github\.token\|GH_TOKEN' <<< "$package_job")" -eq 1 ]] \
+    || die "the package job's token must stand in the download step only"
+
 # Permanent releases are tag-only, verify the tag, and refuse replacement.
 require_literal "if: startsWith(github.ref, 'refs/tags/v')"
 require_literal 'permissions:'

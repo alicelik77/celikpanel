@@ -5,7 +5,9 @@
 // public key. It runs only at build time; nothing is fetched at install or
 // update time.
 //
-//	carry fetch       download the pinned files into the cache (make dbmanager-fetch)
+//	carry fetch       download the pinned files into the cache, or verify
+//	                  those already there (make dbmanager-fetch, and
+//	                  make dbmanager-fetch-gh after gh downloaded them)
 //	carry place       verify, then place the program, the licence texts, the
 //	                  screens and the pin's values for the carrying build
 //	carry check-built prove the built panel and Agent carry what was placed
@@ -160,7 +162,7 @@ func fetch(o options) error {
 	}{{pin.Archive, dbmanagerrelease.MaxArchive}, {pin.ManifestName(), dbmanagerrelease.MaxManifest}, {pin.SignatureName(), 64}} {
 		address := strings.TrimSuffix(o.base, "/") + "/" + carriedTagPrefix + pin.Version + "/" + file.name
 		if err := download(ctx, client, address, filepath.Join(work, file.name), file.limit); err != nil {
-			return fmt.Errorf("downloading %s: %w", address, err)
+			return notDownloaded(address, err)
 		}
 	}
 	if _, err := verified(pin, key, work); err != nil {
@@ -225,10 +227,16 @@ func download(ctx context.Context, client *http.Client, address, path string, li
 	return os.WriteFile(path, raw, 0o644)
 }
 
+// notDownloaded says what to do when the plain address gives no file. A
+// private repository answers it "404 Not Found", as if nothing were there.
+func notDownloaded(address string, err error) error {
+	return fmt.Errorf("downloading %s: %w; this address needs no sign-in and answers only while the repository is public: run make dbmanager-fetch-gh, which uses your own gh sign-in (gh auth login), or set DBM_FILES to a folder that holds the release files", address, err)
+}
+
 // noFiles is the one sentence make dist prints when the release files are not
 // there.
 func noFiles(pin dbmanagerrelease.Pin, dir string) error {
-	return fmt.Errorf("a release build carries the database tool %s and its files are not in %s: run make dbmanager-fetch to download and verify them, or set DBM_FILES to a folder that holds %s, %s and %s",
+	return fmt.Errorf("a release build carries the database tool %s and its files are not in %s: run make dbmanager-fetch-gh (with your gh sign-in) or make dbmanager-fetch to download and verify them, or set DBM_FILES to a folder that holds %s, %s and %s",
 		pin.Version, dir, pin.Archive, pin.ManifestName(), pin.SignatureName())
 }
 

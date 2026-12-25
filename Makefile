@@ -20,7 +20,9 @@ DIST    := celikpanel-$(VERSION)
 # The database tool a release carries (docs/DBMANAGER-JOIN-DESIGN.md E.3,
 # E.4): the pin and the tool's public key are committed; the release files
 # are read from DBM_FILES, or from the cache keyed by the pinned archive
-# checksum that make dbmanager-fetch fills from CelikPanel's own copy.
+# checksum that make dbmanager-fetch-gh fills from CelikPanel's own copy with
+# your own gh sign-in (gh auth login). make dbmanager-fetch does the same from
+# the plain address, which answers only while the repository is public.
 # Nothing is trusted because of where it came from: deploy/dbmanager/carry
 # places only what internal/dbmanagerrelease verified.
 DBM_CACHE      ?= $(HOME)/.cache/celikpanel-dbmanager
@@ -29,7 +31,7 @@ DBM_FETCH_BASE ?= https://github.com/alicelik77/celikpanel/releases/download
 # Set only by make dist, after the carry step placed the verified files.
 DBM_BUILD_TAGS :=
 
-.PHONY: all build check-go test vet operator-pin-check dbmanager-fetch dbmanager-carry dbmanager-check-built dbmanager-clean dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-assemble dist-sign
+.PHONY: all build check-go test vet operator-pin-check dbmanager-fetch dbmanager-fetch-gh dbmanager-carry dbmanager-check-built dbmanager-clean dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-assemble dist-sign
 
 all: build
 
@@ -110,6 +112,21 @@ operator-pin-check: check-go ## Refuse a release whose panel would carry no usab
 
 dbmanager-fetch: check-go ## Download the pinned database tool release into DBM_CACHE and verify it
 	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry fetch -cache "$(DBM_CACHE)" -base "$(DBM_FETCH_BASE)"
+
+# The download is moved into the cache whole; dbmanager-fetch then finds it
+# there and verifies it against the pin and the key.
+dbmanager-fetch-gh: check-go ## The same with your own gh sign-in: works also while the repository is private
+	@set -eu; \
+	sum="$$(sed -n 's/^archive_sha256=//p' deploy/dbmanager/PIN)"; \
+	test -n "$$sum"; \
+	if [ ! -e "$(DBM_CACHE)/$$sum" ]; then \
+		mkdir -p "$(DBM_CACHE)"; \
+		work="$$(mktemp -d "$(DBM_CACHE)/.gh-XXXXXX")"; \
+		trap 'rm -rf "$$work"' EXIT; \
+		bash deploy/dbmanager/download.sh "$$work/files"; \
+		mv "$$work/files" "$(DBM_CACHE)/$$sum"; \
+	fi
+	$(MAKE) dbmanager-fetch
 
 dbmanager-carry: check-go ## Verify the pinned database tool release and place it for a carrying build
 	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry place -files "$(DBM_FILES)" -cache "$(DBM_CACHE)"
