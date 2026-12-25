@@ -52,7 +52,7 @@ export const enDashboardScreens = {
     'audit.resource.server': 'Server',
     'audit.resource.certificate_request': 'Certificate request',
     'audit.resource.service': 'Service',
-    'audit.resource.service_plan': 'Plan',
+    'audit.resource.service_plan': 'Customer plan',
     'audit.resource.settings': 'Settings',
     'audit.resource.subscription': 'Subscription',
     'audit.resource.system_database': 'System database',

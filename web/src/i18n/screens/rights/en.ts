@@ -169,7 +169,8 @@ export const enRightsScreens = {
     'rights.plan.confirm': 'Save',
     'rights.plan.everythingKept': 'This plan holds everything offered. Its permissions and software stay as they are unless you change a tick.',
     'rights.plan.deleteConfirm': 'Delete the reseller plan "{name}"? This works only when no reseller is on it.',
-    'rights.resellerPlans.hint': 'A reseller plan is a template: what a reseller may hand out, and its pool. Resellers on a plan follow its changes.',
+    'rights.resellerPlans.purpose': 'For people who sell hosting from this server to their own customers: a plan sets what a reseller may hand out and the most all of its customers may use together (its pool). If you have no resellers, you do not need this tab.',
+    'rights.resellerPlans.hint': 'Changing a plan updates every reseller on it.',
     'rights.resellerPlans.empty': 'No reseller plans yet',
     'rights.resellerPlans.emptyHint': 'Create one to give several resellers the same rights quickly.',
 

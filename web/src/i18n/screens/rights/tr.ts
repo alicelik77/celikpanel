@@ -160,7 +160,8 @@ export const trRightsScreens: Record<RightsScreenKey, string> = {
     'rights.plan.confirm': 'Kaydet',
     'rights.plan.everythingKept': 'Bu plan sunulan her şeyi içeriyor. Bir işareti değiştirmedikçe izinleri ve yazılımları olduğu gibi kalır.',
     'rights.plan.deleteConfirm': '"{name}" bayi planı silinsin mi? Bu yalnız planda hiçbir bayi yokken olur.',
-    'rights.resellerPlans.hint': 'Bayi planı bir şablondur: bayinin dağıtabilecekleri ve havuzu. Plandaki bayiler değişikliklerini izler.',
+    'rights.resellerPlans.purpose': 'Bu sunucudan kendi müşterilerine hosting satanlar içindir: plan, bayinin neleri dağıtabileceğini ve bütün müşterilerinin birlikte en çok ne kadar kullanabileceğini (havuzunu) belirler. Bayiniz yoksa bu sekmeye ihtiyacınız yoktur.',
+    'rights.resellerPlans.hint': 'Bir planı değiştirmek, o plandaki her bayiyi günceller.',
     'rights.resellerPlans.empty': 'Henüz bayi planı yok',
     'rights.resellerPlans.emptyHint': 'Birden çok bayiye aynı hakları hızla vermek için bir tane oluşturun.',
 
