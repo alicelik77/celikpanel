@@ -1,0 +1,99 @@
+{
+  "version": "v0.1.0-beta.11",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.11.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:5",
+    "says": "**This is a release of corrections, with some improvements.**"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "The list of domains shows each subdomain under its domain and the day a domain was added, and its headings sort it. A mark appears beside a name when its certificate ends within 14 days or has ended.",
+        "tr": "Alan adları listesi her alt alan adını kendi alan adının altında ve alan adının eklendiği günü gösterir; başlıkları listeyi sıralar. Sertifikası 14 gün içinde bitecek ya da süresi dolmuş bir adın yanında işaret görünür."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:43",
+        "says": "**A subdomain stands under its domain,**"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "At the panel’s sign-in, wrong tries are counted for each account, wherever they come from. After ten, a browser the account does not know waits 15 minutes; a browser that signed in before has a count of its own. The page says when to try again.",
+        "tr": "Panelin girişinde yanlış denemeler, nereden gelirse gelsin, hesap başına sayılır. On denemeden sonra hesabın tanımadığı bir tarayıcı 15 dakika bekler; daha önce giriş yapmış tarayıcının kendi sayacı vardır. Sayfa ne zaman yeniden deneneceğini söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:63",
+        "says": "**Wrong tries are counted for each user name, wherever they come from.**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "“Service plans” are now called “Customer plans”, and each tab of plans says whom it is for.",
+        "tr": "“Servis planları”nın yeni adı “Müşteri planları”dır ve her plan sekmesi kimin için olduğunu söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:57",
+        "says": "**\"Service plans\" are now called \"Customer plans\",**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The licence text now says plainly that licences are free of charge.",
+        "tr": "Lisans metni artık lisansların ücretsiz olduğunu açıkça söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:110",
+        "says": "**The licence text now says plainly that licences are free of charge.**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The VPN with WireGuard is optional; on Ubuntu 26.04 it can now be installed and its users can be changed. A change that fails before it touches the VPN no longer blocks other changes on the server, and starting it from Components also brings the VPN back after a restart of the server.",
+        "tr": "WireGuard ile VPN isteğe bağlıdır; Ubuntu 26.04’te artık kurulabilir ve kullanıcıları değiştirilebilir. VPN’e dokunmadan başarısız olan bir değişiklik sunucudaki öteki değişiklikleri artık engellemez; Bileşenler’den başlatmak, sunucu yeniden başlayınca da VPN’i geri getirir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:83",
+        "says": "**WireGuard works on Ubuntu 26.04.**"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a slow server, adding or deleting a domain no longer ends with “internal error” because the DNS check took longer than ten seconds. A component’s page opens faster, and an installation is no longer refused because the panel itself was reading the list of packages.",
+        "tr": "Yavaş bir sunucuda alan adı eklemek ya da silmek, DNS denetimi on saniyeden uzun sürdü diye artık “iç hata” ile bitmez. Bir bileşenin sayfası daha hızlı açılır; panelin kendisi paket listesini okuyor diye bir kurulum da artık reddedilmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:96",
+        "says": "**Adding or deleting a domain on a slow server** no longer ends with"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "If installing the optional VPN (WireGuard) with an earlier version left a server refusing every change, the update is refused too. The release notes show the two commands to run on the server first.",
+        "tr": "Önceki bir sürümle isteğe bağlı VPN’i (WireGuard) kurduktan sonra her değişikliği reddeden bir sunucuda güncelleme de reddedilir. Önce sunucuda çalıştırılacak iki komut sürüm notlarındadır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:33",
+        "says": "They turn the VPN off and restart only the panel's agent."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "While somebody keeps guessing at an account, a new browser may have to wait again and again. The browser used before, or a password reset by mail, gets its owner in.",
+        "tr": "Biri bir hesabın parolasını tahmin etmeyi sürdürdükçe yeni bir tarayıcının defalarca beklemesi gerekebilir. Daha önce kullanılan tarayıcı ya da postayla parola sıfırlama, hesabın sahibini içeri alır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:146",
+        "says": "**While somebody keeps guessing at your account,**"
+      }
+    }
+  ]
+}

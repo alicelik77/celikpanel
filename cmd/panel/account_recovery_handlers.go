@@ -403,7 +403,7 @@ func (p *Panel) handleSetPasswordByLink(w http.ResponseWriter, r *http.Request, 
 		writeServerError(w, err)
 		return
 	}
-	userID, err := p.setPasswordByLink(r.Context(), purpose, req.Token, hash)
+	userID, epoch, err := p.setPasswordByLink(r.Context(), purpose, req.Token, hash)
 	if err != nil {
 		writeAccountLinkError(w, err)
 		return
@@ -415,34 +415,38 @@ func (p *Panel) handleSetPasswordByLink(w http.ResponseWriter, r *http.Request, 
 		action = "account.invitation.accepted"
 	}
 	p.auditAs(r, userID, action, "user", userID)
+	// The way in from a new device while somebody else's wrong tries brake the
+	// account: this browser now has a count of its own (signin_brake.go).
+	p.markKnownBrowser(w, r, userID, epoch)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }
 
 // setPasswordByLink is one transaction: the link is found and consumed, the
 // password is written with a new credential epoch while the epoch and the
-// address are still the ones the link was made for, every session of the
-// account is removed and the account's other open reset and invitation links
-// are revoked. A link sent by email also confirms the address.
-func (p *Panel) setPasswordByLink(ctx context.Context, purpose, token, hash string) (int, error) {
+// address are still the ones the link was made for (the new epoch is
+// returned), every session of the account is removed and the account's other
+// open reset and invitation links are revoked. A link sent by email also
+// confirms the address.
+func (p *Panel) setPasswordByLink(ctx context.Context, purpose, token, hash string) (userID int, epoch int64, err error) {
 	tx, err := p.db.GetDB().BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	row, err := lookupAccountLink(ctx, tx, purpose, token)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := p.accountLinkOwnerUsable(ctx, tx, row); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	consumed, err := consumeAccountLink(ctx, tx, row.id)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if !consumed {
-		return 0, errAccountLinkInvalid
+		return 0, 0, errAccountLinkInvalid
 	}
 	now := accountLinkTime(accountLinkNow())
 	verifiedAt := any(nil)
@@ -456,26 +460,26 @@ func (p *Panel) setPasswordByLink(ctx context.Context, purpose, token, hash stri
 		WHERE id = ? AND auth_epoch = ? AND email = ? AND COALESCE(NULLIF(status, ''), 'active') = 'active'`,
 		hash, verifiedAt, row.userID, row.userEpoch, row.userEmail)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if changed, err := result.RowsAffected(); err != nil {
-		return 0, err
+		return 0, 0, err
 	} else if changed != 1 {
-		return 0, errAccountLinkConflict
+		return 0, 0, errAccountLinkConflict
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, row.userID); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE account_links SET revoked_at = ?
 		WHERE user_id = ? AND purpose IN ('password_reset', 'invitation')
 		  AND consumed_at IS NULL AND revoked_at IS NULL`, now, row.userID); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return row.userID, nil
+	return row.userID, row.userEpoch + 1, nil
 }
 
 // handleRecoveryVerifyEmail confirms the address a confirmation link was sent

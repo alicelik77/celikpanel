@@ -65,8 +65,12 @@ type User struct {
 	AccountType  AccountType
 	ParentID     *int   // who created/owns this user (reseller→customer edge)
 	Status       string // active, suspended
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// AuthEpoch rises with every change that ends the account's sign-ins
+	// (password, second step, suspension). Read with the row, never written
+	// from here.
+	AuthEpoch int64 `json:"-"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // IsAdditionalUser reports the immutable account marker. It deliberately does

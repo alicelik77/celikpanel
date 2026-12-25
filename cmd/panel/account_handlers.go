@@ -847,8 +847,11 @@ func (p *Panel) handleChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 	revokePendingLogins(user.ID)
 	p.dbManager.endWhere(dbmFilter{Account: user.ID}, dbmRecheck)
 	// The transaction revokes this request's session too. Clear the browser
-	// cookies so the client immediately returns to sign-in.
+	// cookies so the client immediately returns to sign-in. This browser stays a
+	// known one: the person proved the old password in it and has to sign in
+	// again now, also while the account is being guessed (signin_brake.go).
 	p.clearSessionCookie(w)
 	p.clearImpersonatorCookie(w)
+	p.markKnownBrowser(w, r, user.ID, user.AuthEpoch+1)
 	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }

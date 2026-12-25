@@ -114,6 +114,16 @@ export const enAccountAccessScreens = {
     'err.account_invitation_request_invalid': 'The request could not be read, so nothing was changed. Reload the page and try again.',
     'err.account_invitation_with_password': 'An invitation lets the person choose their own password, so a password cannot be given with it. Leave the password empty.',
     // The sign-in page's demo accounts (a server started with --demo), off the boot path since alpha.134.
+    'acct.paused.brakedTitle': 'This user name is paused in this browser',
+    'acct.paused.braked': 'There were too many wrong sign-in tries for this user name, so the panel does not check a sign-in with it from here for now. The pause ends by itself.',
+    'acct.paused.addressTitle': 'Too many sign-in tries from your address',
+    'acct.paused.address': 'The panel does not check another sign-in from your internet address for now. The pause ends by itself.',
+    'acct.paused.busyTitle': 'The server is checking many sign-ins',
+    'acct.paused.busy': 'Your sign-in was not checked. Try again in a few seconds.',
+    'acct.paused.wait': 'Try again in {n} min.',
+    'acct.paused.now': 'You can try again now.',
+    'acct.paused.mail': 'If your account has a confirmed email address, you do not have to wait: open a reset link from your email, choose a new password and sign in from that browser at once. If several reset emails arrive, only the link in the newest one works.',
+    'acct.paused.mailOpen': 'Reset my password by email',
     'acct.demo.title': 'Demo accounts',
     'acct.demo.hint': 'Development mode — click a role to fill the form.',
 } as const;

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.11 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.11 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.11.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.11.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.11.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.11.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.11.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.11.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.11 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.11">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><strong>Bu bir düzeltme sürümüdür; yanında birkaç iyileştirme var.</strong> WireGuard, Ubuntu
+26.04&#39;e kurulabilir ve kullanıcıları değiştirilebilir. Bir hesap için yapılan çok
+sayıda yanlış giriş denemesi nereden gelirse gelsin yavaşlatılır; her gün
+kullandığınız tarayıcı bu yüzden dışarıda kalmaz. Alan adları listesi her alt
+alan adını kendi alan adının altında gösterir. Panelin veritabanı düzeni
+değişmez (şema 91). <strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme
+ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta10-gibi-kurulur">
+<header><h2 id="beta10-gibi-kurulur">beta.10 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.10
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.10&#39;da
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+<h3 id="güncellemeden-önce-wireguarddan-beri-her-değişikliği-reddeden-sunucu">Güncellemeden önce: WireGuard&#39;dan beri her değişikliği reddeden sunucu</h3>
+<p>Ubuntu 26.04&#39;te önceki bir sürümle WireGuard kurmak başarısız olabiliyor ve
+sunucu ondan sonra her değişikliği reddedebiliyordu. O durumda güncelleme de
+reddedilir. Önce sunucuda şu iki komutu çalıştırın:</p>
+<pre dir="ltr" tabindex="0"><code>sudo systemctl disable --now wg-quick@wg0&#10;sudo systemctl restart celikpanel-agent</code></pre>
+<p>Komutlar VPN&#39;i kapatır ve yalnız panelin ajanını yeniden başlatır. Siteler, posta
+ve DNS çalışmayı sürdürür. Ardından panelin güncelleme ekranından güncelleyin,
+sonra Bileşenler&#39;de WireGuard satırındaki <strong>Onar ve başlat</strong>&#39;a basıp onaylayın:
+VPN&#39;i başlatır ve sunucuyla birlikte açılmasını yeniden sağlar. Bu sorunu
+yaşamayan bir sunucuda bunların hiçbiri gerekmez.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="alan-adları-listesi">Alan adları listesi</h3>
+<ul>
+<li><strong>Alt alan adı kendi alan adının altında durur;</strong> sunucunun kendi adı en
+baştadır. Bir alt alan adını bulan arama, bağlı olduğu alan adını da gösterir.</li>
+<li><strong>Liste, alan adının eklendiği günü gösterir.</strong> Bir başlığa tıklamak listeyi
+ada, türe, diske, trafiğe ya da o güne göre sıralar; telefonda aynı işi tek bir
+alan yapar. Alt alan adları her sıralamada kendi alan adının altında kalır.</li>
+<li><strong>Sertifika işareti</strong> bir adın yanında yalnız sorun varsa görünür: sertifika
+14 gün içinde bitiyordur ya da süresi dolmuştur. Yenilenemediyse işaret bunu da
+söyler. Son gününü okumak için adın önündeki kilidin üstüne gelin.</li>
+<li><strong>&#34;Altyapı bölgesi&#34; artık bütün ekranlarda ve kılavuzda &#34;Sunucunun kendi adı&#34;</strong>
+diye geçer.</li>
+</ul>
+<h3 id="planlar">Planlar</h3>
+<ul>
+<li><strong>&#34;Servis planları&#34;nın yeni adı &#34;Müşteri planları&#34;dır;</strong> böylece bayi
+planlarıyla karışmaz. İki sekmenin her biri, kimin için olduğunu söyleyen bir
+cümleyle başlar. Planların kendisi değişmedi.</li>
+</ul>
+<h3 id="panele-giriş">Panele giriş</h3>
+<ul>
+<li><strong>Yanlış denemeler, nereden gelirse gelsin, kullanıcı adı başına sayılır.</strong> On
+beş dakikada on yanlış denemeden sonra, hesabın tanımadığı bir tarayıcı 15
+dakika bekler. İkinci adımın yanlış kodları da sayılır. Bekleme kendiliğinden
+biter; kimsenin bir kilit açması gerekmez.</li>
+<li><strong>Daha önce giriş yapmış tarayıcının kendi sayacı vardır;</strong> sınırı aynıdır.
+Başka yerde yapılan yanlış denemeler onu dışarıda bırakmaz. Ona yine her şey
+sorulur: parola, ikinci adım ve izin verdiğiniz adres. Panel onu bir girişten
+sonra 180 gün tanır. Yeni bir parola bunu bitirir; parolayı kendiniz
+belirlediğiniz tarayıcı tanınmaya devam eder.</li>
+<li><strong>Sayfa nedenini ve kaç dakika sonra yeniden deneneceğini söyler.</strong> Yeni bir
+cihazdaysanız, sunucu posta gönderebiliyorsa ve hesabınızın onaylı bir adresi
+varsa beklemeniz gerekmez: parolayı postayla gelen bağlantıdan sıfırlayın ve
+o tarayıcıdan giriş yapın. Yöneticinin ya da sunucu komutunun belirlediği yeni
+bir parola da yeni bir tarayıcının hemen yeniden denemesini sağlar.</li>
+<li><strong>Adres başına sınır sürer;</strong> bir IPv6 bağlantısı artık tek adres sayılır. Bir
+hesap için bekleme başladığında denetim günlüğüne bir kez yazılır.</li>
+</ul>
+<h3 id="düzeltmeler">Düzeltmeler</h3>
+<ul>
+<li><strong>WireGuard, Ubuntu 26.04&#39;te çalışır.</strong> Sistem WireGuard araçlarının ayarlarını
+yalnız kendi klasörlerinden okumasına izin verdiği için orada kurulum da
+kullanıcı eklemek, değiştirmek ya da kaldırmak da başarısız oluyordu. Panel
+artık o klasörü kullanır; sistemin koruması değiştirilmez.</li>
+<li><strong>VPN&#39;de hiçbir şeye dokunmadan başarısız olan bir değişiklik artık sunucuyu
+tutmaz.</strong> Nedenini söyleyerek biter; öteki her şey önceki gibi
+değiştirilebilir.</li>
+<li><strong>Tamamlanmayan bir WireGuard kurulumundan sonra pencere ne kaldığını söyler:</strong>
+WireGuard&#39;ın kurulduğunu, hangi adımın kaldığını, nedenini ve kimin ne
+yapacağını. Yeniden kurmak gerekmez.</li>
+<li><strong>WireGuard&#39;ı Bileşenler&#39;den başlatmak, sunucu yeniden başlayınca da VPN&#39;i geri
+getirir.</strong> Şimdiye kadar kalıcı olarak kapatılmış bir VPN yalnız bir sonraki
+yeniden başlatmaya kadar çalışıyordu.</li>
+<li><strong>Yavaş bir sunucuda alan adı eklemek ya da silmek,</strong> DNS programının denetimi
+on saniyeden uzun sürdü diye artık &#34;iç hata&#34; ile bitmez. Denetimin artık 40
+saniyesi var. Yetmezse ekran bunu ve ne zaman yeniden deneneceğini söyler;
+denetim değişiklikten önceyse hiçbir şeyin değişmediğini de yazar.</li>
+<li><strong>Bir bileşenin sayfası daha hızlı açılır ve tek kaydırma çubuğu vardır.</strong> Sayfa
+aynı listeyi sunucudan art arda üç kez istiyordu.</li>
+<li><strong>Panelin kendisi paket listesini okuyor diye bir kurulum artık reddedilmez.</strong>
+Başka bir program, örneğin sistemin kendi güncellemesi, bir şey kuruyorsa
+kurulum en çok 30 saniye bekler ve bunu söyler.</li>
+</ul>
+<h3 id="lisans">Lisans</h3>
+<ul>
+<li><strong>Lisans metni artık lisansların ücretsiz olduğunu açıkça söyler.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir siteyi, iletiyi, DNS kaydını, planı, hesabı ya da parolayı
+değiştirmez.</strong></li>
+<li><strong>Panel henüz hiçbir tarayıcıyı tanımaz.</strong> Her biri bir sonraki tam girişinde
+tanınır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Var olan veriler kalır;</strong> panelin veritabanı düzeni de olduğu gibidir.</li>
+<li><strong>Web postasına, posta programlarına, FTP&#39;ye, SFTP&#39;ye ve SSH&#39;ye giriş</strong> eskisi
+gibidir; yeni bekleme yalnız panelin kendi girişindedir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta10a-dönüş">
+<header><h2 id="beta10a-dönüş">beta.10&#39;a dönüş</h2></header>
+<div class="notes">
+<p><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.10&#39;a ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong> yalnız beta.10&#39;un notlarındaki,
+yavaş sunucuda görülen &#34;iç hata&#34; burada düzeltildi. Sınırlar
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a>,
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a>,
+<a href="surum-notlari-v0.1.0-beta.6.html#bilinen-sınırlar">beta.6</a>,
+<a href="surum-notlari-v0.1.0-beta.7.html#bilinen-sınırlar">beta.7</a>,
+<a href="surum-notlari-v0.1.0-beta.8.html#bilinen-sınırlar">beta.8</a>,
+<a href="surum-notlari-v0.1.0-beta.9.html#bilinen-sınırlar">beta.9</a> ve
+<a href="surum-notlari-v0.1.0-beta.10.html#bilinen-sınırlar">beta.10</a> notlarında
+listelenir.</li>
+<li><strong>Biri hesabınızın parolasını tahmin etmeyi sürdürdükçe</strong> yeni bir tarayıcının
+defalarca beklemesi gerekebilir. Daha önce giriş yaptığınız tarayıcı ya
+da postayla parola sıfırlama sizi içeri alır. Onaylı adresi olmayan bir hesapta
+ve posta gönderemeyen bir sunucuda postayla sıfırlama yoktur.</li>
+<li><strong>Çerezlerini silen bir tarayıcı</strong> ya da gizli pencere, panel için yeni bir
+tarayıcıdır.</li>
+<li><strong>Paneli yeniden başlatmak</strong> girişteki bütün beklemeleri bitirir ve sayımı
+baştan başlatır.</li>
+<li><strong>VPN kullanıcılarındaki bir değişiklik çalışan VPN&#39;e uygulanmaya başladıktan
+sonra başarısız olur</strong> ve geri alınamazsa, sunucunun ajanı denetleyene kadar
+yine her değişikliği reddeder. <code>sudo systemctl restart celikpanel-agent</code> bu
+denetimi başlatır. Kurulum penceresi bunu söyler; VPN sayfasının kendisi ise
+yalnız genel olarak, yarım kalan bir değişikliğin sunucuyu tuttuğunu yazar.</li>
+<li><strong>Yavaş bir sunucuda Bileşenler sayfası ve ana sayfa hâlâ yavaş açılır;</strong>
+yalnız tek bir bileşenin sayfası hızlandı.</li>
+<li><strong>Kurulum penceresi, yalnız panel okuma yaparken</strong> kısa bir an paket
+yöneticisinin meşgul olduğunu söyleyebilir. Kendiliğinden yeniden bakar.</li>
+<li><strong>Alan adları listesi kısa bir an &#34;BIND çalışmıyor&#34; diyebilir:</strong> BIND&#39;in yeni
+bir alan adını aldığı saniyelerde açılırsa böyle yazar ve &#34;Alan adı ekle&#34;yi
+kapalı tutar. BIND çalışıyordur; sayfayı yenileyin.</li>
+<li><strong>Az önce parolası tahmin edilmeye çalışılmış bir kullanıcı adıyla açılan
+hesap</strong> o beklemeyle başlar: ilk yeni tarayıcısı en çok 15 dakika bekler.
+Parolasını bir kez daha belirlemek beklemeyi bitirir.</li>
+<li><strong>Diski yavaş bir sunucuda panelin kendisi güncelleme sırasında birkaç dakika
+kapalı kalabilir;</strong> bu, güncelleme ekranının söylediğinden uzundur. Siteler,
+posta ve DNS bu sırada çalışmayı sürdürür.</li>
+<li><strong>Ubuntu 26.04&#39;te VPN her başladığında sistem günlüğünde birkaç AppArmor
+&#34;DENIED&#34; satırı görünür.</strong> Ubuntu&#39;nun kendi WireGuard hizmetinden gelir, VPN&#39;e
+etkisi yoktur.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Otomatik testler WireGuard&#39;daki değişiklikleri, Ubuntu 26.04 gibi kendi klasörü
+dışındaki her ayar dosyasını reddeden taklit araçlarla dener: bir değişiklik
+uygulanır, çalışan VPN&#39;e dokunulmadan önceki bir hata hiçbir şeyi tutmaz, sonraki
+bir hata yine tutar, önceki bir sürümün tuttuğu sunucu ajan başlayınca serbest
+kalır. Giriş için tek bir hesabı çok sayıda adresten, yanlış parolaları ve yanlış
+kodları, aynı anda gelen çok sayıda denemeyi, var olmayan bir adı ve tanınan
+tarayıcının sahte, süresi dolmuş ya da başka hesaba ait işaretlerini denerler.
+Alan adları listesinin sırasını, sertifika işaretini, zamanında yanıt vermeyen
+bir DNS denetimini ve paketler okunurken başlatılan bir kurulumu da denetlerler.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<ul>
+<li>beta.10&#39;da WireGuard kurulumu başarısız oldu ve sunucu değişiklikleri
+reddetti. Yukarıdaki iki komuttan sonra bu sürümün bir derlemesine güncelleme
+ekranından geçildi. Web siteleri, posta ve DNS saniyede bir soruldu, her
+seferinde yanıt verdi; hesaplar, posta kutuları ve iletiler sonra da aynıydı.</li>
+<li>Bu sürümle WireGuard başladı; VPN kullanıcıları eklendi ve kaldırıldı, bir
+cihaz panelin verdiği yapılandırmayla bağlandı. WireGuard kaldırılıp yeniden
+kuruldu. Sunucu yeniden başlatıldıktan sonra VPN kendiliğinden geri geldi.</li>
+<li>On ayrı adresten on yanlış paroladan sonra yeni bir tarayıcı doğru parolayla
+bile bekledi; daha önce oturum açmış tarayıcı girebildi. E-postadaki
+bağlantıyla, yöneticinin ya da sunucudaki komutun verdiği yeni parolayla yeni
+bir tarayıcı hemen girdi. Bekleme 15 dakika sonra kendiliğinden bitti.</li>
+<li>Dört alan adı art arda, hatasız silindi.</li>
+<li>Yalnız Ubuntu 26.04; bu sürüm Debian&#39;da denenmedi. VPN üzerinden internet
+trafiği denenmedi.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

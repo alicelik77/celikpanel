@@ -105,8 +105,11 @@ type Panel struct {
 	// existed when that start wrote the moment: the only ones carried.
 	signinProofCarriedKeys map[string]struct{}
 	loginLimiter           *rateLimiter
-	demoMode               bool
-	startupGate            *panelHTTPStartupGate
+	// signin is the sign-in's brake per user name and its password door, in
+	// memory only (signin_brake.go).
+	signin      signinGuard
+	demoMode    bool
+	startupGate *panelHTTPStartupGate
 	// dbTools is the database tools' door on port 1924 (slice B1,
 	// dbtool_gate.go): its passes, tools sessions, listener and firewall
 	// step, in memory only.
