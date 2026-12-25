@@ -48,6 +48,7 @@
 .flip{grid-template-columns:minmax(0,9fr) minmax(0,5fr)}
 .facts{list-style:none;margin:28px 0 0;padding:0}
 .facts li{border-top:1px solid var(--rule);padding:13px 0 12px;font-size:17px;line-height:1.5}
+.facts + .small{margin-top:16px}
 
 .opening{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:start;margin-bottom:44px}
 .opening p{padding-top:5px}

@@ -11,7 +11,10 @@
 //                words cannot be read. The phone run takes the same parts from
 //                the interface's own phone layout.
 //
-// site/tools/shots.py makes the site's WebP files from these.
+// site/tools/shots.py makes the site's WebP files from these. `mailback`, the
+// page that brings deleted mail back, was added on 25 December 2026 from the
+// interface after v0.1.0-beta.10; the harness looks at a copy, opens a folder
+// and ticks messages as a person does.
 //
 // Every name, address and number is SAMPLE data (names under celikpanel.net,
 // which this harness never resolves or opens; 192.0.2.0/24). The applications
@@ -100,6 +103,25 @@ const COPY = { runs: [
 ] };
 const COPY_BOXES = [box(11, 'bilgi', 'studyo.celikpanel.net', 5), box(12, 'teklif', 'studyo.celikpanel.net', 5), box(13, 'ayse', 'studyo.celikpanel.net', 5), box(14, 'muhasebe', 'studyo.celikpanel.net', 2)];
 
+// What a night's copy holds and the mailbox no longer does: by folder, newest first.
+const BACK_BOX = 'bilgi@magaza.celikpanel.net';
+const BACK_COPY = { at: seconds(at(2, 23)), messages: 4812 };
+const backMessages = (tr) => [
+    ['Selin Aksoy <selin@ajans.celikpanel.net>', tr ? 'Ocak kampanyası görselleri' : 'Pictures for the January campaign', at(2, 13, 5)],
+    ['Mert Yalın <mert@studyo.celikpanel.net>', tr ? 'Teklifiniz hakkında iki soru' : 'Two questions about your offer', at(3, 8, 42)],
+    ['Deniz Koru <deniz@belge.celikpanel.net>', tr ? 'İmzalanan sözleşme ektedir' : 'The signed contract is attached', at(4, 11, 18)],
+    ['Kargo <kargo@odeme.celikpanel.net>', tr ? 'Gönderiniz teslim edildi' : 'Your parcel was delivered', at(5, 7, 30)],
+    ['Ece Tunalı <ece@blog.celikpanel.net>', tr ? 'Toplantı notları' : 'Notes from the meeting', at(6, 14, 55)],
+].map(([from, subject, date], row) => ({ row, at: seconds(date), from, subject, bytes: 48000 }));
+const backJob = (tr) => ({ known: true, state: 'ready', done: 4812, total: 4812, current: '', parts: [{
+    address: BACK_BOX, copy_at: BACK_COPY.at, missing: 17, unlisted: 0, chosen: 0, restored: 0, skipped: 0, needed_bytes: 0, room_bytes: 0,
+    folders: [{ name: '', missing: 5 }, { name: tr ? 'Teklifler' : 'Offers', missing: 8 }, { name: tr ? 'Sözleşmeler' : 'Contracts', missing: 4 }],
+}] });
+const NIGHTS = {
+    nights: 14, paused: null, night_running: false, next_night_at: seconds(at(-1)), may_start: true, press_again_at: '',
+    mailboxes: BOXES.map((item, index) => ({ id: item.id, address: item.address, copies: 14, newest_at: seconds(at(0)), oldest_at: seconds(at(13)), bytes: used[index] * MB, messages: 4812, left_out: 0, state: 'done' })),
+};
+
 const backup = (daysAgo, type, origin, size, hour = 3) => ({
     name: `${type}-${at(daysAgo, hour).slice(0, 10).replaceAll('-', '')}-0${hour}0000.tar.gz`, size, type, origin, legacy: false, restorable: true, created_at: at(daysAgo, hour, 0), format: 3, areas: [], left_out: [],
 });
@@ -173,8 +195,25 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
         const right = Math.max(...nodes.map((r) => r.right)), bottom = Math.max(...nodes.map((r) => r.bottom));
         return { x: Math.round(left - ${margin}), y: Math.round(top - ${margin}), width: Math.round(right - left + 2 * ${margin}), height: Math.round(bottom - top + 2 * ${margin}) };
     })()`);
+    // Looks at the night's copy, opens the inbox, ticks three messages and one folder.
+    const lookBack = async (page) => {
+        const press = async (selector) => {
+            await page.waitForSelector(selector, { timeout: 20000 });
+            await page.evaluate((one) => document.querySelector(one).click(), selector);
+        };
+        const tab = locale === 'tr' ? 'Posta yedekleri' : 'Mail backups';
+        await page.evaluate((label) => [...document.querySelectorAll('main button')].find((node) => node.textContent.trim() === label).click(), tab);
+        await press('[data-mail-back-open]');
+        await press('[data-mail-back-look]');
+        await press('[data-mail-back-folder=""] button');
+        for (const row of [0, 1, 2]) await press(`[data-mail-back-message="${row}"] input`);
+        await press(`[data-mail-back-folder="${locale === 'tr' ? 'Sözleşmeler' : 'Contracts'}"] input`);
+        await page.evaluate(() => document.activeElement?.blur());
+        await quiet(page); await pause(500);
+    };
     // [name, address, window width and height, the parts to cut out, how much of
-    // the page round them stays on a desktop, how much of a phone's cut is kept (0: all)]
+    // the page round them stays on a desktop, how much of a phone's cut is kept
+    // (0: all), what is done on the page first]
     const parts = [
         ['overview', '/domains/magaza.celikpanel.net', 1280, 800, null, 0, 0],
         ['apps', '/domains/blog.celikpanel.net?section=apps', 1100, 1500, () => {
@@ -196,6 +235,11 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
             return [card, ...names.slice(0, 3).map((node) => node.closest('[class*=border]'))];
         }, 8, 0],
         ['security', '/security', 1030, 1500, () => [document.querySelector('[data-security-section="firewall"]').firstElementChild, window.innerWidth > 600 && document.querySelector('[data-security-section="updates"]')], 16, 0],
+        ['mailback', '/domains/magaza.celikpanel.net?section=mail', 1100, 1500, () => {
+            const part = document.querySelector('[data-mail-back-part]');
+            const page = document.querySelector('[data-mail-back]');
+            return window.innerWidth > 600 ? [page.querySelector('h2'), part, document.querySelector('[data-mail-back-put]')] : part;
+        }, 16, 0, lookBack],
     ];
     scenarios.sitehome = async () => {
         await reset();
@@ -207,6 +251,9 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
             '/api/v1/wordpress/6': ok({ project_type: 'php', auto_minor_core: true, operations: [], status: { detected: false, plugins: [], themes: [], updates_checked: true } }),
             '/api/v1/domains/1/mail/accounts': ok({ accounts: BOXES }), '/api/v1/domains/1/mail/forwardings': ok(FORWARDINGS), '/api/v1/domains/1/mail/quota': ok(QUOTA),
             '/api/v1/domains/1/mail/setup': ok(SETUP), '/api/v1/domains/1/mail/outgoing': ok(OUTGOING), '/api/v1/domains/1/mail/copy': ok({ runs: [] }),
+            '/api/v1/domains/1/mail/backups': ok(NIGHTS),
+            '/api/v1/domains/1/mail/restore': { status: 200, body: { copies: [BACK_COPY], places: [], running: '', accepted: true, job: 'b1' } },
+            '/api/v1/domains/1/mail/restore/status': ok(backJob(locale === 'tr')), '/api/v1/domains/1/mail/restore/messages': ok({ messages: backMessages(locale === 'tr') }),
             '/api/v1/domains/5/mail/accounts': ok({ accounts: COPY_BOXES }), '/api/v1/domains/5/mail/forwardings': ok({ forwardings: [] }),
             '/api/v1/domains/5/mail/quota': ok({ plugin_enabled: true, usages: [] }), '/api/v1/domains/5/mail/setup': ok(SETUP), '/api/v1/domains/5/mail/outgoing': ok(OUTGOING), '/api/v1/domains/5/mail/copy': ok(COPY),
             '/api/v1/domains/1/backups': ok(BACKUPS), '/api/v1/domains/1/backups/schedule': ok(SCHEDULE),
@@ -222,8 +269,9 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
             override, connection: CONNECTION, ssl: CERTIFICATE,
         });
         await drainLog();
-        for (const [name, path, width, height, find, margin, phoneHeight] of parts) {
+        for (const [name, path, width, height, find, margin, phoneHeight, first] of parts) {
             const page = await open(path, width, phone ? (find ? 2600 : 612) : height);
+            if (first) await first(page);
             if (process.env.SITEHOME_WHOLE || !find) await save(page, name);
             else {
                 const clip = await rectangle(page, find, phone ? 0 : margin);

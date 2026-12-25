@@ -474,10 +474,10 @@ required_assets="public.css home.css pages.css public.js boot.js site.css guide.
   fonts/overpass-latin.woff2 fonts/overpass-latin-ext.woff2
   fonts/overpass-mono-latin.woff2 fonts/overpass-mono-latin-ext.woff2"
 for language in en tr; do
-  for screen in overview apps mail copy backups security dbmanager; do
+  for screen in overview apps mail mailback copy backups security dbmanager; do
     required_assets="$required_assets shots/$screen-$language-light.webp shots/$screen-$language-light-2x.webp"
   done
-  for screen in overview apps dbmanager; do
+  for screen in overview apps mailback dbmanager; do
     required_assets="$required_assets shots/$screen-$language-light-phone.webp"
   done
 done

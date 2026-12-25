@@ -133,7 +133,8 @@ var assetFiles = []string{"public.css", "home.css", "pages.css", "public.js", "b
 // The panel's screens: parts of the v0.1.0-beta.5 interface at the size it
 // draws them, with sample data (web/tools/browser-inspect, batch 42;
 // site/tools/shots.py makes the files), and of the CelikDBManager that
-// release carries, opened the way the panel opens it. Per language: the drawn width and
+// release carries, opened the way the panel opens it. `mailback` is the
+// interface after v0.1.0-beta.10. Per language: the drawn width and
 // height, then the phone cut's pixels, or zero for a screen the page leaves out
 // on a phone. The files are assets/shots/<name>-<lang>-light{,-2x,-phone}.webp;
 // there is one set, light, for both of the visitor's themes. A new capture
@@ -148,6 +149,8 @@ var parts = map[string][4]int{
 	"apps-tr":      {770, 684, 632, 760},
 	"mail-en":      {1058, 344, 0, 0},
 	"mail-tr":      {1058, 360, 0, 0},
+	"mailback-en":  {770, 668, 632, 1260},
+	"mailback-tr":  {770, 648, 632, 1220},
 	"copy-en":      {758, 246, 0, 0},
 	"copy-tr":      {758, 286, 0, 0},
 	"backups-en":   {784, 576, 0, 0},

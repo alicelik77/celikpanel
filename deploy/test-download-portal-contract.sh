@@ -154,7 +154,7 @@ for asset in public.css home.css pages.css public.js boot.js site.css guide.css 
   fonts/overpass-latin.woff2 fonts/overpass-latin-ext.woff2 fonts/overpass-mono-latin.woff2 fonts/overpass-mono-latin-ext.woff2 \
   fonts/OFL-Overpass.txt fonts/OFL-OverpassMono.txt \
   shots/overview-en-light-2x.webp shots/overview-en-light-phone.webp shots/overview-tr-light.webp shots/apps-tr-light-phone.webp \
-  shots/mail-en-light.webp shots/copy-tr-light.webp shots/backups-en-light-2x.webp shots/security-tr-light.webp shots/dbmanager-tr-light-2x.webp shots/dbmanager-en-light-phone.webp; do
+  shots/mail-en-light.webp shots/mailback-tr-light.webp shots/mailback-en-light-phone.webp shots/copy-tr-light.webp shots/backups-en-light-2x.webp shots/security-tr-light.webp shots/dbmanager-tr-light-2x.webp shots/dbmanager-en-light-phone.webp; do
   [[ -s "$tmp/site/assets/$asset" ]] || fail "required asset was not shipped: $asset"
   cmp -s -- "$repo_root/download-portal/assets/$asset" "$tmp/site/assets/$asset" \
     || fail "portal asset bytes changed: $asset"
