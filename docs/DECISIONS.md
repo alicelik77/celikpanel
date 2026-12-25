@@ -826,7 +826,9 @@ Currencies other than USD. The design's own questions for the owner are in its s
   one edition with every feature.
 - **LICENSE §1** ("free of charge for one calendar year from first activation"), the terms
   ("no automatic charges are made") and the "free" copy: rewritten in the texts stage; until
-  then they stay true for the beta.
+  then they stay true for the beta. The LICENSE sentence was replaced on 25 December 2026
+  (version 1.2, owner's yes): "Licenses are free of charge. Each license is issued on the terms
+  shown when it is obtained."
 
 **What stays unchanged.** D-022: hosted services never depend on the licence. No licence
 state, lapse, refund or unreachable service stops, removes or changes a hosted workload,

@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4195",
+        "cite": "docs/DECISIONS.md:4197",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -991,7 +991,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4414",
+        "cite": "docs/DECISIONS.md:4416",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1813,7 +1813,7 @@
     ],
     "home.description": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
@@ -1823,7 +1823,7 @@
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
@@ -1833,7 +1833,7 @@
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
@@ -1849,27 +1849,27 @@
     ],
     "licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1695",
+        "cite": "docs/DECISIONS.md:1697",
         "says": "D-039 · One successful license check"
       }
     ],
     "licence.ends.text": [
       {
-        "cite": "docs/DECISIONS.md:881",
+        "cite": "docs/DECISIONS.md:883",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:884",
+        "cite": "docs/DECISIONS.md:886",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "docs/DECISIONS.md:885",
+        "cite": "docs/DECISIONS.md:887",
         "says": "The server keeps working"
       }
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
@@ -1883,19 +1883,19 @@
     ],
     "pricing.h1": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.title": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
@@ -1971,33 +1971,33 @@
     ],
     "pricing.licence.check.text": [
       {
-        "cite": "docs/DECISIONS.md:1695",
+        "cite": "docs/DECISIONS.md:1697",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1695",
+        "cite": "docs/DECISIONS.md:1697",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.ends.sites": [
       {
-        "cite": "docs/DECISIONS.md:885",
+        "cite": "docs/DECISIONS.md:887",
         "says": "The server keeps working"
       },
       {
-        "cite": "docs/DECISIONS.md:831",
+        "cite": "docs/DECISIONS.md:833",
         "says": "What stays unchanged.** D-022: hosted services"
       }
     ],
     "pricing.ends.panel": [
       {
-        "cite": "docs/DECISIONS.md:881",
+        "cite": "docs/DECISIONS.md:883",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:884",
+        "cite": "docs/DECISIONS.md:886",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
@@ -2007,13 +2007,13 @@
     ],
     "front.free.button": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.title": [
       {
-        "cite": "docs/DECISIONS.md:999",
+        "cite": "docs/DECISIONS.md:1001",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],

@@ -564,7 +564,7 @@ interface PaymentProvider {
 
 ### Term start: when the paid year begins
 
-The documents disagree: `LICENSE:15-16` says "from first activation"; the code
+Until 25 December 2026 the documents disagreed: LICENSE 1.1 said "from first activation"; the code
 (`Service.php:182`), the terms (`terms.php:5`), the portal (`view.php:56`) and the panel
 (`web/src/i18n/screens/settings/en.ts:41`) say "from creation".
 
@@ -701,8 +701,8 @@ A list of locations, not the rewriting; they change in stage 5 unless noted.
 
 | Location | What it says now |
 |---|---|
-| `LICENSE:14-16` | "free of charge for one calendar year from first activation" |
-| `LICENSE:21-22` | expiration does not authorise stopping sites or mail (keep; add the protection state) |
+| `LICENSE:14-15` | "Licenses are free of charge. Each license is issued on the terms shown when it is obtained." (version 1.2, 25 December 2026) |
+| `LICENSE:20-21` | expiration does not authorise stopping sites or mail (keep; add the protection state) |
 | `portal-membership/terms.php:4-5` | "Product and free license", one year "from creation" |
 | `portal-membership/terms.php:8` | renewal free; "no automatic charges are made" |
 | `portal-membership/terms.php:9` | all users locked without an active licence; 7 days offline |
