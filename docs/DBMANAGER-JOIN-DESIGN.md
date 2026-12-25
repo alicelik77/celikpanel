@@ -2750,6 +2750,32 @@ only the pin.
 > `make dbmanager-fetch` stays and, when its address gives no file, names that way. The pin's
 > `source=` line is a record that is carried in the release's `SOURCE` text; nothing fetches it.
 
+> **Amendment of 25 December 2026: the pin names `v0.1.0-beta.9`** (nothing here changes a
+> decision). `v0.1.0-beta.7` and `v0.1.0-beta.8` were never pinned; all three steps are read here.
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.9`: commit `fcc84e1…`, the archive's (7,059,415
+>   bytes), manifest's and program's SHA-256, each computed from the three files the tool's website
+>   publishes for that release, which pass `internal/dbmanagerrelease` with the same signing key.
+>   The tool's repository is private since 24 December 2026, so the `source=` address answers only
+>   an account that has access. `make dbmanager-fetch` reads our copy, the pre-release
+>   `carried-celikdbmanager-v0.1.0-beta.9`, which has to exist before a release is built.
+> - **Unchanged, byte for byte:** the three units of the panel way (so the sandbox, the network
+>   rules and `MemoryMax=256M`), the stand-alone unit, the licence and `favicon.svg`. No new right
+>   and no new network path is asked for. The longest request has not grown, so 360 s stays.
+> - **Changed at the registration:** the two optional members `look` and `style` (C.2). The tool
+>   gives them back to its own screens in the state answer; the door passes that answer as it did.
+>   In these releases `sky`, `forest` and `amber` wear the colours of `celik`.
+> - **Changed behind the door:** PostgreSQL schemas are made, renamed and dropped (an empty one
+>   only); sequences are made, set, renamed and dropped on both engines; comments of objects are
+>   written; a materialized view is refreshed; the tool asks before rows typed and not saved are
+>   lost. The database user's own rights decide, as in the SQL window. Making and dropping whole
+>   databases is refused there.
+> - **Not offered behind the door:** accounts, memberships and rights (`v0.1.0-beta.9`). A sign-in
+>   that carries a list of databases, as every one of ours does, is refused them by the program
+>   itself, before anything is sent to the engine, and its screens show none of them.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's own measurement with this
+>   archive peaked at 191.1 MiB, with no memory event.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end

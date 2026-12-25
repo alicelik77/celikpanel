@@ -373,7 +373,7 @@ var goModuleFiles = map[string]bool{"go.mod": true, "go.work": true, "go.sum": t
 // windowsDeviceNames are the reserved names Windows treats as devices, also
 // with an extension (lower case; a name is compared in lower case). The list
 // is the tool's own (release/RELEASE.md at v0.1.0-beta.1, the same up
-// to the pinned v0.1.0-beta.6), COM0 and LPT0 included.
+// to the pinned v0.1.0-beta.9), COM0 and LPT0 included.
 var windowsDeviceNames = map[string]bool{
 	"con": true, "nul": true, "aux": true, "prn": true,
 	"com0": true, "lpt0": true,

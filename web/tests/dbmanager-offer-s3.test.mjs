@@ -218,7 +218,7 @@ const REMOVAL_NOTE = { en: 'Turning the tool off stops every open CelikDBManager
 const LISTENING = { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' };
 const entry = (more = {}) => {
   const block = {
-    carried_version: '0.1.0-beta.6', carried: true, screens: true, listening: false, turning: '', can_turn_on: true, state: OFF, protection: null,
+    carried_version: '0.1.0-beta.9', carried: true, screens: true, listening: false, turning: '', can_turn_on: true, state: OFF, protection: null,
     findings: [], owed: [], firewall_note: null, removal_note: REMOVAL_NOTE, services_line: LISTENING, ...more,
   };
   if (block.state && !('services_line' in more)) block.services_line = block.state.words;
@@ -349,7 +349,7 @@ test('the Components entry says the version it carries, its line, protection, fi
     serve({ locale: 'tr' });
     await render(React.createElement(DBManagerEntryLines, { entry: full }));
     const said = text();
-    for (const needle of ['Sürüm 0.1.0-beta.6', '1925 portunda dinliyor.', 'TR sözleri DBM_PROTECTION_UNKNOWN', 'TR sözleri DBM_UNIT_FAILED', 'TR sözleri DBM_WORK_OWED', FIREWALL.tr]) {
+    for (const needle of ['Sürüm 0.1.0-beta.9', '1925 portunda dinliyor.', 'TR sözleri DBM_PROTECTION_UNKNOWN', 'TR sözleri DBM_UNIT_FAILED', 'TR sözleri DBM_WORK_OWED', FIREWALL.tr]) {
       assert.ok(said.includes(needle), needle);
     }
     assert.ok(!said.includes('EN words') && !said.includes(FIREWALL.en), 'no English on a Turkish page');

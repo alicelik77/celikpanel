@@ -168,7 +168,7 @@ test('a customer or reseller draws neither note nor action, even from an answer 
 
 test('the Components entry offers the same action beside its note', async () => {
   const block = {
-    carried_version: '0.1.0-beta.6', carried: true, screens: true, listening: true, turning: '', can_turn_on: false, state: null, protection: null,
+    carried_version: '0.1.0-beta.9', carried: true, screens: true, listening: true, turning: '', can_turn_on: false, state: null, protection: null,
     findings: [], owed: [], firewall_note: LET_IN, firewall_action: 'let_port_in', removal_note: null, services_line: { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' },
   };
   try {
