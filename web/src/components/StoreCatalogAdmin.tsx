@@ -255,7 +255,7 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
 
             <ErrorBanner error={error} />
 
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(18rem,0.75fr)_minmax(0,1.55fr)]">
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(18rem,0.75fr)_minmax(0,1.55fr)]">
                 <Card title={t('addons.admin.offerings')} icon={PackageSearch}>
                     <div className="border-b border-border p-4">
                         <label htmlFor="catalog-admin-search" className="sr-only">
@@ -307,7 +307,7 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
                         icon={ShieldCheck}
                         action={<Button icon={RefreshCw} disabled={saving} onClick={refresh}>{t('addons.refresh')}</Button>}
                     >
-                        <fieldset disabled={saving} className="space-y-5 p-4 md:p-5">
+                        <fieldset disabled={saving} className="min-w-0 space-y-5 p-4 md:p-5">
                             <div className="grid gap-3 rounded-lg border border-border bg-surface-2 p-3 sm:grid-cols-2 lg:grid-cols-4">
                                 <ReadOnlyValue label={t('addons.admin.id')} value={draft.id} mono />
                                 <ReadOnlyValue label={t('addons.admin.kind')} value={draft.kind} />
@@ -315,7 +315,7 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
                                 <ReadOnlyValue label={t('addons.admin.managePath')} value={draft.manage_path || '—'} mono />
                             </div>
 
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <Field label={t('addons.category')} htmlFor="catalog-category">
                                     <input id="catalog-category" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} className={`${inputClass} field-md`} />
                                 </Field>
@@ -334,7 +334,7 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
                                 </Field>
                             </div>
 
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <LocalizedFields
                                     localeLabel="EN"
                                     name={draft.metadata.name.en}
@@ -351,7 +351,7 @@ export function StoreCatalogAdmin({ onDirtyChange }: { onDirtyChange?: (dirty: b
                                 />
                             </div>
 
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <Field label={t('addons.admin.icon')} htmlFor="catalog-icon">
                                     <input id="catalog-icon" value={draft.metadata.icon} onChange={(event) => setDraft({ ...draft, metadata: { ...draft.metadata, icon: event.target.value } })} className={`${inputClass} field-md`} />
                                 </Field>

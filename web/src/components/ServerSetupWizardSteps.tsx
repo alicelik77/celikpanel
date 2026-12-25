@@ -227,7 +227,7 @@ export function SetupNamesStep({ draft, mail, web, mainDomain, ip, ownDNS, joine
     return <section className="space-y-5" aria-labelledby="setup-names-title">
         <h2 id="setup-names-title" className="text-xl font-semibold">{t('setup.v2.names.title')}</h2>
         <p className="max-w-2xl text-sm leading-6 text-fg-muted">{t('setup.v2.names.help')}</p>
-        <div className="grid max-w-2xl gap-5">
+        <div className="grid max-w-2xl grid-cols-1 gap-5">
             <SetupWizardInput name="panel_domain" label={t('setup.v2.names.panel')} value={draft.panel_domain} onChange={value => onChange('panel_domain', value)} placeholder={`panel.${mainDomain || 'example.com'}`} required invalid={outside(draft.panel_domain)} />
             {mail && <SetupWizardInput name="mail_hostname" label={t('setup.v2.names.mail')} value={draft.mail_hostname} onChange={value => onChange('mail_hostname', value)} placeholder={joined?.proposal || `mail.${mainDomain || 'example.com'}`} required help={mailHelp} invalid={mailInvalid} />}
         </div>
@@ -348,7 +348,7 @@ export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serve
             <fieldset className="min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <legend className="font-semibold">{t('setup.v5.dns.standalone.title')}</legend>
                 <p className="text-sm leading-6 text-fg-muted">{t('setup.v5.dns.standalone.help')}</p>
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {/* One server has no main and backup: both names are this server's (Bag 1). */}
                     <SetupWizardInput name="ns1" label={t('setup.v5.dns.standalone.ns1')} value={draft.ns1} onChange={value => set('ns1', value)} placeholder={`ns1.${mainDomain || 'example.com'}`} required />
                     <SetupWizardInput name="ns2" label={t('setup.v5.dns.standalone.ns2')} value={draft.ns2} onChange={value => set('ns2', value)} placeholder={`ns2.${mainDomain || 'example.com'}`} required />

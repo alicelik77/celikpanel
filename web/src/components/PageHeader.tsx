@@ -31,7 +31,7 @@ export function PageHeader({
 
     const headerContent = (
         <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-48">
                 {breadcrumb && breadcrumb.length > 0 && (
                     <nav className="mb-1 flex items-center gap-1.5 text-xs text-fg-subtle">
                         {breadcrumb.map((crumb, i) => (

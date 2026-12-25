@@ -66,7 +66,7 @@ function AccountUsersPage({ role }: { role: 'admin' | 'reseller' }) {
                 breadcrumb={[t('common.home'), t('nav.users')]}
             />
 
-            <div className="mb-4 flex items-center gap-1 border-b border-border">
+            <div className="mb-4 flex flex-wrap items-center gap-1 border-b border-border">
                 <Tab active={tab === 'accounts'} onClick={() => go('accounts')} label={t('users.tab.accounts')} />
                 {/* Resellers have their own plans too (alpha.114). / Bayilerin de kendi planları var. */}
                 <Tab active={tab === 'plans'} onClick={() => go('plans')} label={t('users.tab.plans')} />

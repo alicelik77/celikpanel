@@ -110,7 +110,7 @@ export function PowerDNSManagement({ onBack }: PowerDNSManagementProps) {
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                         <Info className="h-5 w-5" />
                     </span>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-56">
                         <h3 className="text-base font-semibold text-fg">{t('pdns.managed')}</h3>
                         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-fg-muted">{t('pdns.managedDesc')}</p>
                     </div>
@@ -138,7 +138,7 @@ export function PowerDNSManagement({ onBack }: PowerDNSManagementProps) {
                                 className="flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-surface-2/60"
                             >
                                 <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
-                                <span className="min-w-0 flex-1 font-mono text-sm text-fg">{path}</span>
+                                <span className="min-w-0 flex-1 break-all font-mono text-sm text-fg">{path}</span>
                                 <span className="text-xs text-fg-subtle">{t('pdns.readOnly')}</span>
                                 {openFile === path ? (
                                     <ChevronDown className="h-4 w-4 text-fg-subtle" />

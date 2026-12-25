@@ -54,7 +54,7 @@ export function AccountPage() {
     return (
         <div className="p-4 sm:p-6 md:p-8">
             <PageHeader title={t('nav.account')} subtitle={t('account.subtitle')} breadcrumb={[t('common.home'), t('nav.account')]} />
-            <div className="grid max-w-3xl gap-5">
+            <div className="grid max-w-3xl grid-cols-1 gap-5">
                 {role !== 'additional_user' && <Suspense fallback={null}><NotificationsCenter showAlerts /></Suspense>}
                 {/* My plan (alpha.114): a quota refusal's "go fix it" lands here. */}
                 {(role === 'customer' || role === 'reseller') && <MyPlanCard />}

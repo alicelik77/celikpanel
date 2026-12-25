@@ -126,9 +126,9 @@ export function SiteLimitsCard({ domainId, runsPrograms = true, quiet = false }:
             )}
 
             {!view.known ? (
-                <p className="mt-3 flex items-start gap-2 text-sm text-fg-muted" role="status">
+                <p className="mt-3 flex flex-wrap items-start gap-2 text-sm text-fg-muted" role="status">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">{t('slim.unread')}</span>
+                    <span className="min-w-0 flex-1 basis-56">{t('slim.unread')}</span>
                     <Button onClick={() => void handle.retry()} loading={handle.reading}>{t('pnow.retry')}</Button>
                 </p>
             ) : view.events.length === 0 ? (

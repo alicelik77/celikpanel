@@ -29,7 +29,7 @@ test('PageHeader portals one heading and its actions only on wide desktop', () =
   assert.match(pageHeader, /matchMedia\('\(min-width: 1280px\)'\)/);
   assert.match(pageHeader, /const headerContent = \(/);
   assert.equal((pageHeader.match(/\{actions &&/g) ?? []).length, 1);
-  assert.match(pageHeader, /<div className="min-w-0 flex-1">/);
+  assert.match(pageHeader, /<div className="min-w-0 flex-1 basis-48">/);
   assert.match(pageHeader, /<h1 className="break-words/);
   assert.match(pageHeader, /flex shrink-0 items-center gap-2/);
 });

@@ -223,11 +223,11 @@ export function NotificationPreferencesCard() {
                     const extra = draft.values?.extra ?? value.extra_email;
                     const extraBad = draft.isChanged('extra') && !emailOK(extra);
                     return (
-                        <div className="grid gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             {!value.mail_available && <p className="rounded-lg border border-warning-mark/50 bg-warning-mark/15 p-3 text-sm text-fg" data-notification-mail="unavailable">{t('notif.prefs.noMail')}</p>}
                             {value.mail_available && !value.own_email_set && <p className="text-sm text-fg-muted" data-notification-own-email="missing">{t('notif.prefs.noOwnEmail')}</p>}
                             {impersonating && <p className="text-sm text-fg-muted" data-notification-impersonating>{t('notif.prefs.impersonating')}</p>}
-                            <fieldset className="grid gap-2" disabled={impersonating || draft.saving}>
+                            <fieldset className="grid min-w-0 grid-cols-1 gap-2" disabled={impersonating || draft.saving}>
                                 {MODES.map((choice) => {
                                     const marked = draft.isChanged('mode') && mode === choice;
                                     return (
@@ -241,7 +241,7 @@ export function NotificationPreferencesCard() {
                                     );
                                 })}
                                 {draft.isMoved('mode') && draft.base && <ServerMovedNote value={t(MODE_WORDS[draft.base.mode][0])} onTake={() => draft.take('mode')} />}
-                                <label className={`mt-1 grid gap-1 text-sm ${draft.isChanged('extra') ? `-mx-2 rounded-r px-2 ${changedRowClass}` : ''}`}>
+                                <label className={`mt-1 grid grid-cols-1 gap-1 text-sm ${draft.isChanged('extra') ? `-mx-2 rounded-r px-2 ${changedRowClass}` : ''}`}>
                                     <span className="font-semibold text-fg">{t('notif.prefs.extra')}{draft.isChanged('extra') && <ChangedMark />}</span>
                                     <input type="email" className={`${inputClass} field-lg`} value={extra} onChange={(event) => draft.set('extra', event.target.value)} maxLength={254} autoComplete="email" aria-invalid={extraBad || undefined} data-notification-extra />
                                     <span className={`text-xs ${extraBad ? 'text-danger' : 'text-fg-muted'}`}>{extraBad ? t('notif.badEmail') : t('notif.prefs.extraHint')}</span>
@@ -305,9 +305,9 @@ export function NotificationSettingsCard() {
                     const bad = NOTIFY_GROUPS.filter((group) => draft.isChanged(group) && !emailOK(form[group]));
                     return (
                         <div>
-                            <fieldset className="grid gap-4" disabled={draft.saving}>
+                            <fieldset className="grid min-w-0 grid-cols-1 gap-4" disabled={draft.saving}>
                                 <div className={changedClass('expiry')}>
-                                    <label className="grid gap-1 text-sm">
+                                    <label className="grid grid-cols-1 gap-1 text-sm">
                                         <span className="font-semibold text-fg">{t('notif.admin.expiry')}{draft.isChanged('expiry') && <ChangedMark />}</span>
                                         <select className={`${inputClass} field-sm`} value={form.expiry} onChange={(event) => draft.set('expiry', Number(event.target.value))} data-notification-expiry-days>
                                             {value.expiry_choices.map((n) => <option key={n} value={n}>{t('notif.admin.days', { n })}</option>)}
@@ -316,12 +316,12 @@ export function NotificationSettingsCard() {
                                     </label>
                                     {draft.isMoved('expiry') && draft.base && <ServerMovedNote value={t('notif.admin.days', { n: draft.base.expiry })} onTake={() => draft.take('expiry')} />}
                                 </div>
-                                <div className="grid gap-2">
+                                <div className="grid grid-cols-1 gap-2">
                                     <p className="text-sm font-semibold text-fg">{t('notif.admin.extraTitle')}</p>
                                     <p className="text-xs text-fg-muted">{t('notif.admin.extraHint')}</p>
                                     {NOTIFY_GROUPS.map((group) => (
                                         <div key={group} className={changedClass(group)}>
-                                            <label className="grid gap-1 text-sm">
+                                            <label className="grid grid-cols-1 gap-1 text-sm">
                                                 <span className="text-fg">{t(`notif.admin.group.${group}` as NotificationsKey)}{draft.isChanged(group) && <ChangedMark />}</span>
                                                 <input type="email" className={`${inputClass} field-lg`} value={form[group]} onChange={(event) => draft.set(group, event.target.value)} maxLength={254}
                                                     aria-invalid={bad.includes(group) || undefined} data-notification-group={group} />

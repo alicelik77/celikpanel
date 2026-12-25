@@ -591,7 +591,7 @@ function VPNPageBody() {
                             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                 <Shield className="h-6 w-6" />
                             </span>
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 basis-56">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <h2 className="text-lg font-semibold text-fg">{t('vpn.serverTitle')}</h2>
                                     <StateBadge tone={status?.running ? 'success' : 'warning'}>
@@ -654,7 +654,7 @@ function VPNPageBody() {
                             {syncReady
                                 ? <CheckCircle2 className="mt-0.5 h-5 w-5 text-success" />
                                 : <AlertTriangle className="mt-0.5 h-5 w-5 text-warning" />}
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 basis-56">
                                 <h3 className="font-semibold text-fg">
                                     {syncReady ? t('vpn.syncReady') : t('vpn.syncAttention')}
                                 </h3>
