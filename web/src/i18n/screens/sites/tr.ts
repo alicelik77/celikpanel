@@ -66,6 +66,8 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'domains.col.php': 'Tür',
     'domains.col.disk': 'Disk kullanımı',
     'domains.col.traffic': 'Trafik',
+    'domains.col.added': 'Eklenme',
+    'domains.sort': 'Sırala',
     'domains.perMonth': '{size}/ay',
     'domains.col.status': 'Durum',
     'domains.infrastructure.badge': 'Sunucunun kendi adı · yalnız DNS',

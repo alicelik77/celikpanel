@@ -38,6 +38,28 @@ export interface DomainListView<T> {
 
 const byText = (a: string, b: string) => a.localeCompare(b, 'en');
 
+/** What the list can be ordered by: its headings. */
+export const domainSortKeys = ['name', 'kind', 'disk', 'traffic', 'added'] as const;
+export type DomainSortKey = (typeof domainSortKeys)[number];
+export interface DomainSort { key: DomainSortKey; descending: boolean }
+
+/** The order a heading starts with: sizes and dates with the largest and the newest. */
+export const firstSort = (key: DomainSortKey): DomainSort => ({ key, descending: key !== 'name' && key !== 'kind' });
+
+/**
+ * The order by one heading, for `domainListView`. A value that is not known,
+ * or that the viewer may not see (null), stands last in either direction.
+ */
+export function domainOrder<T extends OrderedDomain>(sort: DomainSort, value: (domain: T, key: DomainSortKey) => string | number | null, locale: string): (a: T, b: T) => number {
+    return (a, b) => {
+        const [left, right] = [value(a, sort.key), value(b, sort.key)];
+        const byName = byText(a.domain_name, b.domain_name);
+        if (left === null || right === null) return left === right ? byName : left === null ? 1 : -1;
+        const order = typeof left === 'number' && typeof right === 'number' ? left - right : String(left).localeCompare(String(right), locale);
+        return (sort.descending ? -order : order) || byName;
+    };
+}
+
 /**
  * `compare` orders main domains among themselves and the subdomains of one
  * domain among themselves; the server's own names stay first in any order.

@@ -70,6 +70,8 @@ export const enSitesScreens = {
     'domains.col.php': 'Type',
     'domains.col.disk': 'Disk usage',
     'domains.col.traffic': 'Traffic',
+    'domains.col.added': 'Added',
+    'domains.sort': 'Sort by',
     'domains.perMonth': '{size}/mo',
     'domains.col.status': 'Status',
     'domains.infrastructure.badge': 'This server’s own name · DNS only',

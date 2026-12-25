@@ -3126,6 +3126,15 @@ export const screens: Record<string, string> = {
     'domains.subdomainOf': 'subdominio de {name}', // 9495f908
     'domains.ssl.active': 'Certificado SSL activo', // 23937cb6
     'domains.ssl.none': 'Sin certificado SSL', // b1d3fc5c
+    'domains.ssl.activeUntil': 'Certificado SSL activo · último día {date}', // 48ab74e8
+    'domains.ssl.activeRenews': 'Certificado SSL activo · último día {date}, se renueva solo', // 17839a9f
+    'domains.ssl.expiredOn': 'Certificado SSL caducado · último día {date}', // c2247d0c
+    'domains.ssl.notUsed': 'Hay un certificado SSL, pero el sitio no lo usa', // 212620ac
+    'domains.ssl.ends': 'El SSL caduca en {n} días', // a83641d0
+    'domains.ssl.endsOne': 'El SSL caduca en 1 día', // 90836e7c
+    'domains.ssl.endsToday': 'El SSL caduca en menos de un día', // 05f69379
+    'domains.ssl.expired': 'El SSL ha caducado', // e450ed67
+    'domains.ssl.notRenewed': '{text}, no se pudo renovar', // 52f84622
     'domains.subdomains.title': '{name} no se puede eliminar ahora', // ae622df0
     'domains.subdomains.show': 'Mostrar en la lista', // b3f0068c
     'domains.subdomains.more': '{names} y {n} más', // c9878992
@@ -10237,6 +10246,8 @@ export const screens: Record<string, string> = {
     'domains.col.php': 'Tipo', // baaddf70
     'domains.col.disk': 'Uso de disco', // 4fe60c10
     'domains.col.traffic': 'Tráfico', // 4876efb7
+    'domains.col.added': 'Añadido', // 6b02e0d3
+    'domains.sort': 'Ordenar por', // c9129025
     'domains.perMonth': '{size}/mes', // 0f4d42c7
     'domains.col.status': 'Estado', // 920e413c
     'domains.infrastructure.badge': 'Nombre propio del servidor · solo DNS', // 8c30c327

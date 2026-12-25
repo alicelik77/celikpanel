@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { domainListView } from '../src/lib/domainList.ts';
+import { domainListView, domainOrder, firstSort } from '../src/lib/domainList.ts';
 
 // 25 Dec 2026: the Domains list shows a subdomain under its domain, the
 // server's own name first, and a search keeps the domain above a found one.
@@ -80,7 +80,23 @@ test('no row is lost or doubled when the chain is deeper or broken', () => {
   assert.deepEqual(names(domainListView(own, [zone('srv.x.test', 2)], '')), ['srv.x.test', 'app.srv.x.test', 'x.test']);
 });
 
-test('another order keeps the own name first and every subdomain under its domain', () => {
-  const view = domainListView(LIST, [zone('own.test', 4)], '', (a, b) => b.domain_name.localeCompare(a.domain_name, 'en'));
-  assert.deepEqual(names(view), ['own.test', 'zebra.test', 'kapsora.test', 'shop.kapsora.test', 'demo.kapsora.test', 'blog.kapsora.test', 'apple.test']);
+// 25 Dec 2026, second part: the headings order the list.
+const SIZED = [
+  { ...site(1, 'small.test'), disk: 1 }, { ...site(2, 'b.big.test', 3), disk: 5 }, { ...site(3, 'big.test'), disk: 900 },
+  { ...site(4, 'a.big.test', 3), disk: 700 }, { ...site(5, 'hidden.test'), disk: null }, { ...site(6, 'own.test'), disk: 2 }, { ...site(7, 'also-small.test'), disk: 1 },
+];
+const byDisk = (descending) => domainOrder({ key: 'disk', descending }, (domain, key) => (key === 'disk' ? domain.disk : domain.domain_name), 'en');
+
+test('another order keeps the own name first and every subdomain under its domain; an unknown value stands last either way', () => {
+  const zones = [zone('own.test', 6)];
+  assert.deepEqual(names(domainListView(SIZED, zones, '', byDisk(true))), ['own.test', 'big.test', 'a.big.test', 'b.big.test', 'also-small.test', 'small.test', 'hidden.test']);
+  assert.deepEqual(names(domainListView(SIZED, zones, '', byDisk(false))), ['own.test', 'also-small.test', 'small.test', 'big.test', 'b.big.test', 'a.big.test', 'hidden.test']);
+});
+
+test('sizes and dates begin with the largest and the newest, words with A; words follow the language', () => {
+  assert.deepEqual(['name', 'kind', 'disk', 'traffic', 'added'].map((key) => firstSort(key).descending), [false, false, true, true, true]);
+  const words = [site(1, 'x.test'), site(2, 'y.test')];
+  const kind = { 1: 'Şablon', 2: 'Statik' };
+  const order = (descending) => names(domainListView(words, [], '', domainOrder({ key: 'kind', descending }, (d) => kind[d.id], 'tr')));
+  assert.deepEqual([order(false), order(true)], [['y.test', 'x.test'], ['x.test', 'y.test']]);
 });

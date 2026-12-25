@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from '../router';
-import { Globe, Plus, Trash2, ExternalLink, Settings, Lock, HardDrive, Network } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from '../router';
+import { ArrowDown, ArrowUp, Globe, Plus, Trash2, ExternalLink, Settings, Lock, HardDrive, Network } from 'lucide-react';
 import { RowActions, type RowAction } from './kit/rows/RowActions';
 import { StateLabel } from './kit/rows/StateLabel';
 import { siteKindWord, sizeWord } from './kit/words';
@@ -8,7 +8,7 @@ import { AddDomainModal, type SiteRecordsOutcome } from './AddDomainModal';
 import { KeptSiteRecords } from './KeptSiteRecords';
 import { confirmAction, followOperation, type OperationEnd, type OperationReport, type OperationStep } from '../lib/confirmAction';
 import { useI18n } from '../i18n';
-import { Button, CouldNotCheck, ErrorBanner, KnownEmpty, RemoteGate, SearchInput, Spinner, UsageBar } from './ui';
+import { Button, CouldNotCheck, ErrorBanner, KnownEmpty, RemoteGate, SearchInput, Spinner, UsageBar, inputClass } from './ui';
 import { PageHeader } from './PageHeader';
 import { BlockingProblems } from './BlockingProblems';
 import { readApiError, refusalText, type ApiError } from '../lib/apiError';
@@ -20,7 +20,7 @@ import { DELETION_FINISHING_BOUND_MS, domainDeletionBlocksRetry, domainDeletionD
 import { decodeList, gateOn, invalidate, lastKnown, useRemote } from '../lib/remote';
 import { domainBulkDeleteLists, domainDeleteQuestion, domainDeletionDatabaseFailureText, domainDeletionDatabasesDone, domainDeletionEnd, readDomainDatabasesForDeletion, readDomainDeletionKept, type DomainDeletionKept } from '../lib/domainDeletionQuestion';
 import { subdomainsOf, subdomainsRefusal, subdomainsWindow } from '../lib/domainSubdomains';
-import { domainListView, type DomainListRow } from '../lib/domainList';
+import { domainListView, domainOrder, domainSortKeys, firstSort, type DomainListRow, type DomainSortKey } from '../lib/domainList';
 import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
 import { planText } from '../lib/readyPlans';
 import { INFRASTRUCTURE_ZONES_URL, decodeInfrastructureZones, infrastructureZonePath } from '../lib/infrastructureZones';
@@ -49,6 +49,9 @@ interface Domain {
     parent_id?: number | null;
     subdomains_keep_dns?: boolean;
     access?: DomainAccess;
+    // The active certificate (cmd/panel/domain_list_certificate.go), sent to
+    // who may see SSL: its last day and, only when something is wrong, what.
+    certificate?: { expires_at: string; problem?: 'expiring' | 'expired'; days?: number; renewal_failed?: boolean; renews_itself?: boolean };
     // The vhost's last observed state (D-031), sent to an administrator.
     site_config?: { state: string; adopted_from?: string; kept_by_choice?: boolean; pending_reason?: string; kind?: string };
 }
@@ -105,6 +108,30 @@ function TreeIcon({ row, label, children }: { row: ListRow; label?: string; chil
         </span>
     );
 }
+
+// What the lock (or the globe) in front of a name says, in words.
+function sslHint(d: Domain, t: ReturnType<typeof useI18n>['t'], locale: string): string {
+    const certificate = d.certificate;
+    const date = formatDate(certificate?.expires_at, locale);
+    if (!d.ssl_enabled) return t(certificate ? 'domains.ssl.notUsed' : 'domains.ssl.none');
+    if (!certificate || !date) return t('domains.ssl.active');
+    if (certificate.problem === 'expired') return t('domains.ssl.expiredOn', { date });
+    return t(certificate.renews_itself ? 'domains.ssl.activeRenews' : 'domains.ssl.activeUntil', { date });
+}
+
+// The amber mark beside a name whose certificate ends soon or has ended; the
+// server judges it, with the rule of the domain's own page. Null: nothing wrong.
+function sslProblem(certificate: Domain['certificate'], t: ReturnType<typeof useI18n>['t']): string | null {
+    if (!certificate?.problem) return null;
+    const n = certificate.days ?? 0;
+    const text = certificate.problem === 'expired' ? t('domains.ssl.expired')
+        : n === 0 ? t('domains.ssl.endsToday') : n === 1 ? t('domains.ssl.endsOne') : t('domains.ssl.ends', { n });
+    return certificate.renewal_failed ? t('domains.ssl.notRenewed', { text }) : text;
+}
+
+const SORT_WORD: Record<DomainSortKey, TranslationKey> = {
+    name: 'domains.col.name', kind: 'domains.col.php', disk: 'domains.col.disk', traffic: 'domains.col.traffic', added: 'domains.col.added',
+};
 
 const API_BASE = '/api/v1';
 
@@ -201,6 +228,7 @@ export function Domains() {
     // A name filled in by a DNS-only zone's "Host a website" is a name whose DNS is served here.
     const addServedHere = addName !== '';
     const [query, setQuery] = useState('');
+    const [sort, setSort] = useState(() => firstSort('name'));
     const [selected, setSelected] = useState<number[]>([]);
     const [pendingDeletions, setPendingDeletions] = useState<PendingDeletion[]>([]);
     const pendingReadEpoch = useRef(0);
@@ -939,16 +967,34 @@ export function Domains() {
         }
     };
 
+    const canView = (domain: Domain, capability: DomainCapability) =>
+        !isTeamMember || Boolean(domain.access && hasDomainAccess(domain.access, capability, 'view'));
     // The rows in their order, a subdomain under its domain (lib/domainList.ts).
     // Only the found domains are counted, selected and deleted.
-    const view = domainListView(domains, infrastructureZones, query);
+    const view = domainListView(domains, infrastructureZones, query, domainOrder<Domain>(sort, (d, key) => {
+        if (key === 'name') return d.domain_name;
+        if (key === 'kind') return canView(d, 'php') ? siteKindWord(t, d.project_type, { admin: isAdmin }) : null;
+        if (key === 'added') return Date.parse(d.created_at) || null;
+        return canView(d, 'statistics') ? (key === 'disk' ? d.disk_usage : d.bandwidth) ?? null : null;
+    }, locale));
     const filtered = view.found;
     const infrastructureNames = new Set(infrastructureZones.map((zone) => zone.zone));
     const listedCount = view.count;
     const picked = filtered.filter((d) => selected.includes(d.id));
     const allSelected = !isTeamMember && filtered.length > 0 && picked.length === filtered.length;
-    const canView = (domain: Domain, capability: DomainCapability) =>
-        !isTeamMember || Boolean(domain.access && hasDomainAccess(domain.access, capability, 'view'));
+    const heading = (key: DomainSortKey, className = '') => {
+        const active = sort.key === key;
+        const Arrow = sort.descending ? ArrowDown : ArrowUp;
+        return (
+            <th className={`px-4 py-2.5 max-sm:hidden ${className}`} aria-sort={active ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
+                <button type="button" className="inline-flex items-center gap-1 font-semibold hover:text-fg" data-sort={key}
+                    onClick={() => setSort(active ? { key, descending: !sort.descending } : firstSort(key))}>
+                    {t(SORT_WORD[key])}
+                    {active && <Arrow className="h-3.5 w-3.5" aria-hidden="true" />}
+                </button>
+            </th>
+        );
+    };
     const addButton = (
         <span title={dnsRequirementText}>
             <Button variant="primary" icon={Plus} disabled={dnsBlocked !== null} aria-describedby={dnsBlocked !== null && domains.length > 0 ? 'domains-add-blocked' : undefined} onClick={() => openAdd()}>
@@ -1081,6 +1127,13 @@ export function Domains() {
                     <p className="px-4 pt-3 text-xs text-fg-subtle">
                         {(listedCount === 1 ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: listedCount }))}
                     </p>
+                    {/* A phone has no headings to press: the same orders in one field. */}
+                    <label className="flex items-center gap-2 px-4 pt-2 text-sm text-fg-muted sm:hidden">
+                        {t('domains.sort')}
+                        <select value={sort.key} onChange={(event) => setSort(firstSort(event.target.value as DomainSortKey))} className={`${inputClass} field-sm`} data-domains-sort="">
+                            {domainSortKeys.map((key) => <option key={key} value={key}>{t(SORT_WORD[key])}</option>)}
+                        </select>
+                    </label>
                     {(() => {
                         // The first state after an update from a release that
                         // wrote no header (D-031): how many files were taken
@@ -1120,10 +1173,11 @@ export function Domains() {
                                             className="h-4 w-4 accent-primary"
                                         />
                                     </th>}
-                                    <th className="px-4 py-2.5 max-sm:hidden">{t('domains.col.name')}</th>
-                                    <th className="px-4 py-2.5 max-sm:hidden">{t('domains.col.php')}</th>
-                                    <th className="px-4 py-2.5 text-right max-sm:hidden">{t('domains.col.disk')}</th>
-                                    <th className="px-4 py-2.5 text-right max-sm:hidden">{t('domains.col.traffic')}</th>
+                                    {heading('name')}
+                                    {heading('kind')}
+                                    {heading('disk', 'text-right')}
+                                    {heading('traffic', 'text-right')}
+                                    {heading('added')}
                                     <th className="px-4 py-2.5 max-sm:hidden">{t('domains.col.status')}</th>
                                     <th className="px-4 py-2.5 max-sm:hidden" />
                                 </tr>
@@ -1158,6 +1212,7 @@ export function Domains() {
                                                 <td className="px-4 py-3 text-fg-subtle max-sm:hidden">—</td>
                                                 <td className="px-4 py-3 text-right text-fg-subtle max-sm:hidden">—</td>
                                                 <td className="px-4 py-3 text-right text-fg-subtle max-sm:hidden">—</td>
+                                                <td className="px-4 py-3 text-fg-subtle max-sm:hidden">—</td>
                                                 <td className="px-4 py-3 text-fg-muted max-sm:basis-full max-sm:p-0">
                                                     {t('domains.infrastructure.status')}
                                                     <span className="block text-xs text-fg-subtle" data-no-website="">{t('domains.infrastructure.noWebsite')}</span>
@@ -1207,9 +1262,9 @@ export function Domains() {
                                                     <span className={`inline-flex min-w-0 items-center gap-2 ${row.more && !row.parent ? 'sm:-ml-6' : ''}`}>
                                                         {/* What the icon says is said in words too; somebody who
                                                             may not see SSL is told nothing about it. */}
-                                                        <TreeIcon row={row} label={canView(d, 'ssl') ? t(d.ssl_enabled ? 'domains.ssl.active' : 'domains.ssl.none') : undefined}>
+                                                        <TreeIcon row={row} label={canView(d, 'ssl') ? sslHint(d, t, locale) : undefined}>
                                                             {canView(d, 'ssl') && d.ssl_enabled ? (
-                                                                <Lock className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                                                                <Lock className={`h-4 w-4 shrink-0 ${d.certificate?.problem === 'expired' ? 'text-warning' : 'text-success'}`} aria-hidden="true" />
                                                             ) : (
                                                                 <Globe className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                                                             )}
@@ -1236,6 +1291,16 @@ export function Domains() {
                                                             {t('domains.subdomain')}
                                                         </span>
                                                     ) : null}
+                                                    {(() => {
+                                                        // Not while the domain is being deleted: its
+                                                        // certificate goes with it.
+                                                        const problem = canView(d, 'ssl') && !beingDeleted(d.id) && !pendingDeletions.some((item) => item.id === d.id) ? sslProblem(d.certificate, t) : null;
+                                                        return problem && (
+                                                            <Link to={`/domains/${encodeURIComponent(d.domain_name)}?tab=ssl`} className="rounded-md border border-warning-mark/50 bg-warning-mark/20 px-1.5 py-0.5 text-xs font-medium text-fg hover:underline" data-domain-ssl-problem={d.certificate?.problem}>
+                                                                {problem}
+                                                            </Link>
+                                                        );
+                                                    })()}
                                                     {(() => {
                                                         const badge = siteConfigBadge(d.site_config);
                                                         return badge ? (
@@ -1264,6 +1329,9 @@ export function Domains() {
                                             </td>
                                             <td className="whitespace-nowrap px-4 py-3 text-right text-fg-muted max-sm:basis-full max-sm:p-0 max-sm:text-left max-sm:before:mr-2 max-sm:before:text-fg-subtle max-sm:before:content-[attr(data-label)]" data-label={t('domains.col.traffic')}>
                                                 {canView(d, 'statistics') ? t('domains.perMonth', { size: sizeWord(d.bandwidth, locale) }) : '—'}
+                                            </td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-fg-muted max-sm:basis-full max-sm:p-0 max-sm:before:mr-2 max-sm:before:text-fg-subtle max-sm:before:content-[attr(data-label)]" data-label={t('domains.col.added')}>
+                                                {formatDate(d.created_at, locale) || '—'}
                                             </td>
                                             <td className="px-4 py-3 max-sm:basis-full max-sm:p-0">
                                                 {beingDeleted(d.id) ? (

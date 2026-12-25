@@ -20,7 +20,7 @@ import { compileSource, dataModule, domainDeletionQuestionURL, domainListURL, do
 import { enScreens, trScreens } from './locale-catalogue.mjs';
 
 const unexpected = (file) => (specifier) => { throw new Error(`${file} imports ${specifier}`); };
-const icons = ['Globe', 'Plus', 'Trash2', 'ExternalLink', 'Settings', 'Lock', 'HardDrive', 'Network', 'AlertTriangle', 'HelpCircle',
+const icons = ['ArrowDown', 'ArrowUp', 'Globe', 'Plus', 'Trash2', 'ExternalLink', 'Settings', 'Lock', 'HardDrive', 'Network', 'AlertTriangle', 'HelpCircle',
   'CheckCircle2', 'Clock', 'Loader2', 'XCircle', 'RefreshCw', 'Info', 'ChevronDown', 'ChevronRight', 'Search', 'X', 'MoreHorizontal',
   'Check', 'Copy', 'AlertCircle', 'CircleAlert', 'CircleHelp', 'CircleCheck', 'ArrowRight', 'ChevronLeft', 'Ban', 'MoreVertical', 'Hourglass'];
 // Translation keys come back marked (#key), with their values, so a test reads
@@ -32,6 +32,7 @@ const stub = dataModule(`
   const t = (key, vars) => '#' + key + (vars ? JSON.stringify(vars) : '');
   export const useI18n = () => ({ t, locale: 'en' });
   export const useNavigate = () => () => {};
+  export const Link = 'a';
   export const useSearchParams = () => [new URLSearchParams(''), () => {}];
   export const useAuth = () => ({ role: globalThis.testRole ?? 'admin' });
   export const captureToasts = () => () => {};

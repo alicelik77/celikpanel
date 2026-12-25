@@ -3126,6 +3126,15 @@ export const screens: Record<string, string> = {
     'domains.subdomainOf': 'Subdomain von {name}', // 9495f908
     'domains.ssl.active': 'SSL-Zertifikat aktiv', // 23937cb6
     'domains.ssl.none': 'Kein SSL-Zertifikat', // b1d3fc5c
+    'domains.ssl.activeUntil': 'SSL-Zertifikat aktiv · letzter Tag {date}', // 48ab74e8
+    'domains.ssl.activeRenews': 'SSL-Zertifikat aktiv · letzter Tag {date}, erneuert sich selbst', // 17839a9f
+    'domains.ssl.expiredOn': 'SSL-Zertifikat abgelaufen · letzter Tag {date}', // c2247d0c
+    'domains.ssl.notUsed': 'Es gibt ein SSL-Zertifikat, aber die Website verwendet es nicht', // 212620ac
+    'domains.ssl.ends': 'SSL läuft in {n} Tagen ab', // a83641d0
+    'domains.ssl.endsOne': 'SSL läuft in 1 Tag ab', // 90836e7c
+    'domains.ssl.endsToday': 'SSL läuft in weniger als einem Tag ab', // 05f69379
+    'domains.ssl.expired': 'SSL ist abgelaufen', // e450ed67
+    'domains.ssl.notRenewed': '{text}, Erneuerung fehlgeschlagen', // 52f84622
     'domains.subdomains.title': '{name} kann jetzt nicht gelöscht werden', // ae622df0
     'domains.subdomains.show': 'In der Liste anzeigen', // b3f0068c
     'domains.subdomains.more': '{names} und {n} weitere', // c9878992
@@ -10237,6 +10246,8 @@ export const screens: Record<string, string> = {
     'domains.col.php': 'Typ', // baaddf70
     'domains.col.disk': 'Speicherplatz', // 4fe60c10
     'domains.col.traffic': 'Datenverkehr', // 4876efb7
+    'domains.col.added': 'Hinzugefügt', // 6b02e0d3
+    'domains.sort': 'Sortieren nach', // c9129025
     'domains.perMonth': '{size}/Monat', // 0f4d42c7
     'domains.col.status': 'Status', // 920e413c
     'domains.infrastructure.badge': 'Eigener Name des Servers · nur DNS', // 8c30c327
