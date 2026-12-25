@@ -95,7 +95,7 @@ func loadNotes(root string, versions []string) (map[string]*notesDoc, error) {
 				return nil, err
 			}
 			m := &markdown{file: file, page: page, pages: pages, ids: map[string]bool{}}
-			doc, err := m.document(string(raw), version)
+			doc, err := m.document(forVisitors(string(raw)), version)
 			if err != nil {
 				return nil, err
 			}
@@ -110,6 +110,30 @@ func loadNotes(root string, versions []string) (map[string]*notesDoc, error) {
 	}
 	return docs, nil
 }
+
+// forVisitors blanks two things at the head of a notes file that serve the
+// repository's reader only: the link to the file in the other language, which
+// the page's own language menu replaces, and our record of the publication
+// (commit and times); the changelog shows the day. The lines stay, so an error
+// below still names the right one.
+func forVisitors(raw string) string {
+	lines := strings.Split(raw, "\n")
+	record := false
+	for i, line := range lines {
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+		if strings.HasPrefix(line, "> **Published**") || strings.HasPrefix(line, "> **Yayımlandı") {
+			record = true
+		}
+		if record = record && strings.HasPrefix(line, ">"); record || otherLanguage.MatchString(line) {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+var otherLanguage = regexp.MustCompile(`^\[(Türkçe|English)\]\(RELEASE-NOTES-[a-z0-9.-]+\.md\)\r?$`)
 
 // anchorLink is a link to a part of a notes page, and where it is written.
 type anchorLink struct {

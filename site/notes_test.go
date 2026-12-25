@@ -146,7 +146,8 @@ func TestLicencePageIsTheLicence(t *testing.T) {
 	}
 }
 
-// Every word of the notes is on their page: the marks of the Markdown aside,
+// Every word of the notes is on their page: the marks of the Markdown and the
+// two lines TestNotesWithoutOurRecord names aside,
 // the page says what the file says, in its order.
 func TestNotesPagesSayWhatTheNotesSay(t *testing.T) {
 	files, _ := rendered(t)
@@ -162,7 +163,7 @@ func TestNotesPagesSayWhatTheNotesSay(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, text, _ := strings.Cut(string(raw), "\n")
+			_, text, _ := strings.Cut(forVisitors(string(raw)), "\n")
 			want := plain(mark.ReplaceAllString(link.ReplaceAllString(text, "$1"), " "))
 			got := plain(strings.ReplaceAll(words(files[page]), "|", " "))
 			// Bold marks between a word and its comma leave a space here only.
@@ -272,5 +273,25 @@ func TestNotesAnchorsMustExist(t *testing.T) {
 	write("v0.1.0-beta.2", "[a](RELEASE-NOTES-v0.1.0-beta.1.md#gone)")
 	if _, err := loadNotes(root, versions); err == nil || !strings.Contains(err.Error(), "beta.2.tr.md:3: ") || !strings.Contains(err.Error(), "#gone") {
 		t.Fatalf("a missing part was not refused: %v", err)
+	}
+}
+
+// A page does not show our record of the publication or the link between the
+// two files; the rest of the head stays, on its own line.
+func TestNotesWithoutOurRecord(t *testing.T) {
+	const text = "# v1\n\n[English](RELEASE-NOTES-v1.md)\n\n> **Yayımlandı:** commit\n> saat\n\n> A quote.\n\n## A\n\n> **Published** stays"
+	const want = "# v1\n\n\n\n\n\n\n> A quote.\n\n## A\n\n> **Published** stays"
+	if got := forVisitors(text); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	files, _ := rendered(t)
+	for name, body := range files {
+		if strings.Contains(name, "release-notes-") || strings.Contains(name, "surum-notlari-") {
+			for _, record := range []string{"<strong>Published</strong> on", "<strong>Yayımlandı", "GitHub pre-release at"} {
+				if strings.Contains(string(body), record) {
+					t.Errorf("%s shows %q", name, record)
+				}
+			}
+		}
 	}
 }
