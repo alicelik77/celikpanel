@@ -253,8 +253,59 @@ func writeVPNNotSetUp(w http.ResponseWriter, err error) bool {
 // has to remember the list. False means the failure has no name yet and the
 // caller's ordinary error path is still the right one.
 // writeVPNRefusal, panelin adlandirabildigi her VPN reddini yanitlar.
-func writeVPNRefusal(w http.ResponseWriter, err error) bool {
-	return writeVPNHostRestartRequired(w, err) || writeVPNNotSetUp(w, err)
+func writeVPNRefusal(w http.ResponseWriter, r *http.Request, err error) bool {
+	return writeVPNHostRestartRequired(w, err) || writeVPNNotSetUp(w, err) || writeVPNLeftHeld(w, r, err)
+}
+
+// Reasons of vpn_users_held on the VPN page: who reads the answer decides who
+// acts (D-024). The installation window has the code's own words.
+const (
+	vpnUsersHeldReasonPage     = "on_page"
+	vpnUsersHeldReasonProvider = "provider"
+
+	vpnUsersHeldPageMessage = "The VPN's device list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change to this server. " +
+		"Websites, mail and DNS keep running. The server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes its check at the start), then presses Re-sync safely on this page."
+	vpnUsersHeldProviderMessage = "The VPN's device list could not be applied, and this server holds every change until its administrator has checked it. " +
+		"Websites, mail and DNS keep running. Ask your administrator or provider to look at it; once that is done, reload this page to see your devices."
+)
+
+// writeVPNLeftHeld answers a change of the VPN's devices that itself left the
+// server held.
+func writeVPNLeftHeld(w http.ResponseWriter, r *http.Request, err error) bool {
+	var held *agentMutationHeldError
+	if !errors.As(err, &held) {
+		return false
+	}
+	log.Printf("[409][vpn] %v", err)
+	body := apiErrorBody{Error: vpnUsersHeldPageMessage, Code: errCodeVPNUsersHeld, Reason: vpnUsersHeldReasonPage}
+	if !currentCaller(r).hasAccountRole(roleAdmin) {
+		body.Error, body.Reason = vpnUsersHeldProviderMessage, vpnUsersHeldReasonProvider
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+	return true
+}
+
+// refuseVPNChangeOnHeldServer answers a VPN page's action before it writes or
+// starts anything while the Agent holds every change, with the words of the
+// gate the other screens go through (admitServiceMutation). It only reads the
+// Agent's state; when that cannot be read the action goes on and names its own
+// failure.
+func (p *Panel) refuseVPNChangeOnHeldServer(w http.ResponseWriter, r *http.Request) bool {
+	ctx, cancel := context.WithTimeout(r.Context(), panelMutationFinishTimeout)
+	defer cancel()
+	_, hold, err := p.statusAgentMutationWithHold(ctx, "")
+	if err != nil || hold == "" {
+		return false
+	}
+	log.Printf("[409][vpn] change refused: the agent holds every change (%s)", hold)
+	reason := serviceOperationBusyReasonAgentHeld
+	if !currentCaller(r).hasAccountRole(roleAdmin) {
+		reason = serviceOperationBusyReasonAgentHeldProvider
+	}
+	writeServiceOperationBusyReason(w, reason)
+	return true
 }
 
 // handleVPNSetup starts the fixed WireGuard service and restores the complete
@@ -279,6 +330,9 @@ func (p *Panel) handleVPNSetup(w http.ResponseWriter, r *http.Request) {
 
 	vpnMutationMu.Lock()
 	defer vpnMutationMu.Unlock()
+	if p.refuseVPNChangeOnHeldServer(w, r) {
+		return
+	}
 
 	var response transport.SetupVPNResponse
 	err := p.withStandaloneAgentMutation(
@@ -305,7 +359,7 @@ func (p *Panel) handleVPNSetup(w http.ResponseWriter, r *http.Request) {
 		},
 	)
 	if err != nil {
-		if writeVPNRefusal(w, err) {
+		if writeVPNRefusal(w, r, err) {
 			return
 		}
 		writeAgentError(w, err, "VPN")
@@ -321,7 +375,7 @@ func (p *Panel) handleVPNSetup(w http.ResponseWriter, r *http.Request) {
 	// panel's next start (vpn_forward_filter.go, second fix round).
 	p.startVPNForwardFilterAfterSetup()
 	if err := syncErr; err != nil {
-		if writeVPNRefusal(w, err) {
+		if writeVPNRefusal(w, r, err) {
 			return
 		}
 		writeAgentError(w, err, "VPN")
@@ -648,12 +702,15 @@ func (p *Panel) handleVPNSync(w http.ResponseWriter, r *http.Request) {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if p.refuseVPNChangeOnHeldServer(w, r) {
+		return
+	}
 	if err := p.reconcileVPNEntitlements(r.Context()); err != nil {
 		writeAgentError(w, err, "VPN")
 		return
 	}
 	if err := p.syncVPNPeers(r.Context()); err != nil {
-		if writeVPNRefusal(w, err) {
+		if writeVPNRefusal(w, r, err) {
 			return
 		}
 		writeAgentError(w, err, "VPN")
@@ -807,6 +864,9 @@ func (p *Panel) createVPNPeer(w http.ResponseWriter, r *http.Request, caller *Ca
 		writeServerError(w, errors.New("VPN secret storage is unavailable"))
 		return
 	}
+	if p.refuseVPNChangeOnHeldServer(w, r) {
+		return
+	}
 
 	var status transport.VPNStatusResponse
 	if err := p.callAgent("Agent.VPNStatus", &transport.Empty{}, &status); err != nil {
@@ -875,6 +935,9 @@ func (p *Panel) createVPNPeer(w http.ResponseWriter, r *http.Request, caller *Ca
 	if err := p.syncVPNPeersLocked(r.Context()); err != nil {
 		if cleanupErr := p.revokeUndeliveredVPNPeer(r.Context(), peerID, err); cleanupErr != nil {
 			err = errors.Join(err, cleanupErr)
+		}
+		if writeVPNRefusal(w, r, err) {
+			return
 		}
 		writeAgentError(w, err, "VPN")
 		return
@@ -1108,6 +1171,9 @@ func (p *Panel) handleVPNPeerByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if p.refuseVPNChangeOnHeldServer(w, r) {
+		return
+	}
 	if _, err := p.db.GetDB().ExecContext(r.Context(), `
 		UPDATE vpn_peers
 		SET desired_state = 'revoked', sync_state = 'pending',
@@ -1117,6 +1183,9 @@ func (p *Panel) handleVPNPeerByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := p.syncVPNPeersLocked(r.Context()); err != nil {
+		if writeVPNRefusal(w, r, err) {
+			return
+		}
 		writeAgentError(w, err, "VPN")
 		return
 	}

@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // A VPN agent that answers exactly the two shapes R-058 was found on: a host
@@ -209,7 +213,7 @@ func TestVPNSyncNamesAHostWithNoVPNServer(t *testing.T) {
 // Adi olmayan bir ariza hala adi olmayan bir arizadir. Bu bir ekleme, VPN'in
 // yanitlayabildigi her seyin yeniden siniflandirilmasi degil.
 func TestVPNRefusalWriterOnlyAnswersTheRefusalsItCanName(t *testing.T) {
-	if writeVPNRefusal(httptest.NewRecorder(), errors.New("peer sync: backend exploded")) {
+	if writeVPNRefusal(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), errors.New("peer sync: backend exploded")) {
 		t.Fatal("an unnamed failure was answered as a named refusal")
 	}
 	for name, err := range map[string]error{
@@ -217,12 +221,127 @@ func TestVPNRefusalWriterOnlyAnswersTheRefusalsItCanName(t *testing.T) {
 		"not set up":       errVPNNotSetUp,
 	} {
 		recorder := httptest.NewRecorder()
-		if !writeVPNRefusal(recorder, err) {
+		if !writeVPNRefusal(recorder, httptest.NewRequest(http.MethodPost, "/", nil), err) {
 			t.Fatalf("%s was not answered", name)
 		}
 		if recorder.Code != http.StatusConflict {
 			t.Fatalf("%s answered %d, want %d", name, recorder.Code, http.StatusConflict)
 		}
+	}
+}
+
+// vpnHeldRequest sends one of the VPN page's own actions as the given account.
+func vpnHeldRequest(panel *Panel, method, path, body string, caller *Caller) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request = request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+	recorder := httptest.NewRecorder()
+	switch path {
+	case "/api/v1/vpn/setup":
+		panel.handleVPNSetup(recorder, request)
+	case "/api/v1/vpn/sync":
+		panel.handleVPNSync(recorder, request)
+	case "/api/v1/vpn/peers":
+		panel.handleVPNPeers(recorder, request)
+	default:
+		panel.handleVPNPeerByID(recorder, request)
+	}
+	return recorder
+}
+
+func decodeVPNHeldAnswer(t *testing.T, recorder *httptest.ResponseRecorder) apiErrorBody {
+	t.Helper()
+	var body apiErrorBody
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict {
+		t.Fatalf("answer %d %s: %v", recorder.Code, recorder.Body, err)
+	}
+	return body
+}
+
+// Every action of the VPN page on a held server says why, who acts and how it
+// goes on, and starts and writes nothing: the server is only asked. A customer
+// is sent to the administrator, not to the server's command line.
+func TestVPNPageActionsOnAHeldServerSayWhoActs(t *testing.T) {
+	fixture, ownerID, _, subscriptionID := newVPNSecurityFixture(t)
+	peerID := insertVPNTestPeer(t, fixture, subscriptionID, ownerID, "laptop", "", time.Time{})
+	fixture.agent.mu.Lock()
+	fixture.agent.mutationHold = transport.MutationHoldLedgerAmbiguous
+	fixture.agent.mu.Unlock()
+	admin := &Caller{ID: fixture.userID, Role: roleAdmin}
+	customer := &Caller{ID: ownerID, Role: roleCustomer}
+	add := fmt.Sprintf(`{"name":"phone","subscription_id":%d}`, subscriptionID)
+	remove := fmt.Sprintf("/api/v1/vpn/peers/%d", peerID)
+	for _, action := range []struct {
+		method, path, body string
+		caller             *Caller
+	}{
+		{http.MethodPost, "/api/v1/vpn/setup", "{}", admin},
+		{http.MethodPost, "/api/v1/vpn/sync", "{}", admin},
+		{http.MethodPost, "/api/v1/vpn/peers", add, admin},
+		{http.MethodDelete, remove, "", admin},
+		{http.MethodPost, "/api/v1/vpn/peers", add, customer},
+		{http.MethodDelete, remove, "", customer},
+	} {
+		body := decodeVPNHeldAnswer(t, vpnHeldRequest(fixture.panel, action.method, action.path, action.body, action.caller))
+		reason, words := serviceOperationBusyReasonAgentHeld, "sudo systemctl restart celikpanel-agent"
+		if action.caller == customer {
+			reason, words = serviceOperationBusyReasonAgentHeldProvider, "ask your administrator or provider"
+		}
+		if body.Code != errCodeServiceOperationBusy || body.Reason != reason || !strings.Contains(body.Error, words) {
+			t.Errorf("%s %s as %s: %+v", action.method, action.path, action.caller.Role, body)
+		}
+		if action.caller == customer && strings.Contains(body.Error, "sudo") {
+			t.Errorf("a customer was given the server's command: %q", body.Error)
+		}
+	}
+	if events := fixture.agent.capturedMutationEvents(); len(events) != 0 {
+		t.Fatalf("a refused action started something: %v", events)
+	}
+	var peers int
+	var desired, synced string
+	if err := fixture.database.GetDB().QueryRow(
+		`SELECT COUNT(*), MAX(desired_state), MAX(sync_state) FROM vpn_peers`).Scan(&peers, &desired, &synced); err != nil {
+		t.Fatal(err)
+	}
+	if peers != 1 || desired != "active" || synced != "applied" {
+		t.Fatalf("a refused action wrote: %d %s %s", peers, desired, synced)
+	}
+
+	// The Agent was restarted and is free: the same button works.
+	fixture.agent.mu.Lock()
+	fixture.agent.mutationHold = ""
+	fixture.agent.mu.Unlock()
+	if got := vpnHeldRequest(fixture.panel, http.MethodDelete, remove, "", customer); got.Code != http.StatusOK {
+		t.Fatalf("after the hold: %d %s", got.Code, got.Body)
+	}
+}
+
+// A change that itself leaves the server held says so on the page.
+func TestVPNPageChangeThatLeavesTheServerHeld(t *testing.T) {
+	for name, test := range map[string]struct {
+		reason, words string
+		send          func(*Panel, int, int, *Caller, *Caller) *httptest.ResponseRecorder
+	}{
+		"re-sync": {vpnUsersHeldReasonPage, "presses Re-sync safely on this page",
+			func(p *Panel, _, _ int, admin, _ *Caller) *httptest.ResponseRecorder {
+				return vpnHeldRequest(p, http.MethodPost, "/api/v1/vpn/sync", "{}", admin)
+			}},
+		"remove": {vpnUsersHeldReasonProvider, "Ask your administrator or provider",
+			func(p *Panel, peerID, _ int, _, customer *Caller) *httptest.ResponseRecorder {
+				return vpnHeldRequest(p, http.MethodDelete, fmt.Sprintf("/api/v1/vpn/peers/%d", peerID), "", customer)
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture, ownerID, _, subscriptionID := newVPNSecurityFixture(t)
+			peerID := insertVPNTestPeer(t, fixture, subscriptionID, ownerID, "laptop", "", time.Time{})
+			fixture.agent.peerError = "VPN peer synchronization failed. Reason: wg syncconf failed"
+			fixture.agent.peerHold = transport.MutationHoldLedgerAmbiguous
+			body := decodeVPNHeldAnswer(t, test.send(fixture.panel, peerID, subscriptionID,
+				&Caller{ID: fixture.userID, Role: roleAdmin}, &Caller{ID: ownerID, Role: roleCustomer}))
+			if body.Code != errCodeVPNUsersHeld || body.Reason != test.reason || !strings.Contains(body.Error, test.words) ||
+				strings.Contains(body.Error, "wg syncconf") {
+				t.Fatalf("answer %+v", body)
+			}
+		})
 	}
 }
 

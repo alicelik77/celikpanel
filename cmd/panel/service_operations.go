@@ -399,7 +399,10 @@ const (
 	// because it could not prove what an unfinished one left on the server (25
 	// December 2026). Waiting does not end it; the Agent's own start does.
 	serviceOperationBusyReasonAgentHeld = "agent_held"
-	panelStartupBusyWindow              = 10 * time.Minute
+	// serviceOperationBusyReasonAgentHeldProvider: the same, said to somebody
+	// who does not own the server (the VPN page is open to customers).
+	serviceOperationBusyReasonAgentHeldProvider = "agent_held_provider"
+	panelStartupBusyWindow                      = 10 * time.Minute
 )
 
 // panelProcessStartedAt is when this Panel process started.
@@ -432,6 +435,8 @@ func writeServiceOperationBusyReason(w http.ResponseWriter, reason string) {
 		message = "the server is finishing its start-up work after an update or restart; this ends by itself in a minute or two"
 	case serviceOperationBusyReasonAgentHeld:
 		message = "the server agent holds every change, because it could not prove what an unfinished change left on this server; websites, mail and DNS keep running; the server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes the check at its start), then presses the same button again"
+	case serviceOperationBusyReasonAgentHeldProvider:
+		message = "nothing was changed: this server holds every change until its administrator has checked one that did not finish; websites, mail and DNS keep running; ask your administrator or provider to look at it, then press the same button again"
 	case serviceOperationBusyReasonSettling:
 		message = "the panel could not yet record the end of the previous server change and is reading what the server did (an interrupted install is first run once more); this ends by itself, then press the same button again"
 	case serviceOperationBusyReasonUnsettled:
