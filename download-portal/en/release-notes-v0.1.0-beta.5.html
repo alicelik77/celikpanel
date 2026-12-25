@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.5 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.5 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.5.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.5.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.5.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.5 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.5">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><a href="../surum-notlari-v0.1.0-beta.5.html">Türkçe</a></p>
+<blockquote>
+<p><strong>Published</strong> on 2026-12-21 (UTC): release commit <code>366bf79d6</code>, GitHub pre-release at 04:39:23Z, download portal at about 04:45Z (public check 27/27).</p>
+</blockquote>
+<p><strong>Forward an address to several addresses, search inside messages, and mailbox sizes in GB.</strong>
+A forwarded address can go to several addresses, and a mailbox&#39;s mail can
+be forwarded while it stays in the mailbox too. Searching in the text of
+messages can answer at once, also in large mailboxes. A mailbox&#39;s size is
+typed and shown in GB, with &#34;No limit&#34;, and the copy tool guards the disk
+for every mailbox. A catch-all no longer takes the mail of its domain&#39;s
+mailboxes. The panel&#39;s database layout changes in two steps (schema 84 to
+86). It carries CelikDBManager v0.1.0-beta.4. <strong>Only the owner updates
+installed panels, from the panel&#39;s own update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta4">
+<header><h2 id="installed-like-beta4">Installed like beta.4</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.4.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.4.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="forwarding-to-several-addresses">Forwarding to several addresses</h3>
+<ul>
+<li><strong>Where:</strong> in a domain&#39;s Mail section, on the Forwarding tab; or on a
+mailbox&#39;s row, in its More menu, &#34;Forward…&#34;. A mailbox that is already
+forwarded opens its forwarding there, to be changed.</li>
+<li><strong>Several addresses:</strong> under &#34;Forward to&#34;, type one or more addresses, one
+per line or separated by spaces, commas or semicolons; a pasted list
+works. One address can be forwarded to at most 20 addresses. An address
+that should reach two people is one forwarder with two addresses.</li>
+<li><strong>&#34;Keep it in the mailbox too&#34;</strong> is offered when the forwarded address is
+a mailbox here, and it is ticked for a new forwarder. Before Save, the form
+says in one sentence what happens to the mail:
+<ul>
+<li>ticked: &#34;Mail to … stays in its mailbox and also goes to: …&#34;;</li>
+<li>not ticked: &#34;Mail to … goes only to: …. The mailbox … no longer receives
+mail.&#34;;</li>
+<li>for an address that is not a mailbox: &#34;Mail to … goes to: …&#34;.</li>
+</ul></li>
+<li><strong>Changing a forwarder:</strong> &#34;Change…&#34; on its row on the Forwarding tab adds
+or removes addresses and changes &#34;Keep it in the mailbox too&#34;. Each row
+says where the mail goes, and a forwarded mailbox&#39;s row says so under the
+address (&#34;Also goes to …&#34; or &#34;Goes only to …; it does not reach this
+mailbox.&#34;).</li>
+<li><strong>What is refused, and why</strong> (nothing is saved, and the form says what to
+do):
+<ul>
+<li>no address to forward to;</li>
+<li>something that is not a mail address, or an address listed twice;</li>
+<li>more than 20 addresses;</li>
+<li>an address forwarded to itself, because the mail would go round and
+reach nobody;</li>
+<li>a mailbox forwarded to its own address: &#34;Keep it in the mailbox too&#34;
+keeps its mail there;</li>
+<li>&#34;Keep it in the mailbox too&#34; for an address that is not a mailbox here;</li>
+<li>a second forwarder for an address that has one: that one is changed
+instead (&#34;Change that forwarding&#34;);</li>
+<li>a change made from a form that is out of date, because someone saved the
+same forwarder meanwhile: &#34;Show the saved addresses&#34; loads what is saved.</li>
+</ul></li>
+<li><strong>Existing forwarders keep their meaning after the update.</strong> Each still
+goes to its one address. One made before on a mailbox&#39;s own address still
+takes that mailbox&#39;s mail away, as before; its row now says so (&#34;Goes only
+to: …. It no longer reaches the mailbox.&#34;). To keep the mail in the
+mailbox too, change it and tick the box.</li>
+<li><strong>Deleting a mailbox keeps its forwarder,</strong> and the confirmation says
+where mail to that address keeps going.</li>
+<li><strong>Aliases are unchanged:</strong> &#34;Add an alias&#34; under a mailbox opens the same
+form with the mailbox already filled in as the address to forward to.</li>
+</ul>
+<h3 id="correction-the-catch-all-took-the-mail-of-mailboxes">Correction: the catch-all took the mail of mailboxes</h3>
+<ul>
+<li><strong>What was wrong:</strong> on a domain with a catch-all address, mail sent to a
+mailbox of that domain went to the catch-all&#39;s address instead of the
+mailbox, unless the mailbox had a forwarder of its own. The catch-all is
+meant only for mail to addresses that are not mailboxes, as its setting
+says.</li>
+<li><strong>Since when:</strong> in every release that had the catch-all; it was already
+in v0.1.0-alpha.1.</li>
+<li><strong>The correction:</strong> each mailbox of a domain with a catch-all now has its
+own line in the mail server&#39;s forwarding map, kept in step when mailboxes
+are created and deleted. A server that already has a catch-all is
+corrected by the update itself: when the panel starts, it writes the map
+again.</li>
+<li><strong>Mail that already went to the catch-all&#39;s address is there, not lost.</strong>
+The update does not bring it back into the mailboxes.</li>
+</ul>
+<h3 id="mailbox-sizes-in-gb">Mailbox sizes in GB</h3>
+<ul>
+<li><strong>A mailbox&#39;s largest size is typed and shown in GB:</strong> when a mailbox is
+created, in &#34;Change the largest size&#34; in the list, in the &#34;Largest size&#34;
+and &#34;In use&#34; columns, and for the new mailboxes of the copy window. A new
+mailbox still gets 1 GB.</li>
+<li><strong>The form for a new mailbox starts at 1 GB every time.</strong> A &#34;No limit&#34;
+chosen for one mailbox is not kept for the next one.</li>
+<li><strong>&#34;No limit&#34;</strong> sits beside the field. Choosing it says: &#34;Without a limit
+the mailbox can grow until the server&#39;s disk is full, and a full disk
+stops mail for every domain.&#34; Such a mailbox shows &#34;No limit&#34;, and its
+&#34;In use&#34; column the amount with &#34;no limit&#34;.</li>
+<li><strong>An existing mailbox keeps its size,</strong> now shown in GB (below 1 GB in MB,
+for example &#34;512 MB&#34;).</li>
+<li><strong>A hosting plan&#39;s largest mailbox still applies.</strong> On the mail server&#39;s
+page, &#34;Mail limits of hosting plans&#34; takes it in GB too. Under a plan with
+such a limit, &#34;No limit&#34; is refused: &#34;This hosting plan allows mailboxes
+of at most …, so a mailbox without a size limit cannot be chosen and
+nothing was changed.&#34; The administrator may always choose it.</li>
+</ul>
+<h3 id="the-copy-tool-guards-the-disk">The copy tool guards the disk</h3>
+<ul>
+<li><strong>The disk is guarded for every mailbox, with a size limit or without.</strong>
+A copy always leaves 2 GB of the disk free. Check says when a mailbox does
+not fit on the server&#39;s disk (&#34;Does not fit on the server&#39;s disk: … to
+copy, the disk can take …&#34;), and Start copying refuses mailboxes that do
+not fit on the disk together: &#34;Together the mailboxes do not fit on the
+server&#39;s disk&#34;. A copy that runs stops when the space runs low: &#34;This
+server&#39;s disk cannot take this copy, or is nearly full: the copy always
+leaves 2 GB free so mail keeps working for every domain. Mail copied so
+far stays.&#34;</li>
+<li><strong>Progress is shown while the old mailbox is still being read:</strong> first
+&#34;First the messages&#39; headers are read: with a large mailbox this takes
+long, and the message counter starts after it. You do not need to do
+anything.&#34;, then the folder, the messages and how much was read from the
+old server.</li>
+<li><strong>A mailbox&#39;s row has &#34;Copy its mail…&#34;</strong> in its More menu: it opens the
+copy window for that one mailbox. The window also says that mailboxes
+need not be created first.</li>
+</ul>
+<h3 id="search-inside-messages">Search inside messages</h3>
+<ul>
+<li><strong>Searching in the text of messages answers at once in every mail program
+and in webmail, also in large mailboxes.</strong> The mail server keeps an index
+of the text of every message. Attachments are not read. The first 512 KB
+of a message&#39;s text is indexed (about the length of a long book); the
+rest of a longer message is not, the mailbox&#39;s other messages are.</li>
+<li><strong>Where:</strong> on the mail server&#39;s page (Postfix, opened from Components),
+the part &#34;Search inside messages&#34;. Only the administrator sees it and
+turns it on or off.</li>
+<li><strong>A new server gets it by itself</strong> at the mail setup that installs its
+mail server, while it has no mailbox yet. A server that already has mail
+gets it with one press on &#34;Turn on&#34;. An update never turns it on.</li>
+<li><strong>What happens after the press:</strong> the index is built first, then switched
+on. The panel first writes the mail server&#39;s search settings in their
+off form, then installs the index&#39;s package from the system&#39;s own package
+sources if it is missing. The confirmation says: &#34;Installing it can
+restart the mail server: mail programs are disconnected for a moment and
+connect again by themselves.&#34; On Ubuntu 26.04 the lab saw the
+installation restart the mail server once. Then the mail already in the
+mailboxes is prepared in the background, one mailbox at a time, at the
+lowest priority. Meanwhile searches work exactly as before: they read the
+messages. The part shows how far it is (&#34;Being prepared: 12 / 40
+mailboxes&#34;). When every mailbox is done, the panel switches the settings
+on, checked by the mail server and reloaded. Stop makes the preparation
+wait, and Continue goes on from where it stopped, also after a restart.</li>
+<li><strong>After it is on:</strong> mail saved through the mail server (for example to
+Sent) is indexed at once; mail the mail server delivers is indexed at the
+mailbox&#39;s first search, and every mailbox is looked at again once a day
+and after every copy from another server. The mail server indexes with at
+most two processes, so one large mailbox does not make another person&#39;s
+search wait. A search that has to wait more than two minutes for a
+mailbox&#39;s index (for example right after a large copy) is answered &#34;try
+again shortly&#34; in the mail program; trying again a little later works.</li>
+<li><strong>What changes for searches:</strong> whole words and their beginnings are
+found, and other forms of a word too (English by default; Turkish too
+where the system has its language data): payment also finds payments. A
+piece from the middle of a word, such as part of an order number, is no
+longer found. The confirmation before Turn on says so.</li>
+<li><strong>What it costs is disk.</strong> The index is not counted in a mailbox&#39;s size
+limit. Measured on the lab&#39;s machine (Debian 13, Dovecot 2.4.1): 15,000
+ordinary messages (125 MB) were prepared in about 25 seconds and gave
+28 MB of index, about a fifth of the mail. Mail made of random words,
+which has no repeated words, takes the most and can take several times
+its own size: 150 such messages of about 2 MB each (305 MB) gave 336 MB
+of index. The index is written out every ten messages, so an indexing
+process stays small: at most 96 MiB of memory for that mail.</li>
+<li><strong>How fast, measured on the same machine:</strong> in a mailbox of 20,000
+messages (167 MB), a search took 1.4 seconds by reading the messages and
+0.04 to 0.06 seconds from the index.</li>
+<li><strong>When the disk runs low:</strong> the preparation stops when 2 GB are left on
+the disk that keeps the mail. If the search is on and that disk comes
+that near full, the panel switches the search off within a minute, going
+by the settings the mail server really holds, and keeps the index files.
+Mail itself is not affected: messages arrive and are read as before, and
+searches read the messages. The part says that the administrator frees
+space on that disk and then presses Continue; the search does not switch
+on again by itself, and Turn on and Continue are refused while the disk
+has 2 GB or less free.</li>
+<li><strong>Turn off asks first.</strong> Searches then read the messages again, and a
+piece from the middle of a word is found again. Only the index files of
+every mailbox are deleted; no message is touched. The package stays
+installed.</li>
+<li><strong>When it cannot be turned on, nothing is changed and mail works as
+before:</strong> when the system&#39;s package sources offer no package for the
+index (on Ubuntu it is in the &#34;universe&#34; part of the sources: the server
+administrator turns that part on with <code>sudo add-apt-repository universe</code>),
+or offer it at another version than the mail server&#39;s (install the
+server&#39;s pending updates first, on System updates); then press Turn on
+again. If the mail server refuses the settings, or does not take them at
+its reload, the off settings are put back and the part says why.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The panel&#39;s database layout changes in two steps</strong> (schema 84 to 86).
+Step 85 gives every forwarder the setting &#34;Keep it in the mailbox too&#34;,
+off for every existing forwarder, so each delivers as before. Step 86 adds
+one new table that holds the search index&#39;s setting, off. No forwarder&#39;s
+addresses and no other row change.</li>
+<li><strong>On a server where a domain has a catch-all,</strong> the panel writes the mail
+server&#39;s forwarding map once again when it starts, so that the domain&#39;s
+mailboxes keep their own mail. If the agent does not answer yet, it tries
+a few times; otherwise the next change of a forwarder or a catch-all
+writes the same map. Without a catch-all nothing is written.</li>
+<li><strong>Search inside messages is not turned on,</strong> and no package is installed
+for it.</li>
+<li><strong>Mailbox sizes and forwarders are not changed;</strong> sizes are only shown in
+GB.</li>
+<li><strong>The copy tool does nothing by itself.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-an-update-does-not-do">
+<header><h2 id="what-an-update-does-not-do">What an update does NOT do</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It turns nothing on or off, and it installs and removes no program.</strong></li>
+<li><strong>It changes no mailbox&#39;s size and no forwarder&#39;s addresses.</strong></li>
+<li><strong>It changes no user name, no licence and no right.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong> The forwarding map and the
+search settings are the mail server&#39;s own files.</li>
+<li><strong>No right changes.</strong> Forwarding and copying mail belong to the domain&#39;s
+mail right, as before. Search inside messages is the administrator&#39;s
+alone; no new right is added.</li>
+<li><strong>The database tool and how it works:</strong> CelikDBManager stays v0.1.0-beta.4,
+with its port (1925), its units, its sandbox, and who may open it and for
+how long, as in beta.4.</li>
+<li><strong>A configuration file the server&#39;s owner changed is kept,</strong> and the
+panel says so; this includes the search settings file.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta4">
+<header><h2 id="going-back-to-beta4">Going back to beta.4</h2></header>
+<div class="notes">
+<ul>
+<li><strong>A completed update is not taken back.</strong> The panel offers no way back,
+and the release&#39;s <code>rollback.sh</code> refuses a completed update before it stops
+anything. beta.4 does not open the panel&#39;s database in this release&#39;s
+layout (schema 86). A server returns to beta.4 only by restoring a
+snapshot or backup of the whole server taken before the update.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of beta.1 remain;</strong> they are listed in
+<a href="release-notes-v0.1.0-beta.1.html#known-limits">its notes</a>, and those of
+beta.3 and beta.4 in <a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3&#39;s notes</a>
+and <a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4&#39;s notes</a>. The
+copy tool&#39;s limits listed there still hold: the two places for copies are
+shared by the whole server, an old server that separates folders with &#34;/&#34;
+and has a folder name with &#34;.&#34; is refused, the copy needs Dovecot 2.4
+here, and it was tried against the lab&#39;s own old server.</li>
+<li><strong>Start copying adds up only the mailboxes of one start</strong> against the
+disk. Copies started separately are not added together at Start; each
+stops at the 2 GB that stay free.</li>
+<li><strong>Mail that the mail transfer program delivers is added to the search
+index at the mailbox&#39;s next search, or by the daily look,</strong> not at the
+moment it arrives.</li>
+<li><strong>Not tried for search inside messages:</strong> how a real mail program handles
+&#34;try again shortly&#34;, a mailbox deleted while it is prepared, and the
+switch-off on a disk that is really full.</li>
+<li><strong>The rights editor of hosting plans still shows a plan&#39;s largest mailbox
+in MB;</strong> the mail server page&#39;s &#34;Mail limits of hosting plans&#34; shows it in
+GB.</li>
+<li><strong>Mailboxes are not part of the panel&#39;s backups.</strong> A site&#39;s backup holds
+its files and its databases, not its mail. Until the panel offers one, the
+server&#39;s own snapshot or another copy of the mail is the owner&#39;s
+protection for mail.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>Every change carries its own tests on Linux: forwarding to several
+addresses, keeping the mail in the mailbox, each refusal, the forwarding map
+the mail server reads with and without a catch-all, and existing forwarders
+after the update step; mailbox sizes in GB and &#34;No limit&#34;, the plan&#39;s
+refusal, a new mailbox&#39;s form starting at 1 GB, and the copy tool&#39;s disk
+guard; search inside messages with a real Dovecot 2.4.1 (the index built
+while the settings say off, then switched on and searched, random-word mail
+and a long message indexed within the memory limit, a refused setting
+leaving the off settings, turning off), the disk look, and the background
+pass with Stop and Continue.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<p>On 21 December 2026, on virtual machines with Ubuntu 26.04 (2 GB of memory
+each; mail store Dovecot 2.4.2), in a real browser with the Turkish interface
+and the owner&#39;s way. The lab&#39;s own licence and certificate authority stood in
+for the real ones, and a lab mail server stood in for an old provider. Every
+delivery was a real delivery to the server&#39;s port 25, read afterwards in the
+mailbox (one exception is named below). <strong>This release was checked on Ubuntu 26.04 only; Debian 13 was not
+run.</strong> The update and everything below up to and including the search were
+run on this release&#39;s code as it was before its last small corrections (the
+search&#39;s disk look and memory bounds, the new-mailbox form, and which servers
+get the search at their mail setup); the fresh installations and a short
+repeat were then run on this release&#39;s final code.</p>
+<ul>
+<li><strong>The update.</strong> A server on v0.1.0-beta.4 with mail, forwarders, a
+catch-all and copied mailboxes was updated from the panel&#39;s own update
+screen in under two minutes; schema 84 to 86; one panel and one agent ran,
+the site and the panel answered, the mail programs ran.</li>
+<li><strong>Catch-all, corrected by the update itself.</strong> Before the update a message
+to a mailbox of the domain arrived at the catch-all&#39;s destination, not in
+the mailbox. After the update, with nothing pressed, a message to that
+mailbox arrived in the mailbox, and a message to an address that does not
+exist arrived at the catch-all&#39;s destination.</li>
+<li><strong>Forwarding.</strong> The two forwarders from before the update delivered exactly
+as before. A new forwarder to two addresses reached both. A mailbox
+forwarded with &#34;Keep it in the mailbox too&#34; received its message and so did
+the destination; with the box cleared only the destination received it;
+set back, both again. An address forwarded to itself was refused with its
+sentence. After a mailbox&#39;s forwarder was deleted its mail arrived in the
+mailbox again.</li>
+<li><strong>Mailbox sizes.</strong> A mailbox made before the update with 2048 MB showed
+2 GB. A mailbox with &#34;No limit&#34; received mail; one of 0.5 GB showed 512 MB.</li>
+<li><strong>The copy tool.</strong> A mailbox row&#39;s &#34;Copy its mail…&#34; opened the window for
+that mailbox. A mailbox of 10,000 messages (about 1 GB) was copied in three
+and a half minutes with the progress moving while it was read; compared
+with the old server nothing was missing and nothing was extra, and the old
+server&#39;s log showed only reading commands.</li>
+<li><strong>Search inside messages.</strong> After the update the search was off. Turn on
+wrote the settings in their off form first, installed the package (the mail
+store restarted once) and prepared 15 mailboxes in the background; for the
+whole preparation the mail store&#39;s own settings said off and searches
+answered by reading; Stop held it and Continue went on; then the search
+switched on by itself. In the mailbox of 10,000 messages a search took
+about 6 seconds by reading and 0.06 seconds from the index; Turkish word
+forms were found; a message delivered afterwards was found; a piece from
+the middle of a word was not found, its beginning was. While a mailbox of
+5,000 messages that was not in the index yet (written straight into its
+folder, the way the mail transfer program delivers) was searched for the
+first time (52 seconds), 52 searches by two other people answered in 0.01
+seconds each. Turn off asked first, deleted the index files of every mailbox and
+left every message count unchanged; the mail store kept running, and
+delivery and sign-in worked after every step.</li>
+<li><strong>A freshly installed server.</strong> A server installed with the installation
+command and set up with mail and webmail: the mail setup completed and the
+search was on right after it, its package installed during the mail step;
+three delivered messages arrived and a search answered from the index in
+0.01 seconds; Turn off left the mail store running, and delivery and
+sign-in worked. A first such installation, before the last correction, had
+left the search off after a setup with webmail; that was corrected and the
+installation repeated. On it the search was turned on, off and on again
+from the screen, a forwarder reached two mailboxes, a catch-all left the
+other mailbox its mail, and the form for a new mailbox showed 1 GB again
+after a mailbox without a limit.</li>
+</ul>
+<p>Not run: Debian 13; a first setup with mail but without webmail; a real mail
+program&#39;s answer when a search waits longer than two minutes (no search here
+took that long); a mailbox deleted while it is prepared; the disk look
+against a disk that is really full; a copy from another provider&#39;s server.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

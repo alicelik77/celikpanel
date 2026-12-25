@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.10 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.10 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.10.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.10.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.10.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.10.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.10.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.10.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.10 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.10">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.10.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı:</strong> 2026-12-25 (UTC): sürüm commit&#39;i <code>369986718</code>, GitHub ön sürümü 00:08:04Z, indirme sitesi yaklaşık 00:12Z (herkese açık denetim 27/27).</p>
+</blockquote>
+<p><strong>Bu bir düzeltme sürümüdür; yanında tek bir yeni anahtar var.</strong> Alt alan adı
+olan bir alan adı onlar silinmeden silinmez, ClamAV imzalarını yenilerken posta
+virüs taramasını bekler, açtığınız giden posta sınırları sınırlayıcı kurulur
+kurulmaz geçerli olur ve her posta kutusunda bir Arşiv (Archive) klasörü vardır.
+Yeni olan: bir sitenin programı, aldığı dosyaları virüse karşı taratabilir. Panelin veritabanı düzeni değişir (şema 90&#39;dan 91&#39;e). <strong>Kurulu
+panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta9-gibi-kurulur">
+<header><h2 id="beta9-gibi-kurulur">beta.9 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.9
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.9&#39;da
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+<li><strong>Güncelleme sırasındaki pencere güncelleme bitene kadar kalır.</strong> beta.9&#39;un
+notları, beta.9&#39;a güncellerken hâlâ eski pencerenin görüneceğini söylüyordu;
+beta.9&#39;dan başlatılan bir güncelleme için bu artık geçerli değildir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="yüklenen-dosyaların-virüs-denetimi">Yüklenen dosyaların virüs denetimi</h3>
+<p>Ziyaretçilerden dosya alan bir program için, ClamAV kurulu bir sunucuda:</p>
+<ul>
+<li><strong>Programın sayfasında bir anahtar:</strong> &#34;Bu program yüklenen dosyaları virüse
+karşı taratabilsin&#34;. Biri açıp Kaydet&#39;e basana kadar kapalıdır. Sitenin kendi
+müşterisi açabilir; sunucuda komut çalıştırmak gerekmez. Kaydedince çalışan
+program yeniden başlatılır.</li>
+<li><strong>Soran da karar veren de programdır.</strong> Dosyayı tarayıcıya gönderir ve yanıtı
+alır; virüslü dosyaya ne olacağı programın kendi işidir. Anahtar tek başına
+sitenin dosyalarını taratmaz.</li>
+<li><strong>Programı geliştiren için:</strong> adres <code>CLAMD_SOCKET</code> değişkenindedir; kendi
+yazdığınız değer kalır. Adres clamd protokolünü <code>PING</code>, <code>VERSION</code> ve
+<code>INSTREAM</code> ile konuşur; bir dosya en çok 25 MB olabilir. <code>ERROR</code> ile biten bir
+yanıt ya da bağlantı kurulamaması, dosyanın <strong>denetlenmediği</strong> anlamına gelir.</li>
+<li><strong>Tarayıcı yoksa program normal çalışır.</strong> Sayfa tarayıcının kurulu
+olmadığını, hazırlandığını ya da durduğunu ve ne yapılacağını söyler. Yönetici
+ClamAV&#39;ı kurunca yeniden kaydetmek gerekmez.</li>
+<li><strong>Panel olmadan da çalışır.</strong> Tarayıcıya giden yol kendi başına küçük bir
+servistir: <code>celikpanel-virus-door</code>. Kılavuz durumuna nasıl bakılacağını, nasıl
+kalıcı olarak kapatılacağını ve panelin dışındaki bir programın onu nasıl
+kullanacağını gösterir.</li>
+<li><strong>Bunun için bir sitenin hesabını <code>clamav</code> grubuna eklemeyin.</strong> beta.6&#39;nın
+notları, kendi programınızın bu gruba girmesi gerektiğini söylüyordu; onun
+yerini bu anahtar, panelin dışındaki bir program için de kılavuzdaki yol alır.</li>
+</ul>
+<h3 id="düzeltmeler">Düzeltmeler</h3>
+<ul>
+<li><strong>Alt alan adı olan bir alan adı,</strong> onlar silinmeden silinmez. Ekran alt alan
+adlarını adlarıyla gösterir, nedenini söyler ve onlara götürür. Şimdiye kadar
+alt alan adları çalışmaz oluyor, silme işlemi de hiç bitmiyordu. Birkaç alan
+adını birlikte seçerseniz önce alt alan adları silinir. Önceki bir sürümde
+böyle başlamış bir silme işlemi neyi beklediğini söyler ve alt alan adı
+silinince kendiliğinden sürer.</li>
+<li><strong>Açtığınız giden posta sınırları, sınırlayıcı kurulur kurulmaz geçerli olur;</strong>
+dakikalar sonra değil. O ana kadar sayfa, sınırların uygulanmakta olduğunu
+söyler ve kendiliğinden değişir.</li>
+<li><strong>ClamAV imzalarını yenilerken posta virüs taramasını bekler.</strong> Şimdiye kadar
+posta, on saniye yanıt gelmezse taranmadan teslim ediliyordu; oysa yenileme de
+büyük bir ek de bundan uzun sürebilir. Artık en çok dört dakika bekler;
+çoğu zaman bir dakikadan azdır. Antivirüs postayı yine hiçbir zaman durdurmaz:
+bu sürenin sonunda ya da ClamAV durmuşsa posta taranmadan teslim edilir.</li>
+<li><strong>Her posta kutusunda bir Archive (Arşiv) klasörü vardır;</strong> Drafts, Sent, Junk
+ve Trash&#39;in yanında durur ve amacına göre işaretlidir, böylece posta
+programlarının arşivle düğmesi onu kullanabilir. Var olan posta kutularına
+güncellemeden sonra gelir. Hiçbir ileti ve var olan hiçbir klasör değişmez.</li>
+<li><strong>Alan adının e-posta sayfasında</strong> &#34;Adres oluştur&#34; ile &#34;Postayı başka
+sunucudan kopyala…&#34; listenin üstünde tek satırda durur.</li>
+<li><strong>Uyarı mektuplarının konusu</strong> artık bir sözcüğün ortasında bitmez.</li>
+<li><strong>Denetim günlüğü</strong> bir planın haklarını ve sınırlarını sözle yazar; artık
+&#34;[object Object]&#34; yazmaz.</li>
+<li><strong>İspanyolca ve Almanca ilk kurulum,</strong> daha kurulacak olan bir şeye kurulmuş
+demez.</li>
+<li><strong>Bir sınırla ilgili mektup,</strong> bayiye &#34;sağlayıcıya&#34; değil, sunucunun
+yöneticisine başvurmasını söyler.</li>
+<li><strong>Güvenlik sayfası,</strong> otomatik güncellemelerin kaynaklarını sunucunun kendi
+sistemi ve sürümüyle, sözle gösterir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Yeni anahtar için boş bir tablo ekler.</strong> Anahtar her sitede kapalıdır.</li>
+<li><strong>Posta sunucusunun ayarlarına Archive klasörünü ekler.</strong></li>
+<li><strong>Hiçbir siteyi, iletiyi, DNS kaydını, planı ya da hesabı değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Var olan veriler kalır.</strong> Hesaplar, haklar, parolalar ve oturum açma
+eskisi gibidir. Posta, önceki gibi virüse karşı taranır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta9a-dönüş">
+<header><h2 id="beta9a-dönüş">beta.9&#39;a dönüş</h2></header>
+<div class="notes">
+<p><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.9&#39;a ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a>,
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a>,
+<a href="surum-notlari-v0.1.0-beta.6.html#bilinen-sınırlar">beta.6</a>,
+<a href="surum-notlari-v0.1.0-beta.7.html#bilinen-sınırlar">beta.7</a>,
+<a href="surum-notlari-v0.1.0-beta.8.html#bilinen-sınırlar">beta.8</a> ve
+<a href="surum-notlari-v0.1.0-beta.9.html#bilinen-sınırlar">beta.9</a> notlarında
+listelenir.</li>
+<li><strong>Virüs denetimi izni, sitenin hesabıyla çalışan her şey için geçerlidir:</strong>
+programı, PHP&#39;si ve zamanlanmış görevleri. Sayfa bunu söyler.</li>
+<li><strong>Her site için aynı anda bir dosya taranır,</strong> iki dosya gönderilebilir. Ötekiler
+kısa bir süre sıra bekler; çok sayıda dosyayı birlikte gönderen bir program
+bazıları için hata alır ve yeniden sormalıdır. Bütün siteler birlikte,
+sunucunun her iki işlemcisi için bir tarama yapabilir: en az bir, en çok dört.</li>
+<li><strong>Bazı ClamAV kitaplıkları uymaz:</strong> programın dosyanın kendisini göndermesi
+gerekir (<code>INSTREAM</code>); yalnız dosyanın yolunu gönderen bir kitaplık reddedilir.</li>
+<li><strong>Postanın taranmadığı yerde,</strong> örneğin posta sunucusu olmayan bir sunucuda,
+ClamAV&#39;a kimin sorabileceğini ClamAV&#39;ın kendi paketinin ayarları belirler.
+Anahtar onları daraltmaz.</li>
+<li><strong>Bir hesabın ek kullanıcıları anahtarı görmez;</strong> hâlâ sitenin kendi sınırları
+dışında çalışan bir Node.js uygulamasında da görünmez.</li>
+<li><strong>Bir sitenin yedeği anahtarı içermez.</strong> Yedeği geri yüklemek onu olduğu gibi
+bırakır.</li>
+<li><strong>ClamAV imzalarını yenilerken</strong> bir iletiyi göndermek daha uzun sürebilir; bu
+kadar beklemeyen bir posta programı gönderilemedi diyebilir.</li>
+<li><strong>Yavaş ya da çok yoğun bir sunucuda</strong> alan adı eklemek ya da silmek, sunucunun
+DNS denetimi zamanında yanıt vermezse &#34;iç hata&#34; ile bitebilir. Alan adları
+listesine bakıp yeniden deneyin.</li>
+<li><strong>Bir posta programının önceden başka bir adla açtığı arşiv klasörü</strong>
+birleştirilmez ve silinmez.</li>
+<li><strong>Panelin elle değiştirdiğiniz Dovecot ayar dosyası</strong> yazdığınız gibi kalır ve
+Archive klasörünü almaz.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Virüs denetimi anahtarı otomatik testlerle denendi: üçü dışındaki her komut
+tarayıcıya varmadan reddedilir, yalnız listedeki bir hesap geçer; boyut, süre ve
+bağlantı sınırları tutar. Yeni tablo, dolu bir veritabanında otomatik testlerle
+denendi. Otomatik testler ayrıca alt alan adı olan bir alan adını tek başına ve
+birkaçıyla birlikte silmeyi dener, giden posta sınırlarını sınırlayıcı
+kurulduktan sonra izler ve önceki bir sürümün posta ayarlarının tanınıp
+yenisine getirildiğini denetler.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>Ubuntu 26.04, iki işlemcili bir sunucu:</p>
+<ul>
+<li>Güncelleme ekranından beta.9&#39;dan bu sürümün bir derlemesine geçildi: posta, web
+sitesi ve DNS saniyede bir soruldu, her seferinde yanıt verdi; hesaplar, posta
+kutuları ve iletiler sonra da aynıydı. Son düzeltmeler ardından aynı yolla
+kuruldu.</li>
+<li>ClamAV imzalarını yenilerken dört web sitesi büyük dosyalar taratıyordu: deneme
+virüsü taşıyan 27 iletinin hepsi reddedildi, 27 temiz iletinin hepsi birer kez
+ulaştı. Posta en çok 77 saniye bekledi.</li>
+<li>ClamAV durdurulduğunda ya da kaldırıldığında posta saniyeler içinde, taranmadan
+ulaştı.</li>
+<li>Virüs tarayıcısını kullanmasına izin verilen program, panel dururken de yanıt
+aldı; izni olmayan reddedildi.</li>
+<li>Alt alan adı olan alan adı silinmedi ve sunucuda hiçbir şey değişmedi; alt alan
+adı silindikten sonra alan adı silinebildi. Sunucu yeniden başlatıldıktan sonra
+her şey geri geldi.</li>
+<li>Yalnız Ubuntu 26.04; bu sürüm Debian&#39;da denenmedi.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

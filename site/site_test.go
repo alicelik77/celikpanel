@@ -20,7 +20,7 @@ const portal = "../download-portal"
 
 func rendered(t *testing.T) (map[string][]byte, map[string]map[string]bool) {
 	t.Helper()
-	files, used, err := render(false)
+	files, used, err := render("..", false)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestCataloguesMatchAndAreUsed(t *testing.T) {
 	}
 	for _, page := range pages {
 		need := languages
-		if page.Key == "releases" || page.Key == "changelog" || page.Key == "problems" {
+		if slices.Contains([]string{"releases", "changelog", "problems", "licence"}, page.Key) || strings.HasPrefix(page.Key, notesPrefix) {
 			need = fullLanguages
 		}
 		if len(page.Paths) != len(need) {
@@ -391,7 +391,8 @@ func TestLinksResolve(t *testing.T) {
 		for _, ref := range references(page) {
 			raw := ref[1]
 			if strings.Contains(raw, "@@CP_") {
-				if !strings.HasPrefix(raw, "/releases/") && !strings.HasPrefix(raw, "@@CP_") && !strings.HasPrefix(raw, "https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-") {
+				if !strings.HasPrefix(raw, "/releases/") && !strings.HasPrefix(raw, "@@CP_") &&
+					raw != "release-notes-"+phVersion+".html" && raw != "surum-notlari-"+phVersion+".html" { // TestNotesOfTheNewestRelease
 					t.Errorf("%s: unexpected placeholder address %q", name, raw)
 				}
 				continue
@@ -415,12 +416,6 @@ func TestLinksResolve(t *testing.T) {
 			if target.Scheme == "https" {
 				if target.Host != "github.com" {
 					t.Errorf("%s: links an unexpected host %q", name, target.Host)
-				}
-				if target.Host == "github.com" && strings.HasPrefix(target.Path, "/alicelik77/celikpanel/blob/main/") {
-					file := strings.TrimPrefix(target.Path, "/alicelik77/celikpanel/blob/main/")
-					if _, err := os.Stat(filepath.Join("..", filepath.FromSlash(file))); err != nil {
-						t.Errorf("%s: links a repository file that does not exist: %s", name, file)
-					}
 				}
 				continue
 			}

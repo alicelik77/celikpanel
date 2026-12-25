@@ -1,0 +1,30 @@
+{{define "lead" -}}
+<div class="lead">
+<div class="wrap">
+<h1>{{t "licence.h1"}}</h1>
+<p class="def">{{t "licence.def"}}</p>
+</div>
+</div>
+{{- end}}
+
+{{define "main" -}}
+{{- $l := licence}}
+<section class="part" lang="en" aria-labelledby="h-0">
+<header><h2 id="h-0">{{$l.Name}}</h2><p>{{$l.Version}}</p></header>
+<div class="notes">
+{{- range $l.Opening}}
+<p>{{.}}</p>
+{{- end}}
+</div>
+</section>
+{{- range $i, $p := $l.Parts}}
+<section class="part" lang="en" aria-labelledby="h-{{$i}}-part">
+<header><h2 id="h-{{$i}}-part">{{$p.Title}}</h2></header>
+<div class="notes">
+{{- range $p.Text}}
+<p>{{.}}</p>
+{{- end}}
+</div>
+</section>
+{{- end}}
+{{- end}}

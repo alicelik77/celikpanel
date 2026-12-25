@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.7 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.7 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.7.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.7.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.7.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.7 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.7">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.7.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı:</strong> 2026-12-24 (UTC): sürüm commit&#39;i <code>32b965d9b</code>, GitHub ön sürümü 00:59:28Z, indirme sitesi yaklaşık 01:03Z (herkese açık denetim 27/27).</p>
+</blockquote>
+<p><strong>Postaların artık kendi yedekleri var.</strong> Her posta kutusu her gece sunucuda
+kendiliğinden kopyalanır ve silinen bir ileti ekrandan geri getirilir.
+İsterseniz şifrelenmiş bir kopya da günde bir kez başka bir yere gider.
+Ayrıca bir sitenin iletişim formu, sunucunun reddettiği ileti için artık
+&#34;gönderildi&#34; yanıtı almaz. Panelin veritabanı düzeni değişir (şema 86&#39;dan
+88&#39;e). <strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme ekranından
+günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta6-gibi-kurulur">
+<header><h2 id="beta6-gibi-kurulur">beta.6 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.6
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.6&#39;da
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="her-posta-kutusunun-gecelik-kopyası">Her posta kutusunun gecelik kopyası</h3>
+<ul>
+<li><strong>Açmanız gereken bir şey yok.</strong> Sunucu saatiyle 02.30 dolayından başlayarak
+bütün posta kutuları sırayla kopyalanır. Bu sırada posta gelmeye devam eder.</li>
+<li><strong>Son 14 gece saklanır.</strong> Yönetici, Sunucu menüsündeki &#34;Posta yedekleri&#34;
+sayfasında 3 ile 60 arasında bir sayı seçebilir.</li>
+<li><strong>Bir kopyada ne var:</strong> bütün klasörlerdeki bütün iletiler, süzgeçler, posta
+kutusunun ayarları ve web postası kuruluysa oradaki kişiler ile ayarlar.</li>
+<li><strong>&#34;Şimdi yedekle&#34;,</strong> alan adının Posta bölümündeki &#34;Posta yedekleri&#34;
+sekmesinde hemen bir kopya daha alır.</li>
+<li><strong>Kopyalar az yer kaplar.</strong> Kutuda duran bir ileti ikinci kez yer kaplamaz.
+Silinen bir iletinin yeri, onu tutan son kopya silinince boşalır.</li>
+<li><strong>Önce posta gelir.</strong> Diskte 2 GB&#39;tan az boş yer varsa kopya alınmaz ve en
+eski kopyalar silinir; her kutunun en yeni üç kopyası kalır.</li>
+<li><strong>Bir posta kutusu ya da alan adı silinince</strong> kopyaları da postası gibi 30
+gün saklanır.</li>
+</ul>
+<h3 id="posta-geri-getirmek">Posta geri getirmek</h3>
+<ul>
+<li><strong>&#34;Posta geri getir…&#34;</strong> bir günün kopyasını posta kutusuyla karşılaştırır ve
+eksik iletileri gönderen, konu ve tarihle listeler. İletileri, klasörleri ya
+da hepsini seçersiniz.</li>
+<li><strong>Yalnız eksik olan geri gelir,</strong> bulunduğu klasöre. Kutudaki hiçbir şey
+değiştirilmez, üzerine yazılmaz, silinmez; aynı düğmeye iki kez basmak
+hiçbir şeyi iki kez eklemez.</li>
+<li><strong>Debian 13 ya da Ubuntu 26.04 gerekir</strong> (Dovecot 2.4). Daha eski sistemlerde
+gecelik kopyalar yine alınır; yönetici iletileri kılavuzdaki komutlarla
+kopyadan çıkarır.</li>
+</ul>
+<h3 id="isterseniz-başka-bir-yerde-de-bir-kopya">İsterseniz başka bir yerde de bir kopya</h3>
+<ul>
+<li><strong>&#34;Posta yedekleri&#34;ndeki &#34;Uzak yer ekle…&#34;</strong> her posta kutusunun en yeni
+kopyasını günde bir kez S3 uyumlu bir depoya ya da SFTP sunucusuna gönderir.
+İlk seferden sonra yalnız yeni olan gider. Yönetici bunu bütün alan adları
+için birden açabilir.</li>
+<li><strong>Kopyalar sunucudan çıkmadan önce</strong> o yerin parola cümlesiyle şifrelenir.
+O olmadan onları hiç kimse açamaz; biz de açamayız. Ekran bunu ilk kopyadan
+önce söyler: parola cümlesini sunucunun dışında bir yere yazın.</li>
+<li><strong>Posta oradan da geri getirilebilir,</strong> aynı ekrandan.</li>
+<li><strong>İşi <code>restic</code> programı yapar.</strong> Sistemin kendi paketlerinden, biri uzak
+kopyayı açınca kurulur. Debian 13, Ubuntu 26.04 ya da sonrası gerekir.</li>
+<li><strong>Orada kaç günlük ve haftalık kopya kalacağını siz belirlersiniz.</strong> Eski bir
+kopya, ancak yenisi oraya ulaşıp kopyalar sağlam bulunduktan sonra silinir.
+Panel orada bu sunucunun göndermediği kopyalar bulursa hiçbir eski kopyayı
+silmez ve yöneticiye sorar.</li>
+<li><strong>Bir sorun olduğunda</strong> sayfa nedenini, kimin işlem yapacağını ve sonraki
+adımı söyler. İki gündür orada yeni kopyası olmayan bir kutu &#34;Şu anki
+sorunlar&#34;da da görünür.</li>
+</ul>
+<h3 id="iki-kopya-da-panel-olmadan-kullanılabilir">İki kopya da panel olmadan kullanılabilir</h3>
+<p>Gecelik kopyalar sıradan klasörlerdir; uzak yerdekiler de <code>restic</code> olan her
+bilgisayarda açılan sıradan <code>restic</code> depolarıdır. Komutlar kılavuzun
+&#34;Sunucuyu CelikPanel&#39;siz yönetmek&#34; bölümündedir. Yeni kopyalar yalnız panel
+çalışırken alınır ve gönderilir.</p>
+<h3 id="düzeltmeler">Düzeltmeler</h3>
+<ul>
+<li><strong>Bir iletişim formu, sunucunun reddettiği ileti için artık &#34;gönderildi&#34;
+yanıtı almaz.</strong> Böyle bir form PHP&#39;nin <code>mail()</code> işlevini kullanır. Posta
+sunucusu iletiyi reddettiğinde <code>mail()</code> yine de &#34;gönderildi&#34; diyor, ileti
+kayboluyordu. Artık &#34;gönderilmedi&#34; der ve form kendi hatasını gösterebilir.</li>
+<li><strong>Önceden &#34;gönderildi&#34; diyen bir form şimdi &#34;gönderilmedi&#34; diyebilir.</strong> İletileri
+o zaman da kayboluyordu. Bir sitenin posta göndermesi için bir posta
+kutusunun kullanıcı adı ve parolası gerekir (587 ya da 465 numaralı portta
+SMTP); örneğin WordPress&#39;te bunlar bir SMTP eklentisine yazılır. Sitelerin
+neyi gönderebileceği değişmez.</li>
+<li><strong>Önceki notlarımızdaki bir cümle yanlıştı.</strong> v0.1.0-alpha.125&#39;in notları bir
+sitede PHP <code>mail()</code> için &#34;artık false döner&#34; diyordu. Reddedilen bir ileti
+için bu doğru değildi: true dönüyordu. Bu sürümle birlikte doğrudur.</li>
+<li><strong>Posta sunucusunun sayfası,</strong> kendi sınırları içinde çalışan sitelerin
+reddedilen denemelerini de artık sayar.</li>
+<li><strong>SFTP sunucusuna gönderilen kopyalar orada daha güvende.</strong> Bir dosya, ancak
+sunucu onu diskine yazdığını bildirince gönderilmiş sayılır. Önceden orada
+elektrik kesilirse boş dosyalar kalabiliyordu. Bu, sitelerin yedekleri için de
+geçerlidir; SFTP sunucusunun bunu desteklemesi gerekir, OpenSSH destekler.</li>
+<li><strong>celikpanel.net&#39;teki sorun bildirme formu,</strong> yolda yarıda kesilen bir
+bildirimi artık tamamlanmış saymaz. Bu, panelin bir parçası değildir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>İlk gecelik kopyalar panel açıldıktan kısa süre sonra,</strong> kutular sırayla
+kopyalanarak alınır. Sonrakiler gece alınır.</li>
+<li><strong>Biri uzak kopyayı açana kadar başka bir yere hiçbir şey gönderilmez ve
+<code>restic</code> kurulmaz.</strong> Bir sitenin yedekleri zaten uzak bir yere gidiyorsa
+&#34;Posta yedekleri&#34;, postaların da oraya gidip gitmeyeceğini bir kez sorar.</li>
+<li><strong>Var olan PHP siteleri <code>mail()</code> düzeltmesini panelden alır;</strong> panel
+açıldıktan on dakika sonra başlar, bir düğmeye basmanız gerekmez. PHP bunun
+için ayarlarını yeniden okur. Sunucunun ortak PHP hizmetini kullanan bir
+sitede o anda süren bir istek yarıda kesilebilir.</li>
+<li><strong>Kendi düzenlediğiniz ayarlar korunur:</strong> düzenlediğiniz bir PHP havuz dosyası
+ve PHP ayarlarına kendi yazdığınız <code>sendmail_path</code>.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Bir sitenin kendi yedekleri olduğu gibi kalır.</strong> Posta yine onların içinde
+değildir; kendi kopyaları vardır.</li>
+<li><strong>Var olan veriler kalır.</strong> Güncelleme panelin veritabanına tablolar ekler,
+var olan hiçbir satırı değiştirmez. Kullanıcı adları, lisanslar ve haklar
+olduğu gibi kalır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta6ya-dönüş">
+<header><h2 id="beta6ya-dönüş">beta.6&#39;ya dönüş</h2></header>
+<div class="notes">
+<p><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.6&#39;ya ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a>,
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a> ve
+<a href="surum-notlari-v0.1.0-beta.6.html#bilinen-sınırlar">beta.6</a> notlarında
+listelenir. Posta kutularının yedeği olmadığı yolunda yazdıkları artık
+geçerli değildir.</li>
+<li><strong>Gecelik kopyalar postalarla aynı diskte durur.</strong> Disk kaybolursa ikisi de
+kaybolur. Buna karşı yalnız başka bir yerdeki kopya yardım eder.</li>
+<li><strong>İki kopya arasında gelip silinen bir ileti</strong> hiçbir kopyada bulunmaz.</li>
+<li><strong>Panel yalnız iletileri geri getirir.</strong> Süzgeçler, ayarlar ve web postasının
+kişileri kopyalardadır, ama panel onları geri koymaz.</li>
+<li><strong>Panel, uzak yerdeki postayı henüz yeni bir sunucuya getiremez.</strong> Kılavuz
+bunun yolunu komutlarla gösterir.</li>
+<li><strong>Gönderme yarıda kesilirse</strong> yaklaşık son on dakikada gönderilenler,
+göndermenin ilk dakikalarında kesilirse o ana kadarkilerin hepsi yeniden
+gönderilir.</li>
+<li><strong>Gönderme sürerken uzak yere ulaşılamaz olursa</strong> sayfa, nedenini yazmadan
+önce yaklaşık yarım saat &#34;Gönderiliyor&#34; diyebilir. Posta bundan etkilenmez;
+gönderme kendiliğinden yeniden denenir.</li>
+<li><strong>Uzak yerde elektrik kesilirse</strong> orada <code>restic</code> programının bir kilidi
+kalabilir. Yeni kopyalar gitmeyi sürdürür, ama kılavuzdaki <code>restic unlock</code>
+komutuyla kilidi kaldırana kadar eskiler silinmez. Sayfa kopyaların kilitli
+olduğunu söyler.</li>
+<li><strong>Sunucunun saati bir ara ileri gitmişse</strong> uzak yerdeki eski kopyalar, o tarih
+geçene ya da siz yeni bir depo başlatana kadar silinmez. Sayfa bunu söyler.</li>
+<li><strong>Uzak bir yerin parola cümlesi</strong> panelde değiştirilemez.</li>
+<li><strong>Komut satırındaki PHP,</strong> örneğin bir sitenin zamanlanmış görevlerinde,
+reddedilen bir ileti için hâlâ &#34;gönderildi&#34; der.</li>
+<li><strong>Düzenlediğiniz bir PHP havuz dosyası,</strong> CelikPanel&#39;in sürümünü alana kadar
+eski yanıtı verir.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Posta yedekleri gerçek programlarla, panelin ekranları olmadan, Debian 13 ve
+Ubuntu 26.04 deneme sistemlerinde denendi: silinen iletiler klasörü, tarihi ve
+işaretleriyle birer kez geri geldi; gecelik kopyalardan Debian 13&#39;te, bir SFTP
+sunucusundan ikisinde de. Yarıda öldürülen bir gönderme kopyaları kullanılır
+durumda bıraktı. S3 yalnız bir benzeriyle denendi, gerçek bir sağlayıcıyla
+denenmedi; uzak kopya da en çok yaklaşık 150 MB&#39;lık posta kutularıyla denendi.
+PHP&#39;nin yanıtı Ubuntu 26.04&#39;te PHP 8.5 ve Postfix ile denendi: reddedilen ileti
+&#34;gönderilmedi&#34; yanıtını aldı, kabul edilen ileti bir kez ulaştı.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<ul>
+<li>Ubuntu 26.04&#39;te bir sunucu, kendi güncelleme ekranından beta.6&#39;dan bu sürüme
+güncellendi. Posta, siteler, DNS ve web postası bu sırada hep yanıt verdi;
+dört kutudaki 1.204 ileti sonrasında baytı baytına aynıydı.</li>
+<li>Silinen iletiler bir gecelik kopyadan ve bir SFTP sunucusundan geri getirildi;
+her biri bir kez, kendi klasörüne, işaretleri ve tarihiyle geldi.</li>
+<li>Postalar SFTP sunucusuna gönderilirken o sunucu kapatıldı, elektriği kesildi
+ve panel yeniden başlatıldı. Gönderme her seferinde kendiliğinden sürdü;
+ardından en yeni kopya oradan eksiksiz geri yüklenebildi.</li>
+<li>Panel durdurulmuşken posta gelmeyi sürdürdü; kılavuzdaki komutlar bir gecelik
+kopyadaki ve SFTP sunucusundaki bütün iletileri geri getirdi.</li>
+<li>PHP <code>mail()</code>, reddedilen iletiler için &#34;gönderildi&#34; yerine &#34;gönderilmedi&#34;
+demeye, panel açıldıktan on dakika sonra kendiliğinden başladı.</li>
+<li>Sunucunun tamamı yeniden başlatıldıktan sonra bütün hizmetler kendiliğinden
+geri geldi ve sıradaki gece planlandı.</li>
+<li>Bunlar, sürüm tamamlanırken hazırlanan derlemelerde denendi; güncelleme,
+elektrik kesintisi ve yeniden başlatma son derlemede de denendi.</li>
+<li>Bu sürümle denenmeyenler: Debian 13&#39;te güncelleme, gerçek bir S3 sağlayıcısı
+ve birkaç gigabaytlık bir uzak kopya.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

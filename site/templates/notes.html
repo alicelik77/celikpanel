@@ -1,0 +1,25 @@
+{{define "lead" -}}
+<div class="lead">
+<div class="wrap">
+<h1>{{.Version}} {{t "notes.h1"}}</h1>
+<div class="actions">
+<a class="btn plain" href="{{link "changelog" .Version}}">{{t "footer.changelog"}}</a>
+<a class="btn plain" href="{{link "problems"}}">{{t "footer.problems"}}</a>
+</div>
+<div class="notes">
+{{notes.Intro}}
+</div>
+</div>
+</div>
+{{- end}}
+
+{{define "main" -}}
+{{- range $p := notes.Parts}}
+<section class="part" aria-labelledby="{{$p.ID}}">
+<header><h2 id="{{$p.ID}}">{{$p.Title}}</h2></header>
+<div class="notes">
+{{$p.Body}}
+</div>
+</section>
+{{- end}}
+{{- end}}

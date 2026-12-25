@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.8 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.8 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.8.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.8.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.8.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.8.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.8 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.8">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><a href="../surum-notlari-v0.1.0-beta.8.html">Türkçe</a></p>
+<blockquote>
+<p><strong>Published</strong> on 2026-12-24 (UTC): release commit <code>d7502e189</code>, GitHub pre-release at 07:28:42Z, download portal at about 07:38Z (public check 27/27).</p>
+</blockquote>
+<p><strong>Mail health checks every address your server sends from,</strong> IPv4 and IPv6
+each by itself, and the panel adds a missing IPv6 record of the mail server.
+Six ready plans for customers and resellers are there from the start. And the
+copy of your mail in another place recovers better when that place loses its
+connection or its power. The panel&#39;s database layout changes (schema 88 to
+89). <strong>Only the owner updates installed panels, from the panel&#39;s own update
+screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta7">
+<header><h2 id="installed-like-beta7">Installed like beta.7</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.7.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.7.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="mail-health-for-every-address">Mail health for every address</h3>
+<ul>
+<li><strong>A server can send mail over IPv4 and over IPv6.</strong> Until now only the IPv4
+address was checked, so a server could look healthy while Gmail refused the
+mail it sent over IPv6.</li>
+<li><strong>Each address now has its own answer</strong> under &#34;Deliverability health&#34; on a
+domain&#39;s mail page: what is there now, what it must be, who changes it, and
+the values with copy buttons. A server without a public IPv6 address hears
+nothing about IPv6.</li>
+<li><strong>The reverse name of an address</strong> can be changed only by the company you
+rent the server from. The page says when another record has to come first,
+because some of these companies accept the name only then.</li>
+<li><strong>A missing IPv6 record (AAAA) of the mail server</strong> is added by the panel
+itself, once, where the first setup prepared the DNS zone on this server.
+Where the zone is on this server but the panel did not add it, the
+administrator presses &#34;Add the AAAA record&#34;. Where the DNS is elsewhere, the
+page gives the record to copy.</li>
+<li><strong>The panel never changes or removes a record that is there,</strong> and does not
+put back one you removed.</li>
+<li><strong>A new server gets the IPv6 record in its first setup.</strong> The setup&#39;s last
+page lists the reverse names you still have to set at your provider.</li>
+<li><strong>An SPF record that leaves out the IPv6 address</strong> is named too, with the
+new value.</li>
+</ul>
+<h3 id="the-mail-records-buttons-change-only-their-own-record">The mail records&#39; buttons change only their own record</h3>
+<ul>
+<li><strong>&#34;Add to DNS&#34; for SPF could replace other TXT records.</strong> Until beta.7 this
+button on a domain&#39;s mail page overwrote every TXT record at the domain&#39;s
+own name, a website or mail provider&#39;s verification record too. <strong>If you
+ever pressed it, look in the domain&#39;s DNS records whether a verification
+record is missing,</strong> and add it again; its value is on the page of the
+service that asked for it.</li>
+<li><strong>Now the buttons change only the record they are for.</strong> An SPF record of
+yours is completed: what it allows and how it ends stay, and only this
+server&#39;s missing addresses are added. A new DMARC policy keeps the rest of
+the record, for example your report address. A different DKIM record of
+yours stays.</li>
+<li><strong>The card shows the present and the new value</strong> before you press. It no
+longer calls an SPF record missing or wrong when it already covers this
+server.</li>
+<li><strong>Where the panel cannot do it safely,</strong> for example with two SPF records at
+one name, it changes nothing and says why, who acts, and what this server
+needs.</li>
+</ul>
+<h3 id="ready-plans">Ready plans</h3>
+<ul>
+<li><strong>Six plans come with the panel:</strong> Starter, Standard and Pro for customers,
+and Reseller Starter, Reseller Standard and Reseller Pro for resellers.</li>
+<li><strong>Their numbers:</strong></li>
+</ul>
+<div class="table" tabindex="0">
+<table>
+<thead>
+<tr><th scope="col">Plan</th><th scope="col">Customers</th><th scope="col">Domains</th><th scope="col">Databases</th><th scope="col">Mailboxes</th><th scope="col">Disk</th></tr>
+</thead>
+<tbody>
+<tr><td>Starter</td><td>-</td><td>1</td><td>2</td><td>10</td><td>5 GB</td></tr>
+<tr><td>Standard</td><td>-</td><td>5</td><td>10</td><td>50</td><td>20 GB</td></tr>
+<tr><td>Pro</td><td>-</td><td>20</td><td>40</td><td>200</td><td>50 GB</td></tr>
+<tr><td>Reseller Starter</td><td>10</td><td>20</td><td>40</td><td>100</td><td>50 GB</td></tr>
+<tr><td>Reseller Standard</td><td>25</td><td>50</td><td>100</td><td>250</td><td>100 GB</td></tr>
+<tr><td>Reseller Pro</td><td>50</td><td>100</td><td>200</td><td>500</td><td>200 GB</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>Monthly traffic has no limit in them.</strong> Outgoing mail is limited to 100
+recipients an hour for a mailbox, 200 for a domain and 500 for a hosting
+account.</li>
+<li><strong>They are plans like any other:</strong> you edit, rename or delete them. A deleted
+one does not come back.</li>
+<li><strong>What they leave out:</strong> SSH, VPN, proxy sites, Python applications, the
+account&#39;s own programs, and the AI and automation applications. They give
+everything else that is offered on the server, also what you install later.</li>
+<li><strong>After your first &#34;Save&#34;</strong> such a plan gives exactly what is ticked on the
+form, like every other plan. What you install later is then no longer added
+by itself.</li>
+<li><strong>The plan form is clearer:</strong> an empty limit says in full what it means, for
+example &#34;no limit&#34; or &#34;Empty: up to 512 MB&#34;, and a new reseller plan starts
+with the numbers of Reseller Standard.</li>
+</ul>
+<h3 id="corrections-to-the-copy-of-mail-in-another-place">Corrections to the copy of mail in another place</h3>
+<ul>
+<li><strong>After a broken connection</strong> the copies there are checked before a mailbox
+counts as up to date again, and a newest copy that was lost there is sent
+once more.</li>
+<li><strong>When the other place stops answering,</strong> the page says so within about a
+minute, and since when. Sending goes on by itself when it answers again.</li>
+<li><strong>When the settings file of a mailbox&#39;s store there is empty,</strong> as a power
+cut there can leave it, nobody can open those copies. &#34;Delete there and
+start again…&#34; now deletes that one store, after you confirm it, and the
+mailbox is sent again.</li>
+<li><strong>A lock this server left there</strong> and that came back with a power cut goes
+away by itself.</li>
+<li><strong>When only the clearing of older copies fails,</strong> the page says that the
+newest copy was sent and names the clearing by itself.</li>
+<li><strong>The check after a broken connection</strong> opens a new one. Until now it could go
+over the broken one, fail, and wait ten minutes although the place was back.</li>
+<li><strong>&#34;Send now&#34;</strong> also sends a newer night&#39;s copy right after the last send.</li>
+</ul>
+<h3 id="more-corrections">More corrections</h3>
+<ul>
+<li><strong>The result of bringing mail back</strong> is still on the page after you reload
+it.</li>
+<li><strong>The mail backup page left open while the panel restarts,</strong> for example
+during an update, reads again by itself.</li>
+<li><strong>&#34;Download snapshot&#34; of the system databases</strong> works again: the panel&#39;s own
+sign-in check refused the file, and a server with a small <code>/tmp</code> refused to
+make the snapshot of a small database.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It may add one DNS record.</strong> About three minutes after the panel starts, it
+adds the mail server&#39;s missing AAAA record, once, only when all of this
+holds: the first setup prepared that zone on this server, the name has
+exactly this server&#39;s IPv4 address and no other address, mail leaves over the
+server&#39;s own public IPv6 address, and the mail services listen on IPv6.
+&#34;Deliverability health&#34; then says that CelikPanel added it.</li>
+<li><strong>It adds the six ready plans and puts nobody on one.</strong> Existing plans,
+accounts and rights stay as they are.</li>
+<li><strong>A mailbox whose last send to another place broke off</strong> has its copies there
+checked once.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>Your own DNS records stay.</strong> Apart from the one record above, the update
+writes no DNS record.</li>
+<li><strong>Existing data stays.</strong> The update adds one column and the ready plans to
+the panel&#39;s database and changes no existing plan or account.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta7">
+<header><h2 id="going-back-to-beta7">Going back to beta.7</h2></header>
+<div class="notes">
+<p><strong>A completed update is not taken back.</strong> The panel offers no way back, and the
+release&#39;s <code>rollback.sh</code> refuses a completed update before it stops anything. A
+server returns to beta.7 only by restoring a snapshot or backup of the whole
+server taken before the update.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of the earlier betas remain;</strong> they are listed in the
+notes of <a href="release-notes-v0.1.0-beta.1.html#known-limits">beta.1</a>,
+<a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3</a>,
+<a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4</a>,
+<a href="release-notes-v0.1.0-beta.5.html#known-limits">beta.5</a>,
+<a href="release-notes-v0.1.0-beta.6.html#known-limits">beta.6</a> and
+<a href="release-notes-v0.1.0-beta.7.html#known-limits">beta.7</a>. Two of beta.7&#39;s no
+longer hold as written there: a place that goes away during a send is named
+within about a minute, not half an hour, and a lock this server left there
+goes away by itself, except in the case below.</li>
+<li><strong>Mail health does not check that a firewall lets mail through</strong> over IPv6,
+and does not take into account mail you send through another company&#39;s mail
+server.</li>
+<li><strong>When the check of an IPv6 address gets no answer,</strong> the short health line
+above a domain can still say that its mail is complete; &#34;Deliverability
+health&#34; says that the address could not be looked up.</li>
+<li><strong>An SPF record that cannot be worked out</strong> (a part that depends on the sender
+or the recipient, or a DNS question without an answer) is left as it is and
+is not called wrong.</li>
+<li><strong>With a second DNS server,</strong> that server&#39;s own names still get only their
+IPv4 record.</li>
+<li><strong>A ready plan you changed without renaming it</strong> loses the mark &#34;Ready&#34; but
+keeps its name, so it can look the same as a plan of yours with that name.</li>
+<li><strong>Changing only a ready plan&#39;s outgoing mail limits</strong> on the mail server&#39;s
+page is not a save of the plan: it stays marked &#34;Ready&#34;.</li>
+<li><strong>A lock that came back at the other place</strong> goes away by itself only when
+this server had removed it in the last 24 hours, with this version.
+Otherwise it stays until you remove it with the guide&#39;s <code>restic unlock</code>.</li>
+<li><strong>A store with an empty settings file that another entry or another server
+also uses</strong> is not deleted from the page; &#34;Start a new store…&#34; goes on
+without it.</li>
+<li><strong>While mail is fetched from the other place or a store there is deleted,</strong>
+the page does not say that the place has stopped answering.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>The checks of the addresses, the added record, the ready plans and the plan
+form were tried with automated tests, and their pages were looked at in a real
+browser with sample data. The corrections of the remote copy were also tried
+with the real <code>restic</code>: an empty settings file, a wrong passphrase, a lost copy
+and a lock that came back were told apart and handled as written above. The
+storage there was a stand-in, not a real provider. The mail records&#39; buttons
+were tried with automated tests, and their cards were looked at in a real
+browser with sample data; they were not pressed on a real server.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<ul>
+<li>On Ubuntu 26.04 a server was updated from beta.7 to this version from its
+own update screen. Mail, websites, webmail and DNS kept answering, and
+plans, accounts and mailboxes were the same afterwards.</li>
+<li>A customer put on a ready plan before PHP was installed could use PHP as
+soon as it was added. An edited plan stayed edited and a deleted one stayed
+deleted after a restart of the panel.</li>
+<li>The mail server&#39;s missing IPv6 record was added once, about three minutes
+after the start. Removed by hand, it did not come back after a restart of
+the panel.</li>
+<li>The other place lost its power in the middle of a send. The page said so
+within a minute, sending went on by itself, and the newest copy could then
+be restored completely from there.</li>
+<li>After a restart of the whole server all services came back by themselves and
+the next night was planned.</li>
+<li>These were tried before the corrections of the mail records&#39; buttons, of the
+check after a broken connection and of the mail backup page left open; those
+three were not tried on a real system.</li>
+<li>Not tried with this version: Debian 13 and a real S3 provider.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

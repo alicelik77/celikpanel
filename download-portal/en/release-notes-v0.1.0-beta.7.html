@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.7 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.7 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.7.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.7.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.7.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.7.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.7 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.7">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><a href="../surum-notlari-v0.1.0-beta.7.html">Türkçe</a></p>
+<blockquote>
+<p><strong>Published</strong> on 2026-12-24 (UTC): release commit <code>32b965d9b</code>, GitHub pre-release at 00:59:28Z, download portal at about 01:03Z (public check 27/27).</p>
+</blockquote>
+<p><strong>Mail has backups of its own.</strong> Every mailbox is copied once a night on the
+server, by itself, and a deleted message can be brought back on the screen.
+If you turn it on, an encrypted copy also goes to another place once a day.
+And a website&#39;s contact form no longer hears &#34;sent&#34; for a message the server
+refused. The panel&#39;s database layout changes (schema 86 to 88). <strong>Only the
+owner updates installed panels, from the panel&#39;s own update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta6">
+<header><h2 id="installed-like-beta6">Installed like beta.6</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.6.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.6.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="a-copy-of-every-mailbox-each-night">A copy of every mailbox each night</h3>
+<ul>
+<li><strong>There is nothing to turn on.</strong> From about 02:30 by the server&#39;s clock,
+every mailbox is copied, one after the other. Mail keeps arriving meanwhile.</li>
+<li><strong>The last 14 nights are kept.</strong> The administrator can choose from 3 to 60
+on &#34;Mail backups&#34; in the Server menu.</li>
+<li><strong>What is in a copy:</strong> every message in every folder, the filters, the
+mailbox&#39;s settings, and webmail&#39;s contacts and settings where webmail is
+installed.</li>
+<li><strong>&#34;Back up now&#34;</strong> on a domain&#39;s Mail section, &#34;Mail backups&#34;, makes one more
+copy at once.</li>
+<li><strong>The copies take little room.</strong> A message still in the mailbox takes no
+room twice. The room of a deleted message is freed only when the last copy
+that has it is gone.</li>
+<li><strong>Mail comes first.</strong> With less than 2 GB free on the disk no copy is made,
+and the oldest ones are deleted; the newest three of each mailbox stay.</li>
+<li><strong>After a mailbox or a domain is deleted,</strong> its copies are kept for 30 days,
+like its mail.</li>
+</ul>
+<h3 id="bringing-mail-back">Bringing mail back</h3>
+<ul>
+<li><strong>&#34;Bring mail back…&#34;</strong> compares a day&#39;s copy with the mailbox and lists what
+is missing, with sender, subject and date. You choose messages, folders or
+everything.</li>
+<li><strong>Only what is missing comes back,</strong> into the folder it was in. Nothing in
+the mailbox is changed, replaced or deleted, and the same press twice adds
+nothing twice.</li>
+<li><strong>It needs Debian 13 or Ubuntu 26.04</strong> (Dovecot 2.4). On older systems the
+nightly copies are made all the same, and the administrator takes messages
+out of them with the guide&#39;s commands.</li>
+</ul>
+<h3 id="a-copy-in-another-place-if-you-want-one">A copy in another place, if you want one</h3>
+<ul>
+<li><strong>&#34;Add a remote place…&#34;</strong> on &#34;Mail backups&#34; sends the newest copy of each
+mailbox once a day to S3-compatible storage or an SFTP server. After the
+first time only what is new is sent. The administrator can turn it on for
+every domain at once.</li>
+<li><strong>The copies are encrypted before they leave the server,</strong> with the
+passphrase of that place. Without it nobody can open them, and neither can
+we. The screen says so before the first copy: write the passphrase down
+outside the server.</li>
+<li><strong>Mail can be brought back from there too,</strong> on the same screen.</li>
+<li><strong>The program <code>restic</code> does the work.</strong> It comes from the system&#39;s own
+packages and is installed when somebody turns the remote copy on. It needs
+Debian 13, Ubuntu 26.04 or later.</li>
+<li><strong>You set how many daily and weekly copies stay there.</strong> An older copy is
+deleted only after a newer one has arrived and the copies were found sound.
+If the panel finds copies there that this server did not send, it deletes no
+older copy and asks the administrator.</li>
+<li><strong>When something is wrong,</strong> the page says why, who acts and what comes next.
+A mailbox without a new copy there for two days is also under &#34;Problems
+now&#34;.</li>
+</ul>
+<h3 id="both-kinds-of-copies-can-be-used-without-the-panel">Both kinds of copies can be used without the panel</h3>
+<p>The nightly copies are ordinary folders, and the remote ones are ordinary
+<code>restic</code> stores that open on any computer with <code>restic</code>. The guide has the
+commands, in &#34;Running the server without CelikPanel&#34;. New copies are made and
+sent only while the panel runs.</p>
+<h3 id="corrections">Corrections</h3>
+<ul>
+<li><strong>A contact form no longer hears &#34;sent&#34; for a message the server refused.</strong>
+Such a form uses PHP&#39;s <code>mail()</code>. When the mail server refused the message,
+<code>mail()</code> still answered &#34;sent&#34;, and the message was lost. Now it answers
+&#34;not sent&#34;, and the form can show its error.</li>
+<li><strong>A form may now say &#34;not sent&#34; where it said &#34;sent&#34; before.</strong> Its messages
+were lost then too. To send mail, a site needs a mailbox&#39;s user name and
+password (SMTP on port 587 or 465); in WordPress, for example, an SMTP
+plugin takes them. What sites may send does not change.</li>
+<li><strong>A sentence in our earlier notes was wrong.</strong> The notes of v0.1.0-alpha.125
+said that PHP <code>mail()</code> &#34;now returns false&#34; for a site. For a refused message
+that was not true: it returned true. It is true from this version on.</li>
+<li><strong>The mail server&#39;s page now also counts the refused attempts</strong> of sites
+that run inside their own limits.</li>
+<li><strong>Copies sent to an SFTP server are safer there.</strong> The server is now asked to
+write each file to its disk before the file counts as sent. Before, a power
+cut there could leave empty files. This also holds for site backups; the SFTP
+server must support it, as OpenSSH does.</li>
+<li><strong>On celikpanel.net,</strong> the form that reports a problem no longer takes a
+report that broke off on the way as a whole one. This is not part of the
+panel.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The first nightly copies are made soon after the panel starts,</strong> one
+mailbox after the other. Later ones are made at night.</li>
+<li><strong>Nothing is sent to another place, and <code>restic</code> is not installed,</strong> until
+somebody turns the remote copy on. If a site&#39;s backups already go to a remote
+place, &#34;Mail backups&#34; asks once whether mail should go there too.</li>
+<li><strong>Existing PHP sites get the correction of <code>mail()</code> from the panel,</strong>
+starting ten minutes after it starts; you press nothing. PHP rereads its
+settings for it. On a site that uses the server&#39;s shared PHP service, a
+request running at that moment can be cut off.</li>
+<li><strong>Settings you arranged yourself are kept:</strong> a PHP pool file you edited, and
+a <code>sendmail_path</code> of your own in PHP&#39;s settings.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>A site&#39;s own backups stay as they are.</strong> Mail is still not in them; it has
+its own copies.</li>
+<li><strong>Existing data stays.</strong> The update adds tables to the panel&#39;s database and
+changes no existing row. User names, licences and rights stay as they are.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta6">
+<header><h2 id="going-back-to-beta6">Going back to beta.6</h2></header>
+<div class="notes">
+<p><strong>A completed update is not taken back.</strong> The panel offers no way back, and the
+release&#39;s <code>rollback.sh</code> refuses a completed update before it stops anything. A
+server returns to beta.6 only by restoring a snapshot or backup of the whole
+server taken before the update.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of the earlier betas remain;</strong> they are listed in the
+notes of <a href="release-notes-v0.1.0-beta.1.html#known-limits">beta.1</a>,
+<a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3</a>,
+<a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4</a>,
+<a href="release-notes-v0.1.0-beta.5.html#known-limits">beta.5</a> and
+<a href="release-notes-v0.1.0-beta.6.html#known-limits">beta.6</a>. What they say about
+mailboxes without a backup no longer holds.</li>
+<li><strong>The nightly copies are on the same disk as the mail.</strong> When the disk is
+lost, both are lost. Only a copy in another place helps against that.</li>
+<li><strong>A message that arrived and was deleted between two copies is in none of
+them.</strong></li>
+<li><strong>The panel brings back messages only.</strong> Filters, settings and webmail&#39;s
+contacts are in the copies but are not put back by the panel.</li>
+<li><strong>The panel cannot yet bring mail from another place into a new server.</strong> The
+guide shows the way with commands.</li>
+<li><strong>When sending is interrupted,</strong> what was sent in about the last ten minutes is
+sent again; early in a send, all of it is.</li>
+<li><strong>When the other place goes away in the middle of sending,</strong> the page may go
+on saying &#34;Sending&#34; for about half an hour before it gives the reason. Mail
+is not affected, and it is tried again by itself.</li>
+<li><strong>After a power cut at the other place</strong> a lock of <code>restic</code> may remain there.
+New copies still go there, but old ones are not deleted until you remove the
+lock with the guide&#39;s <code>restic unlock</code>. The page says that the copies are
+locked.</li>
+<li><strong>When the server&#39;s clock was ahead,</strong> older copies at the other place are not
+deleted until that date has passed or you start a new store. The page says so.</li>
+<li><strong>The passphrase of a remote place cannot be changed</strong> in the panel.</li>
+<li><strong>PHP on the command line,</strong> as in a site&#39;s scheduled tasks, still answers
+&#34;sent&#34; for a refused message.</li>
+<li><strong>A PHP pool file you edited keeps the old answer</strong> until you take
+CelikPanel&#39;s version of it.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>The mail backup was tried with the real programs, on Debian 13 and Ubuntu 26.04
+test systems without the panel&#39;s screens: deleted messages came back once, with
+folder, date and marks, from the nightly copies (Debian 13) and from an SFTP
+server (both). Sending that was killed in the middle left the copies usable.
+S3 was tried only with a stand-in, not with a real provider, and the remote
+copy only with mailboxes of up to about 150 MB. PHP&#39;s answer was tried with
+PHP 8.5 and Postfix on Ubuntu 26.04: a refused message gave &#34;not sent&#34;, and an
+accepted one arrived once.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<ul>
+<li>On Ubuntu 26.04 a server was updated from beta.6 to this version from its own
+update screen. Mail, websites, DNS and webmail answered throughout, and 1,204
+messages in four mailboxes were the same afterwards, byte for byte.</li>
+<li>Deleted messages were brought back from a nightly copy and from an SFTP
+server, each one once, in its folder and with its marks and date.</li>
+<li>While mail was being sent to the SFTP server, that server was switched off,
+its power was cut, and the panel was restarted. Sending went on by itself each
+time, and the newest copy could then be restored completely from there.</li>
+<li>With the panel stopped, mail went on arriving, and the commands of the guide
+brought back every message from a nightly copy and from the SFTP server.</li>
+<li>PHP <code>mail()</code> changed from &#34;sent&#34; to &#34;not sent&#34; for refused messages by itself,
+ten minutes after the panel&#39;s start.</li>
+<li>After a restart of the whole server all services came back by themselves and
+the next night was planned.</li>
+<li>These were tried on builds made while the version was being finished; the
+update, the power cut and the restart on the last one.</li>
+<li>Not tried with this version: the update on Debian 13, a real S3 provider, and
+a remote copy of several gigabytes.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

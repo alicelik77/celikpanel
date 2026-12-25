@@ -408,9 +408,12 @@ class DownloadPortalPromotionTests(unittest.TestCase):
     OWN_ADDED = ("technical-details.html", "tr/teknik-bilgiler.html", "pricing.html", "assets/pages.css",
                  "assets/boot.js", "assets/shots/overview-tr-light.webp", "assets/shots/overview-en-light-2x.webp",
                  "assets/shots/apps-tr-light-phone.webp",
-                 "teknik-bilgiler.html", "en/problems.html", "de/index.html", "cn/pricing.html", "ar/systems.html")
+                 "teknik-bilgiler.html", "en/problems.html", "de/index.html", "cn/pricing.html", "ar/systems.html",
+                 "en/licence.html", "en/release-notes-v0.1.0-beta.10.html", "surum-notlari-v0.1.0-rc.1.html")
     OWN_REMOVED = ("changelog.html", "assets/home.css", "assets/public.js", "assets/shots/domains-en-dark-2x.webp")
-    PROTECTED_ADDED = ("extra.sh", "extra.html", "tr/extra.html", "en/extra.html", "en/get.sh", "assets/extra.css", "assets/extra.js",
+    PROTECTED_ADDED = ("en/release-notes-v0.1.0-alpha.170.html", "en/release-notes-v0.1.0-beta.01.html",
+                       "tr/surum-notlari-v0.1.0-beta.1.html", "release-notes-v0.1.0-beta.1.html",
+                       "surum-notlari-v0.1.0-beta.1.html.php", "extra.sh", "extra.html", "tr/extra.html", "en/extra.html", "en/get.sh", "assets/extra.css", "assets/extra.js",
                        "assets/extra.webp", "assets/shots/overview.webp", "assets/shots/overview-de-light.webp",
                        "assets/shots/overview-en-light.webp.php", "assets/shots/Overview-en-light.webp",
                        "assets/shots/overview-en-light-3x.webp", "assets/fonts/other.woff2", "account/extra.php",
@@ -522,7 +525,9 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         listed = {line.split()[1] for line in
                   (DEPLOY.parent / "download-portal" / "site.sha256").read_text("utf-8").splitlines()}
         promoter = self.load_module()
-        self.assertEqual(listed, set(promoter.SITE_OWN_FILES))
+        notes = {name for name in listed if promoter.SITE_NOTES_PAGES.fullmatch(name)}
+        self.assertIn("en/release-notes-v0.1.0-beta.1.html", notes)
+        self.assertEqual(listed - notes, set(promoter.SITE_OWN_FILES))
         for screen in (DEPLOY.parent / "download-portal" / "assets" / "shots").iterdir():
             self.assertRegex(f"assets/shots/{screen.name}", promoter.SITE_CONTENT_SCREENS)
 

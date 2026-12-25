@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.3 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.3 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.3.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.3.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.3.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.3.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.3 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.3">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><a href="../surum-notlari-v0.1.0-beta.3.html">Türkçe</a></p>
+<blockquote>
+<p><strong>Published</strong> on 2026-12-20 (UTC): release commit <code>425b5fbec</code>, GitHub pre-release at 00:44:36Z, download portal at about 00:51Z (public check 27/27).</p>
+</blockquote>
+<p><strong>The first setup asks which mail server to use, and a site no longer sees a second web or mail server&#39;s folders.</strong>
+On a server where Exim is installed, the first setup now asks which mail
+server the server should use. A domain can be added as a forwarding, a
+larger message size no longer stops mail delivery, an account&#39;s user name
+can be changed, and Components lists only what can be installed on this
+server. The panel&#39;s database layout changes (schema 82 to 83). It carries
+CelikDBManager v0.1.0-beta.4. <strong>Only the owner updates installed panels,
+from the panel&#39;s own update screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta2">
+<header><h2 id="installed-like-beta2">Installed like beta.2</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.2.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.2.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="the-mail-server-in-the-first-setup">The mail server in the first setup</h3>
+<ul>
+<li><strong>On a server where Exim is installed,</strong> whether it came with the system
+or was installed with <code>apt-get install exim4</code> (Debian 13 and Ubuntu
+26.04), the first setup no longer leaves Email closed without a way
+forward. It asks which mail server this server should use, and recommends
+Postfix.</li>
+<li><strong>&#34;Remove Exim…&#34; opens the panel&#39;s own confirmation first.</strong> It lists
+every package the removal deletes, as the package manager itself lists
+them: Exim&#39;s own packages (<code>exim4</code> among them), bsd-mailx (it gives the
+terminal its <code>mail</code> command and needs a mail server), and the packages that
+were installed only for them and that nothing else uses. It says that the
+files you added under <code>/etc/exim4</code> are first copied to a folder under
+<code>/var/backups/celikpanel/kept</code> that only root can read, and that the system
+account Debian-exim stays.</li>
+<li><strong>Nothing is removed without your confirmation, and a removal never
+installs anything.</strong> If the package manager would take a package the
+window did not list, or the list changed after the window showed it, the
+removal stops with nothing changed and says what to do.</li>
+<li><strong>When another installed program needs a mail server</strong> (logwatch, for
+example), removing Exim would make the package manager install another
+mail server in its place. CelikPanel then refuses with nothing changed,
+names that program and what would be installed, and gives the command
+that removes the program. If you do not need it, remove it in a terminal
+and press &#34;Remove Exim…&#34; again; or keep Exim.</li>
+<li><strong>Mail waiting in Exim&#39;s queue is not deleted.</strong> It is never delivered;
+its files stay in <code>/var/spool/exim4</code> until you delete them, and the window
+says how many messages wait.</li>
+<li><strong>The steps are shown while they run,</strong> and the end is said plainly:
+removed; removed, but a later step failed, with what to check; refused with
+nothing changed; or not known yet, and then the page keeps checking and
+sends nothing a second time.</li>
+<li><strong>Once Exim is gone, Email is chosen</strong> and the setup sets it up with
+Postfix.</li>
+<li><strong>&#34;Keep Exim&#34; leaves Exim exactly as it is.</strong> It stays yours to manage, and
+CelikPanel sets up no e-mail on this server. The command to remove Exim
+yourself in a terminal is under the question; the page notices by itself
+when Exim is gone.</li>
+</ul>
+<h3 id="when-the-first-setup-cannot-confirm-a-step">When the first setup cannot confirm a step</h3>
+<ul>
+<li><strong>When the first setup stops because CelikPanel could not confirm the
+result of the mail encryption settings</strong> (seen at the webmail step), the
+screen now says what is true: nothing needs to be checked or repaired on
+the server; choose &#34;Review a revised plan&#34; and start the setup again;
+finished work is kept and the step is applied once more. Before, it told
+the administrator to check and fix a reason on the server that is not
+there. The internal line stays under Technical details. Components and a
+mail profile&#39;s last attempt say the same.</li>
+</ul>
+<h3 id="adding-a-domain">Adding a domain</h3>
+<ul>
+<li><strong>Add domain offers Forwarding,</strong> beside Website and DNS only. Give the
+target address, starting with <code>http://</code> or <code>https://</code>, and 301 (chosen by
+default) or 302: the domain sends its visitors there from the first
+moment, with the rest of the path and the query kept. The form&#39;s button
+stays closed until the address starts with <code>http://</code> or <code>https://</code>, and
+the server checks the address as the Site section does. Like a website, a
+forwarding needs a web server, and the certificate question stays.</li>
+</ul>
+<h3 id="mail">Mail</h3>
+<ul>
+<li><strong>A larger message size no longer stops mail delivery.</strong> Postfix does not
+deliver to mailboxes when the largest message may be bigger than the
+largest mailbox file it may write. Before, saving a larger size on the
+Postfix page left incoming mail waiting in the queue. Saving a size now
+raises that file limit in the same step, and the screen and the change
+history say which limit was raised, from what to what. A limit of 0 (no
+limit), or one that is already large enough, stays as it is; no limit is
+lowered.</li>
+<li><strong>When delivery is stopped for this reason, the Postfix page says so at
+the top,</strong> above the queue, with the button &#34;Fix mail delivery&#34;, and
+Problems now lists it as critical. The fix raises only that file limit;
+Postfix then delivers the waiting mail by itself within about a minute.
+Where the message size has no limit, the file limit gets none either, and
+the screen and the change history say &#34;no limit&#34;.</li>
+<li><strong>A file limit in <code>/etc/postfix/main.cf</code> that Postfix does not accept as a
+whole number</strong> is named on the Postfix page, for the server&#39;s owner to
+correct on the server; the page says how.</li>
+<li><strong>A message larger than the mailbox quota plus Dovecot&#39;s allowance is
+refused while the sender is still connected,</strong> when the sending server
+announces its size, and nothing is stored. The allowance is Dovecot&#39;s own
+<code>quota_storage_grace</code>, 10 MB by default. Before, on Debian 13 and Ubuntu
+26.04, such a message was accepted and stored past the mailbox&#39;s limit. A
+smaller message that goes over the quota is still accepted, and the
+mailbox then stands above its quota; mail after it is refused.</li>
+<li><strong>An Exim that came with the system, which CelikPanel neither installed
+nor runs, is no longer listed under Problems now as a stopped service.</strong></li>
+<li><strong>After Exim was swapped for a Postfix installed by hand, or removed with
+its settings left behind,</strong> what it left no longer reads as an installed,
+stopped Exim, and Postfix&#39;s row no longer says that its place is taken.</li>
+</ul>
+<h3 id="user-names">User names</h3>
+<ul>
+<li><strong>An account&#39;s user name can be changed.</strong> On My account, the new &#34;User
+name&#34; card changes your own name once you enter your current password;
+this browser stays signed in, and every other sign-in of your account
+ends. On Users, an administrator changes the name of any account that is
+not an administrator, and a reseller the names of its own customers, with
+no password asked; every sign-in of that account ends, &#34;Log in as&#34;
+sessions included.</li>
+<li><strong>Only the name changes.</strong> Subscriptions, sites, rights and the change
+history stay with the account, and the change history gets one line with
+the old and the new name. The new name follows the rule for a new account,
+and a name another account uses is refused.</li>
+<li><strong>The server&#39;s command that creates an administrator no longer turns
+another account into one.</strong> When the name it is given belongs to a
+customer or a reseller, it refuses and changes nothing; before, it made
+that account an administrator with the given password.</li>
+<li><strong>A subscription transfer request keeps the receiver&#39;s name as the
+customer typed it.</strong> The window that approves it shows that text, and the
+approver chooses the receiving account.</li>
+</ul>
+<h3 id="components">Components</h3>
+<ul>
+<li><strong>Components lists only what can be installed on this server, or is
+installed.</strong> A row that could never be installed here (Apache, Exim,
+phpMyAdmin, phpPgAdmin, or a program with no package for this system) is
+no longer shown with a grey badge. The first setup&#39;s list of components
+follows the same rule. A row closed by a conflict or a missing requirement
+stays and says what is in the way.</li>
+<li><strong>An installed program that CelikPanel does not manage keeps its row</strong>
+(an Exim that came with the system, an Apache you installed yourself). The
+row says that CelikPanel does not manage it, which programs cannot be
+installed while it is there, and that its Uninstall button removes it. It
+offers Start, Stop, Restart, Manage and Uninstall; removing it stays your
+own action. An installed phpMyAdmin or phpPgAdmin keeps its row and its
+removal as before.</li>
+<li><strong>A package you put on hold counts as installed</strong> (Debian and Ubuntu).
+Before, Components offered Install over a working program on hold, and a
+removal said that it was not installed.</li>
+</ul>
+<h3 id="the-database-tool">The database tool</h3>
+<ul>
+<li><strong>CelikDBManager v0.1.0-beta.4:</strong> a database or schema with nothing in it
+shows its groups with 0, and its tables&#39; row has a &#34;New table&#34; button that
+opens the table designer. After the update, Open opens the new version.</li>
+</ul>
+<h3 id="what-one-site-can-see">What one site can see</h3>
+<ul>
+<li><strong>A site&#39;s own code no longer sees the folders of a second web server or a
+second mail server.</strong> Its PHP, programs and scheduled tasks cannot list or
+read <code>/etc/apache2</code>, <code>/etc/httpd</code>, <code>/etc/exim4</code>, <code>/etc/exim</code>, <code>/etc/mail</code>,
+<code>/var/spool/exim4</code>, <code>/var/spool/exim</code> or <code>/var/lib/exim4</code>. Nothing a site
+may use lives there: a site sends mail over SMTP with a mailbox&#39;s login.</li>
+</ul>
+<h3 id="small-corrections">Small corrections</h3>
+<ul>
+<li><strong>Before sign-in the browser loads less of the panel:</strong> the pages behind
+the sign-in are fetched after it. If that load fails, the page says so in
+place, with Retry.</li>
+<li><strong>Problems now describes a site service changed by hand correctly:</strong> it
+says that CelikPanel left the service as it is, without this release&#39;s
+list of hidden folders. Before, it said that the service did not hide
+other customers&#39; processes and accounts, which was not so.</li>
+<li><strong>A ready bundle with one component left says &#34;Install 1 component&#34;.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The panel&#39;s database layout changes</strong> (schema 82 to 83): the list of the
+files the panel writes for sites is built again so that it can also hold a
+site file for Apache. Every row is kept as it is.</li>
+<li><strong>About three minutes after the panel starts, once the server is quiet,
+every site&#39;s services are brought to the new list of hidden folders.</strong>
+Each site service that runs (a program, a Python app, a service app, a
+Node.js site, a site&#39;s own PHP service) is written again and restarted
+once, one after another: about 1 second for a program and 1 to 5 seconds
+for a site&#39;s PHP service, as measured. A service that is stopped stays
+stopped and gets the list at its next start. Scheduled tasks get it from
+their next run.</li>
+<li><strong>A site service you changed by hand is left exactly as it is</strong> and named
+under Problems now. A service that does not run again after its restart is
+named there, for the administrator, until it runs.</li>
+<li><strong>While that round runs, a change you start that needs the server&#39;s
+services</strong> (an install in Components, for example) is refused as busy;
+start it again once the round has ended.</li>
+<li><strong>Dovecot&#39;s quota setting is written again where it is CelikPanel&#39;s own,
+unchanged file,</strong> so that a message larger than the mailbox quota plus
+Dovecot&#39;s allowance is refused, and Dovecot is reloaded, not restarted.
+This happens when the panel starts, and so at the update. A file you
+changed is kept, and the panel names it.</li>
+<li><strong>The carried CelikDBManager is replaced by v0.1.0-beta.4.</strong> A tool that
+is off stays off, and a tool that is on stays on.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-an-update-does-not-do">
+<header><h2 id="what-an-update-does-not-do">What an update does NOT do</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It turns nothing on or off, and it removes no program, Exim included.</strong></li>
+<li><strong>It changes no mail server.</strong> The question about Exim is asked only in a
+first setup.</li>
+<li><strong>It changes no Postfix limit.</strong> A limit is raised only when a message
+size is saved or &#34;Fix mail delivery&#34; is pressed.</li>
+<li><strong>It changes no user name, no licence and no right.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="in-the-code-not-offered-in-this-release">
+<header><h2 id="in-the-code-not-offered-in-this-release">In the code, not offered in this release</h2></header>
+<div class="notes">
+<ul>
+<li><strong>CelikPanel can now write a site&#39;s files for Apache (static and PHP
+sites) and can install, run and remove Exim as a service.</strong> Neither is
+offered in Components in this release, so nothing installs them from the
+panel. A server on Nginx and Postfix behaves as before, apart from what
+these notes say.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>No right changes.</strong> Changing another account&#39;s user name follows the
+rule for resetting its password: an administrator for accounts that are
+not administrators, a reseller for its own customers.</li>
+<li><strong>How the database tool works:</strong> its port (1925), its units on the server,
+its sandbox, and who may open it and for how long, as in beta.2.</li>
+<li><strong>A configuration file the server&#39;s owner changed is kept,</strong> and the panel
+says so.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta2">
+<header><h2 id="going-back-to-beta2">Going back to beta.2</h2></header>
+<div class="notes">
+<ul>
+<li><strong>A completed update is not taken back.</strong> The panel offers no way back,
+and the release&#39;s <code>rollback.sh</code> refuses a completed update before it stops
+anything. beta.2 does not open the panel&#39;s database in this release&#39;s
+layout (schema 83). A server returns to beta.2 only by restoring a
+snapshot or backup of the whole server taken before the update.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of beta.1 remain;</strong> they are listed in
+<a href="release-notes-v0.1.0-beta.1.html#known-limits">its notes</a>.</li>
+<li><strong>If the first setup stops at a step because CelikPanel could not confirm
+that step&#39;s result,</strong> nothing needs repair on the server: choose &#34;Review a
+revised plan&#34; and start setup again; finished work is kept. This was seen
+once, at the webmail step. The cause itself is corrected in a later
+release.</li>
+<li><strong>On a server whose Postfix recipient restrictions were not written by
+its owner,</strong> as on a new server after the first setup, the Postfix page
+shows the block-list (DNSBL) setting as locked and says that they were
+written by hand; beta.2 does the same. Message size and the rate limit
+can still be saved there. A block list is added by editing
+<code>smtpd_recipient_restrictions</code> in <code>/etc/postfix/main.cf</code>, as the page
+says.</li>
+<li><strong>If you install Apache or Exim yourself on the server,</strong> a site service
+that was already running sees their folders until its next start.</li>
+<li><strong>Site services are restarted one after another after the update,</strong> not
+all at once, so on a server with very many sites the round takes as long
+as all those restarts together. If the panel stops waiting for it (after
+about twenty minutes), the round still finishes on the server, and what it
+could not confirm is finished at a later check by itself.</li>
+<li><strong>A DNS server package you put on hold</strong> (bind9 or pdns-server) makes the
+panel&#39;s DNS server steps refuse before anything changes, and the refusal
+does not say that the hold is the reason.</li>
+<li><strong>A package whose installation did not finish reads as not installed.</strong></li>
+<li><strong>A message whose size the sending server does not announce in advance</strong>
+is not refused this way: it can still be stored past the mailbox&#39;s limit.</li>
+<li><strong>A file limit set for one Postfix service only</strong> (in
+<code>/etc/postfix/master.cf</code>) is not read; the panel reads
+<code>/etc/postfix/main.cf</code>.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>Every change carries its own tests on Linux: the first setup&#39;s mail question
+and the removal of Exim with each of its endings, a removal that would
+install a package included; the sentence for a step whose result could not
+be confirmed; forwarding when a domain is added, with every address the
+server refuses; the mailbox file limits and their fix; the quota answer in
+both forms of Dovecot&#39;s settings; renaming an account and its refusals; the
+rule of what Components lists; a package on hold; the frozen hidden-folder
+lists of the published releases, and units written by beta.1 and beta.2
+brought to the new list; the layout step, with every row kept. The change
+to what one site can see was approved by two independent reviews.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<p>On 19 December 2026, on new virtual machines with Debian 13 and Ubuntu
+26.04 (2 GB of memory), in a real browser and the owner&#39;s way: the
+installation command, the first setup on the screen, and the update from
+the panel&#39;s own update screen. The lab&#39;s own licence, certificate authority
+and mail sink stood in for the real ones.</p>
+<p>On Ubuntu 26.04, a complete beta.2 server (its own DNS with PowerDNS, mail,
+PostgreSQL with the database tool, two customers with PHP, static and
+Node.js sites, a mailbox and a scheduled task) was updated to this release.
+About three minutes after the panel started, the sites&#39; services took the
+new hidden folders by themselves: the one PHP site restarted answered 502
+for under a second, and the other sites answered throughout. A site program
+the owner had stopped stayed stopped; a site service changed by hand was
+left as it was and named under Problems now. The database tool opened a
+database made on beta.2, and &#34;New table&#34; made a table in an empty one. A
+larger message size raised the mailbox file limit with it, and a 57 MB
+message was delivered. A customer changed his user name and kept his site,
+mail, database and task. A package on hold showed as installed.</p>
+<p>On Debian 13, a server that came with Exim, with one message waiting in its
+queue, was installed with beta.2 and its first setup left unfinished. It was
+updated from &#34;Check for updates&#34; under &#34;Access and recovery&#34; at the bottom
+of the setup page. The setup then asked which mail server to use. Cancel
+changed nothing; on confirmation, Exim went with exactly the packages the
+window listed, its settings were copied to the kept folder, and the waiting
+message&#39;s files stayed. The setup was then started with Postfix: its first
+start stopped once at the webmail step, with the sentence this release
+replaces, and the second start finished it. A customer&#39;s PHP site, signed
+mail and the database tool worked, and the site&#39;s own PHP could not list
+the hidden folders.</p>
+<p>After that check three corrections joined: forwarding when a domain is
+added and Exim&#39;s removal for the usual install, each checked by itself in a
+real browser on both systems, and the sentence for a step whose result could
+not be confirmed, checked by tests. The finished release was then installed
+once more as an update over beta.2 on both systems, where a forwarding
+domain was added.</p>
+<p>Not checked: a change started during the round of restarts (it lasted about
+four seconds); a server with very many sites; the refusal of Exim&#39;s removal
+on Debian (seen on Ubuntu); the new setup sentence in a browser; forwarding
+added by a reseller or a customer; mail to and from the internet; a licence
+from the licence service and a certificate from a public authority; Arch
+Linux, which is experimental and was not part of the check.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

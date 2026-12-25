@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.1 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.1 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.1.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.1.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.1.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.1.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.1 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.1">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.1.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı</strong>, 18 Aralık 2026 (UTC): sürüm commit&#39;i <code>82ea7e35c</code>, GitHub ön sürümü 04:21:58Z, indirme portalı yaklaşık 04:28Z (dış denetim 27/27).</p>
+</blockquote>
+<p><strong>İlk beta: bir site artık başka bir siteyi görmez, yeni bir sunucu kendini kurar ve postasını imzalar, Ubuntu 26.04 desteklenir.</strong>
+Bir sitenin kendi kodu (PHP&#39;si, programları ve zamanlanmış işleri) ve
+CelikPanel&#39;in bir sitenin hesabıyla çalıştırdığı her şey artık başka
+müşterilerin hesaplarını, süreçlerini, posta kutusu listelerini ve
+klasörlerini görmez. Yeni kurulmuş bir sunucunun ilk kurulumu tek başına
+bir sunucu için çalışır, postasını imzalar ve site sertifikalarını sunucunun
+posta adı olmadan ister. Node.js indirmeleri yalnız yayıncının imzası
+doğrulandığında kurulur. Panelin veritabanı düzeni değişmez (şema 82&#39;de
+kalır). <strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme
+ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="alpha170-gibi-kurulur">
+<header><h2 id="alpha170-gibi-kurulur">alpha.170 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da alpha.170
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, alpha.169 ve
+alpha.170&#39;te olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="ubuntu-2604-lts">Ubuntu 26.04 LTS</h3>
+<ul>
+<li><strong>Ubuntu 26.04 LTS desteklenen bir sistemdir.</strong> Kurulum komutu onu kabul
+eder, sistemler sayfası onu listeler. PHP 8.5 ve PostgreSQL 18 dağıtımın
+kendi paketlerinden gelir.</li>
+<li><strong>Başka PHP ve PostgreSQL sürümleri ile Netdata izleme aracı orada da,
+öteki apt sistemlerinde olduğu gibi sunulur:</strong> üreticilerinin
+depolarından, bilerek yapılan bir seçim olarak.</li>
+<li><strong>Tek bir Ubuntu 26.04 sunucusunun ilk kurulumunda PowerDNS, BIND&#39;ın
+yanında, o sunucunun kendi DNS sunucusu olarak seçilebilir.</strong> Kurulum
+Ubuntu&#39;nun kendi PowerDNS 5.0 paketini kurar ve onu yalnız sunucunun
+kuracağı yapı Ubuntu&#39;nun kendi arşivinin o dizideki yapısıysa sunar;
+başka bir kaynaktan gelen yapıda ekran ne bulduğunu söyler ve BIND
+sunulmaya devam eder. Bir çiftin ana DNS sunucusu olarak PowerDNS
+Ubuntu&#39;da sunulmaz; kurulum bunu söyler.</li>
+<li><strong>PowerDNS orada ayrıca Ubuntu 24.04&#39;ün sunduğu yerlerde sunulur:</strong> henüz
+DNS sunucusu olmayan bir sunucu için Sunucu → DNS ve eş sunucular
+sayfasında, ilk kurulumda yedek DNS sunucusu olarak ve başka bir sunucuya
+kodla katılan bir sunucuda. Ubuntu 24.04&#39;te ilk kurulumda sunucunun kendi
+DNS sunucusu BIND olarak kalır.</li>
+<li><strong>Üreticinin deposundan gelen ve daha yeni bir sistem kitaplığı
+isteyen bir PHP sürümü</strong> (<code>libpcre2-8-0</code>) bunu, hiçbir şey kurulmadan önce
+kurulum onayında söyler: tek bir cümle, başka programların da kullandığı
+bu kitaplığın artık o depodan güncelleneceğini söyler.</li>
+</ul>
+<h3 id="tek-bir-sunucunun-ilk-kurulumu">Tek bir sunucunun ilk kurulumu</h3>
+<ul>
+<li><strong>Tek başına kurulan bir sunucu artık eşli bir sunucunun alanlarını
+göstermez.</strong> DNS adımı, kurulum bırakılıp yeniden açıldıktan sonra da
+sürdürülebilir; her cümle bu sunucunun iki adından söz eder, hiçbir zaman
+yedek bir DNS sunucusundan söz etmez.</li>
+<li><strong>Bir sertifika alınamadığında kurulum gerçek nedeni söyler:</strong> &#34;adı bu
+sunucuya yönlendirin&#34; yalnız sertifika makamının kendi cevabı adın hiç
+adresi ya da geçerli bir adresi olmadığını söylediğinde denir; başarısız
+bir CAA sorgusunun ve bir DNSSEC hatasının kendi cümleleri vardır.</li>
+<li><strong>Bir rolün yerini tutan kurulu bir program (postayı engelleyen Exim),
+roller ve bileşenler adımlarında</strong> neyi engellediğiyle ve sunucunun
+sahibinin onu kaldırmak için çalıştıracağı komutla, o komutun başka neyi
+sildiğiyle birlikte adıyla anılır. Panel onu asla kaldırmaz; adım
+kaldırıldığını kendiliğinden görür.</li>
+<li><strong>Hazır sayfası web postası adresi adımını anar:</strong> web postası kendi adresi
+olmadan kurulduysa, ayarlarına giden yolla birlikte.</li>
+<li><strong>Sunucunun denetimi bir sistem aracını ya da dosyasını reddettiği için
+plan yapılamadığında</strong> kurulum bunu genel bir hata yerine nedeniyle söyler.</li>
+<li><strong>Yeni bir sunucu, kendi çizgisinin en yeni imzalı web postasını</strong>
+(Roundcube) kurar ve Roundcube&#39;un imza anahtarıyla doğrular; bu alınamaz ya
+da doğrulanamazsa sabitlenmiş sürüm, sağlama toplamı denetlendikten sonra
+kurulur.</li>
+<li><strong>İlk kurulumda ya da PHP&#39;si olmayan bir sunucuda Bileşenler&#39;den sürüm
+seçilmeden kurulan PHP, seçilen bir sürümün aldığı eklentileri getirir</strong>
+(MySQL ve PostgreSQL sürücüleri de aralarında); böylece MySQL kullanan bir
+uygulama Bileşenler&#39;de başka bir adım olmadan kurulur.</li>
+<li><strong>Küçük bir sunucuda Başlat&#39;a ilk basış artık kaybolmaz.</strong> Sunucu,
+kurulum başlamadan önce planı bir kez daha denetler; küçük bir makinede
+bu yirmi saniyeye yakın sürdü, sayfa yirminci saniyede beklemeyi bıraktı,
+hiçbir şey başlamadı ve sayfa bir şey yapmanız gerekmediğini söyledi.
+Sunucuya ulaşan bir başlatma artık sayfa ne yaparsa yapsın sonuna kadar
+çalışır ve tek bir başlatma olarak kalır. Sayfa daha uzun bekler,
+sunucunun başlatmayı aldığını ve hazırladığını söyler; sunucuda o
+başlatma için bir kurulum yoksa bunu söyler ve sürdüren düğmeyi adıyla
+anar.</li>
+</ul>
+<h3 id="yeni-bir-sunucuda-posta-imzası">Yeni bir sunucuda posta imzası</h3>
+<ul>
+<li><strong>Yeni bir sunucu giden postasını imzalar.</strong> OpenDKIM paketinin kendi,
+değiştirilmemiş yapılandırma dosyası artık sunucunun sahibinin değiştirdiği
+bir dosya sayılmaz: CelikPanel kendi metnini yerine koyar, özgün dosyayı
+yanında <code>/etc/opendkim.conf.package-original</code> olarak saklar. Sahibin
+değiştirdiği bir dosya yine korunur.</li>
+<li><strong>Korunan bir dosya bu sunucunun Postfix&#39;i için postayı imzalayamıyorsa,</strong>
+Şu anki sorunlar artık dosyanın elle değiştirildiğini değil, giden postanın
+DKIM imzası olmadan çıktığını söyler.</li>
+</ul>
+<h3 id="celikpanelden-önce-kurulmuş-bir-ftp-sunucusu">CelikPanel&#39;den önce kurulmuş bir FTP sunucusu</h3>
+<ul>
+<li><strong>Dosyaları hâlâ paketin kendi dosyaları olan bir FTP sunucusu (vsftpd)</strong>
+artık &#34;elle yapılandırılmış&#34; diye gösterilmez. Bir sitenin dosya erişiminin
+ya da bir FTP girişinin sonraki kaydında CelikPanel kendi TLS üzerinden FTP
+yapılandırmasını yerine koyar, özgün dosyaları yanlarında
+<code>.package-original</code> olarak saklar.</li>
+<li><strong>CelikPanel böyle bir FTP sunucusunu devraldığında</strong> (bir sitenin dosya
+erişimi kaydedildiğinde ya da bir FTP girişi eklendiğinde,
+değiştirildiğinde veya silindiğinde) <strong>FTP&#39;nin portlarını sunucunun
+güvenlik duvarında açar;</strong> Bileşenler&#39;den yapılan bir kurulum da böyle
+yapar. Bu başarısız olursa dosya erişimi kartı ya da FTP girişi ekranı
+bunu, kimin işlem yapacağı ve sonraki adımla söyler. Sahibin kendi
+yapılandırmasıyla çalışan bir FTP sunucusu hiçbir port açmaz.</li>
+</ul>
+<h3 id="site-sertifikaları-ve-sunucunun-posta-adı">Site sertifikaları ve sunucunun posta adı</h3>
+<ul>
+<li><strong>Bir sitenin sertifikası sunucunun kendi posta adı, panelin adı ve web
+postasının adı olmadan istenir;</strong> bunların kendi sertifikaları vardır. Bu
+adı içeren bir istek eskiden başarısız oluyordu.</li>
+<li><strong>SSL sayfası sunucunun kendi posta adının sunucunun posta sertifikasıyla
+kapsandığını</strong> o sertifikanın durumuyla birlikte söyler ve artık onu sitenin
+sertifikasına eklemeyi önermez.</li>
+</ul>
+<h3 id="güvenlik-sayfasında-ssh-ayarı">Güvenlik sayfasında SSH ayarı</h3>
+<ul>
+<li><strong>Güvenlik sayfası parolaların SSH ile oturum açıp açamayacağını yeniden
+okuyabilir.</strong> CelikPanel dosya erişimi için yazdığı SSH dosyasının sahibini
+root yapar; kendisinin daha önce yazdığı dosya Agent başlarken, içeriğine
+dokunulmadan ve SSH yeniden başlatılmadan root&#39;a verilir.</li>
+</ul>
+<h3 id="nodejs-indirmeleri-yayıncının-imzasıyla-denetlenir">Node.js indirmeleri yayıncının imzasıyla denetlenir</h3>
+<ul>
+<li><strong>Bir Node.js sürümü yalnız Node.js&#39;in sağlama listesindeki imza,</strong> panelin
+taşıdığı Node.js yayıncı anahtarlarından biriyle doğrulandığında ve arşiv bu
+listeyle eşleştiğinde kurulur. Aksi hâlde hiçbir şey kurulmaz ve başka bir
+şey denenmez.</li>
+<li><strong>En yeni üç uzun destekli çizgi sunulur</strong> (bugün 26, 24 ve 22). 20
+çizgisi artık sunulmaz: en yeni sürümü, Node.js&#39;in geri çektiği bir
+anahtarla imzalanmıştı.</li>
+</ul>
+<h3 id="bir-sitenin-başka-bir-siteden-gördükleri">Bir sitenin başka bir siteden gördükleri</h3>
+<ul>
+<li><strong>Bir sitenin kendi PHP&#39;si, programları ve zamanlanmış işleri artık başka
+müşterilerin süreçlerini, hesaplarını ya da posta kutusu listelerini
+görmez;</strong> sunucunun bağlama tablosunda başka sitelerin klasörlerini ya da
+adlarını da görmez.</li>
+<li><strong>Panelin kendisinin bir sitenin hesabıyla çalıştırdığı işler</strong> (bir
+MariaDB içe aktarma, geri yükleme ya da taşıma, bir uygulama kurulumu,
+PHP&#39;nin kendi denetimleri) artık o sitenin zamanlanmış işinden fazlasını
+görmez, o sitenin kendi bellek, süreç ve ağ sınırları içinde çalışır ve
+arkasında çalışan hiçbir şey bırakmaz. Bir veritabanı içe aktarma, geri
+yükleme ya da taşıma ile PHP&#39;nin kendi denetimlerinin IP ağı yoktur
+(veritabanına yerel soketinden ulaşılır); PHP&#39;si ya da programı kendi
+hizmetinde çalışan bir sitedeki bir uygulamanın kurulum adımı o hizmetin
+ağına ve kurallarına sahiptir, çünkü bir kurulum uygulamanın parçalarını
+indirmek zorunda kalabilir.</li>
+<li><strong>Bir site hesabının SSH ve SFTP giriş oturumları sitenin sınırları içinde
+çalışır</strong> (bellek, süreç ve işlemci): sitenin programlarının yanında,
+onlara eklenmeyen ayrı bir pay olarak. Sunucunun sahibinin hesabın
+<code>user-&lt;uid&gt;.slice</code> birimine kendi yaptığı bir <code>systemctl set-property</code>
+ayarı CelikPanel&#39;in sayılarının yerine geçer ve Agent&#39;ın günlüğü, birimi
+geri okuduğunda bunu söyler.</li>
+<li><strong>İçe aktarılan bir veritabanı dosyası sunucuda hiçbir program
+başlatamaz.</strong></li>
+<li><strong>Bir sitenin programları, PHP&#39;si ve zamanlanmış işleri ile panelin
+sitenin hesabıyla çalıştırdıkları, hangi yoldan isterlerse istesinler,
+yalnız internet ve yerel soket açabilir</strong> ve io_uring kullanamaz: bunu
+isteyen bir programa izin verilmediği söylenir; Node.js onsuz çalışmayı
+sürdürür.</li>
+<li><strong>Bir sitenin zamanlanmış işi kapalı bir görünümde çalışır:</strong> <code>/tmp</code> ve
+<code>/var/tmp</code> klasörleri kendisinindir ve bir çalışma bitince boşaltılır;
+sunucunun posta, web ve ad sunucusu ayarlarını ve günlüklerini görmez;
+systemd&#39;nin uygulayabildiği yerde bir portu dinleyemez.</li>
+<li><strong>Postfix&#39;in posta kutusu ve yönlendirme listelerini</strong> yalnız root ve
+Postfix okuyabilir.</li>
+<li><strong>Çalışan bir site programı, bir hesap değişikliğinden sonra da kendi kısa
+hesap listesini okur.</strong> Bir sitenin programı sunucunun hesap listelerinin
+kısa bir kopyasını okur: kendi hesabı ve sistemin hesapları; öteki
+müşterilerinkiler değil. Sunucuda herhangi bir hesabın eklenmesi ya da
+silinmesi (bir site, bir FTP ya da SFTP girişi, bir site için SSH&#39;nin
+açılıp kapatılması) bu listeleri değiştiriyor, çalışan her site programı
+o andan bir sonraki başlatılışına dek tam listeleri okuyordu. CelikPanel
+artık çalışan her programın kısa kopyasını kendiliğinden yerine koyar:
+kendi hesap değişikliklerinin hemen ardından, listeleri başka biri
+değiştirdiğinde, Agent başlarken ve on dakikada bir. Bir kopya on
+dakikadan uzun süre yerine konamazsa Şu anki sorunlar programları adıyla
+yazar ve yöneticinin ne yapacağını söyler.</li>
+</ul>
+<h3 id="zamanlanmış-işler">Zamanlanmış işler</h3>
+<ul>
+<li><strong>Bir işin komutundaki yüzde işareti sıradan bir karakterdir;</strong> böylece
+<code>date +%F</code> yazıldığı gibi çalışır.</li>
+<li><strong>Site kendi iş birimlerine geçtikten sonra eklenen bir iş
+düzenlenebilir.</strong></li>
+<li><strong>İşlere ilişkin bir sınır sözle söylenir:</strong> iki çalışma arasında kaç
+dakika olması gerektiği ya da bir sitenin kaç işi olabileceği.</li>
+<li><strong>Bir müşterinin ya da bayinin iş çıktısı artık işin betiğinin sunucudaki
+yolunu göstermez.</strong></li>
+<li><strong>Birimi başarısız olmuş bir iş kaldırıldığında geride başarısız bir birim
+kalmaz;</strong> silinen bir sitenin işlerinden de kalmaz.</li>
+</ul>
+<h3 id="uygulama-kataloğunun-güncel-sürümleri">Uygulama kataloğunun güncel sürümleri</h3>
+<ul>
+<li><strong>Katalog güncel sürümleri kurar:</strong> PrestaShop 9.2.1, Nextcloud 35.0.4,
+Drupal 11.5.0, Joomla 5.4.12 ve MediaWiki 1.43.14.</li>
+</ul>
+<h3 id="küçük-ekran-düzeltmeleri">Küçük ekran düzeltmeleri</h3>
+<ul>
+<li><strong>SQLite sayfası Agent yeniden başlatıldıktan sonra artık reddetmez.</strong></li>
+<li><strong>Kendi adı anlaşılamayan bir sunucunun hazır sayfası</strong> bir hata sayfası
+yerine düz bir ret ve sonraki adımı gösterir.</li>
+<li><strong>Bileşenler web postasının sürümünü gösterir;</strong> iki PHP veritabanı
+aracının satırları yalnız birinin kurulu olduğu sunucuda görünür.</li>
+<li><strong>Dosya sisteminin disk sınırlarını uygulamadığını söyleyen satır,
+Şu anki sorunlar&#39;da artık yalnız bir disk sınırı konmuşsa görünür.</strong></li>
+<li><strong>Site verilerini engelleyen bir tarayıcı</strong> tema tercihi için artık
+beklenmedik bir hata göstermez.</li>
+<li><strong>Lisans dosyası olan bir sunucuda geride kalan saat, dosyanın
+imzalandığı tarihle karşılaştırılır;</strong> ileti yöneticinin ne yapacağını
+söyler.</li>
+<li><strong>Son etkinlik, yöneticinin onayını bekleyen bir kurulumu bekliyor diye
+anar;</strong> kurulamadı diye anmaz.</li>
+<li><strong>Yalnız DNS&#39;i olan bir alan adı Şu anki sorunlar&#39;da artık sınırlarına
+taşınamamış bir site diye anılmaz</strong> ve taşınmaz. Orada erişim tablosunun
+dışında kalmış bir site diye de anılmaz: ayrı tutulacak bir hesabı ve
+programı yoktur.</li>
+<li><strong>Panel güncellemesinin hemen ardından Şu anki sorunlar, CelikPanel site
+programlarına yalnızca henüz bakmamışken onlarda bir korumanın eksik
+olduğunu söylemez.</strong> Böyle bir satır artık CelikPanel&#39;in onları henüz
+denetlemediğini söyler; bir sonraki denetimde, en geç yaklaşık bir saat
+içinde kendiliğinden kalkar.</li>
+<li><strong>Dosya erişimi hiç kaydedilmemiş bir sunucuda site silinebilir.</strong> Bir
+site için SFTP ya da FTP kaydedilene kadar bir sitenin silinmesi
+temizlik adımında duruyordu; Yeniden dene de aynı yerde duruyordu. Bu
+durumda bekleyen bir silme, güncellemeden sonra Yeniden dene ile biter.</li>
+</ul>
+<h3 id="powerdnste-imzalı-bölgeler-ve-binda-geçiş">PowerDNS&#39;te imzalı bölgeler ve BIND&#39;a geçiş</h3>
+<ul>
+<li><strong>DNSSEC ile imzalanmış bir bölge değiştirilebilir ve silinebilir kalır.</strong>
+Önceden imzalama bir hatayla cevap veriyor ve bölgeyi, silinmesi dahil,
+hiçbir değişikliği alamaz hâlde bırakıyordu. İmzalı bir bölge her
+değişiklikten sonra, değişiklik iletilmeden önce yeniden düzene sokulur
+(PowerDNS&#39;in rectify işlemi).</li>
+<li><strong>PowerDNS&#39;ten BIND&#39;a geçiş artık PowerDNS&#39;in veritabanının yanındaki yan
+dosyalar yüzünden reddedilmez:</strong> CelikPanel&#39;in PowerDNS ayarı bu
+veritabanını artık tek dosya olarak tutar. Böyle dosyalar gerçekten engel
+olduğunda (yarım kalmış bir yazmadan kalmışlarsa) ekran ne olduğunu,
+hiçbir şeyin değişmediğini ve sunucunun sahibinin ne yapacağını söyler.</li>
+<li><strong>PowerDNS altında silinen bir bölge artık BIND&#39;a geçişi engellemez.</strong>
+PowerDNS&#39;in bitmiş bir silme için tuttuğu kayıt, geçişin geride
+bırakacağı bir şey sayılıyordu; bu yüzden tek bir bölge silindikten sonra
+geçiş kalıcı olarak reddediliyordu. PowerDNS gerçekten CelikPanel&#39;in
+yayımlamadığı bir bölgeyi, kaydı ya da anahtarı sunuyorsa ret artık bunu
+ve sunucunun sahibinin ne yapacağını söyler.</li>
+<li><strong>Paket yöneticisi meşgulken biten bir DNS sunucusu değişikliği son
+adımını kendiliğinden tamamlar.</strong> Bu adım güvenlik duvarında DNS&#39;i açar
+ve bileşenleri denetler. Sunucu meşgul diye reddedildiğinde yeniden
+denenmiyordu: 53 numaralı port panel yeniden başlayana kadar dışarıya
+kapalı kalıyor, yeni bir değişiklik sunucu hatasıyla cevap veriyordu.
+CelikPanel artık sunucu boşalınca adımı yeniden çalıştırır; Yetkili DNS
+sunucusu kartı değişikliğin bittiğini ve son adımın neyi beklediğini
+söyler; bu sırada başlatılan yeni bir değişiklik bu gerekçeyle
+reddedilir.</li>
+</ul>
+<h3 id="bekleyen-işlemler-artık-nedenini-söyler-ve-kendiliğinden-sürer">Bekleyen işlemler artık nedenini söyler ve kendiliğinden sürer</h3>
+<ul>
+<li><strong>İşletim sistemi paket kurarken ya da güncellerken bekleyen bir alan adı
+ya da alt alan adı silme işlemi</strong> bunu söyler, sunucu boşalınca
+kendiliğinden biter; bu arada Tekrar dene&#39;ye basmak hiçbir şeyi yeniden
+göndermez. Cevabı kaybolan bir silme işlemi sonucunu kendiliğinden okur.
+Bir site silinirken Şu anki sorunlar onu sınırlarının dışında bir site
+diye anmaz.</li>
+<li><strong>Sitenin bellek sınırının durdurduğu bir MariaDB içe aktarması ya da geri
+yüklemesi bunu tek bir cümleyle söyler:</strong> veritabanına ne olduğunu (hemen
+önce alınan güvenlik kopyasından geri getirildi), kimin işlem yapacağını
+(yönetici, sitenin sayfasında ya da paketinde; müşteri sağlayıcısına
+sorar) ve sonraki adımı.</li>
+<li><strong>Güncelleme ekranı beş dakikadan sonra paket sistemini neyin tuttuğunu
+söyler:</strong> düzenli paket listesi yenilemesi (yalnız o yenilemeyi durduran
+komutla), otomatik bir yükseltme, PackageKit ya da bir paket komutu, ve ne
+kadar süredir.</li>
+<li><strong>Artık doğru olmayan bir disk bildirimi,</strong> bir sınır kaldırıldıktan ya da
+yükseltildikten sonra bir sonraki okumada kaybolur; bildirim yerleşik bir
+aboneliği &#34;Sınırsız&#34; diye değil, sözle anar.</li>
+</ul>
+<h3 id="art-arda-güncellemeler">Art arda güncellemeler</h3>
+<ul>
+<li><strong>Geri dönülen bir güncellemenin veritabanı denetimi ve yeni sürümün
+başlangıç denetimi,</strong> okudukları sırada değişen veritabanını yeniden okur;
+reddeden bir başlangıç denetimi hangi parçayı reddettiğini söyler.</li>
+<li><strong>Geri dönülen bir güncelleme artık güncelleme birimini başarısız
+bırakmaz.</strong></li>
+<li><strong>Ulaşılamayan bir sürüm sunucusu böyle anılır</strong> (çözümlenmeyen bir ad,
+bağlantı yok, bir sertifika sorunu ya da bir sunucu hatası); imzalı
+güncellemenin güven sorunu diye anılmaz. TLS bağlantısını reddeden bir
+sürüm sunucusu ulaşılamaz diye değil, bir TLS hatası diye anılır.</li>
+</ul>
+<h3 id="günlük-tek-seferlik-virüs-tanımı-güncelleyicisi">Günlük tek seferlik virüs tanımı güncelleyicisi</h3>
+<ul>
+<li><strong>CelikPanel&#39;in ClamAV&#39;ının tanım güncelleyicisini çalıştırdığı yerde</strong>
+dağıtımın tek seferlik güncelleyicisi kapatılır: hem günlük zamanlayıcısı
+hem her açılıştaki başlatılması. Böylece onun yanında artık başarısız
+olmaz ve açılışta güncelleyiciyi düşürmez. Açılışın başarısız bıraktığı
+güncelleyici bir kez yeniden başlatılır. Bu, ClamAV kurulurken ve Agent
+başlarken (açılıştan sonra, açılış bitince) olur ve Agent&#39;ın günlüğü bunu
+söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="alpha170ten-güncellemede-ne-değişir">
+<header><h2 id="alpha170ten-güncellemede-ne-değişir">alpha.170&#39;ten güncellemede ne değişir</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Sitelerin programları ve PHP&#39;si bir kez yeniden başlatılır:</strong>
+güncellemeden birkaç dakika sonra, yeni korumayı almak için; site
+başına kısa bir kesinti. <code>@reboot</code> işleri yeniden çalıştırılmaz. Sunucunun
+sahibinin elle değiştirdiği bir program olduğu gibi bırakılır ve Şu anki
+sorunlar&#39;da anılır.</li>
+<li><strong>Zamanlanmış bir işin komutunda yüzde işareti artık sıradan bir
+karakterdir.</strong> cron&#39;daki gibi işin standart girdisini başlatmaz: buna
+dayanan bir iş bir kez düzenlenir.</li>
+<li><strong>Zamanlanmış işler bir sonraki çalışmalarından başlayarak kapalı
+görünümlerinde çalışır.</strong> Çalışmalar arasında <code>/tmp</code> içinde dosya tutan bir
+iş onları sitenin klasöründe tutar; bir portu dinlemesi gereken bir program
+sitenin Programlar bölümüne aittir.</li>
+<li><strong>Bir MariaDB içe aktarması ya da geri yüklemesi artık sitenin kendi
+bellek sınırına sayılır:</strong> istemcisi sitenin sınırları içinde çalışır
+(programı ya da işi olmayan statik bir site, Bilinen sınırlar&#39;da anılan
+sabit sınırı korur). Çok büyük tek bir ifade içeren bir dosya, önceden
+çalıştığı yerde durabilir: sitenin sınırı yükseltilir ya da dosya bölünür.
+Bir PostgreSQL içe aktarması ya da geri yüklemesi Agent&#39;ın kendi
+sürecinden gönderilir ve hiçbir site sınırına bağlı değildir.</li>
+<li><strong>Panelin bir sitenin hesabıyla bir veritabanı için çalıştırdıklarının
+(içe aktarma, geri yükleme ya da taşıma) ve PHP&#39;nin kendi denetimlerinin
+hiçbir zaman IP ağı yoktur;</strong> veritabanına yerel soketinden ulaşılır.</li>
+<li><strong>Var olan her site hesabının giriş oturumları güncellemeden sonra sitenin
+sınırlarını alır;</strong> sahibin bir şey yapması gerekmez: CelikPanel her site
+hesabı için tek bir systemd dosyası yazar,
+<code>/etc/systemd/system/user-&lt;uid&gt;.slice.d/40-celikpanel-site-limits.conf</code>.
+Açık bir oturum çalışmayı sürdürür ve sayıları alır. Bir sitenin
+sınırlarını tutamayan bir sunucuda hiçbir şey yazılmaz.</li>
+<li><strong>Zamanlanmış bir iş artık 32 bitlik bir program çalıştıramaz.</strong></li>
+<li><strong>Bir sitenin programları, PHP&#39;si ve zamanlanmış işleri io_uring
+kullanamaz.</strong> Node.js bunu ister, izin verilmediğini öğrenir ve onsuz
+çalışmayı sürdürür; io_uring&#39;i şart koşan bir program çalışmaz.</li>
+<li><strong>Node.js 20 çizgisi artık sunulmaz.</strong> Kurulu bir Node.js 20 çalışmayı
+sürdürür ve panelden daha yeni bir yama almaz.</li>
+<li><strong>Node.js yalnız yayıncının imzası doğrulandığında kurulur.</strong></li>
+<li><strong>Yapılandırma dosyaları hâlâ paketin kendi dosyaları olan bir FTP
+sunucusu,</strong> dosya erişiminin sonraki kaydında CelikPanel tarafından
+yapılandırılır ve bu kayıt FTP&#39;nin portlarını sunucunun güvenlik duvarında
+da açar; özgün dosyalar yanlarında <code>.package-original</code> olarak saklanır.</li>
+<li><strong>Hâlâ paketin kendi dosyası olan bir OpenDKIM dosyası</strong> Agent başlarken
+değiştirilir; özgünü <code>/etc/opendkim.conf.package-original</code> olarak saklanır
+ve yanında bırakılmış, CelikPanel&#39;e ait bekleyen bir metin kaldırılır.</li>
+<li><strong>Tek seferlik virüs tanımı güncelleyicisi,</strong> günlük zamanlayıcısı ve
+açılıştaki başlatılmasıyla, CelikPanel&#39;in ClamAV&#39;ının güncelleyicisini
+çalıştırdığı yerde kapatılır; başarısız olmuş güncelleyici yeniden
+başlatılır.</li>
+<li><strong>PowerDNS&#39;i alpha.170&#39;in kurduğu bir sunucu olduğu gibi çalışmayı
+sürdürür.</strong> Bu sürümden itibaren CelikPanel&#39;in kurduğu bir PowerDNS&#39;in,
+CelikPanel&#39;in ayar dosyasında bir satırı daha vardır,
+<code>gsqlite3-pragma-journal-mode=DELETE</code>. Güncelleme o dosyayı yeniden
+yazmaz: alpha.170&#39;in dosyası kalır, panel bölgeleri, kayıtları ve
+DNSSEC&#39;i onunla yönetmeyi sürdürür; Bileşenler → PowerDNS → Otomatik
+onarımı çalıştır, sunucu sahibi istediğinde yeni satırı yazar ve
+PowerDNS&#39;i yeniden başlatır (BIND&#39;a geçiş için Bilinen sınırlar&#39;a
+bakın).</li>
+<li><strong>Üç klasör kendi başına bağlama noktasıdır:</strong> <code>/run/celikpanel-sandbox</code>,
+<code>/run/celikpanel-ftp</code> ve dosya erişimi olan sunucularda
+<code>/var/www/celikpanel/access</code>. <code>/var/www</code> bağlantısını ayırmadan ya da
+<code>/var/www/celikpanel</code> klasörünü kaldırmadan önce,
+<code>docs/OWNER-INDEPENDENCE.md</code> dosyasının söylediği gibi
+<code>umount -R /var/www/celikpanel/access</code> çalıştırın.</li>
+<li><strong>Bir sunucu (alışılmadık bir kapsayıcı) bir komutun kendi bağlama
+tablosu olmasına izin vermiyorsa,</strong> panel bir sitenin hesabıyla veritabanı
+içe aktarmalarını, yeni PHP sitelerini, PHP değişikliklerini ve uygulama
+kurulumlarını yapabilir olana kadar çalıştırmaz ve nedenini söyler.
+Çalışan siteler çalışmayı sürdürür.</li>
+<li><strong>Dosya erişimi için SSH dosyası ve Postfix&#39;in posta kutusu listeleri</strong>
+Agent başlarken yeni sahiplerine verilir; hiçbir şey yeniden başlatılmaz.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-ne-yapmaz">
+<header><h2 id="güncelleme-ne-yapmaz">Güncelleme ne YAPMAZ</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir sertifikayı yeniden düzenlemez.</strong></li>
+<li><strong>Hiçbir şey kaldırmaz:</strong> ne bir PHP veritabanı aracını, ne bir siteyi, ne
+bir veritabanını, ne de sunucunun sahibinin bir dosyasını.</li>
+<li><strong>Hiçbir lisansı ve hiçbir yetkiyi değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme panelden bağımsız olarak eskisi gibi çalışır.</strong></li>
+<li><strong>Sunucunun sahibinin değiştirdiği bir yapılandırma dosyası korunur</strong> ve
+panel bunu söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bir sitenin zamanlanmış işi, tahmin ettiği bir alan adının bu sunucuda
+bir sitesi olduğunu hâlâ doğrulayabilir;</strong> siteleri listeleyemez ya da
+klasörlerini okuyamaz.</li>
+<li><strong>Sunucunun sahibinin elle değiştirdiği bir site programı ve veritabanı
+aracının kendi hizmeti,</strong> çalıştıkları sürece bağlanan başka sitelerin
+klasörlerini bağlama tablolarında hâlâ görür.</li>
+<li><strong>PostgreSQL&#39;de her veritabanı kullanıcısı, sunucudaki diğer veritabanı
+kullanıcılarının ve veritabanlarının adlarını okuyabilir;</strong> verilerini
+okuyamaz.</li>
+<li><strong>Farklı sitelerin zamanlanmış işleri sunucunun <code>/dev/shm</code> klasörünü
+paylaşır.</strong></li>
+<li><strong>Bu sürümden önce sunucunun kendi posta adıyla alınmış bir site
+sertifikası, sitenin SSL sayfasında Sertifikayı yeniden al&#39;a basılana kadar o adı
+taşır;</strong> o zamana kadar yenilemesi o ad yüzünden başarısız olabilir ve SSL
+sayfası bunu söyler.</li>
+<li><strong>Zamanlanmış işi ya da programı olmayan statik bir site, MariaDB içe
+aktarmalarını sabit bir sınır içinde çalıştırır:</strong> kendi sınırı değil,
+2304 MiB bellek ve 32 süreç; barındırması olmayan birkaç alan adı için aynı
+anda yapılan içe aktarmaların ortak bir sınırı yoktur.</li>
+<li><strong>Bir sitenin sınırlarını tutamayan bir sunucuda (alışılmadık bir
+kapsayıcı),</strong> panelin bir sitenin hesabıyla çalıştırdığı işler o sınırlar
+ve ağ engeli olmadan çalışır; Şu anki sorunlar sunucunun site sınırlarını
+tutamadığını söyler.</li>
+<li><strong>Bir PostgreSQL içe aktarmasını ya da geri yüklemesini Agent&#39;ın kendisi
+gönderir:</strong> çok büyük tek bir ifade içeren bir dosya Agent&#39;ın kendi
+belleğinde tutulur; yalnız sunucunun belleğiyle sınırlıdır.</li>
+<li><strong>Bir site kopyası, bir veritabanı kopyası, bir WordPress aracı ya da
+İçe aktar ile getirilen bir hesap sırasında sitenin bellek sınırı bir
+veritabanı yüklemesini durdurduğunda</strong> cevap hâlâ düz bir cümle değil,
+kısa teknik bir satırdır.</li>
+<li><strong>Bir site hesabının SSH ve SFTP oturumları sitenin sınırlarını alır, ama
+sitenin programlarının ve işlerinin kapalı görünümünü ve sistem çağrısı
+kurallarını almaz.</strong></li>
+<li><strong>Bir site hesabının oturumları sınırının izin verdiği bütün süreçleri
+kullandığında</strong> yeni bir SSH ya da SFTP girişi kabul edilir, sonra kesilir
+ve hiçbir ekran nedenini söylemez; sunucunun sahibi hesabın oturumlarını
+<code>loginctl terminate-user &lt;hesap&gt;</code> ile sonlandırır.</li>
+<li><strong>Sunucu bir MariaDB içe aktarmasının saniyeleri içinde panelin bir sitenin
+hesabıyla çalışan adımlarını reddetmeye başlarsa</strong> veritabanı boş
+kalabilir; içe aktarmadan önce alınan güvenlik kopyası saklanır ve onu geri
+getirir.</li>
+<li><strong>Açılışta herhangi bir sitenin programından önce başlayan zamanlanmış bir
+iş,</strong> o anda bağlanan bir dosya erişimi görünümünü bağlama tablosunda
+görebilir.</li>
+<li><strong>alpha.170&#39;ten güncellenen bir sunucuda her sitenin dosya erişimini bir
+kez kaydedin:</strong> o zamana kadar görünümü açılışta önceki biçimde bağlanır.</li>
+<li><strong>CelikPanel&#39;in kum havuzu yardımcısı tam belirli bir anda durdurulursa</strong>
+bazı site klasörleri sunucu yeniden başlayana kadar gizli kalabilir;
+Şu anki sorunlar onları anar.</li>
+<li><strong>Sunucunun sahibinin kendi <code>/etc/cron.allow</code> dosyasında hesabını andığı
+bir site sistemin cron&#39;unda kalır;</strong> işleri sitenin sınırları ve görünümü
+dışında çalışır.</li>
+<li><strong>Yöneticinin sistemin cron&#39;una geri koyduğu, yüzde işareti içeren bir
+iş</strong> (iş birimlerine geçişin geri alınması) orada yeniden cron&#39;un
+biçiminde okunur.</li>
+<li><strong>Bir müşteri ek bir girişe sistemin bir grubuyla tam aynı adı verirse</strong>
+(örneğin <code>ssl-cert</code>), siteler o grubun dosyalarını adıyla değil numarasıyla
+gösterir.</li>
+<li><strong>Sunucunun sahibi Postfix&#39;in postasını OpenDKIM&#39;e CelikPanel&#39;inkinden
+başka bir yolla veriyorsa</strong> (örneğin kendi soketiyle), Şu anki sorunlar
+posta imzalandığı hâlde imzasız çıktığını söyleyebilir.</li>
+<li><strong>Değiştirilmeden geri kopyalanan paketin kendi OpenDKIM ya da FTP
+dosyası</strong> CelikPanel tarafından yeniden değiştirilir; paketin metnini
+korumak için onu en az bir yerinde değiştirin.</li>
+<li><strong>İlk kurulumda kaldırma komutu yalnız Exim için verilir.</strong> Bir seçimi
+engelleyen başka bir kurulu program neyi engellediğiyle, komutsuz anılır.</li>
+<li><strong>Başka bir nedenle duran bir sertifika,</strong> ilk kurulumda okunacak günlükle
+birlikte bilinmeyen diye söylenir.</li>
+<li><strong>İlk kurulum dışındaki posta kurulum penceresi,</strong> sunucunun denetimi bir
+sistem aracını reddettiğinde hâlâ yalnız planın yapılamadığını söyler.</li>
+<li><strong>Bir disk bildiriminin e-postası</strong> aboneliği hâlâ kayıtlı adıyla anar.</li>
+<li><strong>Bir sunucu hâlâ alpha.170 çalıştırırken</strong> güncelleme ekranı ulaşılamayan
+bir sürüm sunucusunu bir güven sorunu diye söyler; bu sürüm o andan sonra
+gerçek nedeni söyler.</li>
+<li><strong>Kapalı panelin sayfası</strong> geri alınmış bir saati, bir lisans dosyası için
+de, lisans denetiminin sözleriyle açıklar.</li>
+<li><strong>ClamAV kaldırıldıktan sonra,</strong> sunucunun sahibinin paketini tuttuğu
+yerde CelikPanel&#39;in kapattığı tek seferlik tanım güncelleyicisi kapalı
+kalır; Agent&#39;ın günlüğü onu yeniden açan komutu söyler.</li>
+<li><strong>ClamAV&#39;ın tanım güncelleyicisi başka bir nedenle yeniden başarısız
+olursa</strong> Agent&#39;ın günlüğü bunu bir kez söyler ve hiçbir ekran onu anmaz;
+güncelleyici Agent&#39;ın bir sonraki başlangıcında yeniden başlatılır.</li>
+<li><strong>PowerDNS&#39;i alpha.170&#39;in kurduğu bir sunucuda, PowerDNS&#39;in ayarları bu
+sürümünkiler olana dek PowerDNS&#39;ten BIND&#39;a geçiş reddedilir:</strong> ekran bunu
+söyler ve Bileşenler → PowerDNS → Otomatik onarımı çalıştır işlemini
+gösterir; o işlem ayarları yazar ve PowerDNS&#39;i yeniden başlatır. Ana ve
+yedek DNS çiftinin üyesi olan bir sunucuda bu onarım sunulmaz; ekran bu
+sürümde orada geçişin mümkün olmadığını söyler; başka her şey çalışmayı
+sürdürür.</li>
+<li><strong>Bir hesap değişikliği ile çalışan bir site programının kısa hesap
+listesinin yerine konması arasında</strong> (birkaç siteyle onlarca milisaniye;
+küçük ve meşgul bir sunucuda birkaç yüz milisaniye; çok siteli bir
+sunucuda daha uzun), bir sitenin döngü içinde okuyan bir
+programı sunucudaki her hesabın adını ve ev klasörünü okuyabilir;
+dosyalarını asla. Böyle bir değişikliğe sitenin kendi panel kullanıcısı
+da yol açabilir; örneğin bir FTP girişi ekleyip silerek. Agent durmuşken,
+çalışan bir program bir hesap değişikliğinden sonra bir sonraki
+başlatılışına dek tam listeleri okur.</li>
+<li><strong>BIND&#39;a geçiş PowerDNS&#39;in veritabanının yanındaki yan dosyalar yüzünden
+reddedildiğinde</strong> DNS sunucusu kartı nedeni İngilizce gösterir; reddin
+kendisi panelin dilinde gösterilir.</li>
+<li><strong>Sunucu → DNS ve eş sunucular sayfasında başka bir paket işinin
+engellediği bir DNS sunucusu değişikliği</strong> (örneğin ilk kurulumdan hemen
+sonra), sunucunun meşgul olduğu değil, değişikliğin işlenmediği sözleriyle
+reddedilir; o iş bittikten sonra değişikliği yeniden başlatın.</li>
+<li><strong>DNS sunucusu BIND olan bir sunucu, Sunucu → DNS ve eş sunucular
+sayfasından PowerDNS&#39;e geçirilemez;</strong> bu her sistemde böyledir: ekran bunu
+söyler ve BIND hizmet vermeyi sürdürür. PowerDNS çalıştırması istenen bir
+sunucu onu ilk kurulumda seçer.</li>
+<li><strong>Herhangi bir bölge DNSSEC ile imzalıyken PowerDNS&#39;ten BIND&#39;a geçiş
+reddedilir;</strong> panel bir bölgenin DNSSEC&#39;ini kapatamaz. Ekran bir bölgenin
+DNSSEC kullandığını söyler, bölgenin adını vermez. PowerDNS cevap vermeyi
+sürdürür.</li>
+<li><strong>İşletim sistemi paket kurarken ya da güncellerken yapılan bir kayıt
+değişikliği,</strong> kaydedildiğini ama yayımlanamadığını söyler ve yeniden
+denemeyi ister; CelikPanel onu sunucu boşalınca kendiliğinden yayımlar.</li>
+<li><strong>İlk kurulumda DNS adımının son bölümü paket yöneticisini beklerken</strong>
+sayfa neyi beklediğini değil, adımın sonucunun doğrulandığını söyler;
+adım kendiliğinden biter.</li>
+<li><strong>Ubuntu 26.04&#39;te üreticinin PHP deposu sonradan kapatılırsa
+<code>libpcre2-8-0</code> üreticinin sürümünde kalır</strong> ve Ubuntu&#39;nun kendi sürümü
+daha yeni olana kadar güncellenmez.</li>
+<li><strong>Kaldırıldığında hâlâ çalışan bir iş durdurulmaz;</strong> sonra başarısız olursa
+sunucu, <code>systemctl reset-failed</code> çalıştırılana kadar birimini başarısız
+diye listeler.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+<li><strong>Önceki sürümlerin notlarında anılan ve o zamandan beri düzeltilmeyen
+sınırlar,</strong> o notların söylediği gibi kalır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Her değişiklik Linux&#39;ta kendi testlerini taşır: programların, PHP&#39;nin,
+işlerin ve adımların site görünümü; bağlama tablosu; adımların sınırları, ağı
+ve geride kalanları; hiçbir program başlatmayan veritabanı istemcisi;
+Node.js imzası ve anahtarları; OpenDKIM ve FTP paket dosyaları; sertifika
+adları; tek bir sunucunun ilk kurulumu; bekleyen işlemler; güncelleme
+denetimleri; tek seferlik virüs tanımı güncelleyicisi; oturumların
+sınırları; içe aktarmanın bellek cümlesi; PowerDNS&#39;in imzalı bölgeleri ve
+iki biçimiyle ayar dosyası; PHP eklentileri, FTP portları ve kaldırılan
+işlerin birimleri; bir hesap değişikliğinden sonra çalışan programların
+hesap listeleri; ilk kurulumun her sistem için PowerDNS kuralı ve Ubuntu&#39;nun
+yapı kuralı; erişim tablosunun yapıldığı siteler; meşgul bir sunucudan sonra
+DNS sunucusu değişikliğinin son adımı ve BIND&#39;a geçişte silinmiş bir bölgenin
+kaydı; dosya erişimi klasörü olmadan site silme; isteğinden uzun yaşayan
+başlatma. Agent&#39;ın ve Panel&#39;in bütün test çalıştırmaları, sitenin testleri
+ve web testleri sürümün ağacında çalıştı.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="laboratuvarda-denenenler">
+<header><h2 id="laboratuvarda-denenenler">Laboratuvarda denenenler</h2></header>
+<div class="notes">
+<p>17 ve 18 Aralık 2026&#39;da gerçek sistemlerde üç deneme: 2 GB bellekli sanal
+makineler, Debian 13 ve Ubuntu 26.04.1; laboratuvarın kendi portalı, lisansı
+ve sertifika yetkilisiyle. İlk ikisi bu sürümün daha erken yapılarıyla
+yürütüldü ve bu notların düzeltildi dediği kusurları buldu; üçüncüsü o
+düzeltmeleri bu sürümün koduyla denedi.</p>
+<p>Üçüncü denemede yeni bir Ubuntu 26.04.1 sunucusu sahibin tek komutuyla
+kuruldu (yaklaşık bir dakika) ve kendi DNS sunucusu PowerDNS 5.0.2 ve posta
+ile tek sunucu olarak kuruldu: kurulum Başlat&#39;a ilk basışta başladı ve yirmi
+adımını elle hiçbir şey yapılmadan yedi dakikadan kısa sürede bitirdi; port
+53 dışarıdan UDP ve TCP üzerinden yanıt verdi, posta imzalı çıktı ve hiçbir
+birim başarısız değildi. Yanıtı kaybolan, yeniden basılan ve sayfası
+yenilenen bir başlatma tek kurulum olarak kaldı; sunucuya hiç ulaşmayan bir
+başlatma, devam ettiren düğme ekrandayken, İngilizce ve Türkçe olarak öyle
+söylendi. Dosya erişiminin hiç kaydedilmediği o sunucuda barındırılan bir
+alan adı on iki saniyede silindi. PowerDNS altında bir bölge silindi,
+yeniden eklenip yeniden silindi; ardından BIND&#39;a geçiş 33 saniyede
+tamamlandı ve kalan her bölge yanıt verdi. Bir Debian 13 sunucusu alpha.170
+ile kuruldu, BIND ve posta ile ayarlandı ve panelin kendi güncelleme ekranından bu
+sürüme güncellendi: siteler yanıt verdi, posta imzalı çıktı, güncellemeden
+sonraki dakikalarda Şu anki sorunlar yalnız doğru olanı gösterdi, yalnız
+DNS&#39;i tutulan bir alan adı orada hiç anılmadı ve ardından barındırılan bir
+alan adı silindi. Debian 13&#39;te, bir paket kurulumu sunucuyu tutarken Sunucu
+→ DNS ve eş sunucular ekranından PowerDNS kuruldu: kart değişikliğin
+tamamlandığını ve son adımının neyi beklediğini söyledi, ikinci bir
+değişiklik bu gerekçeyle reddedildi ve port 53, sunucu boşaldıktan sonra bir
+dakika içinde dışarıya kendiliğinden açıldı; panelin hizmeti bu sırada
+yeniden başlatıldığında da.</p>
+<p>İlk iki denemede: alpha.170&#39;ten güncellenen ve yeniden başlatılan bir Debian
+13 sunucusu; siteleri, imzalı postası, bir içe aktarma, FTP portları ve
+virüs tanımlarıyla; iki sistemde de bir hesap değişikliğinden sonra çalışan
+bir sitenin kendi hesap listeleri, tehlikeli adımlar ve sahibin
+bağlamalarıyla; oturumların sınırları; üreticinin PHP deposunun penceresi;
+iki sistemde de Sunucu → DNS ve eş sunucular ekranından kurulan PowerDNS,
+her ad yanıt vermeyi sürdürürken imzalanan bölgeler ve değiştirilen
+kayıtlar; alpha.170 altında PowerDNS sunan, güncellenen, Otomatik onarımı
+çalıştır ile düzeltilen ve BIND&#39;a geçirilen bir sunucu; BIND ve posta ile
+kurulan yeni bir Ubuntu 26.04.1 sunucusu; ilk kurulumdan PowerDNS ile
+ayrıca sertifikalı WordPress, imzalı bir bölge, bir yeniden başlatma ve iki
+yapı arasında bir güncelleme; paket yöneticisi meşgulken başlatılan, bekleyip
+sonra biten bir kurulum; Ubuntu&#39;da PowerDNS&#39;i ana sunucu olarak reddeden iki
+sunuculu bir taslak; PowerDNS 4.9 ile kurulan yeni bir Debian 13 sunucusu.</p>
+<p>Denenmeyenler: çift olarak iki sunucu; lisans hizmetinden alınan bir lisans
+ve genel bir yetkiliden alınan bir sertifika (ikisinin de yerini
+laboratuvarın kendisininki tuttu); bu sürümle Ubuntu 24.04, Ubuntu 22.04 ve
+Debian 12; Arch Linux; CelikPanel&#39;in site programlarını henüz denetlemediğini
+söyleyen satır (üçüncü denemede bu durum oluşmadı); alpha.170 altında
+bekleyen ve güncellemeden sonra Yeniden dene ile biten bir silme;
+PowerDNS&#39;in sunduğu ve CelikPanel&#39;in yayımlamadığı bir bölge için verilen
+ret; birkaç siteden fazlasını taşıyan bir sunucu.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

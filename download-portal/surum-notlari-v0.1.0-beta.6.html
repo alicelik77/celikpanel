@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.6 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.6 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.6.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.6.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.6.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.6.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.6 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.6">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.6.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı:</strong> 2026-12-23 (UTC): sürüm commit&#39;i <code>5432fb6eb</code>, GitHub ön sürümü 17:16:30Z, indirme sitesi yaklaşık 17:22Z (herkese açık denetim 27/27).</p>
+</blockquote>
+<p><strong>Postalar virüse karşı taranıyor, her posta programı aynı klasörleri buluyor.</strong>
+Posta sunucusu ile ClamAV&#39;ın birlikte kurulu olduğu yerde her ileti ekleriyle
+birlikte taranır; açılacak bir ayarı yoktur. Her posta kutusunda Drafts,
+Sent, Junk ve Trash klasörleri baştan vardır; var olan posta kutularında da.
+Debian 13 ve Ubuntu 26.04&#39;te SpamAssassin artık postayı gerçekten puanlar.
+CelikDBManager v0.1.0-beta.6&#39;yı taşır. Panelin veritabanı düzeni değişmez
+(şema 86). <strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme
+ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta5-gibi-kurulur">
+<header><h2 id="beta5-gibi-kurulur">beta.5 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.5
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.5&#39;te
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="postaların-virüse-karşı-taranması">Postaların virüse karşı taranması</h3>
+<ul>
+<li><strong>Ne taranır:</strong> gelen, giden ve sunucunun posta kutuları arasındaki her
+ileti, ekleriyle birlikte.</li>
+<li><strong>Virüslü iletiye ne olur:</strong>
+<ul>
+<li>dışarıdan gelen ya da bir posta programının veya web sitesinin bir posta
+kutusunun parolasıyla gönderdiği ileti reddedilir ve gönderen tarafa bu
+bildirilir;</li>
+<li>otomatik yanıt gibi sunucunun kendi oluşturduğu ileti düşürülür: kimseye
+teslim edilmez, bildirim de gitmez; &#34;Bir ileti ulaştı mı?&#34; onu düşürüldü
+olarak gösterir.</li>
+</ul></li>
+<li><strong>Antivirüs postayı hiçbir zaman durdurmaz.</strong> ClamAV durmuşsa ya da yanıt
+vermiyorsa posta, en çok yaklaşık on saniye bekledikten sonra taranmadan
+teslim edilir. ClamAV yeniden yanıt verince tarama kendiliğinden sürer.</li>
+<li><strong>Nerede görürsünüz:</strong> posta sunucusunun sayfasının (Bileşenler, Postfix,
+Yönet) en üstündeki satır postaların taranıp taranmadığını söyler;
+taranmıyorsa nedenini ve işe yarayan tek düğmeyi gösterir: &#34;ClamAV&#39;ı kur&#34;,
+&#34;Bağla&#34;, &#34;Başlat&#34; ya da &#34;Yeniden başlat&#34;. Tarama kesilirse &#34;Şu anki
+sorunlar&#34; da bunu söyler.</li>
+<li><strong>Yeni bir posta sunucusu ClamAV ile birlikte kurulur,</strong> sunucunun belleği
+4 GB ya da daha çoksa. Daha azsa ClamAV önerilir ama işaretli gelmez, çünkü
+yaklaşık 1,1 GB bellek kullanır. ClamAV kurulamazsa posta kurulumu yine
+tamamlanır ve posta sunucusunun sayfası onu yeniden önerir.</li>
+<li><strong>Belleği 8 GB&#39;tan az olan bir sunucuda</strong> panel, virüs imzaları yenilenirken
+ClamAV&#39;ın iki kat bellek kullanmasını önler. Kendi yazdığınız bir değer
+korunur.</li>
+<li><strong>Taramayı kalıcı olarak kapatmak için</strong> sunucuda şunu çalıştırın:
+<code>sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local</code>.
+Panel onu güncellemeden sonra da kapalı bırakır ve bunu posta sunucusunun
+sayfasında söyler; oradaki &#34;Bağla&#34; taramayı yeniden açar.</li>
+<li><strong>ClamAV&#39;ı kaldırmak:</strong> Bileşenler&#39;den kaldırdığınızda panel önce postayı
+ondan ayırır. Postfix&#39;e kendi yazdığınız bir süzgeç satırı ClamAV&#39;ı
+kullanıyorsa kaldırma, hiçbir şey değişmeden reddedilir ve o satır
+gösterilir.</li>
+<li><strong>Posta taranırken ClamAV&#39;a yalnız root ve <code>clamav</code> grubu ulaşabilir.</strong>
+Ona soran kendi programınız varsa hesabının bu grupta olması gerekir.</li>
+</ul>
+<h3 id="her-posta-programında-aynı-klasörler">Her posta programında aynı klasörler</h3>
+<ul>
+<li><strong>Her posta kutusunda Drafts (taslaklar), Sent (gönderilenler), Junk
+(istenmeyen posta) ve Trash (çöp) baştan vardır</strong> ve her biri görevine göre
+işaretlidir. Bu işaretleri okuyan bir posta programı, kendi dilinde yeni
+klasörler açmak yerine bunları kullanır.</li>
+<li><strong>Güncellemeden sonra var olan posta kutularında da bulunurlar.</strong> Hiçbir
+ileti ve var olan hiçbir klasör değişmez.</li>
+<li><strong>Eskiden oluşmuş çift klasörler birleştirilmez ve silinmez;</strong> örneğin
+&#34;Sent&#34; yanındaki &#34;Gönderilmiş Öğeler&#34;. Boş olanı silebilirsiniz. İçinde
+posta varsa önce postayı taşıyın, sonra klasörü silin.</li>
+</ul>
+<h3 id="veritabanı-aracı">Veritabanı aracı</h3>
+<p>CelikDBManager v0.1.0-beta.6, v0.1.0-beta.4&#39;ün yerini alır:</p>
+<ul>
+<li><strong>Görünümler, işlevler, yordamlar ve bir tablonun tetikleyicileri</strong>
+ekranlardan okunur, oluşturulur, değiştirilir ve silinir. Çalışacak
+komutları önce olduğu gibi görürsünüz.</li>
+<li><strong>PostgreSQL&#39;de somutlaştırılmış bir görünümün satırları</strong> okunabilir,
+sıralanabilir ve süzülebilir.</li>
+<li><strong>Çalıştırmadığınız değişiklikler sorulmadan kaybolmaz:</strong> bir sekmeyi ya da
+bağlantıyı kapatırken veya panele dönerken araç önce sorar.</li>
+<li><strong>Düzeltme:</strong> süre sınırı ya da durdurma bir değişikliğin son anına denk
+gelince araç, değişiklik yapılmış olabileceği hâlde hiçbir şeyin
+değişmediğini söylüyordu. Artık veritabanının yanıtını ya da sonucun
+bilinmediğini söyler.</li>
+</ul>
+<h3 id="düzeltmeler">Düzeltmeler</h3>
+<ul>
+<li><strong>SpamAssassin, Debian 13 ve Ubuntu 26.04&#39;te postayı puanlamıyordu.</strong> Panel
+orada onun süzgecini bulamıyordu ve posta ona uğramadan geçiyordu. Artık
+posta gerçekten puanlanır: istenmeyen posta sayılan ileti işaretli gelir,
+varsayılan olarak SpamAssassin&#39;in raporunun içinde; siz öyle
+ayarladıysanız konusu da işaretlenir. Rspamd kullanan sunucular
+etkilenmemişti.</li>
+<li><strong>SpamAssassin&#39;in kuralları her gün yenilenir.</strong> Sistemin paketi bunu kapalı
+bırakır; paketle gelen kurallarla sıradan bir ileti yaklaşık 3 puan fazla
+alabiliyordu. Panel, SpamAssassin&#39;i postaya bağlarken paketin kendi günlük
+yenilemesini bir kez açar. Siz kapatırsanız kapalı kalır. Ubuntu 22.04&#39;ün
+paketinde bu yenileme yoktur.</li>
+<li><strong>Bir paketin çalışır bıraktığı program artık güncellemeyi engellemez.</strong>
+SpamAssassin&#39;in paketi, panel onu kurarken böyle bir program başlatır ve
+sonraki her güncelleme hiçbir şey değişmeden reddediliyordu. Güncelleme artık
+bu programı çalışır durumda kenara ayırır ve sürer. Programın geride kaldığı
+kesin değilse güncelleme yine reddedilir ve ekran ne yapacağınızı söyler.</li>
+<li><strong>Posta artık süzgeçlerden önce değil, sonra imzalanır.</strong> Bir spam filtresi
+giden iletiyi değiştirdiğinde DKIM imzası iletiye uymuyordu.</li>
+<li><strong>Kurulum programının desteklenen sistemler bağlantısı</strong> sayfayı iletinin
+dilinde açar.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Postası ve çalışan bir ClamAV&#39;ı olan bir sunucuda</strong> panel, sistemin kendi
+paket kaynaklarından tek bir küçük paketi, <code>clamav-milter</code>&#39;ı kurar ve
+postayı ClamAV&#39;a bağlar. Bu, panel açıldıktan yaklaşık iki dakika sonra
+başlar. ClamAV bir kez yeniden başlatılır; yeniden yanıt verene kadar posta
+taranmadan geçer.</li>
+<li><strong>Antivirüsü olmayan bir sunucuya antivirüs kurulmaz.</strong> Posta sunucusunun
+sayfası onu önerir.</li>
+<li><strong>SpamAssassin olan bir sunucuda</strong> puanlama, güncellemeden sonra panel
+açılınca başlar ve kurallarının günlük yenilemesi açılır.</li>
+<li><strong>Dört klasör</strong> posta sunucusunun ayarlarına eklenir ve posta sunucusuna
+ayarları yeniden okutulur.</li>
+<li><strong>Kendi düzenlediğiniz ayarlar korunur:</strong> içinde sizin kaydınız olan Postfix
+süzgeç listeleri ve düzenlediyseniz panelin Dovecot dosyası
+(<code>/etc/dovecot/conf.d/99-celikpanel.conf</code>). İlkinde panel postaların taranıp
+taranmadığını bilmez ve bunu söyler; ikincisinde dört klasör eklenmez.</li>
+<li><strong>Veritabanı aracı yenisiyle değiştirilir.</strong> Kapalı araç kapalı, çalışan
+araç çalışır kalır.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır;</strong> virüs taraması da
+öyle.</li>
+<li><strong>Panelin veritabanı düzeni, kullanıcı adları, lisanslar ve haklar olduğu
+gibi kalır.</strong> Posta kutusu boyutları, yönlendirmeler ve ileti içinde
+aramanın ayarı da.</li>
+<li><strong>Veritabanı aracını kimin ne kadar süreyle açabildiği</strong> ve portu (1925).</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta5e-dönüş">
+<header><h2 id="beta5e-dönüş">beta.5&#39;e dönüş</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.5&#39;e ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</li>
+<li><strong>Bir güncelleme başarısız olur ve sunucu beta.5&#39;i kendiliğinden geri
+koyarsa</strong> beta.5, bu sürümün posta süzgeci listesini sizin sanıp olduğu gibi
+bırakabilir. Listeyi yeniden panele bırakmak için önce
+<code>sudo postconf -X smtpd_milters non_smtpd_milters</code>, sonra
+<code>sudo systemctl restart celikpanel-panel</code> çalıştırın. Bu, bir sunucuda
+denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a> ve
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a> notlarında
+listelenir.</li>
+<li><strong>25 MB&#39;tan büyük iletiler taranmadan geçer;</strong> parolayla korunan bir
+arşivin içi taranamaz.</li>
+<li><strong>ClamAV yeniden başladıktan sonraki ilk saniyelerde</strong> bir ileti taranmadan
+geçebilir. ClamAV&#39;ın ilk virüs imzaları inene kadar bütün posta taranmadan
+geçer.</li>
+<li><strong>Posta kutuları panelin yedeklerine dahil değildir.</strong> Bir sitenin yedeği
+dosyalarını ve veritabanlarını tutar, postasını tutmaz. Postayı sunucunun
+kendi anlık görüntüsü ya da postanın başka bir kopyası korur.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Virüs taraması, gerçek paketlerle kapsayıcılarda denendi; Ubuntu 26.04&#39;te
+tamamı, Debian 13&#39;te ana adımları: temiz posta geçiyor, zararsız EICAR deneme
+virüsü reddediliyor ya da düşürülüyor, durmuş ya da yanıt vermeyen ClamAV
+postayı geçiriyor, elle kapatılan tarama kapalı kalıyor, ClamAV kaldırılınca
+geride bir şey kalmıyor. SpamAssassin&#39;in puanlaması iki sistemde de görüldü.
+Veritabanı aracı, panelin kendi kapısından MariaDB ile açıldı. Klasör
+ayarlarının, Dovecot&#39;un iki kuşağı için de testleri vardır.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>23 Aralık 2026&#39;da, 4 GB bellekli iki Ubuntu 26.04 sunucusunda denendi. Bu
+sürüm Debian 13 sunucusunda denenmedi.</p>
+<ul>
+<li><strong>Yeni kurulum:</strong> ilk kurulum ClamAV&#39;ı seçili önerdi ve posta taranır
+durumda bitti. Zararsız EICAR deneme virüsü 25 numaralı portta da bir posta
+kutusunun parolasıyla gönderildiğinde de reddedildi; temiz posta ulaştı.
+ClamAV durmuşken, tarama elle kapatılmışken ve ClamAV kaldırılırken posta
+ulaşmaya devam etti. SpamAssassin deneme amaçlı istenmeyen iletiyi
+işaretledi. Yeni posta kutularında dört klasör vardı; Türkçe web postası
+bunları kullandı. Veritabanı aracı bir MariaDB ve bir PostgreSQL
+veritabanında birer satırı değiştirdi.</li>
+<li><strong>beta.5&#39;ten güncelleme, panelin güncelleme ekranından:</strong> iki buçuk
+dakikadan kısa sürdü. Saniyede bir sorulan web sitesi, web postası, posta ve
+DNS baştan sona yanıt verdi; bu sırada gönderilen her ileti ulaştı. Panel
+ardından postayı ClamAV&#39;a kendiliğinden bağladı ve EICAR reddedildi.
+SpamAssassin postayı puanlamaya başladı ve kurallarını yeniledi. beta.5&#39;ten
+kalan bir posta kutusuna dört klasör eklendi; iletileri ve kendi klasörleri
+değişmedi.</li>
+<li><strong>Bu denemeyle düzeltildi:</strong> bu güncellemenin ilk denemesi, SpamAssassin
+paketinin bir yardımcı programı hâlâ çalıştığı için hiçbir şey
+değiştirilmeden reddedildi. Güncelleme artık bu durumda sürüyor.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

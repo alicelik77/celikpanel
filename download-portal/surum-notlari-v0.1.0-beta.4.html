@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.4 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.4 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.4.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.4.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.4.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.4.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.4.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.4.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.4 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.4">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.4.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı</strong>, 20 Aralık 2026 (UTC): sürüm commit&#39;i <code>bc5a57ec9</code>, GitHub ön sürümü 16:49:33Z, indirme portalı yaklaşık 16:55Z (dış denetim 27/27).</p>
+</blockquote>
+<p><strong>Posta başka bir sunucudan kopyalanabiliyor; web postası adresini kendisi alıyor.</strong>
+Bir alan adının posta kutuları, eski sağlayıcıdaki postalarının bir
+kopyasıyla doldurulabilir; böylece alan adı postasını kaybetmeden sunucu
+değiştirebilir. Web postası, yöneticinin bir adres yazmasına gerek kalmadan
+adresini alır. Veritabanları listesindeki Aç veritabanı aracını açar; ilk
+başlangıcı yavaş olmuş bir sunucunun ilk güncellemesi de artık sertifika
+denetiminde durmaz. Panelin veritabanı düzeni değişir (şema 83&#39;ten 84&#39;e).
+CelikDBManager v0.1.0-beta.4&#39;ü taşır. <strong>Kurulu panelleri yalnız sahibi,
+panelin kendi güncelleme ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta3-gibi-kurulur">
+<header><h2 id="beta3-gibi-kurulur">beta.3 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.3
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.3&#39;te
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="postayı-başka-sunucudan-kopyalamak">Postayı başka sunucudan kopyalamak</h3>
+<ul>
+<li><strong>Alan adının E-posta bölümünde, Hesaplar sekmesinde &#34;Postayı başka
+sunucudan kopyala…&#34; düğmesine basın.</strong> Pencere, eski sağlayıcıdaki her
+posta kutusunun iletilerini buradaki aynı adresin posta kutusuna,
+klasörleri, okundu işaretleri ve tarihleriyle birlikte kopyalar.</li>
+<li><strong>Adımlar:</strong> eski sağlayıcının posta sunucusu adını, posta ayarlarında ve
+sertifikasında yazdığı gibi yazın ve İleri&#39;ye basın. Alan adının her posta
+kutusu için bir satır vardır: eski sunucudaki parolasını yazın; eski
+sunucu adresten başka bir adla oturum açıyorsa o adı &#34;Farklı kullanıcı
+adı&#34; altına yazın. &#34;Posta kutusu ekle&#34; burada olmayan bir adresi ekler;
+&#34;Satırları yapıştır&#34; birçok &#34;adres parola&#34; satırını birden alır ve
+yapıştırılan metni saklamaz. Denetle&#39;ye basın, &#34;Başlamadan önce&#34; kısmını
+okuyun, sonra Kopyalamayı başlat&#39;a basın.</li>
+<li><strong>Denetle hiçbir şeyi değiştirmez.</strong> Her satır, eski sunucunun oturum
+açmayı kabul edip etmediğini, orada kaç klasör, ileti ve megabayt
+olduğunu ve bunların buradaki posta kutusuna sığıp sığmadığını söyler.
+Yalnız denetimden geçen ve sığan satırlar kopyalanır.</li>
+<li><strong>Burada olmayan bir posta kutusunu pencere önce oluşturur;</strong> gösterilen
+boyutla ve yazdığınız parolayla. Bu parola bu sunucunun parola kuralına
+uymuyorsa pencere buradaki posta kutusu için yeni bir parola ister.</li>
+<li><strong>Eski sunucu 993 numaralı portta TLS ile IMAP sunmalı; sertifikası
+güvenilir bir yayıncıdan gelmeli ve yazdığınız ad için geçerli olmalıdır.</strong>
+143 numaralı port kullanılmaz. Sertifika başka adlar içinse satır o adları
+söyler; onlardan birini yazabilirsiniz. Ad herkese açık bir adrese
+çıkmalıdır: özel bir adres ya da bu sunucunun kendisi reddedilir.</li>
+<li><strong>Pencereyi ya da tarayıcıyı kapatabilirsiniz:</strong> kopyalama sürer; E-posta
+bölümü &#34;Kopyalanıyor: klasör x/y, şimdiye kadar n/m ileti.&#34; satırını ve
+Durdur düğmesini gösterir. Durdur kopyalamayı bitirir; kopyalanmış olan
+kalır.</li>
+</ul>
+<p>Söz verdikleri:</p>
+<ul>
+<li><strong>Eski sunucu yalnız okunur.</strong> Orada hiçbir şey silinmez ya da
+değiştirilmez; iletiler okundu olarak bile işaretlenmez.</li>
+<li><strong>Eski parola kopyalama için kullanılır ve saklanmaz;</strong> ne panelin
+veritabanında ne bir günlükte. Yeniden kopyala onu yeniden sorar.</li>
+<li><strong>Bir posta kutusunun ilk kopyasında burada hiçbir şey silinmez.</strong> Posta
+kutusunda zaten olan posta kalır.</li>
+<li><strong>Yeniden kopyalama, posta kutusunu eski sunucudaki haline göre
+günceller.</strong> Yalnız eski sunucuda yeni olan kopyalanır; bu aracın daha
+önce kopyaladığı posta yeniden kopyalanmaz. Son kopyadan beri eski
+sunucuda silinen iletiler burada da silinir. Buraya doğrudan gelen
+iletilere ve burada yaptıklarınıza (okuma, klasöre koyma, silme)
+dokunulmaz.</li>
+<li><strong>Daha önce kopyalanmış bir posta kutusu onayınız olmadan yeniden
+kopyalanmaz.</strong> Denetle bunu satırında zaten söyler: &#34;Daha önce
+kopyalandı: yeniden kopyalama, son kopyadan beri eski sunucuda silinen
+iletileri burada da siler. Başlamadan önce bunu onaylarsınız.&#34;
+Kopyalamayı başlat ardından panelin kendi &#34;Yeniden kopyalansın mı?&#34;
+penceresini açar; pencere o posta kutularını sayar (&#34;Bu posta kutuları
+daha önce kopyalandı: …&#34;) ve şunları söyler: &#34;Son kopyadan beri eski
+sunucuda silinen iletiler burada da silinir.&#34;, &#34;Buraya doğrudan gelen
+iletilere ve burada yaptıklarınıza (okuma, klasöre koyma, silme)
+dokunulmaz. Eski sunucuda hiçbir şey değiştirilmez.&#34; ve &#34;Son kopyalama
+bitene kadar eski posta kutusunu &#34;kopyalandı&#34; diye boşaltmayın: yeniden
+kopyalama o iletileri burada da siler.&#34; Düğmeleri &#34;Anladım, yeniden
+kopyala&#34; ve &#34;Vazgeç&#34;tir. İlk kez kopyalanan posta kutuları listelenmez ve
+onaysız başlar; sunucu, daha önce kopyalanmış bir posta kutusunu bu onay
+olmadan başlatmaz.</li>
+<li><strong>Kopyalama sürerken eski sunucuya gelen posta o kopyalamayla gelmeyebilir.</strong>
+Bitiş satırı bunu söyler: oraya sonradan gelen posta için daha sonra
+yeniden kopyalayın.</li>
+<li><strong>Buradaki bir posta kutusuna başka bir yolla gelmiş posta</strong> (bu araçla
+kopyalanmamış) tanınmaz ve iki kez görünebilir. İçinde zaten posta olan
+bir posta kutusu için Denetle bunu söyler.</li>
+</ul>
+<p>Sınırları:</p>
+<ul>
+<li><strong>Aynı anda iki posta kutusu kopyalanır;</strong> ötekiler sıralarını bekler.</li>
+<li><strong>Bir posta kutusunun bir kopyalaması altı saat sonra biter.</strong> Yeniden
+kopyala kaldığı yerden sürer ve bu aracın daha önce kopyaladığını yeniden
+kopyalamaz.</li>
+<li><strong>Kopyalama posta kutusunu boyut sınırının bir pay kadar altında tutar;</strong>
+bu pay sınırın %5&#39;i ile 50 MB&#39;tan büyük olanıdır, böylece yeni posta
+kabul edilmeye devam eder. Kopyalama bu paya ulaşınca durur; şimdiye kadar
+kopyalanan posta kalır ve satır, posta kutusunun boyutunu yükseltip
+yeniden kopyalamanızı söyler. Boyut sınırı olmayan bir posta kutusuna
+kopyalama, diskte her zaman 2 GB boş bırakır.</li>
+<li><strong>Denetimler de sınırlıdır:</strong> sunucu aynı anda iki posta kutusunu denetler.</li>
+<li><strong>Eski sunucuda oturum açma, bir kişi ve bir eski sunucu için beş dakikada
+on reddedilen denemeyle sınırlıdır:</strong> her oturum açma önce bir yer alır,
+Denetle bu yeri eski sunucu oturum açmayı reddetmedikçe geri verir; sınır
+aşılınca o sunucuya birkaç dakika hiçbir şey gönderilmez ve satır kaç
+dakika olduğunu söyler. Son bir saatte denetlenmemiş bir posta kutusu
+kopyalama başlarken bir yer alır; bu yüzden sınır aşılmışsa başlamaz ve
+satırı önce denetlemenizi söyler.</li>
+<li><strong>Bir pencereye en çok 200 posta kutusu</strong> sığar.</li>
+<li><strong>Postası kopyalanan ya da sırasını bekleyen bir posta kutusunun veya
+alan adının silinmesi reddedilir;</strong> ret, önce kopyalamanın durdurulmasını
+söyler.</li>
+</ul>
+<p>Sunucu değiştiren bir alan adı için sıra:</p>
+<ol>
+<li>Alan adını ve posta kutularını burada ekleyin (ya da posta kutularını
+pencereye oluşturtun) ve postasını kopyalayın.</li>
+<li>Alan adının postasını (MX kaydını ve kullandığı adları) bu sunucuya
+çevirin. Yeni posta artık buraya gelir.</li>
+<li>Birkaç gün sonra, arada eski sunucuya gelenleri de kopyalamak için
+bir kez daha kopyalayın.</li>
+<li>Bu son kopyalama bitene kadar kimse eski posta kutusunu boşaltmasın:
+yeniden kopyalama, orada silineni burada da siler.</li>
+</ol>
+<h3 id="web-postası-adresini-kendisi-alır">Web postası adresini kendisi alır</h3>
+<ul>
+<li><strong>Web postası kurulu ve adressizse panel ona kendisi bir adres verir:</strong>
+ilk kurulumun web postası adımından sonra, Roundcube Bileşenler&#39;den
+kurulduktan sonra ve web postası zaten kurulu ama adressiz olan bir
+sunucuda, panel başladıktan birkaç dakika sonra.</li>
+<li><strong>Ad panelin kendi kayıtlarından gelir:</strong> panelde kaydedilmiş posta ana
+makine adı; o yoksa <code>webmail.</code> ve panelin kendisine ait olduğunu bildiği
+bir alan adı (ilk kurulumun ana alan adı ya da sunucunun bir DNS bölgesi).
+İkisi de panelin kendisinin yanıt verdiği bir ad olamaz. Böyle bir ad
+yoksa web postası adres almaz; Roundcube sayfası ve Şu anki sorunlar,
+yöneticiden bir adres yazmasını ister.</li>
+<li><strong>Panel, yöneticinin Roundcube sayfasında yapacağının aynısını yapar:</strong>
+adın aynı denetimi; bu sunucunun sunduğu ve bir yöneticinin sahip olduğu
+bölgede, kaydın bölgenin kendi kayıt düzenleyicisiyle eklenmesi; sertifika;
+web sunucusunun dosyası ve web postasının o adreste yanıt verdiğinin
+denenmesi. Eklediği her kayıt değişiklik geçmişine yazılır.</li>
+<li><strong>Roundcube sayfası neyi beklediğini</strong> (DNS, sertifika ya da yalnız sizin
+yapabileceğiniz bir şey, eklenecek kayıtlarla birlikte) ve kimin işlem
+yapacağını söyler. Sizden bir şey gerekmeyen yerde kendisi yeniden bakar
+ve bitirir.</li>
+<li><strong>Adres önceki gibi &#34;Adresi değiştir…&#34; ile değiştirilebilir.</strong></li>
+<li><strong>Kaldırdığınız adres kaldırılmış kalır.</strong> Siz ona bir adres verene kadar
+panel web postasına kendiliğinden yeniden adres vermez; yeniden
+başlatmadan ya da güncellemeden sonra da.</li>
+<li><strong>Sizi beklediği yerde sayfa &#34;Web postasını adressiz bırak&#34; düğmesini de
+sunar.</strong> Panel o zaman durur ve size bunu artık sormaz; posta programları
+önceki gibi çalışır; web postasına istediğiniz zaman sayfadan adres
+verebilirsiniz.</li>
+<li><strong>Bileşenler&#39;deki Roundcube satırı,</strong> web postasının adresini aldığını,
+adresin yolda olduğunu (panel DNS&#39;i ya da sertifikayı bekliyor), sizin
+işlem yapmanız gerektiğini ya da web postasının adresi olmadığını söyler
+ve web postası adresi ayarlarına bağlantı verir. Sayfayı yenilemeden
+kendiliğinden güncellenir.</li>
+</ul>
+<h3 id="veritabanları">Veritabanları</h3>
+<ul>
+<li><strong>Sol menüdeki Veritabanları sayfasında Aç artık veritabanını
+CelikDBManager&#39;da açar.</strong> Önceden, kartında ayrı bir Aç düğmesi olan,
+alan adının Veritabanları bölümüne götürüyordu. Veritabanının adı yine o
+bölüme götürür. Araç veritabanını açamıyorsa Aç bölüme gider; oradaki kart
+nedenini söyler.</li>
+</ul>
+<h3 id="güncelleme-ve-kurulum">Güncelleme ve kurulum</h3>
+<ul>
+<li><strong>İlk başlangıcı yavaş olmuş bir sunucunun ilk güncellemesi artık
+sertifika denetiminde durmaz.</strong> Böyle bir sunucuda panel ilk sertifika
+dosyalarını, kurulum programı sertifika klasörünün sahiplerini ayarladıktan
+sonra oluşturmuştu. Bir sertifika verildikten sonra ilk güncelleme &#34;file
+metadata is unsafe: /var/lib/celikpanel/tls/panel.key&#34; ile duruyor,
+otomatik kurtarma da aynı denetimde duruyor, panel geri gelmiyordu. Böyle
+bir sunucuyu bu sürüme güncellemek, denetimden önce yalnız bu iki dosyayı
+kendiliğinden düzeltir (sahibi root, grubu panelin grubu, kipi 0640;
+içerikleri değişmeden).</li>
+<li><strong>Kurulum programı panelin ilk sertifikasını,</strong> sertifika klasörünün
+sahiplerini ayarlamadan önce 60 saniyeye kadar bekler. Sertifika hiç
+oluşmazsa durur ve panelin günlüğünü okuyup kurulumu yeniden
+çalıştırmanızı söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Panelin veritabanı düzeni değişir</strong> (şema 83&#39;ten 84&#39;e): posta
+kopyalamalarının geçmişini tutan yeni ve boş bir tablo eklenir. Var olan
+hiçbir tablo ya da satır değişmez.</li>
+<li><strong>Panelin iki ilk sertifika dosyası, panelin sahibi olduğu yerde
+düzeltilir;</strong> yukarıda anlatıldığı gibi. Güncellemenin root&#39;a ait bulduğu
+dosyalar olduğu gibi kalır.</li>
+<li><strong>Web postası kurulu ve adressiz olan bir sunucuda, panel başladıktan
+yaklaşık iki dakika sonra</strong> panel ona yukarıda anlatıldığı gibi bir adres
+verir. Bu sunucunun sunduğu ve bir yöneticinin sahip olduğu bir DNS
+bölgesine adresin kayıtlarını ekleyebilir. Kendi sorgusu adın bu sunucuya
+ulaştığını görmeden hiçbir sertifika yetkilisine sormaz; günde en çok üç
+kez sorar. Web postasının adresi olan ya da adresi kaldırılmış bir
+sunucuda hiçbir şey yapmaz.</li>
+<li><strong>Posta kopyalama kendiliğinden hiçbir şey yapmaz.</strong> Biri Kopyalamayı
+başlat&#39;a basmadıkça hiçbir şey kopyalanmaz.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-ne-yapmaz">
+<header><h2 id="güncelleme-ne-yapmaz">Güncelleme ne YAPMAZ</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir şeyi çalıştırmaz ya da kapatmaz; hiçbir programı kurmaz ya da
+kaldırmaz.</strong></li>
+<li><strong>Web postasının zaten sahip olduğu adresi değiştirmez.</strong></li>
+<li><strong>Hiçbir kullanıcı adını, lisansı ve hakkı değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong> Süren bir
+kopyalama, panelin ajanı durunca durur; kopyalanmış olan kalır.</li>
+<li><strong>Hiçbir hak değişmez.</strong> Posta kopyalamak alan adının posta hakkına
+bağlıdır: alan adının postasını yönetebilen onu kopyalayabilir; yalnız
+okuyabilen bir ekip üyesi onu görmez.</li>
+<li><strong>Veritabanı aracı ve nasıl çalıştığı:</strong> CelikDBManager v0.1.0-beta.4
+olarak kalır; portu (1925), birimleri, korumalı alanı, kimin ne kadar
+süreyle açabildiği beta.3&#39;teki gibidir.</li>
+<li><strong>Sunucunun sahibinin değiştirdiği bir yapılandırma dosyası korunur</strong> ve
+panel bunu söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta3e-dönüş">
+<header><h2 id="beta3e-dönüş">beta.3&#39;e dönüş</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. beta.3, panelin veritabanını bu sürümün düzeninde
+(şema 84) açmaz. Bir sunucu beta.3&#39;e ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>beta.1&#39;in bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">onun notlarında</a>,
+beta.3&#39;ünküler de
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">onun notlarında</a>
+listelenir.</li>
+<li><strong>Kopyalamanın iki yeri bütün sunucunun ortak yeridir.</strong> Hesaplara adil
+sıra veren bir şey yoktur: çok sayıda posta kutusu başlatan bir hesap,
+kopyalamaları bitene kadar ötekileri bekletir.</li>
+<li><strong>Klasörleri &#34;/&#34; ile ayıran ve adında &#34;.&#34; olan bir klasörü bulunan eski
+bir sunucu</strong> denetimde reddedilir; denetim klasörün adını söyler. Klasörün
+adını eski sunucuda değiştirip yeniden denetleyin.</li>
+<li><strong>Kopyalama, bu sunucunun posta deposunun 2.4 sürümünü ister</strong> (Debian 13
+ve Ubuntu 26.04&#39;teki gibi Dovecot). Dovecot 2.3 olan bir sunucuda satır
+&#34;Bu sunucunun posta deposu başka sunucudan kopya alamıyor&#34; der ve sunucu
+yöneticisinin nedeni ajanın günlüğünde okuyacağını söyler.</li>
+<li><strong>Kopyalama laboratuvarın kendi eski sunucusunda denendi</strong> (Dovecot),
+başka sağlayıcıların sunucularında denenmedi. İnternet üzerinden bir
+kopyalama, eski sağlayıcının izin verdiği hız kadar sürer.</li>
+<li><strong>İki kopyalama arasında burada sildiğiniz bir ileti normalde silinmiş
+kalır;</strong> buradaki bir klasör tümüyle boşaltıldıysa iletileri sonraki
+kopyalamayla geri gelebilir.</li>
+<li><strong>Panelin web postası adresi için bir bölgeye eklediği kayıtlar,</strong> adres
+kaldırıldığında ya da web postası adressiz bırakıldığında orada kalır;
+artık istemiyorsanız onları bölgenin kayıtlarından silin.</li>
+<li><strong>Güncellemesi sertifika denetiminde durmuş ve otomatik kurtarması
+beklemeye geçmiş bir sunucu kendiliğinden düzelmez.</strong> Sahibi iki dosyanın
+sahibini ve kipini root olarak ayarlar:
+<code>chown root:celikpanel /var/lib/celikpanel/tls/panel.crt /var/lib/celikpanel/tls/panel.key</code>
+ve <code>chmod 0640 /var/lib/celikpanel/tls/panel.crt /var/lib/celikpanel/tls/panel.key</code>;
+sonra kurtarmanın yazdığı komutla bir kez yeniden dener
+(<code>sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot …</code>,
+<code>celikpanel-release-recovery.service</code> günlüğünde) ve güncelleme
+ekranından yeniden günceller.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Her değişiklik Linux&#39;ta kendi testlerini taşır: kopyalamanın denetimi ve her
+reddi, eski sunucuya yalnız okuyan bağlantı, bir dakikadan uzun süren bir
+kopyalama, boyut, süre ve oturum açma sınırları (aynı anda gönderilen
+birçok oturum açma dahil), daha önce kopyalanmış bir posta kutusunun
+istediği onay, kopyalama sürerken bir posta kutusunun silinmesinin reddi; web postasına verilen ad, her bekleme
+durumu ve kimin işlem yapacağı, kaldırılmış kalan bir adres ve sertifika
+isteklerinin günlük sınırı; Veritabanları listesindeki Aç, listenin iki
+biçiminde; iki sertifika dosyasının düzeltilmesi ve kurulum programının
+beklemesi.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>20 Aralık 2026&#39;da, Ubuntu 26.04 kurulu yeni bir sanal makinede (2 GB bellek),
+gerçek bir tarayıcıda, Türkçe arayüzle ve sahibin yolundan: v0.1.0-beta.3 ile
+kurulmuş bir sunucu (kendi DNS&#39;i, posta, adressiz web postası) panelin kendi
+güncelleme ekranından bu sürüme güncellendi. Gerçeklerinin yerine
+laboratuvarın kendi lisansı ve sertifika yetkilisi, eski sağlayıcının yerine
+de bir laboratuvar posta sunucusu kullanıldı. <strong>Bu sürüm yalnız Ubuntu
+26.04&#39;te denendi; Debian 13&#39;te denenmedi.</strong></p>
+<ul>
+<li><strong>Güncelleme.</strong> Sunucunun iki ilk sertifika dosyası önce, güncellemeyi
+daha önce durduran duruma (sahibi panelin kullanıcısı) getirildi.
+Güncelleme tamamlandı; sonrasında iki dosyanın sahibi root, kipi 0640&#39;tı
+ve içerikleri değişmemişti; tek panel ve tek ajan çalışıyordu; site ve
+panel yanıt veriyordu.</li>
+<li><strong>Web postası.</strong> Güncellemeden yaklaşık iki dakika sonra panel, hiçbir şey
+yazılmadan web postasına sertifikasıyla birlikte bir adres verdi. Adresi
+değiştirmek çalıştı. Kaldırılan adres panel yeniden başlatıldıktan sonra
+da kaldırılmış kaldı; Bileşenler satırı web postasının adresi olmadığını
+söyledi.</li>
+<li><strong>Posta kopyalama.</strong> İki posta kutusu (3.011 ve 30 ileti) tek başlatmayla
+kopyalandı; eski sunucuyla karşılaştırıldığında eksik ya da fazla ileti
+yoktu, hiçbir işaret ve tarih farklı değildi. 10.000 iletili (yaklaşık
+1 GB) bir posta kutusu 140 saniyede tek geçişte kopyalandı; boyutu ona
+yetmediğinde denetim onu reddetti ve hiçbir şey başlamadı. Bir posta
+kutusuna kopyalama sürerken onu silmek reddedildi; Durdur kopyalamayı
+durdurdu. Sonra eski sunucuda iki ileti silindi ve üç ileti teslim edildi,
+buraya da bir ileti teslim edildi: yeniden başlatmak onay penceresini
+gösterdi; Vazgeç hiçbir şey başlatmadı; onaydan sonra o iki ileti burada
+da yoktu, üç yeni ileti buradaydı ve buraya teslim edilen ileti duruyordu.
+Denemenin tamamında eski sunucunun günlüğünde yalnız okuma komutları
+vardı; eski parola hiçbir işlem parametresinde, ortam değişkeninde,
+günlükte ya da dosyada yoktu.</li>
+</ul>
+<p>Denenmeyenler: Debian 13; bu sürümle baştan bir ilk kurulum; web postasını
+adressiz bırakmak; web postasında oturum açmak; başka bir sağlayıcının
+sunucusundan kopyalama.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

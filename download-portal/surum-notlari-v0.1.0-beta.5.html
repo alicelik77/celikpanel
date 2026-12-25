@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.5 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.5 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.5.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.5.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.5.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.5.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.5 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.5">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><a href="en/release-notes-v0.1.0-beta.5.html">English</a></p>
+<blockquote>
+<p><strong>Yayımlandı</strong>, 21 Aralık 2026 (UTC): sürüm commit&#39;i <code>366bf79d6</code>, GitHub ön sürümü 04:39:23Z, indirme portalı yaklaşık 04:45Z (dış denetim 27/27).</p>
+</blockquote>
+<p><strong>Bir adres birkaç adrese yönlendirilebiliyor, iletilerin içinde arama yapılabiliyor, posta kutusu boyutları GB olarak.</strong>
+Yönlendirilen bir adres birkaç adrese gidebilir; bir posta kutusunun
+postası, kutuda da kalarak yönlendirilebilir. İletilerin metninde arama,
+büyük posta kutularında da hemen yanıt verebilir. Posta kutusunun boyutu GB
+olarak yazılır ve gösterilir, yanında &#34;Sınır yok&#34; vardır; kopyalama aracı
+her posta kutusu için diski korur. Catch-all adresi artık alan adının
+posta kutularının postasını almaz. Panelin veritabanı düzeni iki adımda
+değişir (şema 84&#39;ten 86&#39;ya). CelikDBManager v0.1.0-beta.4&#39;ü taşır.
+<strong>Kurulu panelleri yalnız sahibi, panelin kendi güncelleme ekranından
+günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta4-gibi-kurulur">
+<header><h2 id="beta4-gibi-kurulur">beta.4 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.4
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.4&#39;te
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="birkaç-adrese-yönlendirme">Birkaç adrese yönlendirme</h3>
+<ul>
+<li><strong>Nerede:</strong> alan adının E-posta bölümünde, Yönlendirme sekmesinde; ya da
+bir posta kutusunun satırında, Diğer menüsünde &#34;Yönlendir…&#34;. Zaten
+yönlendirilen bir posta kutusu orada kendi yönlendirmesini, değiştirilmek
+üzere açar.</li>
+<li><strong>Birkaç adres:</strong> &#34;Şunlara yönlendir&#34; altına bir ya da birkaç adres yazın;
+her satıra bir tane, ya da boşluk, virgül veya noktalı virgülle ayırarak.
+Bir listeyi yapıştırabilirsiniz. Bir adres en çok 20 adrese
+yönlendirilebilir. İki kişiye ulaşması gereken bir adres, iki adresli tek
+bir yönlendirmedir.</li>
+<li><strong>&#34;Posta kutusunda da kalsın&#34;</strong>, yönlendirilen adres burada bir posta
+kutusuysa sunulur ve yeni bir yönlendirmede işaretli gelir. Kaydet&#39;ten
+önce form, postaya ne olacağını tek cümleyle söyler:
+<ul>
+<li>işaretliyse: &#34;… adresine gelen posta, posta kutusunda kalır ve ayrıca
+şunlara da gider: …&#34;;</li>
+<li>işaretli değilse: &#34;… adresine gelen posta yalnız şunlara gider: ….
+… posta kutusuna artık posta düşmez.&#34;;</li>
+<li>posta kutusu olmayan bir adres için: &#34;… adresine gelen posta şunlara
+gider: …&#34;.</li>
+</ul></li>
+<li><strong>Bir yönlendirmeyi değiştirmek:</strong> Yönlendirme sekmesinde satırındaki
+&#34;Değiştir…&#34; adres ekler ya da çıkarır ve &#34;Posta kutusunda da kalsın&#34;ı
+değiştirir. Her satır postanın nereye gittiğini söyler; yönlendirilen bir
+posta kutusunun satırı da bunu adresin altında söyler (&#34;Ayrıca şunlara da
+gider: …&#34; ya da &#34;Yalnız şunlara gider: …. Bu kutuya düşmez.&#34;).</li>
+<li><strong>Neyin reddedildiği ve neden</strong> (hiçbir şey kaydedilmez; form ne
+yapılacağını söyler):
+<ul>
+<li>yönlendirilecek adres yok;</li>
+<li>posta adresi olmayan bir şey ya da iki kez yazılmış bir adres;</li>
+<li>20&#39;den çok adres;</li>
+<li>kendisine yönlendirilen bir adres, çünkü posta döner durur ve kimseye
+ulaşmaz;</li>
+<li>kendi adresine yönlendirilen bir posta kutusu: postanın orada kalmasını
+&#34;Posta kutusunda da kalsın&#34; sağlar;</li>
+<li>burada posta kutusu olmayan bir adres için &#34;Posta kutusunda da kalsın&#34;;</li>
+<li>yönlendirmesi olan bir adres için ikinci bir yönlendirme: onun yerine o
+yönlendirme değiştirilir (&#34;O yönlendirmeyi değiştir&#34;);</li>
+<li>bu arada biri aynı yönlendirmeyi kaydettiği için eskimiş bir formdan
+yapılan değişiklik: &#34;Kayıtlı adresleri göster&#34; kayıtlı olanı getirir.</li>
+</ul></li>
+<li><strong>Var olan yönlendirmeler güncellemeden sonra da aynı anlama gelir.</strong> Her
+biri yine kendi tek adresine gider. Daha önce bir posta kutusunun kendi
+adresinde yapılmış bir yönlendirme, önceki gibi o kutunun postasını
+almaya devam eder; satırı artık bunu söyler (&#34;Yalnız şunlara gider: ….
+Posta kutusuna artık düşmez.&#34;). Posta kutuda da kalsın isteniyorsa
+yönlendirmeyi değiştirip kutuyu işaretleyin.</li>
+<li><strong>Bir posta kutusunu silmek yönlendirmesini silmez;</strong> onay, o adrese
+gelen postanın nereye gitmeye devam edeceğini söyler.</li>
+<li><strong>Takma adlar değişmedi:</strong> bir posta kutusunun altındaki &#34;Takma ad ekle&#34;,
+aynı formu, posta kutusu yönlendirilecek adres olarak yazılmış hâlde açar.</li>
+</ul>
+<h3 id="düzeltme-catch-all-adresi-posta-kutularının-postasını-alıyordu">Düzeltme: catch-all adresi posta kutularının postasını alıyordu</h3>
+<ul>
+<li><strong>Yanlış olan:</strong> catch-all adresi olan bir alan adında, o alan adının
+bir posta kutusuna gönderilen posta, posta kutusunun kendi yönlendirmesi
+yoksa posta kutusuna değil catch-all adresine gidiyordu. Catch-all
+adresi, ayarının da söylediği gibi, yalnız posta kutusu olmayan adreslere
+gelen posta içindir.</li>
+<li><strong>Ne zamandan beri:</strong> catch-all adresini taşıyan her sürümde;
+v0.1.0-alpha.1&#39;de de vardı.</li>
+<li><strong>Düzeltme:</strong> catch-all adresi olan bir alan adının her posta kutusu,
+posta sunucusunun yönlendirme haritasında artık kendi satırına sahiptir;
+bu satırlar posta kutuları oluşturulup silindikçe güncel tutulur. Zaten
+catch-all adresi olan bir sunucuyu güncellemenin kendisi düzeltir:
+panel başlarken haritayı yeniden yazar.</li>
+<li><strong>Catch-all adresine zaten gitmiş olan posta oradadır, kaybolmadı.</strong>
+Güncelleme onu posta kutularına geri getirmez.</li>
+</ul>
+<h3 id="posta-kutusu-boyutları-gb-olarak">Posta kutusu boyutları GB olarak</h3>
+<ul>
+<li><strong>Posta kutusunun en büyük boyutu GB olarak yazılır ve gösterilir:</strong> posta
+kutusu oluşturulurken, listedeki &#34;En büyük boyutu değiştir&#34;de, &#34;En büyük
+boyut&#34; ve &#34;Kullanılan&#34; sütunlarında ve kopyalama penceresinin yeni posta
+kutularında. Yeni bir posta kutusu yine 1 GB alır.</li>
+<li><strong>Yeni posta kutusunun formu her seferinde 1 GB ile başlar.</strong> Bir posta
+kutusu için seçilen &#34;Sınır yok&#34; bir sonrakine geçmez.</li>
+<li><strong>&#34;Sınır yok&#34;</strong> alanın yanındadır. Seçilince şunu söyler: &#34;Sınır olmadan
+posta kutusu, sunucunun diski dolana kadar büyüyebilir; dolu bir disk
+bütün alan adlarının postasını durdurur.&#34; Böyle bir posta kutusu &#34;Sınır
+yok&#34; gösterir; &#34;Kullanılan&#34; sütunu da miktarı &#34;sınır yok&#34; ile birlikte.</li>
+<li><strong>Var olan bir posta kutusunun boyutu değişmez;</strong> artık GB olarak
+gösterilir (1 GB&#39;tan küçükse MB olarak, örneğin &#34;512 MB&#34;).</li>
+<li><strong>Barındırma planının en büyük posta kutusu sınırı sürer.</strong> Posta
+sunucusunun sayfasında &#34;Barındırma planlarının posta sınırları&#34; da onu GB
+olarak alır. Böyle bir sınırı olan bir planda &#34;Sınır yok&#34; reddedilir:
+&#34;Bu barındırma planı en çok … boyutunda posta kutusuna izin veriyor, bu
+yüzden sınırı olmayan bir posta kutusu seçilemez ve hiçbir şey
+değişmedi.&#34; Sunucu yöneticisi onu her zaman seçebilir.</li>
+</ul>
+<h3 id="kopyalama-aracı-diski-korur">Kopyalama aracı diski korur</h3>
+<ul>
+<li><strong>Disk, boyut sınırı olsun olmasın her posta kutusu için korunur.</strong>
+Kopyalama diskte her zaman 2 GB boş bırakır. Denetle, bir posta kutusu
+sunucunun diskine sığmıyorsa bunu söyler (&#34;Sunucunun diskine sığmıyor:
+kopyalanacak …, disk … alabilir&#34;); Kopyalamayı başlat da diske birlikte
+sığmayan posta kutularını reddeder: &#34;Bu posta kutuları birlikte sunucunun
+diskine sığmıyor&#34;. Süren bir kopyalama yer azalınca durur: &#34;Bu sunucunun
+diski bu kopyalamaya yetmiyor ya da dolmak üzere: kopyalama, bütün alan
+adlarının postası çalışmaya devam etsin diye diskte her zaman 2 GB boş
+bırakır. Şimdiye kadar kopyalanan posta kalır.&#34;</li>
+<li><strong>Eski posta kutusu hâlâ okunurken de ilerleme gösterilir:</strong> önce &#34;Önce
+iletilerin başlıkları okunuyor: büyük bir posta kutusunda bu uzun sürer
+ve ileti sayacı bundan sonra başlar. Bir şey yapmanız gerekmiyor.&#34;, sonra
+klasör, iletiler ve eski sunucudan ne kadar okunduğu.</li>
+<li><strong>Posta kutusunun satırında, Diğer menüsünde &#34;Postasını kopyala…&#34;
+vardır:</strong> kopyalama penceresini o tek posta kutusu için açar. Pencere ayrıca
+posta kutularının önce oluşturulması gerekmediğini söyler.</li>
+</ul>
+<h3 id="ileti-içinde-arama">İleti içinde arama</h3>
+<ul>
+<li><strong>İletilerin metninde arama, büyük posta kutularında da her posta
+programında ve web postasında hemen yanıt verir.</strong> Posta sunucusu her
+iletinin metninin dizinini tutar. Ekler okunmaz. Bir iletinin metninin
+ilk 512 KB&#39;ı dizine eklenir (uzun bir kitap kadar); daha uzun bir
+iletinin geri kalanı eklenmez, posta kutusunun öteki iletileri eklenir.</li>
+<li><strong>Nerede:</strong> posta sunucusunun sayfasında (Bileşenler&#39;den açılan Postfix),
+&#34;İleti içinde arama&#34; kısmında. Onu yalnız sunucu yöneticisi görür, açar ve
+kapatır.</li>
+<li><strong>Yeni bir sunucu onu kendiliğinden alır:</strong> posta sunucusunu kuran posta
+kurulumunda, henüz hiç posta kutusu yokken. Postası olan bir sunucu onu
+&#34;Aç&#34;a bir basışla alır. Güncelleme onu hiçbir zaman açmaz.</li>
+<li><strong>Bastıktan sonra ne olur:</strong> dizin önce hazırlanır, sonra açılır. Panel
+önce posta sunucusunun arama ayarlarını kapalı biçimiyle yazar, sonra
+dizinin paketi eksikse onu sistemin kendi paket kaynaklarından kurar. Onay
+şunu söyler: &#34;Paketin kurulması posta sunucusunu yeniden başlatabilir:
+posta programlarının bağlantısı bir an kopar ve kendiliğinden yeniden
+bağlanır.&#34; Ubuntu 26.04&#39;te laboratuvar, kurulumun posta sunucusunu bir kez
+yeniden başlattığını gördü. Sonra posta kutularında zaten olan posta arka
+planda, her seferinde bir posta kutusu, en düşük öncelikle hazırlanır. Bu
+sırada aramalar tam önceki gibi çalışır: iletileri okurlar. Kısım ne kadar
+ilerlediğini gösterir (&#34;Hazırlanıyor: 12 / 40 posta kutusu&#34;). Her posta
+kutusu bitince panel ayarları açık biçimine geçirir; posta sunucusu
+onları denetler ve yeniden yükler. Durdur hazırlığı bekletir; Sürdür,
+yeniden başlatmadan sonra da kaldığı yerden devam eder.</li>
+<li><strong>Açıldıktan sonra:</strong> posta sunucusu üzerinden kaydedilen posta (örneğin
+Gönderilenler&#39;e) hemen dizine eklenir; posta sunucusunun teslim ettiği
+posta, posta kutusunun ilk aranışında eklenir ve her posta kutusuna günde
+bir kez ve başka sunucudan her kopyalamadan sonra yeniden bakılır. Posta
+sunucusu en çok iki işlemle dizine ekler; böylece büyük bir posta kutusu
+başka birinin aramasını bekletmez. Bir posta kutusunun dizinini iki
+dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir
+kopyalamadan hemen sonra) posta programında &#34;biraz sonra yeniden deneyin&#34;
+yanıtı alır; biraz sonra yeniden denemek çalışır.</li>
+<li><strong>Aramada ne değişir:</strong> bütün sözcükler ve başları bulunur; bir sözcüğün
+başka biçimleri de bulunur (varsayılan İngilizce; sistemde dil verisi
+varsa Türkçe de): ödeme, ödemeler&#39;i de bulur. Bir sözcüğün ortasından bir
+parça, örneğin bir sipariş numarasının bir kısmı, artık bulunmaz. Aç&#39;tan
+önceki onay bunu söyler.</li>
+<li><strong>Bedeli disktir.</strong> Dizin, posta kutusunun boyut sınırına sayılmaz.
+Laboratuvarın makinesinde ölçüldü (Debian 13, Dovecot 2.4.1): 15.000
+olağan ileti (125 MB) yaklaşık 25 saniyede hazırlandı ve 28 MB dizin
+verdi; postanın yaklaşık beşte biri. Rastgele sözcüklerden oluşan,
+hiçbir sözcüğü yinelenmeyen posta en çok yeri tutar ve kendi boyutunun
+birkaç katı yer tutabilir: her biri yaklaşık 2 MB olan 150 böyle ileti
+(305 MB) 336 MB dizin verdi. Dizin her on iletide bir diske yazılır;
+böylece dizine ekleyen işlem küçük kalır: o posta için en çok 96 MiB
+bellek.</li>
+<li><strong>Ne kadar hızlı, aynı makinede ölçüldü:</strong> 20.000 iletili (167 MB) bir
+posta kutusunda bir arama iletileri okuyarak 1,4 saniye, dizinden 0,04
+ile 0,06 saniye sürdü.</li>
+<li><strong>Disk azalınca:</strong> hazırlık, postanın tutulduğu diskte 2 GB kalınca durur.
+Arama açıkken o disk bu kadar dolarsa panel, posta sunucusunun gerçekten
+tuttuğu ayarlara bakarak aramayı bir dakika içinde kapatır ve dizin
+dosyalarını korur. Postanın kendisi etkilenmez: iletiler eskisi gibi gelir
+ve okunur, aramalar iletileri okur. Kısım, sunucu yöneticisinin o diskte
+yer açıp ardından Sürdür&#39;e basacağını söyler; arama kendiliğinden yeniden
+açılmaz, diskte 2 GB ya da daha az boş yer varken Aç ve Sürdür
+reddedilir.</li>
+<li><strong>Kapat önce sorar.</strong> Aramalar sonra yeniden iletileri okur ve bir
+sözcüğün ortasından bir parça yeniden bulunur. Yalnız her posta kutusunun
+dizin dosyaları silinir; hiçbir iletiye dokunulmaz. Paket kurulu kalır.</li>
+<li><strong>Açılamadığında hiçbir şey değiştirilmez ve posta önceki gibi
+çalışır:</strong> sistemin paket kaynakları dizin için bir paket sunmuyorsa
+(Ubuntu&#39;da paket, kaynakların &#34;universe&#34; bölümündedir: sunucu yöneticisi
+o bölümü <code>sudo add-apt-repository universe</code> ile açar) ya da onu posta
+sunucusundan farklı bir sürümle sunuyorsa (önce sunucunun bekleyen
+güncellemelerini Sistem güncellemeleri&#39;nden kurun); sonra yeniden Aç&#39;a
+basın. Posta sunucusu ayarları reddederse ya da yeniden yüklerken
+almazsa kapalı ayarlar geri yazılır ve kısım nedenini söyler.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Panelin veritabanı düzeni iki adımda değişir</strong> (şema 84&#39;ten 86&#39;ya).
+85. adım her yönlendirmeye &#34;Posta kutusunda da kalsın&#34; ayarını verir; var
+olan her yönlendirmede kapalıdır, böylece her biri önceki gibi teslim eder.
+86. adım, arama dizininin ayarını tutan yeni bir tablo ekler; ayar
+kapalıdır. Hiçbir yönlendirmenin adresleri ve başka hiçbir satır
+değişmez.</li>
+<li><strong>Bir alan adının catch-all adresi olan bir sunucuda</strong> panel,
+başlarken posta sunucusunun yönlendirme haritasını bir kez yeniden yazar;
+böylece alan adının posta kutuları kendi postalarını alır. Ajan henüz yanıt
+vermiyorsa birkaç kez dener; olmazsa bir yönlendirmenin ya da catch-all
+adresinin bir sonraki değişikliği aynı haritayı yazar. Catch-all adresi
+yoksa hiçbir şey yazılmaz.</li>
+<li><strong>İleti içinde arama açılmaz</strong> ve onun için hiçbir paket kurulmaz.</li>
+<li><strong>Posta kutusu boyutları ve yönlendirmeler değişmez;</strong> boyutlar yalnız GB
+olarak gösterilir.</li>
+<li><strong>Kopyalama aracı kendiliğinden hiçbir şey yapmaz.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-ne-yapmaz">
+<header><h2 id="güncelleme-ne-yapmaz">Güncelleme ne YAPMAZ</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir şeyi çalıştırmaz ya da kapatmaz; hiçbir programı kurmaz ya da
+kaldırmaz.</strong></li>
+<li><strong>Hiçbir posta kutusunun boyutunu ve hiçbir yönlendirmenin adreslerini
+değiştirmez.</strong></li>
+<li><strong>Hiçbir kullanıcı adını, lisansı ve hakkı değiştirmez.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong> Yönlendirme
+haritası ve arama ayarları posta sunucusunun kendi dosyalarıdır.</li>
+<li><strong>Hiçbir hak değişmez.</strong> Yönlendirme ve posta kopyalama önceki gibi alan
+adının posta hakkına bağlıdır. İleti içinde arama yalnız sunucu
+yöneticisinindir; yeni bir hak eklenmez.</li>
+<li><strong>Veritabanı aracı ve nasıl çalıştığı:</strong> CelikDBManager v0.1.0-beta.4
+olarak kalır; portu (1925), birimleri, korumalı alanı, kimin ne kadar
+süreyle açabildiği beta.4&#39;teki gibidir.</li>
+<li><strong>Sunucunun sahibinin değiştirdiği bir yapılandırma dosyası korunur</strong> ve
+panel bunu söyler; arama ayarları dosyası da buna dahildir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta4e-dönüş">
+<header><h2 id="beta4e-dönüş">beta.4&#39;e dönüş</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. beta.4, panelin veritabanını bu sürümün düzeninde
+(şema 86) açmaz. Bir sunucu beta.4&#39;e ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>beta.1&#39;in bilinen sınırları sürer;</strong>
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">onun notlarında</a>,
+beta.3&#39;ünkiler ve beta.4&#39;ünkiler de
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3&#39;ün notlarında</a>
+ve <a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4&#39;ün notlarında</a>
+listelenir. Kopyalama aracının orada listelenen sınırları sürer:
+kopyalamanın iki yeri bütün sunucunun ortak yeridir, klasörleri &#34;/&#34; ile
+ayıran ve adında &#34;.&#34; olan bir klasörü bulunan eski bir sunucu reddedilir,
+kopyalama burada Dovecot 2.4 ister ve laboratuvarın kendi eski sunucusunda
+denendi.</li>
+<li><strong>Kopyalamayı başlat, diske karşı yalnız bir başlatmanın posta
+kutularını toplar.</strong> Ayrı ayrı başlatılan kopyalamalar başlarken birlikte
+sayılmaz; her biri boş kalan 2 GB&#39;ta durur.</li>
+<li><strong>Posta aktarım programının teslim ettiği posta arama dizinine, posta
+kutusunun bir sonraki aranışında ya da günlük bakışta eklenir;</strong> geldiği
+anda değil.</li>
+<li><strong>İleti içinde aramada denenmeyenler:</strong> gerçek bir posta programının
+&#34;biraz sonra yeniden deneyin&#34; yanıtını nasıl karşıladığı, hazırlanırken
+silinen bir posta kutusu ve gerçekten dolu bir diskte aramanın
+kapatılması.</li>
+<li><strong>Barındırma planlarının hak düzenleyicisi, planın en büyük posta
+kutusunu hâlâ MB olarak gösterir;</strong> posta sunucusu sayfasındaki
+&#34;Barındırma planlarının posta sınırları&#34; onu GB olarak gösterir.</li>
+<li><strong>Posta kutuları panelin yedeklerine dahil değildir.</strong> Bir sitenin yedeği
+dosyalarını ve veritabanlarını tutar, postasını tutmaz. Panel bunu sunana
+kadar posta için sahibin koruması, sunucunun kendi anlık görüntüsü ya da
+postanın başka bir kopyasıdır.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Her değişiklik Linux&#39;ta kendi testlerini taşır: birkaç adrese yönlendirme,
+postanın posta kutusunda da kalması, her ret, posta sunucusunun okuduğu
+yönlendirme haritası catch-all adresiyle ve onsuz, güncelleme adımından
+sonra var olan yönlendirmeler; GB olarak posta kutusu boyutları ve &#34;Sınır
+yok&#34;, planın reddi, yeni posta kutusu formunun 1 GB ile başlaması ve
+kopyalama aracının disk koruması; gerçek bir Dovecot 2.4.1 ile ileti içinde
+arama (ayarlar kapalıyken hazırlanan, sonra açılıp aranan dizin, bellek
+sınırı içinde dizine eklenen rastgele sözcüklü posta ve uzun bir ileti,
+kapalı ayarları yerinde bırakan reddedilmiş bir ayar, kapatma), disk
+bakışı ve Durdur ile Sürdür&#39;lü arka plan geçişi.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>21 Aralık 2026&#39;da, Ubuntu 26.04 kurulu sanal makinelerde (her biri 2 GB
+bellek; posta deposu Dovecot 2.4.2), gerçek bir tarayıcıda, Türkçe arayüzle
+ve sahibin yolundan. Gerçeklerinin yerine laboratuvarın kendi lisansı ve
+sertifika yetkilisi, eski sağlayıcının yerine de bir laboratuvar posta
+sunucusu kullanıldı. Her teslim, sunucunun 25 numaralı kapısına yapılan gerçek
+bir teslimdi ve sonucu posta kutusunda okundu (tek istisna aşağıda
+yazılı). <strong>Bu sürüm yalnız Ubuntu
+26.04&#39;te denendi; Debian 13&#39;te denenmedi.</strong> Güncelleme ve aşağıda arama
+dahil olmak üzere aramaya kadar olan her şey, bu sürümün kodunun son küçük
+düzeltmelerinden (aramanın disk bakışı ve bellek sınırları, yeni posta kutusu
+formu ve aramayı posta kurulumunda hangi sunucuların aldığı) önceki hâliyle;
+baştan kurulumlar ve kısa bir tekrar ise bu sürümün son koduyla yapıldı.</p>
+<ul>
+<li><strong>Güncelleme.</strong> Postası, yönlendirmeleri, catch-all adresi ve kopyalanmış
+posta kutuları olan v0.1.0-beta.4&#39;teki bir sunucu, panelin kendi güncelleme
+ekranından iki dakikadan kısa sürede güncellendi; şema 84&#39;ten 86&#39;ya; tek
+panel ve tek ajan çalışıyordu, site ve panel yanıt veriyordu, posta
+programları çalışıyordu.</li>
+<li><strong>Catch-all, güncellemenin kendisiyle düzeldi.</strong> Güncellemeden önce alan
+adının bir posta kutusuna gönderilen ileti kutuya değil catch-all adresine
+gitti. Güncellemeden sonra, hiçbir şeye basılmadan, o posta kutusuna
+gönderilen ileti kutuya, var olmayan bir adrese gönderilen ileti catch-all
+adresine gitti.</li>
+<li><strong>Yönlendirme.</strong> Güncellemeden önceki iki yönlendirme tam önceki gibi
+teslim etti. İki adresli yeni bir yönlendirme ikisine de ulaştı. &#34;Posta
+kutusunda da kalsın&#34; işaretliyken yönlendirilen bir posta kutusu iletisini
+aldı, hedef de aldı; işaret kaldırılınca yalnız hedef aldı; yeniden
+işaretlenince yine ikisi. Kendisine yönlendirilen bir adres cümlesiyle
+reddedildi. Bir posta kutusunun yönlendirmesi silindikten sonra postası
+yeniden kutuya geldi.</li>
+<li><strong>Posta kutusu boyutları.</strong> Güncellemeden önce 2048 MB ile oluşturulmuş
+bir posta kutusu 2 GB gösterdi. &#34;Sınır yok&#34; seçili bir posta kutusu posta
+aldı; 0,5 GB&#39;lık bir posta kutusu 512 MB gösterdi.</li>
+<li><strong>Kopyalama aracı.</strong> Posta kutusu satırındaki &#34;Postasını kopyala…&#34; pencereyi
+o posta kutusu için açtı. 10.000 iletili (yaklaşık 1 GB) bir posta kutusu,
+okunurken ilerleme göstererek üç buçuk dakikada kopyalandı; eski sunucuyla
+karşılaştırıldığında eksik ya da fazla ileti yoktu ve eski sunucunun
+günlüğünde yalnız okuma komutları vardı.</li>
+<li><strong>İleti içinde arama.</strong> Güncellemeden sonra arama kapalıydı. Aç, önce
+ayarları kapalı biçimiyle yazdı, paketi kurdu (posta deposu bir kez yeniden
+başladı) ve 15 posta kutusunu arka planda hazırladı; hazırlığın tamamında
+posta deposunun kendi ayarları kapalı diyordu ve aramalar iletileri okuyarak
+yanıt verdi; Durdur bekletti, Sürdür devam ettirdi; sonra arama
+kendiliğinden açıldı. 10.000 iletili posta kutusunda bir arama iletileri
+okuyarak yaklaşık 6 saniye, dizinden 0,06 saniye sürdü; Türkçe sözcük
+biçimleri bulundu; sonradan teslim edilen bir ileti bulundu; bir sözcüğün
+ortasından bir parça bulunmadı, başlangıcı bulundu. Henüz dizinde olmayan
+5.000 iletili bir posta kutusu (iletileri, posta aktarım programının
+teslim ettiği biçimde doğrudan klasörüne yazıldı) ilk kez aranırken
+(52 saniye), başka iki kişinin 52 araması her biri 0,01 saniyede yanıt
+aldı. Kapat önce sordu, her posta kutusunun dizin dosyalarını sildi ve
+hiçbir ileti sayısı değişmedi; posta deposu çalışmayı sürdürdü, her
+adımdan sonra teslim ve oturum açma çalıştı.</li>
+<li><strong>Baştan kurulan bir sunucu.</strong> Kurulum komutuyla kurulup posta ve web
+postasıyla ayarlanan bir sunucuda posta kurulumu tamamlandı ve arama hemen
+ardından açıktı; paketi posta adımında kurulmuştu. Teslim edilen üç ileti
+geldi ve bir arama dizinden 0,01 saniyede yanıt aldı; Kapat&#39;tan sonra posta
+deposu çalışmayı sürdürdü, teslim ve oturum açma çalıştı. Son düzeltmeden
+önceki ilk böyle kurulumda, web postasıyla yapılan kurulumdan sonra arama
+kapalı kalmıştı; bu düzeltildi ve kurulum yinelendi. O kurulumda arama
+ekrandan açıldı, kapatıldı ve yeniden açıldı; bir yönlendirme iki posta
+kutusuna ulaştı; catch-all adresi öteki posta kutusunun postasını almadı;
+sınırı olmayan bir posta kutusundan sonra yeni posta kutusu formu yeniden
+1 GB gösterdi.</li>
+</ul>
+<p>Denenmeyenler: Debian 13; web postası olmadan yalnız postayla bir ilk
+kurulum; bir arama iki dakikadan uzun beklediğinde gerçek bir posta
+programının verdiği yanıt (buradaki hiçbir arama o kadar sürmedi); dizini
+hazırlanırken silinen bir posta kutusu; gerçekten dolu bir diske karşı disk
+bakışı; başka bir sağlayıcının sunucusundan kopyalama.</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

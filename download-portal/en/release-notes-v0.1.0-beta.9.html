@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.9 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.9 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.9.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.9.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.9.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.9.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.9.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.9.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.9 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.9">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><a href="../surum-notlari-v0.1.0-beta.9.html">Türkçe</a></p>
+<blockquote>
+<p><strong>Published</strong> on 2026-12-24 (UTC): release commit <code>b60e7f5f5</code>, GitHub pre-release at 14:09:48Z, download portal at about 14:13Z (public check 27/27).</p>
+</blockquote>
+<p><strong>The panel now also speaks Spanish and German:</strong> its screens, its guide and
+the letters it writes about an account. You choose the language in a small
+menu. The window that covers the page during an update now stays until the
+update has ended. The panel&#39;s database layout changes (schema 89 to 90).
+<strong>Only the owner updates installed panels, from the panel&#39;s own update
+screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta8">
+<header><h2 id="installed-like-beta8">Installed like beta.8</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.8.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.8.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="the-panel-in-spanish-and-german">The panel in Spanish and German</h3>
+<ul>
+<li><strong>Four languages:</strong> Turkish, English, Spanish and German. The screens, the
+first setup, the help and the user guide inside the panel are in all four,
+and dates, numbers and sorting follow the language.</li>
+<li><strong>A small language menu</strong> stands in the header, on the sign-in page and in
+the first setup, with each language in its own name. On a phone it is in your
+personal menu. It takes the place of the switch between Turkish and English.</li>
+<li><strong>On a first visit</strong> the panel opens in your browser&#39;s language, and in
+English when the panel does not speak it. A browser you have used before
+keeps the language it had until you choose another one.</li>
+<li><strong>If you keep Turkish or English,</strong> nothing changes on the screens except
+this menu and the corrected sentences below.</li>
+</ul>
+<h3 id="letters-in-one-language">Letters in one language</h3>
+<ul>
+<li><strong>The letters and notices about your account</strong> now come in your language
+alone, for example about limits, outgoing mail, security, malware or, for
+administrators, monitoring alerts.</li>
+<li><strong>Your language is the one you choose in the menu.</strong> The first time you are
+signed in with this version, the panel keeps the language of your screen.
+After that only a choice in the menu changes it. Signing in from a browser in
+another language does not.</li>
+<li><strong>For an account without a kept language</strong> these letters stay in English and
+Turkish together, as before. So do letters to an extra address, because the
+panel does not know who reads it there.</li>
+<li><strong>The letter for a forgotten password</strong> comes in the language of the sign-in
+page it was asked for on.</li>
+</ul>
+<h3 id="the-welcome-page-of-a-new-website">The welcome page of a new website</h3>
+<ul>
+<li><strong>The page a new, still empty website shows</strong> follows the visitor&#39;s browser:
+Turkish, English, Spanish or German, and English for everyone else.</li>
+<li><strong>Pages that are already there stay as they are.</strong></li>
+</ul>
+<h3 id="corrections">Corrections</h3>
+<ul>
+<li><strong>The window during an update stays until the update has ended,</strong> at most six
+minutes from its start, also when you reload the page. Until now it could go
+away after about two minutes while the panel was still restarting. When the
+server never confirms that the update has begun, the window still goes away
+after two minutes. <strong>This is true for updates you start from beta.9 on:</strong> the
+update to beta.9 itself still shows the old window.</li>
+<li><strong>English and Turkish sentences that contradicted each other</strong> or named a
+button or page wrongly were corrected, on the screens and in the guide. For
+example, the Turkish button of the mail queue said that it empties the
+queue; it sends the waiting mail and deletes nothing, and now says so.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It adds one empty field to each account</strong> for the language of its letters.
+Nobody&#39;s language is guessed: it is kept when the person is next signed in.</li>
+<li><strong>It changes no website, mailbox, DNS record or plan.</strong></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>Existing data stays.</strong> Accounts, rights, passwords and sign-in are as they
+were.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta8">
+<header><h2 id="going-back-to-beta8">Going back to beta.8</h2></header>
+<div class="notes">
+<p><strong>A completed update is not taken back.</strong> The panel offers no way back, and the
+release&#39;s <code>rollback.sh</code> refuses a completed update before it stops anything. A
+server returns to beta.8 only by restoring a snapshot or backup of the whole
+server taken before the update.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of the earlier betas remain;</strong> they are listed in the
+notes of <a href="release-notes-v0.1.0-beta.1.html#known-limits">beta.1</a>,
+<a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3</a>,
+<a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4</a>,
+<a href="release-notes-v0.1.0-beta.5.html#known-limits">beta.5</a>,
+<a href="release-notes-v0.1.0-beta.6.html#known-limits">beta.6</a>,
+<a href="release-notes-v0.1.0-beta.7.html#known-limits">beta.7</a> and
+<a href="release-notes-v0.1.0-beta.8.html#known-limits">beta.8</a>.</li>
+<li><strong>The Spanish and German texts were not read by a native speaker.</strong> Please
+report a wrong or odd word with
+<a href="https://github.com/alicelik77/celikpanel-feedback">&#34;Report a bug&#34;</a>.</li>
+<li><strong>CelikDBManager speaks only English and Turkish.</strong> Opened from the panel in
+Spanish or German, it is in English.</li>
+<li><strong>Pages your visitors see</strong> when a website is suspended, under maintenance,
+over its monthly traffic or still being set up are in English and Turkish
+together.</li>
+<li><strong>The message a mailbox receives when it is 90% full</strong> stays in English and
+Turkish.</li>
+<li><strong>The command-line tools and the logs</strong> stay in English and Turkish.</li>
+<li><strong>A few rare messages from the server,</strong> for example about a domain deletion
+that is waiting for something, may still appear in English.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>The letters and the server&#39;s sentences were compared before and after in
+English and Turkish: 38,485 generated texts, none different. An automated test
+refuses a language that is offered while one of its sentences is missing or was
+made from an older English sentence. The new field in the accounts was tried
+with automated tests on a filled database. The window during an update was tried
+with automated tests and a controlled clock, with a page left in the background
+too. The welcome page was looked at in a real browser in English and Turkish.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<ul>
+<li>Ubuntu 26.04 only; this release was not tried on Debian.</li>
+<li>The update from beta.8 was started on the panel&#39;s own update screen; mail,
+websites, webmail and DNS kept answering, and plans, accounts and mailboxes
+were the same afterwards.</li>
+<li>The window of the next update stayed until the end with the tab in the
+background, came back after the page was reloaded, and ended in &#34;updated&#34;.</li>
+<li>A customer used the panel in Spanish, a reseller in German and the
+administrator in Turkish; each choice was kept after signing out and in
+another browser.</li>
+<li>Password, limit, stopped mailbox and alert letters were delivered and read in
+Spanish and German; a customer who had never signed in got the limit and
+stopped mailbox letters in English and Turkish.</li>
+<li>The page of a new, empty site appeared in Spanish, German, Turkish or English
+by the visitor&#39;s browser; the page of a site made under beta.8 did not change.</li>
+<li>A first setup done in German ended in a working server; after a restart of the
+whole updated server every service came back.</li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

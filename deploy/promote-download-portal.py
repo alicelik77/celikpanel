@@ -65,10 +65,10 @@ SUCCESS_MARKER = "CELIKPANEL_DOWNLOAD_PORTAL_PUBLISHED"
 SITE_OWN_FILES = frozenset({
     # The Turkish pages, at the root.
     "index.html", "teknik-bilgiler.html", "fiyat.html", "indir.html", "sistemler.html",
-    "surumler.html", "degisiklikler.html", "sorunlar.html",
+    "surumler.html", "degisiklikler.html", "sorunlar.html", "lisans.html",
     # English has all of them, the other seven languages the first five.
     "en/index.html", "en/technical-details.html", "en/pricing.html", "en/download.html", "en/systems.html",
-    "en/releases.html", "en/changelog.html", "en/problems.html",
+    "en/releases.html", "en/changelog.html", "en/problems.html", "en/licence.html",
     "de/index.html", "de/technical-details.html", "de/pricing.html", "de/download.html", "de/systems.html",
     "fr/index.html", "fr/technical-details.html", "fr/pricing.html", "fr/download.html", "fr/systems.html",
     "cn/index.html", "cn/technical-details.html", "cn/pricing.html", "cn/download.html", "cn/systems.html",
@@ -83,6 +83,8 @@ SITE_OWN_FILES = frozenset({
     "tr/teknik-bilgiler.html", "tr/degisiklikler.html", "tr/sorunlar.html",
     "assets/public.css", "assets/home.css", "assets/pages.css", "assets/public.js", "assets/boot.js",
 })
+# The notes of the betas and rcs: two pages for each release, named after it.
+SITE_NOTES_PAGES = re.compile(r"^(en/release-notes|surum-notlari)-v0\.1\.0-(beta|rc)\.(0|[1-9][0-9]{0,8})\.html$")
 SITE_OWN_FOLDERS = frozenset({"en", "de", "fr", "cn", "ar", "ru", "es", "pt"})
 SITE_CONTENT_FILES = SITE_OWN_FILES | {"assets/site.css", "account/index.php"}
 SITE_CONTENT_SCREENS = re.compile(r"^assets/shots/[a-z]+-(en|tr)-(light|dark)(-2x|-phone)?\.webp$")
@@ -653,12 +655,14 @@ def check_site_content_update(
         kind = (before.get(relative) or after[relative])[0]
         if kind == "d" and relative in SITE_OWN_FOLDERS:
             continue
-        if kind != "f" or not (relative in SITE_OWN_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)):
+        if kind != "f" or not (relative in SITE_OWN_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)
+                               or SITE_NOTES_PAGES.fullmatch(relative)):
             fail(f"site content update cannot add or remove portal path: {relative}")
     for relative, entry in before.items():
         if relative not in after:
             continue
-        if (relative in SITE_CONTENT_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)) \
+        if (relative in SITE_CONTENT_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)
+                or SITE_NOTES_PAGES.fullmatch(relative)) \
                 and entry[0] == after[relative][0] == "f":
             if relative == "account/index.php":
                 template = b"<?php\ndeclare(strict_types=1);\nrequire dirname(__DIR__,2).'/membership-app/releases/"
