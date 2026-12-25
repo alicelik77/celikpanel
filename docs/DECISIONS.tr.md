@@ -816,7 +816,9 @@ birimleri. Tasarımın sahibe soruları tasarımın k bölümündedir.
   özelliği içeren tek sürüm.
 - **LICENSE §1** ("ilk etkinleştirmeden itibaren bir takvim yılı ücretsiz"), koşullar
   ("otomatik ödeme alınmaz") ve "ücretsiz" metinleri: metin aşamasında yeniden yazılır; o
-  zamana kadar beta için doğrudurlar.
+  zamana kadar beta için doğrudurlar. LICENSE cümlesi 25 Aralık 2026'da değişti (sürüm 1.2,
+  sahibin onayı): "Lisanslar ücretsizdir. Her lisans, alındığı sırada gösterilen koşullarla
+  verilir."
 
 **Değişmeyenler.** D-022: barındırılan hizmetler lisansa asla bağlı değildir. Hiçbir lisans
 durumu, süre dolması, iade ya da ulaşılamayan hizmet; bir siteyi, DNS'i, e-postayı,
