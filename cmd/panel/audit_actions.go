@@ -46,6 +46,7 @@ var auditActionNames = []string{
 	"auth.login.2fa",
 	"auth.login.2fa.recovery",
 	"auth.login.address_refused",
+	"auth.login.braked",
 	"auth.session.end",
 	"auth.session.end_others",
 	"backup.create",

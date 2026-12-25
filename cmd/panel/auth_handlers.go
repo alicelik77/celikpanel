@@ -35,8 +35,11 @@ func (p *Panel) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	// Throttle credential guessing before doing any work.
 	// Herhangi bir iş yapmadan önce kimlik bilgisi tahminini kısıtla.
-	if !p.loginLimiter.allow(clientIP(r)) {
-		writeClientError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+	// A request with a signed known-browser mark (signin_brake.go) is held to it
+	// a little later, once it is read whether the mark is of the account it
+	// names; that costs one account read, the same for a name of nobody.
+	known := p.knownBrowsers(r)
+	if len(known) == 0 && !p.allowSigninAddress(w, r, nil) {
 		return
 	}
 
@@ -52,25 +55,42 @@ func (p *Panel) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := p.users.GetByUsername(r.Context(), req.Username)
-	if err != nil || user == nil {
-		// Run a verify against a dummy hash anyway to keep timing uniform,
-		// then fail. Kullanıcı yoksa da zamanlamayı eşit tutmak için sahte
-		// bir özete karşı doğrulama çalıştır, sonra başarısız ol.
-		_, _ = auth.VerifyPassword(req.Password, dummyHash)
-		if errors.Is(err, repositories.ErrUserNotFound) {
-			writeClientError(w, http.StatusUnauthorized, "invalid username or password")
-		} else {
-			writeSignInStatusUnavailable(w)
-		}
+	if err == nil && user == nil {
+		err = errors.New("the account read answered nothing")
+	}
+	if err != nil && !errors.Is(err, repositories.ErrUserNotFound) {
+		writeSignInStatusUnavailable(w)
 		return
 	}
-
-	ok, err := auth.VerifyPassword(req.Password, user.PasswordHash)
+	// A name that belongs to nobody goes the same way as an account's: the same
+	// brake (signin_brake.go) and one password check, against a dummy hash, so
+	// neither the answer nor its time tells the two apart.
+	// Kimseye ait olmayan ad da aynı yoldan geçer: aynı fren, sahte bir özete
+	// karşı aynı parola denetimi.
+	userID, authEpoch, passwordHash := 0, int64(0), dummyHash
+	if err == nil {
+		userID, authEpoch, passwordHash = user.ID, user.AuthEpoch, user.PasswordHash
+	}
+	browser := knownBrowserOf(known, userID, authEpoch)
+	if len(known) > 0 && !p.allowSigninAddress(w, r, browser) {
+		return
+	}
+	try := p.takeSigninTry(w, req.Username, authEpoch, browser)
+	if try == nil {
+		return
+	}
+	defer try.release()
+	ok, err := p.signinPassword(r.Context(), req.Password, passwordHash, browser)
+	if errors.Is(err, errSigninBusy) {
+		writeSigninRefusal(w, http.StatusServiceUnavailable, errCodeSigninBusy, signinDoorWait)
+		return
+	}
 	if err != nil {
 		writeServerError(w, err)
 		return
 	}
-	if !ok {
+	if !ok || userID == 0 {
+		p.wrongSigninTry(r, try, userID, browser)
 		writeClientError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
@@ -132,6 +152,7 @@ func (p *Panel) handleLogin(w http.ResponseWriter, r *http.Request) {
 	p.describeNewSession(r, token)
 
 	p.setSessionCookie(w, r, token, time.Now().Add(auth.SessionDuration))
+	p.markKnownBrowser(w, r, user.ID, state.authEpoch)
 
 	// Record the sign-in against the user (the session is fresh, so the
 	// caller-based audit cannot resolve them yet).

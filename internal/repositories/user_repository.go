@@ -45,7 +45,7 @@ func parseDBTime(s sql.NullString) time.Time {
 
 // userColumns is the canonical select list; scanUser must match it.
 // userColumns standart seçim listesidir; scanUser onunla eşleşmelidir.
-const userColumns = `id, username, password_hash, email, role, COALESCE(account_type,'account'), parent_id, COALESCE(status,'active'), created_at, updated_at`
+const userColumns = `id, username, password_hash, email, role, COALESCE(account_type,'account'), parent_id, COALESCE(status,'active'), auth_epoch, created_at, updated_at`
 
 // scanUser scans a user row, parsing the two timestamp columns leniently.
 // scanUser, bir kullanıcı satırını tarar ve iki zaman damgası sütununu
@@ -56,7 +56,7 @@ func scanUser(row interface{ Scan(...any) error }, user *core.User) error {
 	var accountType string
 	err := row.Scan(
 		&user.ID, &user.Username, &user.PasswordHash, &user.Email, &user.Role,
-		&accountType, &parentID, &user.Status, &createdAt, &updatedAt,
+		&accountType, &parentID, &user.Status, &user.AuthEpoch, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return err

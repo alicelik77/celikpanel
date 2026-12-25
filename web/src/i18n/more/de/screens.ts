@@ -102,6 +102,16 @@ export const screens: Record<string, string> = {
     'err.account_invitation_superseded': 'Dieses Konto hat bereits ein Passwort; deshalb wurde keine Einladung gesendet. Die Person meldet sich damit an oder nutzt „Passwort vergessen?“.', // 632881a4
     'err.account_invitation_request_invalid': 'Die Anfrage konnte nicht gelesen werden; deshalb wurde nichts geändert. Laden Sie die Seite neu und versuchen Sie es erneut.', // 36c5dfea
     'err.account_invitation_with_password': 'Mit einer Einladung wählt die Person ihr Passwort selbst; deshalb kann dabei kein Passwort vergeben werden. Lassen Sie das Passwort leer.', // ac9f4293
+    'acct.paused.brakedTitle': 'Dieser Benutzername ist in diesem Browser pausiert', // bca3c46f
+    'acct.paused.braked': 'Mit diesem Benutzernamen gab es zu viele falsche Anmeldeversuche. Das Panel prüft deshalb vorerst keine Anmeldung damit von hier aus. Die Pause endet von selbst.', // 5b822b28
+    'acct.paused.addressTitle': 'Zu viele Anmeldeversuche von Ihrer Adresse', // edca682c
+    'acct.paused.address': 'Das Panel prüft vorerst keine weitere Anmeldung von Ihrer Internetadresse. Die Pause endet von selbst.', // 7165cf2d
+    'acct.paused.busyTitle': 'Der Server prüft gerade viele Anmeldungen', // 6af9c99c
+    'acct.paused.busy': 'Ihre Anmeldung wurde nicht geprüft. Versuchen Sie es in einigen Sekunden erneut.', // 32e6eee4
+    'acct.paused.wait': 'Versuchen Sie es in {n} min erneut.', // c99810bb
+    'acct.paused.now': 'Sie können es jetzt erneut versuchen.', // 4767bccb
+    'acct.paused.mail': 'Wenn Ihr Konto eine bestätigte E-Mail-Adresse hat, müssen Sie nicht warten: Öffnen Sie den Link zum Zurücksetzen aus Ihrer E-Mail, wählen Sie ein neues Passwort und melden Sie sich sofort in diesem Browser an. Kommen mehrere solche E-Mails an, funktioniert nur der Link in der neuesten.', // 51c8a087
+    'acct.paused.mailOpen': 'Mein Passwort per E-Mail zurücksetzen', // 5cd1c54a
     'acct.demo.title': 'Demokonten', // 819adaa3
     'acct.demo.hint': 'Entwicklungsmodus – klicken Sie auf eine Rolle, um das Formular auszufüllen.', // dbb113c6
     'users.rename': 'Benutzernamen ändern', // a090ed43
@@ -1463,6 +1473,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.account.password_reset.requested': 'hat einen Link zum Zurücksetzen des Passworts angefordert', // abd7b244
     'dashboard.audit.action.app.install': 'hat die Anwendung {target} installiert', // 50863076
     'dashboard.audit.action.auth.login': 'hat sich angemeldet', // 1f841473
+    'dashboard.audit.action.auth.login.braked': 'konnte sich nach 10 falschen Versuchen 15 Minuten lang nicht anmelden', // 6718b110
     'dashboard.audit.action.auth.login.2fa': 'hat sich mit der Zwei-Faktor-Anmeldung angemeldet', // 06aa5898
     'dashboard.audit.action.auth.login.2fa.recovery': 'hat sich mit einem Wiederherstellungscode der Zwei-Faktor-Anmeldung angemeldet', // 19b46d93
     'dashboard.audit.action.auth.login.address_refused': 'wurde bei der Administratoranmeldung von einer nicht aufgeführten Adresse abgewiesen', // 9b740c1a

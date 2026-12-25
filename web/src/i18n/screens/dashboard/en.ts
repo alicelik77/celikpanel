@@ -224,6 +224,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.account.password_reset.requested': 'asked for a password reset link',
     'dashboard.audit.action.app.install': 'installed the application {target}',
     'dashboard.audit.action.auth.login': 'signed in',
+    'dashboard.audit.action.auth.login.braked': 'had sign-in paused for 15 minutes after 10 wrong tries',
     'dashboard.audit.action.auth.login.2fa': 'signed in with two-factor authentication',
     'dashboard.audit.action.auth.login.2fa.recovery': 'signed in with a two-factor recovery code',
     'dashboard.audit.action.auth.login.address_refused': 'was refused administrator sign-in from an address that is not listed',

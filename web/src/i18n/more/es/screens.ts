@@ -102,6 +102,16 @@ export const screens: Record<string, string> = {
     'err.account_invitation_superseded': 'Esta cuenta ya tiene una contraseña, así que no se envió ninguna invitación. La persona inicia sesión con ella o usa “¿Olvidó su contraseña?”.', // 632881a4
     'err.account_invitation_request_invalid': 'No se pudo leer la solicitud, así que no se cambió nada. Recargue la página e inténtelo de nuevo.', // 36c5dfea
     'err.account_invitation_with_password': 'Con una invitación, la persona elige su propia contraseña, así que no se puede indicar una al mismo tiempo. Deje la contraseña vacía.', // ac9f4293
+    'acct.paused.brakedTitle': 'Este nombre de usuario está en pausa en este navegador', // bca3c46f
+    'acct.paused.braked': 'Hubo demasiados intentos de inicio de sesión incorrectos con este nombre de usuario, por lo que el panel no comprueba por ahora un inicio de sesión con él desde aquí. La pausa termina por sí sola.', // 5b822b28
+    'acct.paused.addressTitle': 'Demasiados intentos de inicio de sesión desde su dirección', // edca682c
+    'acct.paused.address': 'El panel no comprueba por ahora otro inicio de sesión desde su dirección de internet. La pausa termina por sí sola.', // 7165cf2d
+    'acct.paused.busyTitle': 'El servidor está comprobando muchos inicios de sesión', // 6af9c99c
+    'acct.paused.busy': 'Su inicio de sesión no se comprobó. Inténtelo de nuevo en unos segundos.', // 32e6eee4
+    'acct.paused.wait': 'Inténtelo de nuevo en {n} min.', // c99810bb
+    'acct.paused.now': 'Ya puede intentarlo de nuevo.', // 4767bccb
+    'acct.paused.mail': 'Si su cuenta tiene una dirección de correo confirmada, no tiene que esperar: abra el enlace de restablecimiento que recibe por correo, elija una contraseña nueva e inicie sesión enseguida desde ese navegador. Si llegan varios correos de restablecimiento, solo funciona el enlace del más reciente.', // 51c8a087
+    'acct.paused.mailOpen': 'Restablecer mi contraseña por correo', // 5cd1c54a
     'acct.demo.title': 'Cuentas de demostración', // 819adaa3
     'acct.demo.hint': 'Modo de desarrollo: pulse un rol para rellenar el formulario.', // dbb113c6
     'users.rename': 'Cambiar nombre de usuario', // a090ed43
@@ -1463,6 +1473,7 @@ export const screens: Record<string, string> = {
     'dashboard.audit.action.account.password_reset.requested': 'pidió un enlace para restablecer la contraseña', // abd7b244
     'dashboard.audit.action.app.install': 'instaló la aplicación {target}', // 50863076
     'dashboard.audit.action.auth.login': 'inició sesión', // 1f841473
+    'dashboard.audit.action.auth.login.braked': 'tuvo el inicio de sesión en pausa durante 15 minutos tras 10 intentos incorrectos', // 6718b110
     'dashboard.audit.action.auth.login.2fa': 'inició sesión con la verificación en dos pasos', // 06aa5898
     'dashboard.audit.action.auth.login.2fa.recovery': 'inició sesión con un código de recuperación de la verificación en dos pasos', // 19b46d93
     'dashboard.audit.action.auth.login.address_refused': 'fue rechazado al iniciar sesión como administrador desde una dirección que no está en la lista', // 9b740c1a
