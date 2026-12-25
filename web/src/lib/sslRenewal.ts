@@ -48,6 +48,17 @@ export function isRenewalProblem(state: string): boolean {
     return problemStates.has(state);
 }
 
+// The server leaves an empty renewal_status out of its answer. The screen
+// reads it as text everywhere, so a certificate that was read has it: an
+// uploaded certificate, whose status is empty, opened no Security section
+// (found 25 December 2026).
+// Sunucu boş renewal_status alanını yanıtta göndermez; okunan sertifikada
+// alan her zaman metindir.
+export function withRenewalStatus<T extends object>(certificate: T): T & { renewal_status: string } {
+    const status = (certificate as { renewal_status?: unknown }).renewal_status;
+    return { ...certificate, renewal_status: typeof status === 'string' ? status : '' };
+}
+
 // The OS state the page shows: the state read now, else the one the Panel
 // recorded at its last reading ("os_<state>").
 export function nativeRenewalState(cert: RenewalCertificate): string | null {

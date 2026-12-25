@@ -18,7 +18,7 @@ import { coverageURL, decodeCoverage } from './domain/coverageLines';
 import { formatHSTSRemainingSeconds } from '../lib/hstsRemaining';
 import { sslTier, sslTierLabelFor } from '../lib/sslTier';
 import { useLostAnswer } from '../lib/lostAnswer';
-import { renewalGuidance, renewalLabelKey, type SiteRenewalState } from '../lib/sslRenewal';
+import { renewalGuidance, renewalLabelKey, withRenewalStatus, type SiteRenewalState } from '../lib/sslRenewal';
 import { PasswordInput } from './PasswordInput';
 import { confirmAction, followOperation } from '../lib/confirmAction';
 import { flowSteps, followRequestProgress, resumeRequestProgress, sendWithSteps, sslIssueSteps } from '../lib/requestProgress';
@@ -180,6 +180,9 @@ export function decodeSSLData(raw: unknown): SSLData {
         throw new Error('field');
     }
     if (body.has_certificate && (!body.certificate || typeof body.certificate !== 'object')) throw new Error('certificate');
+    if (body.certificate && typeof body.certificate === 'object') {
+        return { ...body, certificate: withRenewalStatus(body.certificate) } as unknown as SSLData;
+    }
     return raw as SSLData;
 }
 

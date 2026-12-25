@@ -11,7 +11,7 @@ import { englishScreens, turkishScreens } from './locale-catalogue.mjs';
 // it; unknown is never a problem.
 const source = readFileSync(new URL('../src/lib/sslRenewal.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText;
-const { renewalGuidance, renewalLabelKey, isRenewalProblem, nativeRenewalState } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { renewalGuidance, renewalLabelKey, isRenewalProblem, nativeRenewalState, withRenewalStatus } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const native = (state, extra = {}) => ({
   type: 'letsencrypt', renewal_status: '', renewal_owner: 'operating_system',
@@ -118,4 +118,22 @@ test('the next actions are concrete, and commands and server paths are only the 
   assert.equal(renewalGuidance(native('lineage_missing')).selfKey, 'ssl.renewalGuide.lineage_missing.action');
   assert.equal(renewalGuidance(native('scheduler_missing')).selfKey, undefined);
   assert.equal(renewalGuidance({ type: 'letsencrypt', renewal_status: '', renewal_owner: 'panel' }).pageAction, true);
+});
+
+// The server leaves an empty renewal_status out. An uploaded certificate has
+// an empty one: its Security section said "This section could not be loaded".
+test('a certificate whose answer has no renewal_status reads as one with an empty status', () => {
+  const uploaded = withRenewalStatus({ type: 'custom', status: 'active' });
+  assert.equal(uploaded.renewal_status, '');
+  assert.equal(uploaded.status, 'active');
+  assert.equal(renewalGuidance(uploaded), null);
+  assert.equal(renewalLabelKey(uploaded), null);
+  for (const owner of ['panel', 'operating_system']) {
+    const issued = withRenewalStatus({ type: 'letsencrypt', renewal_owner: owner });
+    assert.doesNotThrow(() => renewalGuidance(issued));
+    assert.doesNotThrow(() => renewalLabelKey(issued));
+  }
+  assert.equal(withRenewalStatus({ type: 'letsencrypt', renewal_status: 'os_failed' }).renewal_status, 'os_failed');
+  const source = readFileSync(new URL('../src/components/DomainSSLSettings.tsx', import.meta.url), 'utf8');
+  assert.match(source, /certificate: withRenewalStatus\(body\.certificate\)/);
 });
