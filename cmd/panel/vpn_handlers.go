@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -180,10 +181,7 @@ func (p *Panel) vpnVisibleSyncSummary(
 // eylemdir ve panel onu soyler. Cumle panelin kendisinindir.
 var errVPNHostRestartRequired = errors.New("this server must be restarted before WireGuard can work")
 
-const vpnHostRestartRequiredMessage = "This server is running a kernel whose modules are " +
-	"no longer on disk, so WireGuard cannot be loaded: a package upgrade replaced the " +
-	"kernel and this server has not been restarted since. Restart this server, then " +
-	"set the VPN up again."
+var vpnHostRestartRequiredMessage = languages.Text("en", "refusal.vpn.restartServer")
 
 // R-058. The reason an operator is given must be the reason the record keeps.
 // The restart sentence reached the HTTP body and the panel journal while the
@@ -217,8 +215,7 @@ func namedVPNHostRestartFailure(cause error) error {
 // yazar, yanit neyin yanlis oldugunu ve ne yapilacagini birlikte adlandirir.
 var errVPNNotSetUp = errors.New("this server has no VPN server to synchronize")
 
-const vpnNotSetUpMessage = "This server has no VPN server yet, so there are no " +
-	"peers to synchronize. Set the VPN up first, then synchronize the peers."
+var vpnNotSetUpMessage = languages.Text("en", "refusal.vpn.notSetUp")
 
 // writeVPNHostRestartRequired answers the one refusal that has a single fixed
 // remedy. It returns false when the failure is anything else, so the caller
@@ -229,8 +226,8 @@ func writeVPNHostRestartRequired(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	log.Printf("[409][vpn] %v", err)
-	writeCodedError(w, http.StatusConflict, errCodeVPNHostRestartRequired,
-		vpnHostRestartRequiredMessage, "")
+	writeCodedWords(w, http.StatusConflict, errCodeVPNHostRestartRequired,
+		languages.In("refusal.vpn.restartServer"), "")
 	return true
 }
 
@@ -244,8 +241,8 @@ func writeVPNNotSetUp(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	log.Printf("[409][vpn] %v", err)
-	writeCodedError(w, http.StatusConflict, errCodeVPNNotSetUp,
-		vpnNotSetUpMessage, "")
+	writeCodedWords(w, http.StatusConflict, errCodeVPNNotSetUp,
+		languages.In("refusal.vpn.notSetUp"), "")
 	return true
 }
 

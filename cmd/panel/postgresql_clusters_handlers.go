@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -585,7 +586,7 @@ func (p *Panel) handlePGPortChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Port < 1024 || req.Port > 65535 {
-		writeCodedError(w, http.StatusBadRequest, "PG_PORT_INVALID", "choose a port from 1024 to 65535; ports below 1024 are for system services", "")
+		writeCodedWords(w, http.StatusBadRequest, "PG_PORT_INVALID", languages.In("refusal.pg.port"), "")
 		return
 	}
 	release, busy := p.beginServiceMutation(w, r)
@@ -783,7 +784,7 @@ func (p *Panel) pgCopyToCluster(w http.ResponseWriter, r *http.Request, req pgCo
 	source, okSource := pgFindCluster(clusters.Clusters, req.SourcePort)
 	target, okTarget := pgFindCluster(clusters.Clusters, req.TargetPort)
 	if !okSource || !okTarget {
-		writeCodedError(w, http.StatusConflict, "PG_CLUSTER_NOT_FOUND", "a cluster on one of these ports is not on this server; read the clusters again", "")
+		writeCodedWords(w, http.StatusConflict, "PG_CLUSTER_NOT_FOUND", languages.In("refusal.pg.clusterGone"), "")
 		return
 	}
 	sourceRef, targetRef := pgRef(source.Version, source.Name), pgRef(target.Version, target.Name)
@@ -793,7 +794,7 @@ func (p *Panel) pgCopyToCluster(w http.ResponseWriter, r *http.Request, req pgCo
 		return
 	}
 	if active > 0 {
-		writeCodedError(w, http.StatusConflict, "PG_MOVE_ACTIVE", "this database already has a copy that is not finished; switch to it, or remove that copy, first", "")
+		writeCodedWords(w, http.StatusConflict, "PG_MOVE_ACTIVE", languages.In("refusal.pg.copyOpen"), "")
 		return
 	}
 	view, err := p.pgClustersViewFrom(r.Context(), clusters)
@@ -805,7 +806,7 @@ func (p *Panel) pgCopyToCluster(w http.ResponseWriter, r *http.Request, req pgCo
 	for i, candidate := range view.Records[sourceRef] {
 		if candidate.Name == req.Database && !candidate.Legacy {
 			if record != nil {
-				writeCodedError(w, http.StatusConflict, "PG_RECORD_AMBIGUOUS", "CelikPanel holds more than one record of this database on this cluster; nothing was copied", "")
+				writeCodedWords(w, http.StatusConflict, "PG_RECORD_AMBIGUOUS", languages.In("refusal.pg.twoRecords"), "")
 				return
 			}
 			record = &view.Records[sourceRef][i]

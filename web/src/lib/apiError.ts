@@ -93,8 +93,11 @@ export async function readApiError(res: Response): Promise<ApiError> {
         try {
             const d = JSON.parse(text);
             if (d && typeof d === 'object' && ('error' in d || 'code' in d)) {
+                // words: the server's sentence in every language (writeCodedWords),
+                // by code; the document carries the language the screen is drawn in.
+                const said = d.words?.[globalThis.document?.documentElement?.lang ?? ''];
                 return {
-                    message: d.error || '',
+                    message: (typeof said === 'string' && said) || d.error || '',
                     code: d.code,
                     action: d.action,
                     reason: typeof d.reason === 'string' && d.reason ? d.reason : undefined,

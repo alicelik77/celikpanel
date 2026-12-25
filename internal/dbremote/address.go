@@ -10,9 +10,10 @@
 package dbremote
 
 import (
-	"fmt"
 	"net/netip"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Engines, as the panel and the Agent name them.
@@ -37,6 +38,7 @@ const (
 type AddressError struct {
 	Code    string
 	Message string
+	Words   languages.Words // Message in every language the panel offers
 }
 
 func (e *AddressError) Error() string { return e.Message }
@@ -51,8 +53,9 @@ const (
 	AddressMappedIPv6 = "ADDRESS_MAPPED_IPV6"
 )
 
-func refuse(code, format string, args ...any) *AddressError {
-	return &AddressError{Code: code, Message: fmt.Sprintf(format, args...)}
+func refuse(code, key string, values ...string) *AddressError {
+	words := languages.In(key, values...)
+	return &AddressError{Code: code, Message: words["en"], Words: words}
 }
 
 // ParseAddress reads one address the way a customer types it ("203.0.113.7",
@@ -67,45 +70,45 @@ func refuse(code, format string, args ...any) *AddressError {
 func ParseAddress(engine, text string) (netip.Prefix, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > 64 || strings.ContainsAny(text, " \t\r\n%") {
-		return netip.Prefix{}, refuse(AddressInvalid, "Write one IP address, for example 203.0.113.7, or a small range such as 203.0.113.0/24.")
+		return netip.Prefix{}, refuse(AddressInvalid, "refusal.address.write")
 	}
 	var prefix netip.Prefix
 	if strings.Contains(text, "/") {
 		parsed, err := netip.ParsePrefix(text)
 		if err != nil {
-			return netip.Prefix{}, refuse(AddressInvalid, "%q is not an IP address or range. Write for example 203.0.113.7 or 203.0.113.0/24.", text)
+			return netip.Prefix{}, refuse(AddressInvalid, "refusal.address.notARange", "address", text)
 		}
 		prefix = parsed
 	} else {
 		addr, err := netip.ParseAddr(text)
 		if err != nil {
-			return netip.Prefix{}, refuse(AddressInvalid, "%q is not an IP address. Write for example 203.0.113.7 or 2001:db8::7.", text)
+			return netip.Prefix{}, refuse(AddressInvalid, "refusal.address.notAnAddress", "address", text)
 		}
 		prefix = netip.PrefixFrom(addr, addr.BitLen())
 	}
 	addr := prefix.Addr()
 	if addr.Zone() != "" {
-		return netip.Prefix{}, refuse(AddressInvalid, "An address with an interface zone (%%) cannot be listed.")
+		return netip.Prefix{}, refuse(AddressInvalid, "refusal.address.zone")
 	}
 	if addr.Is4In6() {
-		return netip.Prefix{}, refuse(AddressMappedIPv6, "Write the IPv4 address itself (%s) instead of its IPv6 form.", addr.Unmap())
+		return netip.Prefix{}, refuse(AddressMappedIPv6, "refusal.address.mapped", "address", addr.Unmap().String())
 	}
 	prefix = prefix.Masked()
 	addr = prefix.Addr()
 	switch {
 	case prefix.Bits() == 0:
-		return netip.Prefix{}, refuse(AddressTooWide, "%s would let the whole internet try to sign in. List your own address instead.", prefix)
+		return netip.Prefix{}, refuse(AddressTooWide, "refusal.address.everyone", "address", prefix.String())
 	case addr.Is4() && prefix.Bits() < MinIPv4Prefix:
-		return netip.Prefix{}, refuse(AddressTooWide, "%s is too wide: an IPv4 range may hold at most 256 addresses (/24). List your own address or a /24 or smaller range.", prefix)
+		return netip.Prefix{}, refuse(AddressTooWide, "refusal.address.wide4", "address", prefix.String())
 	case addr.Is6() && prefix.Bits() < MinIPv6Prefix:
-		return netip.Prefix{}, refuse(AddressTooWide, "%s is too wide: an IPv6 range may be at most a /64. List your own address or network.", prefix)
+		return netip.Prefix{}, refuse(AddressTooWide, "refusal.address.wide6", "address", prefix.String())
 	case addr.IsLoopback() || addr.IsUnspecified():
-		return netip.Prefix{}, refuse(AddressLocal, "%s is this server itself; local connections are always allowed and need no rule.", prefix)
+		return netip.Prefix{}, refuse(AddressLocal, "refusal.address.local", "address", prefix.String())
 	case addr.IsMulticast() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsInterfaceLocalMulticast() || addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
-		return netip.Prefix{}, refuse(AddressSpecial, "%s is not an address a computer connects from. List the public address of your computer or office.", prefix)
+		return netip.Prefix{}, refuse(AddressSpecial, "refusal.address.special", "address", prefix.String())
 	}
 	if engine == EngineMySQL && addr.Is6() && prefix.Bits() != 128 {
-		return netip.Prefix{}, refuse(AddressIPv6Range, "MariaDB takes single IPv6 addresses, not ranges. List each address on its own.")
+		return netip.Prefix{}, refuse(AddressIPv6Range, "refusal.address.mariadbRange")
 	}
 	return prefix, nil
 }

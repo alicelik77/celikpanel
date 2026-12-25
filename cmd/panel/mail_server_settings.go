@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -276,8 +277,8 @@ func (p *Panel) changeMailSenderRules(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ok {
-			writeCodedErrorVars(w, http.StatusConflict, errCodeMailSenderOwnDomain,
-				value+" belongs to "+hosted+", a domain of this server: its mail is protected by sign-in and a list entry would also stop this server's own mailboxes. Nothing was changed", "", nil, map[string]string{"domain": hosted})
+			words := languages.In("refusal.mail.ownDomain", "address", value, "domain", hosted)
+			writeCodedBody(w, http.StatusConflict, apiErrorBody{Error: words["en"], Words: words, Code: errCodeMailSenderOwnDomain, Vars: map[string]string{"domain": hosted}})
 			return
 		}
 		var count int

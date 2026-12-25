@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Installing the certificate issued for a certificate request (alpha.128,
@@ -137,26 +139,26 @@ func (p *Panel) handleCertificateRequestInstall(w http.ResponseWriter, r *http.R
 		return
 	}
 	if caller := currentCaller(r); caller != nil && caller.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating,
-			"A certificate cannot be installed while you are logged in as another account. Return to your own account first. Nothing was changed.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeSessionImpersonating,
+			languages.In("refusal.cert.loggedInAs"), "")
 		return
 	}
 	var body certificateRequestInstallBody
 	decoder := json.NewDecoder(io.LimitReader(r.Body, certificateRequestInstallMaxBody))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
-		writeCodedError(w, http.StatusBadRequest, errCodeCertificateRequestInvalid,
-			"The certificate could not be read from the request, so nothing was changed. Paste the certificate (PEM, beginning with -----BEGIN CERTIFICATE-----) and try again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeCertificateRequestInvalid,
+			languages.In("refusal.cert.unread"), "")
 		return
 	}
 	switch body.Target {
 	case "site":
 	case "panel", "mail":
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestTarget,
-			"The panel's own certificate and the mail server's host certificate are renewed automatically by Let's Encrypt, so a bought certificate is not installed there: it would be replaced at the next renewal. Nothing was changed. Install it on the site it was bought for; mail for that domain then uses it too.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestTarget,
+			languages.In("refusal.cert.automatic"), "")
 		return
 	default:
-		writeCodedError(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, "Choose the site the certificate is for. Nothing was changed.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, languages.In("refusal.cert.chooseSite"), "")
 		return
 	}
 	ctx := r.Context()
@@ -166,8 +168,8 @@ func (p *Panel) handleCertificateRequestInstall(w http.ResponseWriter, r *http.R
 		SELECT key_file, state, public_key_sha256, common_name, alt_names, installed_for
 		FROM certificate_requests WHERE id = ?`, id).Scan(&keyFile, &state, &fingerprint, &commonName, &altNamesJSON, &installedFor)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && state == "discarded") {
-		writeCodedError(w, http.StatusNotFound, errCodeCertificateRequestNotFound,
-			"This certificate request is not waiting any more (it was discarded, and its key with it). Make a new request; nothing was changed.", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeCertificateRequestNotFound,
+			languages.In("refusal.cert.discardedWithKey"), "")
 		return
 	}
 	if err != nil {
@@ -175,30 +177,30 @@ func (p *Panel) handleCertificateRequestInstall(w http.ResponseWriter, r *http.R
 		return
 	}
 	if state == "installed" {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestInstalled,
-			"This request's certificate is already installed ("+installedFor.String+"). To renew a bought certificate, make a new request. Nothing was changed.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestInstalled,
+			languages.In("refusal.cert.installed", "where", installedFor.String), "")
 		return
 	}
 	leaf, leafPEM, chainPEM, err := splitIssuedCertificate(body.Certificate, body.Chain)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, errCodeCertificateRequestInvalid,
-			"This is not a certificate the panel can read (only PEM certificates are accepted here, never a private key). Nothing was changed. Paste the certificate the authority sent, beginning with -----BEGIN CERTIFICATE-----.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeCertificateRequestInvalid,
+			languages.In("refusal.cert.notPEM"), "")
 		return
 	}
 	if !strings.EqualFold(issuedPublicKeySHA256(leaf), fingerprint) {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestMismatch,
-			"This certificate was not issued for this request: its public key is not the one this server made for "+commonName+". Nothing was changed. Check that you pasted the certificate of this order, or ask the authority to reissue it with this request's CSR.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestMismatch,
+			languages.In("refusal.cert.otherKey", "name", commonName), "")
 		return
 	}
 	now := certificateRequestInstallNow()
 	if now.Before(leaf.NotBefore) {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestExpired,
-			"This certificate is valid only from "+leaf.NotBefore.UTC().Format("2006-01-02 15:04 MST")+". Nothing was changed. Install it after that time (check the server clock under Maintenance if that time has passed).", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestExpired,
+			languages.In("refusal.cert.notYet", "time", leaf.NotBefore.UTC().Format("2006-01-02 15:04 MST")), "")
 		return
 	}
 	if !now.Before(leaf.NotAfter) {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestExpired,
-			"This certificate expired on "+leaf.NotAfter.UTC().Format("2006-01-02")+", so visitors would see a warning. Nothing was changed. Ask the authority for a new one (make a new request).", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestExpired,
+			languages.In("refusal.cert.expired", "date", leaf.NotAfter.UTC().Format("2006-01-02")), "")
 		return
 	}
 	var requested []string
@@ -210,18 +212,18 @@ func (p *Panel) handleCertificateRequestInstall(w http.ResponseWriter, r *http.R
 		requested = []string{commonName}
 	}
 	if missing := missingRequestedNames(leaf, requested); len(missing) > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestNames,
-			"This certificate does not cover every name the request asked for (missing: "+strings.Join(missing, ", ")+"). Nothing was changed. Ask the authority to issue it for all the names of the request.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestNames,
+			languages.In("refusal.cert.names", "names", strings.Join(missing, ", ")), "")
 		return
 	}
 	if body.DomainID <= 0 {
-		writeCodedError(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, "Choose the site the certificate is for. Nothing was changed.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, languages.In("refusal.cert.chooseSite"), "")
 		return
 	}
 	var domainName string
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT name FROM domains WHERE id = ?`, body.DomainID).Scan(&domainName); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeCodedError(w, http.StatusNotFound, errCodeCertificateRequestInvalid, "That site does not exist any more. Reload the page and choose again; nothing was changed.", "")
+			writeCodedWords(w, http.StatusNotFound, errCodeCertificateRequestInvalid, languages.In("refusal.cert.siteGone"), "")
 			return
 		}
 		writeServerError(w, err)

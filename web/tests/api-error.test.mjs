@@ -304,3 +304,18 @@ test('PowerDNS side files under alpha.170 settings name the true next action in 
     }
   }
 });
+
+test('a refusal with the server’s words is read in the language the screen is drawn in', async () => {
+    const answer = (body) => new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/json' } });
+    const words = { en: 'rule not found', tr: 'kural bulunamadı', es: 'no se encontró la regla' };
+    const before = globalThis.document;
+    const said = async (lang, body) => {
+        globalThis.document = lang === undefined ? undefined : { documentElement: { lang } };
+        try { return (await readApiError(answer(body))).message; } finally { globalThis.document = before; }
+    };
+    assert.equal(await said('es', { error: 'rule not found', code: 'X', words }), 'no se encontró la regla');
+    assert.equal(await said('en', { error: 'rule not found', code: 'X', words }), 'rule not found');
+    for (const lang of ['de', '', undefined]) assert.equal(await said(lang, { error: 'rule not found', code: 'X', words }), 'rule not found', 'no words in this language: the English sentence');
+    assert.equal(await said('es', { error: 'rule not found', code: 'X' }), 'rule not found', 'an older server');
+    assert.equal(await said('es', { error: 'rule not found', code: 'X', words: { es: 7 } }), 'rule not found');
+});

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/auth"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Panel sessions, idle timeout and administrator access by address (G4,
@@ -487,8 +489,9 @@ func (p *Panel) handleOwnSessions(w http.ResponseWriter, r *http.Request) {
 	writeSessionsJSON(w, sessionsReport{Sessions: sessions, IdleMinutes: p.panelAccess(r.Context()).idleMin})
 }
 
-const sessionImpersonatingMessage = "Sessions cannot be ended while you are logged in as another account. " +
-	"Return to your own account first; the account's owner can end them from My account."
+func writeSessionImpersonating(w http.ResponseWriter) {
+	writeCodedWords(w, http.StatusConflict, errCodeSessionImpersonating, languages.In("refusal.session.loggedInAs"), "")
+}
 
 // handleOwnSessionEnd: POST {"handle"} ends one of the caller's other
 // sessions. The current one is ended with Sign out.
@@ -502,16 +505,16 @@ func (p *Panel) handleOwnSessionEnd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating, sessionImpersonatingMessage, "")
+		writeSessionImpersonating(w)
 		return
 	}
 	handle, ok := decodeSessionHandle(r)
 	if !ok {
-		writeCodedError(w, http.StatusBadRequest, errCodeSessionNotFound, "This session could not be read, so nothing was ended. Reload the list and try again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeSessionNotFound, languages.In("refusal.session.unread"), "")
 		return
 	}
 	if handle == currentSessionHandle(r) {
-		writeCodedError(w, http.StatusConflict, errCodeSessionCurrent, "This is the session you are using now. Use Sign out to end it.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeSessionCurrent, languages.In("refusal.session.current"), "")
 		return
 	}
 	p.endSession(w, r, ownSessionScope(c.ID), handle, "auth.session.end")
@@ -529,7 +532,7 @@ func (p *Panel) handleOwnSessionsEndOthers(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if c.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating, sessionImpersonatingMessage, "")
+		writeSessionImpersonating(w)
 		return
 	}
 	current := currentSessionHandle(r)
@@ -584,7 +587,7 @@ func requireResellerForSessions(w http.ResponseWriter, r *http.Request, changing
 		return nil
 	}
 	if changing && c.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating, sessionImpersonatingMessage, "")
+		writeSessionImpersonating(w)
 		return nil
 	}
 	return c
@@ -619,7 +622,7 @@ func (p *Panel) handleResellerSessionEnd(w http.ResponseWriter, r *http.Request)
 	}
 	handle, ok := decodeSessionHandle(r)
 	if !ok {
-		writeCodedError(w, http.StatusBadRequest, errCodeSessionNotFound, "This session could not be read, so nothing was ended. Reload the list and try again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeSessionNotFound, languages.In("refusal.session.unread"), "")
 		return
 	}
 	p.endSession(w, r, resellerSessionScope(c.ID), handle, "auth.session.end")
@@ -649,16 +652,16 @@ func (p *Panel) handleAllSessionEnd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating, sessionImpersonatingMessage, "")
+		writeSessionImpersonating(w)
 		return
 	}
 	handle, ok := decodeSessionHandle(r)
 	if !ok {
-		writeCodedError(w, http.StatusBadRequest, errCodeSessionNotFound, "This session could not be read, so nothing was ended. Reload the list and try again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeSessionNotFound, languages.In("refusal.session.unread"), "")
 		return
 	}
 	if handle == currentSessionHandle(r) {
-		writeCodedError(w, http.StatusConflict, errCodeSessionCurrent, "This is the session you are using now. Use Sign out to end it.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeSessionCurrent, languages.In("refusal.session.current"), "")
 		return
 	}
 	p.endSession(w, r, allSessionScope(), handle, "auth.session.end")
@@ -714,8 +717,8 @@ func (p *Panel) handlePanelAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeSessionImpersonating,
-			"Panel access cannot be changed while you are logged in as another account. Return to your own account first.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeSessionImpersonating,
+			languages.In("refusal.access.loggedInAs"), "")
 		return
 	}
 	var req struct {
@@ -725,22 +728,20 @@ func (p *Panel) handlePanelAccess(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil || req.IdleMinutes == nil || req.Allowlist == nil || !validSessionIdle(*req.IdleMinutes) {
-		writeCodedError(w, http.StatusBadRequest, errCodePanelAccessInvalid,
-			"These settings could not be read, so nothing was changed. Reload the page and choose again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodePanelAccessInvalid,
+			languages.In("refusal.access.unread"), "")
 		return
 	}
 	prefixes, err := parsePanelAccessList(*req.Allowlist)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, errCodePanelAccessInvalid,
-			"One of the addresses is not a single IP address or a network such as 203.0.113.0/24 (at most "+
-				strconv.Itoa(panelAccessListMax)+", and not a network that covers every address). Nothing was changed; correct it and save again.", "")
+		writeCodedWords(w, http.StatusBadRequest, errCodePanelAccessInvalid,
+			languages.In("refusal.access.address", "n", strconv.Itoa(panelAccessListMax)), "")
 		return
 	}
 	addr, known := requestAddr(r)
 	if !addressAllowed(prefixes, addr, known) {
-		writeCodedError(w, http.StatusConflict, errCodePanelAccessLockout,
-			"Your own address ("+addr.String()+") is not in the list, so saving it would sign you out and keep you out. "+
-				"Nothing was changed. Add your address (the screen offers it), then save.", "")
+		writeCodedWords(w, http.StatusConflict, errCodePanelAccessLockout,
+			languages.In("refusal.access.lockout", "address", addr.String()), "")
 		return
 	}
 	normalised := make([]string, 0, len(prefixes))

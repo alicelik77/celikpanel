@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
+
+	"github.com/alicelik/celikpanel/internal/languages"
 )
 
 // Notifications by recipient (alpha.128, G18).
@@ -358,8 +360,8 @@ func (p *Panel) handleNotificationPreferences(w http.ResponseWriter, r *http.Req
 	// Someone browsing as this person ("Log in as") must not change where
 	// their mail goes.
 	if caller.ImpersonatorID > 0 {
-		writeCodedError(w, http.StatusConflict, errCodeNotificationPrefsImpersonal,
-			"Email choices belong to the person themselves, so nothing was changed. They change them in My account after signing in.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeNotificationPrefsImpersonal,
+			languages.In("refusal.notify.ownOnly"), "")
 		return
 	}
 	var req struct {
@@ -385,8 +387,8 @@ func (p *Panel) handleNotificationPreferences(w http.ResponseWriter, r *http.Req
 	if raw := strings.TrimSpace(*req.ExtraEmail); raw != "" {
 		canonical, err := mutationpayload.CanonicalContactEmail(raw)
 		if err != nil || canonical == "" {
-			writeCodedError(w, http.StatusBadRequest, errCodeNotificationPrefsInvalid,
-				"The extra address is not a usable email address, so nothing was changed. Correct it (for example name@example.com), or leave it empty for none.", "")
+			writeCodedWords(w, http.StatusBadRequest, errCodeNotificationPrefsInvalid,
+				languages.In("refusal.notify.extra"), "")
 			return
 		}
 		extra = canonical
@@ -476,7 +478,7 @@ func (p *Panel) handleNotificationSettings(w http.ResponseWriter, r *http.Reques
 		}
 		canonical, err := mutationpayload.CanonicalContactEmail(raw)
 		if err != nil {
-			invalid("An extra address is not a usable email address, so nothing was changed. Correct it (for example name@example.com), or leave it empty for none.")
+			writeCodedWords(w, http.StatusBadRequest, errCodeNotificationSettingsInvalid, languages.In("refusal.notify.extraOfGroup"), "")
 			return
 		}
 		values[group] = canonical

@@ -21,6 +21,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -440,11 +441,11 @@ func (p *Panel) handleCertificateRequests(w http.ResponseWriter, r *http.Request
 	}
 	names, err := canonicalRequestNames(req.Names)
 	if err != nil {
-		message := "Give 1 to 50 host names, one per line (for example shop.example.com or *.example.com). Nothing was made."
+		words := languages.In("refusal.cert.count")
 		if err.Error() != "count" {
-			message = "\"" + truncateForMessage(err.Error()) + "\" is not a host name. Give full names such as shop.example.com or *.example.com, one per line. Nothing was made."
+			words = languages.In("refusal.cert.notAName", "name", truncateForMessage(err.Error()))
 		}
-		writeCodedError(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, message, "")
+		writeCodedWords(w, http.StatusBadRequest, errCodeCertificateRequestInvalid, words, "")
 		return
 	}
 	var waiting int
@@ -453,8 +454,8 @@ func (p *Panel) handleCertificateRequests(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if waiting >= certificateRequestsWaiting {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestTooMany,
-			"There are already "+strconv.Itoa(waiting)+" requests waiting for their certificate. Nothing was made. Discard the ones you no longer need, then make a new one.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestTooMany,
+			languages.In("refusal.cert.tooMany", "n", strconv.Itoa(waiting)), "")
 		return
 	}
 	token, err := newCertificateRequestToken()
@@ -470,15 +471,15 @@ func (p *Panel) handleCertificateRequests(w http.ResponseWriter, r *http.Request
 	})
 	if err != nil {
 		log.Printf("certificate request: the Agent did not answer: %v", err)
-		writeCodedError(w, http.StatusBadGateway, errCodeCertificateRequestUnknown,
-			"The CelikPanel Agent did not answer, so whether a key was made is not known; no request is listed. Nobody needs to act: make the request again. A key left behind cannot be used by anyone and is removed with its directory.", "")
+		writeCodedWords(w, http.StatusBadGateway, errCodeCertificateRequestUnknown,
+			languages.In("refusal.cert.unknown"), "")
 		return
 	}
 	if response.Error != "" || response.CSRPEM == "" || len(response.PublicKeySHA256) != 64 ||
 		!filepath.IsAbs(response.KeyFile) || certificateRequestTokenOf(response.KeyFile) != token || len(response.KeyFile) > 300 {
 		log.Printf("certificate request: refused by the Agent: %s", response.Error)
-		writeCodedError(w, http.StatusBadGateway, errCodeCertificateRequestFailed,
-			"The server could not make the key and request ("+truncateForMessage(response.Error)+"). Nothing was saved. Try again; if it repeats, check `sudo journalctl -u celikpanel-agent -n 50`.", "")
+		writeCodedWords(w, http.StatusBadGateway, errCodeCertificateRequestFailed,
+			languages.In("refusal.cert.failed", "reason", truncateForMessage(response.Error)), "")
 		return
 	}
 	alt, _ := json.Marshal(names)
@@ -529,7 +530,7 @@ func (p *Panel) handleCertificateRequestItem(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if !found || action != "discard" || !valid {
-		writeCodedError(w, http.StatusNotFound, errCodeCertificateRequestNotFound, "No such certificate request. Reload the page to see the current list.", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeCertificateRequestNotFound, languages.In("refusal.cert.none"), "")
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -540,7 +541,7 @@ func (p *Panel) handleCertificateRequestItem(w http.ResponseWriter, r *http.Requ
 	var keyFile, state string
 	err := p.db.GetDB().QueryRowContext(ctx, `SELECT key_file, state FROM certificate_requests WHERE id = ?`, id).Scan(&keyFile, &state)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && state == "discarded") {
-		writeCodedError(w, http.StatusNotFound, errCodeCertificateRequestNotFound, "This certificate request is not waiting any more (it was discarded). Reload the page to see the current list.", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeCertificateRequestNotFound, languages.In("refusal.cert.discarded"), "")
 		return
 	}
 	if err != nil {
@@ -548,7 +549,7 @@ func (p *Panel) handleCertificateRequestItem(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if state != "waiting" {
-		writeCodedError(w, http.StatusConflict, errCodeCertificateRequestInvalid, "This request's certificate is installed, so its key is in use and is kept. Nothing was changed.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeCertificateRequestInvalid, languages.In("refusal.cert.keyInUse"), "")
 		return
 	}
 	response, err := callCertificateRequestDiscard(p, ctx, &transport.CertificateRequestDiscardRequest{
@@ -556,8 +557,8 @@ func (p *Panel) handleCertificateRequestItem(w http.ResponseWriter, r *http.Requ
 	})
 	if err != nil || response.Error != "" {
 		log.Printf("certificate request %d: the key could not be removed: %v %s", id, err, response.Error)
-		writeCodedError(w, http.StatusBadGateway, errCodeCertificateRequestFailed,
-			"The key could not be removed, so the request is still listed. Try again; if it repeats, the owner can remove the file `"+keyFile+"` from a terminal with `sudo rm`.", "")
+		writeCodedWords(w, http.StatusBadGateway, errCodeCertificateRequestFailed,
+			languages.In("refusal.cert.keyNotRemoved", "file", keyFile), "")
 		return
 	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE certificate_requests SET state = 'discarded' WHERE id = ? AND state = 'waiting'`, id); err != nil {

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -362,7 +363,7 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if caps.DNSManagementMode == setupDNSModeExternal && req.DoDNS {
-		writeCodedError(w, http.StatusConflict, errCodeExternalDNSManaged, "archive DNS records must be copied to your external provider; turn off DNS import to import the hosted resources", "")
+		writeCodedWords(w, http.StatusConflict, errCodeExternalDNSManaged, languages.In("refusal.dns.importExternal"), "")
 		return
 	}
 	if caps.WebServer == "" || len(caps.PHPVersions) == 0 {

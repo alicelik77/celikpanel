@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -4068,14 +4069,9 @@ func writeDNSEngineChangeNotCommitted(w http.ResponseWriter, switchErr error) {
 // İngilizcedir, kod kararlı MutationHold* değerlerinden biridir; hiçbir iç hata
 // metni iletilmez.
 func writeDNSEngineMutationsHeld(w http.ResponseWriter, hold string) {
-	writeCodedErrorDetails(
-		w,
-		http.StatusServiceUnavailable,
-		errCodeDNSEngineMutationsHeld,
-		"The agent is refusing durable mutations, so this DNS engine change did not complete and will not retry on its own. Refresh state and review the agent's health before requesting another change",
-		"",
-		[]string{hold},
-	)
+	words := languages.In("refusal.dns.held")
+	writeCodedBody(w, http.StatusServiceUnavailable,
+		apiErrorBody{Error: words["en"], Words: words, Code: errCodeDNSEngineMutationsHeld, Details: []string{hold}})
 }
 
 func writeDNSEngineStateUnverified(w http.ResponseWriter) {

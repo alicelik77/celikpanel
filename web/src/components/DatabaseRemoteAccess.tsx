@@ -374,7 +374,7 @@ export function DatabaseRemoteAccess({ db, readOnly: viewOnly = false }: { db: D
                                 {t(admin ? 'dbr.closePending.admin' : 'dbr.closePending.other', { engine: engineName })}
                             </p>
                         )}
-                        {refusal && <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-fg" role="alert">{refusal.message}</p>}
+                        {refusal && <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-fg" role="alert">{apiErrorText(refusal, t)}</p>}
                         {!blocker && <p className="text-fg-muted">{t('dbr.intro')}</p>}
 
                         {shown.rules.length === 0 && !blocker && <p className="text-fg-muted">{t('dbr.empty')}</p>}

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/licensing"
 	"golang.org/x/term"
 )
@@ -286,13 +287,13 @@ func (p *Panel) allowLicensedPanel(w http.ResponseWriter, r *http.Request) bool 
 	}
 	if status.Observation != licensing.ObservationKnown {
 		code := errCodeLicenseStatusUnavailable
-		message := "License status could not be checked. The administrator can check again; this request did not proceed."
+		words := languages.In("refusal.licence.statusUnavailable")
 		if status.State == "verification_unavailable" {
 			code = errCodeLicenseVerificationUnavailable
-			message = "Current license verification is unavailable. The administrator can check again; this request did not proceed."
+			words = languages.In("refusal.licence.verificationUnavailable")
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeCodedError(w, http.StatusServiceUnavailable, code, message, "")
+		writeCodedWords(w, http.StatusServiceUnavailable, code, words, "")
 		return false
 	}
 	writeCodedError(w, http.StatusForbidden, "license_required",

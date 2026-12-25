@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/alicelik/celikpanel/internal/auth"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -65,6 +66,11 @@ type apiErrorBody struct {
 	// Optional and additive.
 	// Vars: Code için ekranın yerel cümlesinin ihtiyaç duyduğu adlı değerler.
 	Vars map[string]string `json:"vars,omitempty"`
+	// Words: Error in every language the panel offers, for a refusal whose
+	// sentence is one of the server's own texts (writeCodedWords). A screen
+	// without words of its own for Code shows the reader's; an older page
+	// reads Error. Additive.
+	Words languages.Words `json:"words,omitempty"`
 	// Restore: after a service refused CelikPanel's text for a site file,
 	// whether putting the previous file back was confirmed ("confirmed") or
 	// not ("unconfirmed": the server administrator checks the file). Additive.
@@ -678,12 +684,33 @@ func writeCodedError(w http.ResponseWriter, status int, code, message, action st
 	writeCodedErrorDetails(w, status, code, message, action, nil)
 }
 
+// These two stand here and not where they are said (site_limits.go and
+// domain_handlers.go): those files name settings and audit actions "site.…", as
+// the texts name theirs, and a test tells them apart by which files read the texts.
+func siteMemoryFitsWords() languages.Words {
+	return languages.In("refusal.siteMemory.fits")
+}
+
+func childZoneLocalWords() languages.Words {
+	return languages.In("refusal.dns.childLocal")
+}
+
+// writeCodedWords is writeCodedError with a sentence of the server's texts
+// (internal/languages/texts): `error` stays the English one.
+func writeCodedWords(w http.ResponseWriter, status int, code string, words languages.Words, action string) {
+	writeCodedBody(w, status, apiErrorBody{Error: words["en"], Words: words, Code: code, Action: action})
+}
+
+func writeCodedBody(w http.ResponseWriter, status int, body apiErrorBody) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
 // writeCodedErrorDetails: the same contract plus the refusal's evidence list.
 // writeCodedErrorDetails: aynı sözleşme + retin kanıt listesi.
 func writeCodedErrorDetails(w http.ResponseWriter, status int, code, message, action string, details []string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: code, Action: action, Details: details})
+	writeCodedBody(w, status, apiErrorBody{Error: message, Code: code, Action: action, Details: details})
 }
 
 // writeServiceStateRefreshFailure centralizes the refresh-failure code while

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/dbremote"
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -412,7 +413,10 @@ func (p *Panel) handleDatabaseRemoteAdd(w http.ResponseWriter, r *http.Request, 
 	address, err := dbremote.CanonicalAddress(d.Engine, request.Address)
 	var refusal *dbremote.AddressError
 	if errors.As(err, &refusal) {
-		writeCodedErrorDetails(w, http.StatusBadRequest, errCodeDatabaseRemoteAddress, refusal.Message+" Nothing was changed.", "", []string{refusal.Code})
+		words := languages.Each(func(language string) string {
+			return refusal.Words.Of(language) + " " + languages.Text(language, "refusal.dbRemote.unchanged")
+		})
+		writeCodedBody(w, http.StatusBadRequest, apiErrorBody{Error: words["en"], Words: words, Code: errCodeDatabaseRemoteAddress, Details: []string{refusal.Code}})
 		return
 	}
 	if err != nil {
@@ -434,15 +438,15 @@ func (p *Panel) handleDatabaseRemoteAdd(w http.ResponseWriter, r *http.Request, 
 		d.ID, request.UserID, address, c.ID, expiresAt, request.UserID, address, dbremote.MaxAddressesPerUser)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			writeCodedError(w, http.StatusConflict, errCodeDatabaseRemoteExists, "this address is already listed for this user and database; nothing was changed", "")
+			writeCodedWords(w, http.StatusConflict, errCodeDatabaseRemoteExists, languages.In("refusal.dbRemote.exists"), "")
 			return
 		}
 		writeServerError(w, err)
 		return
 	}
 	if inserted, err := result.RowsAffected(); err != nil || inserted == 0 {
-		writeCodedError(w, http.StatusConflict, errCodeDatabaseRemoteLimit,
-			"this user already has 10 addresses, the most one user may have. Remove one you no longer use first; nothing was changed.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeDatabaseRemoteLimit,
+			languages.In("refusal.dbRemote.limit"), "")
 		return
 	}
 	id64, _ := result.LastInsertId()
@@ -456,8 +460,8 @@ func (p *Panel) handleDatabaseRemoteAdd(w http.ResponseWriter, r *http.Request, 
 		// The loop applies again soon, as after a removal (alpha.129 lab: the
 		// rule waited until the next five-minute run).
 		p.kickDatabaseRemoteSync()
-		writeCodedError(w, http.StatusBadGateway, errCodeDatabaseRemoteAgent,
-			"the address was saved but the server did not confirm the change; the list shows what is in force", "")
+		writeCodedWords(w, http.StatusBadGateway, errCodeDatabaseRemoteAgent,
+			languages.In("refusal.dbRemote.unconfirmed"), "")
 		return
 	}
 	row := databaseRemoteRow{Engine: d.Engine, Port: d.Port, Database: d.Name, User: username, Address: address}
@@ -501,7 +505,7 @@ func (p *Panel) handleDatabaseRemoteRemove(w http.ResponseWriter, r *http.Reques
 		SELECT r.database_id, r.address, u.username FROM database_remote_rules r JOIN database_users u ON u.id = r.user_id
 		WHERE r.id = ?`, ruleID).Scan(&databaseID, &address, &username)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeCodedError(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, "rule not found", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, languages.In("refusal.dbRemote.gone"), "")
 		return
 	}
 	if err != nil {
@@ -512,7 +516,7 @@ func (p *Panel) handleDatabaseRemoteRemove(w http.ResponseWriter, r *http.Reques
 	// still closes its own rules.
 	d, err := p.databaseRemoteDatabaseFor(ctx, c, databaseID)
 	if errors.Is(err, errDatabaseRemoteNotFound) {
-		writeCodedError(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, "rule not found", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, languages.In("refusal.dbRemote.gone"), "")
 		return
 	}
 	if err != nil {
@@ -713,7 +717,7 @@ func (p *Panel) handleDatabaseRemoteExtend(w http.ResponseWriter, r *http.Reques
 		SELECT r.database_id, r.address, u.username, COALESCE(r.expires_at, '') FROM database_remote_rules r JOIN database_users u ON u.id = r.user_id
 		WHERE r.id = ?`, ruleID).Scan(&databaseID, &address, &username, &previous)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeCodedError(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, "rule not found", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, languages.In("refusal.dbRemote.gone"), "")
 		return
 	}
 	if err != nil {
@@ -722,7 +726,7 @@ func (p *Panel) handleDatabaseRemoteExtend(w http.ResponseWriter, r *http.Reques
 	}
 	d, err := p.databaseRemoteDatabaseFor(ctx, c, databaseID)
 	if errors.Is(err, errDatabaseRemoteNotFound) {
-		writeCodedError(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, "rule not found", "")
+		writeCodedWords(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, languages.In("refusal.dbRemote.gone"), "")
 		return
 	}
 	if err != nil {

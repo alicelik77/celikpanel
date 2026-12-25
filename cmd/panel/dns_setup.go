@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -614,11 +615,11 @@ const (
 var errDNSIdentityStagingConflict = errors.New("DNS identity staging authority changed")
 
 func writeDNSPairIdentityLocked(w http.ResponseWriter) {
-	writeCodedError(
+	writeCodedWords(
 		w,
 		http.StatusConflict,
 		errCodeDNSPairIdentityLocked,
-		"the paired DNS identity is bound to the active engine epoch and cannot be changed from DNS setup",
+		languages.In("refusal.dns.pairLocked"),
 		"/dns-infrastructure",
 	)
 }
@@ -1079,11 +1080,11 @@ func writeDNSSetupRequired(w http.ResponseWriter) {
 }
 
 func writeDNSTopologyUnsupported(w http.ResponseWriter) {
-	writeCodedError(
+	writeCodedWords(
 		w,
 		http.StatusConflict,
 		errCodeDNSTopologyUnsupported,
-		"paired DNS topology is not supported by the active DNS engine",
+		languages.In("refusal.dns.pairUnsupported"),
 		"/dns-infrastructure",
 	)
 }

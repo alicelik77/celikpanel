@@ -231,8 +231,8 @@ func (p *Panel) handleSiteMemoryDefault(w http.ResponseWriter, r *http.Request) 
 	}
 	state, next, ok := p.siteMemoryDefaultChange(ctx)
 	if !ok {
-		writeCodedError(w, http.StatusConflict, errCodeSiteMemoryDefaultCurrent,
-			"Nothing was changed: the default memory limit of a site already fits the server's memory, or the administrator set a default of their own.", "")
+		writeCodedWords(w, http.StatusConflict, errCodeSiteMemoryDefaultCurrent,
+			siteMemoryFitsWords(), "")
 		return
 	}
 	db := p.db.GetDB()

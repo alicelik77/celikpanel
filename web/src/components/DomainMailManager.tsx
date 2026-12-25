@@ -4,7 +4,7 @@ import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { formatDate, formatTime } from '../lib/dateFormat';
 import { sizeWord } from './kit/words';
-import { readApiError, type ApiError } from '../lib/apiError';
+import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { useRefusal } from '../lib/useRefusal';
 import type { TranslationKey } from '../i18n/en';
 import { invalidate, lastKnown, useRemote, useRereadWhileRechecking, type Remote } from '../lib/remote';
@@ -367,7 +367,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     });
     const outcomeOf = async (res: Response): Promise<BulkOutcome> => {
         if (res.ok) return { ok: true };
-        return { ok: false, reason: (await readApiError(res)).message || t('common.error') };
+        return { ok: false, reason: apiErrorText(await readApiError(res), t) };
     };
     const runBulkAction = async (accounts: EmailAccount[], title: string, message: string, label: TranslationKey, tone: 'default' | 'danger',
         call: (account: EmailAccount) => Promise<Response>, outcome?: (res: Response) => Promise<BulkOutcome>) => {
@@ -436,7 +436,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
                             headers: { ...headers, 'Content-Type': 'application/json' },
                             body: JSON.stringify({ id: account.id }),
                         }));
-                    if (!res.ok) return { state: 'failed', reason: (await readApiError(res)).message || t('common.error') };
+                    if (!res.ok) return { state: 'failed', reason: apiErrorText(await readApiError(res), t) };
                     const answer = await res.json() as { messages?: number };
                     return { state: 'done', message: (answer.messages ?? -1) >= 0 ? t('mail.empty.doneCount', { n: answer.messages ?? 0 }) : t('mail.empty.done') };
                 } catch {

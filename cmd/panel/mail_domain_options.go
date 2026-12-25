@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -221,8 +222,8 @@ func (p *Panel) handleDomainMailOptions(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		if reply != "" && catchAll != "" && !request.IncomingOff {
-			writeCodedError(w, http.StatusConflict, errCodeMailOptionsCatchAll,
-				"This domain forwards mail for unknown addresses to "+catchAll+" (catch-all), so no unknown address is refused. Remove the catch-all first, or leave the reply empty.", "")
+			writeCodedWords(w, http.StatusConflict, errCodeMailOptionsCatchAll,
+				languages.In("refusal.mail.catchAll", "address", catchAll), "")
 			return
 		}
 		reportOperationPlan(ctx, "save", "apply")

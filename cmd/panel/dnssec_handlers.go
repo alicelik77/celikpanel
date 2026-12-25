@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -122,9 +123,9 @@ func writeDNSSECEngineUnsupported(w http.ResponseWriter) {
 }
 
 func writeDNSSECStatusUnavailable(w http.ResponseWriter, status int) {
-	writeCodedError(
+	writeCodedWords(
 		w, status, errCodeDNSSECStatusUnavailable,
-		"DNSSEC status could not be verified",
+		languages.In("refusal.dns.dnssecUnread"),
 		"/dns-infrastructure",
 	)
 }

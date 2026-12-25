@@ -463,7 +463,7 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.ProjectType == "dnsonly" && parentDNSDomain != "" && caps.DNSManagementMode != setupDNSModeLocal {
-		writeCodedError(w, http.StatusConflict, "DNS_ONLY_REQUIRES_LOCAL_AUTHORITY", "a DNS-only child must retain its parent's local DNS authority", "/dns-infrastructure")
+		writeCodedWords(w, http.StatusConflict, "DNS_ONLY_REQUIRES_LOCAL_AUTHORITY", childZoneLocalWords(), "/dns-infrastructure")
 		return
 	}
 	if caps.DNSManagementMode == setupDNSModeExisting && req.ProjectType != "dnsonly" {

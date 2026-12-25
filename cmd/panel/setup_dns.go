@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -122,8 +123,8 @@ func (p *Panel) domainDNSManagementMode(ctx context.Context, name string) (strin
 }
 
 func writeExternalDNSManaged(w http.ResponseWriter) {
-	writeCodedError(w, http.StatusConflict, errCodeExternalDNSManaged,
-		"DNS records for this domain are managed at your external DNS provider; copy the required records there", "")
+	writeCodedWords(w, http.StatusConflict, errCodeExternalDNSManaged,
+		languages.In("refusal.dns.external"), "")
 }
 
 func (p *Panel) requireLocalDomainDNS(w http.ResponseWriter, ctx context.Context, name string) bool {
@@ -133,7 +134,7 @@ func (p *Panel) requireLocalDomainDNS(w http.ResponseWriter, ctx context.Context
 		return false
 	}
 	if mode == setupDNSModeExisting {
-		writeCodedError(w, http.StatusConflict, "REMOTE_DNS_MANAGED", "This operation belongs to the authorized receiving DNS server", "")
+		writeCodedWords(w, http.StatusConflict, "REMOTE_DNS_MANAGED", languages.In("refusal.dns.mainServer"), "")
 		return false
 	}
 	if mode != setupDNSModeLocal {

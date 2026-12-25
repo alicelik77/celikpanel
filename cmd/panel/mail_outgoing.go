@@ -1501,8 +1501,8 @@ func (p *Panel) handleDomainMailOutgoingSet(w http.ResponseWriter, r *http.Reque
 		value = nil
 	case "unlimited":
 		if !view.MayExceedCeiling && view.Ceiling != 0 {
-			writeCodedError(w, http.StatusForbidden, errCodeOutgoingAboveCeiling,
-				fmt.Sprintf("No limit is not allowed by this hosting plan; the most is %d recipients per hour. The provider or administrator can raise the plan's limit.", view.Ceiling), "")
+			writeCodedWords(w, http.StatusForbidden, errCodeOutgoingAboveCeiling,
+				languages.In("refusal.mail.planCeiling", "n", strconv.Itoa(view.Ceiling)), "")
 			return
 		}
 		value = 0
@@ -1512,8 +1512,8 @@ func (p *Panel) handleDomainMailOutgoingSet(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if !view.MayExceedCeiling && view.Ceiling != 0 && request.PerHour > view.Ceiling {
-			writeCodedError(w, http.StatusForbidden, errCodeOutgoingAboveCeiling,
-				fmt.Sprintf("This hosting plan allows at most %d recipients per hour for one mailbox. Choose %d or less, or ask the provider or administrator to raise the plan's limit.", view.Ceiling, view.Ceiling), "")
+			writeCodedWords(w, http.StatusForbidden, errCodeOutgoingAboveCeiling,
+				languages.In("refusal.mail.abovePlan", "n", strconv.Itoa(view.Ceiling)), "")
 			return
 		}
 		value = request.PerHour
