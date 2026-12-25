@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.10.md)
 
+> **Yayımlandı:** 2026-12-25 (UTC): sürüm commit'i `369986718`, GitHub ön sürümü 00:08:04Z, indirme sitesi yaklaşık 00:12Z (herkese açık denetim 27/27).
+
 **Bu bir düzeltme sürümüdür; yanında tek bir yeni anahtar var.** Alt alan adı
 olan bir alan adı onlar silinmeden silinmez, ClamAV imzalarını yenilerken posta
 virüs taramasını bekler, açtığınız giden posta sınırları sınırlayıcı kurulur
@@ -166,3 +168,4 @@ Ubuntu 26.04, iki işlemcili bir sunucu:
 - Alt alan adı olan alan adı silinmedi ve sunucuda hiçbir şey değişmedi; alt alan
   adı silindikten sonra alan adı silinebildi. Sunucu yeniden başlatıldıktan sonra
   her şey geri geldi.
+- Yalnız Ubuntu 26.04; bu sürüm Debian'da denenmedi.

@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.10",
-  "published": "",
+  "published": "2026-12-25",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.10.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:7",
     "says": "**This is a correction release, with one new switch.**"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Bir sitenin programı, ziyaretçilerin yüklediği dosyaları virüse karşı taratabilir; bunun için sunucuda ClamAV kurulu olmalıdır. Anahtar programın sayfasındadır ve siz açana kadar kapalıdır. Dosyayı programın kendisi gönderir ve ona ne olacağına kendisi karar verir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:31",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:33",
         "says": "**A switch on the program's page:**"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Var olanlar dahil her posta kutusunda, posta programlarının bulacağı biçimde işaretli bir Archive (Arşiv) klasörü vardır. Hiçbir ileti ve var olan hiçbir klasör değişmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:69",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:71",
         "says": "**Every mailbox has an Archive folder,**"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "ClamAV imzalarını yenilerken posta virüs taramasını bekler. Şimdiye kadar on saniye yanıt gelmezse taranmadan teslim ediliyordu; artık en çok dört dakika bekler; çoğu zaman bir dakikadan azdır. Antivirüs postayı yine hiçbir zaman durdurmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:63",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:65",
         "says": "**Mail waits for the virus scan while ClamAV renews its signatures.**"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Alt alan adı olan bir alan adı, onlar silinmeden silinmez; ekran onları adlarıyla gösterir. Şimdiye kadar alt alan adları çalışmaz oluyor, silme işlemi de hiç bitmiyordu."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:54",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:56",
         "says": "**A domain that has subdomains is not deleted**"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Giden posta sınırları isteğe bağlıdır; açtıklarınız sınırlayıcı kurulur kurulmaz geçerli olur, dakikalar sonra değil."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:60",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:62",
         "says": "**Limits on outgoing mail that you turned on count as soon as the limiter is"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Küçük düzeltmeler: alan adının e-posta sayfasındaki düğmeler tek satırda durur, uyarı mektubunun konusu tam bir sözcükle biter, denetim günlüğü bir planın haklarını ve sınırlarını sözle yazar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:76",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:78",
         "says": "**The audit log** says a plan's rights and limits in words"
       }
     },
@@ -80,7 +80,7 @@
         "tr": "Virüs denetimi izni, sitenin hesabıyla çalışan her şey için geçerlidir: programı, PHP’si ve zamanlanmış görevleri. 25 MB’a kadar olan dosyalar, her site için aynı anda bir tane olmak üzere denetlenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:116",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:118",
         "says": "**The virus switch counts for everything that runs with the website's"
       }
     }

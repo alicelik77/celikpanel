@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.10.tr.md)
 
+> **Published** on 2026-12-25 (UTC): release commit `369986718`, GitHub pre-release at 00:08:04Z, download portal at about 00:12Z (public check 27/27).
+
 **This is a correction release, with one new switch.** A domain that has
 subdomains is not deleted until they are, mail waits for the virus scan while
 ClamAV renews its signatures, limits on outgoing mail that you turned on count
@@ -166,3 +168,4 @@ Ubuntu 26.04, one server with two processors:
 - A domain with a subdomain was not deleted and nothing on the server changed;
   after the subdomain was deleted, the domain could be deleted. After a restart
   of the server everything came back.
+- Ubuntu 26.04 only; this release was not tried on Debian.
