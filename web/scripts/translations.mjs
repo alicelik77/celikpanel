@@ -31,6 +31,9 @@
 //   tidy                writes the generated files again (after an English sentence
 //                       went away, moved or came to say what another one says)
 //
+// Several translators may work in one folder at the same time: a run that writes holds
+// web/translate/.lock, and the next one waits for it (two minutes at the most).
+//
 // In an answer:
 // - \n is a line break and \\ a backslash; keep every {name}, every word in
 //   backquotes, every path, address, number and program name.
@@ -40,6 +43,8 @@
 // - A count may bring the forms its language needs: {n} {n|one=файл|few=файла|many=файлов}.
 //   The names are those of Intl.PluralRules (zero, one, two, few, many, other).
 //   Russian and Arabic are asked for them; the note of such a line says so.
+// - French: write an ordinary space before : ; ? % and inside « »; the script makes
+//   it a space that does not break the line.
 //
 // What makes it cheap: a sentence that stands in several places is asked once; a
 // text without words (addresses, names, code) is not asked at all; and what is
@@ -64,7 +69,7 @@
 // Çevirmenin betiği: cümleleri bölümler hâlinde verir, çevirileri denetleyip
 // kataloglara yazar. İngilizcesi değişen cümle yeniden sorulur.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { languages } from '../src/i18n/languages.ts';
@@ -171,8 +176,10 @@ export function glossary(at = root) {
     return { names, forbidden };
 }
 
+// Chinese writes no spaces: a word of it is found inside the sentence, wherever it stands.
+const HAN = /\p{Script=Han}/u;
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const wholeWord = (word, flags = 'u') => new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped(word)}(?![\\p{L}\\p{N}_]|-\\p{L})`, flags);
+const wholeWord = (word, flags = 'u') => (HAN.test(word) ? new RegExp(escaped(word), flags) : new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped(word)}(?![\\p{L}\\p{N}_]|-\\p{L})`, flags));
 
 // ---------------------------------------------------------------------------
 // What must not change in a translation
@@ -180,9 +187,9 @@ const wholeWord = (word, flags = 'u') => new RegExp(`(?<![\\p{L}\\p{N}_-])${esca
 const FORMS = /\{(\w+)\|([^{}]*)\}/g;
 const CODE = [
     /`[^`]+`/g, // anything in backquotes
-    /https?:\/\/[^\s)”"’'<>]*[\w/}]/g,
+    /https?:\/\/[^\s)"'<>\u0080-\uffff]*[\w/}]/g, // ends where Chinese or Russian goes on without a space
     /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, // mail addresses
-    /(?<![\w}.])(?:~|\.{1,2})?\/(?:[\w.{}*-]+\/?)+(?<![.])/g, // paths
+    /(?<![\w}.])(?!(?<=\p{L})\/[\w-]+(?![\w./{}*-]))(?:~|\.{1,2})?\/(?:[\w.{}*-]+\/?)+(?<![.])/gu, // paths; not the "/DNS" of "почта/DNS"
     /(?<![\w-])--[a-z][\w-]+/g, // options
     /(?<![\w.])_?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?![\w])/g, // host and file names
     /\b\w*[a-zA-Z0-9]_\w+\b/g, // names_like_this
@@ -202,6 +209,10 @@ export function codeOf(text) {
     }
     return { pieces, rest };
 }
+
+/** French has a space before : ; ? % and inside « »; there a line must not break. Code in backquotes stays. */
+export const spaced = (text, code) => (code !== 'fr' ? text : text.split(/(`[^`]*`)/).map((part, i) => (
+    i % 2 ? part : part.replace(/ (?=[:;?%»](?![\w/]))/g, '\u00a0').replace(/« /g, '«\u00a0'))).join(''));
 
 const count = (text, pattern) => text.match(pattern) ?? [];
 const same = (a, b) => a.length === b.length && [...a].sort().join('\0') === [...b].sort().join('\0');
@@ -529,7 +540,7 @@ function readAnswers(code, path, find, words, screen) {
         else {
             const edges = [/^\s*/.exec(line.en)[0], /\s*$/.exec(line.en)[0]];
             const stays = text.trim() === '=';
-            const translation = stays ? line.en : edges[0] + severalLines(text.trim()) + edges[1];
+            const translation = stays ? line.en : edges[0] + spaced(severalLines(text.trim()), code) + edges[1];
             answers.set(askedAs(line), translation);
             const wrong = stays ? [] : problemsOf(line, translation, code, words, mark?.trim() === 'ok');
             if (line.file === 'guide') {
@@ -629,6 +640,45 @@ export async function gaps(code, { at = root, sentences } = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// One run at a time
+
+/**
+ * Runs `run` while no other run of this script writes. The languages share files
+ * (more/index.ts, more/offline.ts) and two translators of one language share all of
+ * them, so a run reads and writes behind a lock: a folder, which only one can make.
+ * It is waited for up to `wait`; one older than `stale` was left by a run that broke off.
+ */
+export async function locked(folder, run, { wait = 120_000, stale = 600_000 } = {}) {
+    const lock = join(folder, '.lock');
+    mkdirSync(folder, { recursive: true });
+    for (const until = Date.now() + wait; ;) {
+        try {
+            mkdirSync(lock);
+            break;
+        } catch (error) {
+            // Windows says EPERM for a moment while the folder is being removed.
+            if (!['EEXIST', 'EPERM'].includes(error.code)) throw error;
+        }
+        let since;
+        try { since = statSync(lock).mtimeMs; } catch { /* let go in the meantime */ }
+        if (since && Date.now() - since > stale) {
+            // Renamed first: of two that find it stale, one gets it.
+            const old = `${lock}-${process.pid}-${Date.now()}`;
+            try { renameSync(lock, old); } catch { continue; }
+            rmSync(old, { recursive: true, force: true });
+            continue;
+        }
+        if (Date.now() > until) throw new Error(`Another run holds ${lock}. Nothing was written; run the command again.`);
+        await new Promise((resolve) => setTimeout(resolve, 100 + Math.random() * 200));
+    }
+    try {
+        return await run();
+    } finally {
+        rmSync(lock, { recursive: true, force: true, maxRetries: 5 });
+    }
+}
+
+// ---------------------------------------------------------------------------
 
 const wordsIn = (sentences) => sentences.reduce((sum, { en }) => sum + wordCount(en), 0);
 
@@ -667,4 +717,12 @@ async function main([command, code, ...rest]) {
     return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main(process.argv.slice(2));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+    const args = process.argv.slice(2);
+    try {
+        process.exitCode = await (args[0] === 'status' ? main(args) : locked(join(root, 'web/translate'), () => main(args)));
+    } catch (error) {
+        console.error(/^Another run holds/.test(error.message) ? error.message : error);
+        process.exitCode = 1;
+    }
+}

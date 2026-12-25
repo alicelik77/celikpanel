@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test, { after } from 'node:test';
-import { compare, countForms, fix, gaps, glossary, guideSentences, out, panelSentences, problemsOf, take, tidy } from '../scripts/translations.mjs';
+import { compare, countForms, fix, gaps, glossary, guideSentences, locked, out, panelSentences, problemsOf, spaced, take, tidy } from '../scripts/translations.mjs';
 import { guideLocales, readGuide } from '../scripts/build-guide.mjs';
 
 // The translators' script, the whole way round: an invented language ("qx": every
@@ -165,4 +165,56 @@ test('a count is asked for its forms where the language has more than two', () =
     assert.match(said('Скопировано {n} {n|one=файл|few=файла}.', 'ru'), /the form many is missing/);
     assert.match(said('Скопировано {n} {x|one=файл|few=файла|many=файлов}.', 'ru'), /English has no \{x\}/);
     assert.equal(said('Se copiaron {n} archivos.', 'es'), '');
+});
+
+test('a right Chinese, Russian or French answer is not refused', () => {
+    const words = { names: glossary().names, forbidden: { zh: [{ word: '网域', instead: '域名' }], ru: [{ word: 'пожалуйста', instead: '(leave it out)' }] } };
+    const said = (en, translation, code) => problemsOf({ en, tr: '' }, translation, code, words).join('; ');
+    // No spaces, full-width punctuation, no forms of counts.
+    for (const [en, translation] of [
+        ['{n} files were copied to /var/backups in 5 minutes.', '5分钟内已将{n}个文件复制到/var/backups。'],
+        ['Open https://example.test/panel, then sign in to example.test.', '打开https://example.test/panel，然后登录example.test。'],
+        ['See https://example.test/a. It lists PHP 8.3, 8.4.', '请参阅https://example.test/a。其中列出PHP 8.3、8.4。'],
+        ['Mail and DNS (port 1924): {name}', '邮件/DNS（端口1924）：{name}'],
+        ['Write to user@example.test: is `php.ini` readable?', '写信到user@example.test：`php.ini`是否可读？'],
+        ['Read /etc/php/8.3 first', '请先阅读位于/etc/php/8.3的文件'],
+        ['Saving…', '正在保存…'],
+        ['{size}/mo', '{size}/月'],
+    ]) assert.equal(said(en, translation, 'zh'), '', translation);
+    assert.equal(said('Mail and DNS', 'Почта/DNS', 'ru'), '');
+    assert.equal(said('1,234 of 1.5 GB', '1\u202f234 из 1,5 ГБ', 'ru'), '');
+    // What is wrong is still refused.
+    assert.match(said('Open the domain', '打开此网域页面', 'zh'), /"网域" is not used; write 域名/);
+    assert.match(said('Wait 5 minutes', '等待15分钟', 'zh'), /numbers lost: 5; numbers added: 15/);
+    assert.match(said('It works.', '可以使用！', 'zh'), /exclamation/);
+    assert.match(said('Read /etc/hosts', '阅读文件', 'zh'), /lost: \/etc\/hosts/);
+    assert.match(said('Open the file', '打开/etc/hosts', 'zh'), /added: \/etc\/hosts/);
+    assert.match(said('Restart Postfix', '重启邮件', 'zh'), /Postfix/);
+    assert.match(said('Try again', 'Пожалуйста, повторите', 'ru'), /is not used/);
+    assert.equal(spaced('Nom : « a » ? `x : y` à 10:30, 5 %', 'fr'), 'Nom\u00a0: «\u00a0a\u00a0»\u00a0? `x : y` à 10:30, 5\u00a0%');
+    assert.equal(spaced('a : b', 'es'), 'a : b');
+});
+
+test('runs that write go one after the other', async () => {
+    const folder = join(at, 'lock');
+    const lock = join(folder, '.lock');
+    const steps = [];
+    const run = (name) => locked(folder, async () => {
+        steps.push(name);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        steps.push(name);
+    });
+    await Promise.all(['a', 'b', 'c', 'd'].map(run));
+    for (let i = 0; i < 8; i += 2) assert.equal(steps[i], steps[i + 1], steps.join(' '));
+    assert.equal(steps.length, 8);
+    // It is let go after an error too.
+    await assert.rejects(locked(folder, () => { throw new Error('broken off'); }), /broken off/);
+    assert.equal(existsSync(lock), false);
+    // A held one is waited for and then said; one that was left behind is taken away.
+    mkdirSync(lock);
+    await assert.rejects(locked(folder, () => assert.fail('must not run'), { wait: 50 }), /Another run holds/);
+    assert.equal(existsSync(lock), true);
+    utimesSync(lock, new Date(), new Date(Date.now() - 660_000));
+    assert.equal(await locked(folder, () => 'done'), 'done');
+    assert.equal(existsSync(lock), false);
 });
