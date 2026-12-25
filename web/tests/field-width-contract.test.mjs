@@ -105,7 +105,7 @@ test('every text, number and date field and every select declares its size', () 
 test('the shared fields default to a deliberate size', () => {
     const password = readFileSync(join(components, 'PasswordInput.tsx'), 'utf8');
     assert.match(password, /size = 'lg',/);
-    assert.match(password, /className=\{`min-w-0 field-\$\{size\}`\}/);
+    assert.match(password, /className=\{`relative min-w-0 field-\$\{size\}`\}/);
     const wizard = readFileSync(join(components, 'ServerSetupWizardSteps.tsx'), 'utf8');
     assert.match(wizard, /export function SetupWizardInput\(\{[^}]*size = 'lg' \}/);
 });

@@ -802,8 +802,14 @@ func catalogViewForHost(obs []serviceObservation, host core.ManagedServiceHostPr
 // handleManagedServices kataloğu önbellekteki gözlemle birleştirerek sunar.
 // Pahalı sistem geneli taramayı kendisi yapmaz; sayfa eksik/bayat önbelleği
 // tarama uç noktası üzerinden koşullu olarak yeniler.
+//
+// With ?view=records it answers only the component records of that stored
+// scan, for a page that needs one component or their number: the DNS proof
+// and the mail server's name, which ask the Agent and took 5 to 11 seconds
+// on a busy server (measured 24 December 2026), are neither read nor sent.
 func (p *Panel) handleManagedServices(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	recordsOnly := r.URL.Query().Get("view") == managedServicesRecordsView
 	profileAttempts, proofErr := p.latestMailProfileAttemptProofs(r.Context())
 	if proofErr != nil {
 		writeServerError(w, proofErr)
@@ -815,14 +821,16 @@ func (p *Panel) handleManagedServices(w http.ResponseWriter, r *http.Request) {
 	// because the first scan has not completed.
 	host := p.managedServiceHostProfile()
 	packageFamily := host.PackageFamily
-	dnsIdentityReady := p.managedServicesDNSIdentityReady(r.Context())
+	dnsIdentityReady := !recordsOnly && p.managedServicesDNSIdentityReady(r.Context())
 	payload := managedServicesPayload{
 		Services:         catalogViewForHost(nil, host),
 		Profiles:         mailProfilesView(nil, false, packageFamily, mailProfileCatalogBlockedReason(mailProfileHostBlockedReason(), dnsIdentityReady), false, false, profileAttempts),
 		DNSIdentityReady: dnsIdentityReady,
-		MailHostname:     p.mailHostnameIdentity(r.Context()),
-		MailDNSGuidance:  p.mailProfileDNSGuidanceFor(r.Context(), dnsIdentityReady),
-		WebmailCleanup:   p.webmailCleanupRecord(r.Context()),
+	}
+	if !recordsOnly {
+		payload.MailHostname = p.mailHostnameIdentity(r.Context())
+		payload.MailDNSGuidance = p.mailProfileDNSGuidanceFor(r.Context(), dnsIdentityReady)
+		payload.WebmailCleanup = p.webmailCleanupRecord(r.Context())
 	}
 	payload.Bundles = bundlesView(payload.Services, false, packageFamily, payload.Profiles, payload.Profiles)
 
@@ -867,9 +875,28 @@ func (p *Panel) handleManagedServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The profiles and bundles above also name the rows an answer keeps
+	// (leaveOutWhatCannotBeInstalled), so both views carry the same rows.
 	p.componentsAnswer(r.Context(), &payload, host)
 	payload.stampScanAge(time.Now())
+	if recordsOnly {
+		json.NewEncoder(w).Encode(managedServiceRecords{
+			ScannedAt: payload.ScannedAt, ScanAgeSeconds: payload.ScanAgeSeconds, Services: payload.Services,
+		})
+		return
+	}
 	json.NewEncoder(w).Encode(payload)
+}
+
+// managedServicesRecordsView is GET /api/v1/managed-services?view=records.
+const managedServicesRecordsView = "records"
+
+// managedServiceRecords is that view's answer. It says nothing about DNS,
+// the mail profiles or the bundles, instead of saying "not ready".
+type managedServiceRecords struct {
+	ScannedAt      *time.Time               `json:"scanned_at"`
+	ScanAgeSeconds *float64                 `json:"scan_age_seconds"`
+	Services       []ManagedServiceResponse `json:"services"`
 }
 
 // packageFamily returns the host's package-manager family, asked from the

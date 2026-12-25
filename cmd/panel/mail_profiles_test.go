@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +46,9 @@ type mailProfileTestAgent struct {
 	hostnameRequests    []string
 	tlsHostnames        []string
 	// stackHostnames: the mail name each ConfigureMailStack carried.
-	stackHostnames  []string
+	stackHostnames []string
+	// dnsChecks counts the checks of the DNS program.
+	dnsChecks       atomic.Int32
 	hostCertificate string // answered by ConfigureMailStack and SyncMailTLSV2
 }
 
@@ -105,6 +108,7 @@ func (a *mailProfileTestAgent) DNSBackendReadiness(
 	_ *transport.Empty,
 	response *transport.DNSBackendReadinessResponse,
 ) error {
+	a.dnsChecks.Add(1)
 	a.serviceOperationTestAgent.mu.Lock()
 	defer a.serviceOperationTestAgent.mu.Unlock()
 	response.Engines = []transport.DNSBackendRuntimeState{

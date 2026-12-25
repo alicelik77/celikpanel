@@ -85,3 +85,13 @@ test('a new password field turns on the rule; sign-in and current-password field
     assert.match(text, /passwordAcceptable\(/, `${file} keeps its submit off until the rule is met`);
   }
 });
+
+// 25 December 2026: Postfix's page showed two scroll bars. A hidden (sr-only)
+// line is placed by the nearest positioned box; with none it is placed on the
+// document and stretches it behind the page's own scroll area.
+test('the hidden line of a password field stays in the field, and a page\'s hidden lines in its scroll area', () => {
+  const field = readFileSync(join(src, 'components/PasswordInput.tsx'), 'utf8');
+  assert.match(field, /<div className=\{`relative min-w-0 field-\$\{size\}`\}>/);
+  const layout = readFileSync(join(src, 'components/Layout.tsx'), 'utf8');
+  assert.match(layout, /<main id="celikpanel-main-content" tabIndex=\{-1\} className="relative [^"]*overflow-auto">/);
+});

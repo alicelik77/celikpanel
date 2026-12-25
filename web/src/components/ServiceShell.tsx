@@ -11,12 +11,12 @@ import { ServiceActionNotice, isServiceActionOutcome } from './ServiceActionNoti
 import { readServiceActionNote } from '../lib/serviceActionNote';
 import { decodeManagedServicesSnapshot, useComponentOperation } from './ComponentOperation';
 import { publishComponentCensus } from '../lib/componentCensus';
-import { runStoredRecordCheck } from '../lib/managedServices';
+import { useManagedServices, useStoredRecordCheck } from '../lib/managedServices';
 import { startVisibleReads } from '../lib/visibleReads';
 import { useNavigate } from '../router';
 import { packageVersionFacts } from '../lib/packageVersion';
 import { isServiceRunning } from '../lib/serviceStatus';
-import { invalidate, useInvalidation, useRemote } from '../lib/remote';
+import { afterInvalidation, COMPONENT_RECORDS_URL, invalidate, useRemote } from '../lib/remote';
 import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { InstallPreviewNotes, installPreviewAckKey, installPreviewGate } from './InstallPreviewNotes';
 import { componentName } from '../lib/componentName';
@@ -152,9 +152,14 @@ export function ServiceShell({
     const navigate = useNavigate();
     const { role } = useAuth();
     const { startInstall, locked: installLocked, checking: installChecking, catalogSnapshot } = useComponentOperation();
-    const [svc, setSvc] = useState<ManagedService | null>(null);
-    const [recordRead, setRecordRead] = useState<RecordRead>('reading');
-    const [rereading, setRereading] = useState(false);
+    const records = useManagedServices();
+    const check = useStoredRecordCheck(records);
+    // What the page already knows is drawn at once, not after an effect.
+    const [svc, setSvc] = useState<ManagedService | null>(() => (
+        records.remote.state === 'known' ? findService(records.remote.value.services, serviceId) : null
+    ));
+    const [recordRead, setRecordRead] = useState<RecordRead>(records.remote.state === 'known' ? 'known' : 'reading');
+    const rereading = records.reading || check.checking;
     const loading = recordRead === 'reading';
     const [busy, setBusy] = useState(false);
     const [actionOutcome, setActionOutcome] = useState<ApiError | null>(null);
@@ -183,55 +188,21 @@ export function ServiceShell({
     // Başarısız okumanın ne olduğu da söylenir: `failed`, sayfanın okuduğu son
     // kaydı (varsa) korur; yanıt yokluğundan "henüz bakılmadı" ya da "kurulu
     // değil" çizilmez.
-    const load = async () => {
-        let answered = false;
-        setRereading(true);
-        try {
-            const response = await fetch('/api/v1/managed-services');
-            let snapshot: ReturnType<typeof decodeManagedServicesSnapshot> = null;
-            if (response.ok) {
-                snapshot = decodeManagedServicesSnapshot(await response.json());
-            } else if ((await readApiError(response)).code === 'SERVICE_STATE_UNVERIFIED') {
-                // A stored record the server cannot verify is answered by the
-                // conditional check, shared with the rest of this page (D-032).
-                // Doğrulanamayan kayıt, sayfanın geri kalanıyla paylaşılan
-                // koşullu kontrolle yanıtlanır.
-                snapshot = await runStoredRecordCheck();
-            }
-            if (!snapshot) return;
-            publishComponentCensus(snapshot.services);
-            setSvc(findService(snapshot.services, serviceId));
-            answered = true;
-        } catch {
-            // Fail closed: no answer is not an answer about this host.
-        } finally {
-            setRecordRead(answered ? 'known' : 'failed');
-            setRereading(false);
-        }
-    };
+    //
+    // The read is the one every section of this page shares, so a page that
+    // opens asks once (25 December 2026: this shell asked again after the
+    // lookup above it had answered, and the page waited for both).
+    const load = async () => { await check.retry(); };
 
     useEffect(() => {
         // Another component: the outcome of an action on the previous one is
         // not about this one.
         // Başka bir bileşen: öncekinin işlem sonucu bununla ilgili değildir.
         setActionOutcome(null);
-        void load();
     }, [serviceId]);
 
-    // A change made elsewhere (the components list, the dashboard, the setup)
-    // reaches this page without a refresh; this page's own changes announce
-    // themselves to the others and skip their own echo. It only reads.
-    // Başka yerde yapılan değişiklik bu sayfaya yenilemesiz ulaşır; buradaki
-    // değişiklikler başkalarına duyurulur, kendi yankısı atlanır. Yalnız okur.
-    const announcingOwnChange = useRef(false);
-    const announceComponentsChanged = () => {
-        announcingOwnChange.current = true;
-        try { invalidate('components'); } finally { announcingOwnChange.current = false; }
-    };
-    useInvalidation(['components'], () => {
-        if (!announcingOwnChange.current) void load();
-    });
-
+    // Before the page's own read below: on a page that opens later, that read is
+    // the newer one and stands.
     useEffect(() => {
         if (!catalogSnapshot) return;
         publishComponentCensus(catalogSnapshot.services);
@@ -239,6 +210,26 @@ export function ServiceShell({
         setRecordRead('known');
         refreshedRef.current?.();
     }, [catalogSnapshot, serviceId]);
+
+    useEffect(() => {
+        if (records.remote.state === 'known') {
+            publishComponentCensus(records.remote.value.services);
+            setSvc(findService(records.remote.value.services, serviceId));
+            setRecordRead('known');
+        } else if (records.remote.state === 'unknown' && !check.checking) {
+            // Fail closed: no answer is not an answer about this host. A
+            // record the server cannot verify is being checked meanwhile.
+            setRecordRead('failed');
+        }
+    }, [records.remote, check.checking, serviceId]);
+
+    // A change made elsewhere (the components list, the dashboard, the setup)
+    // reaches this page without a refresh: the shared read hears the name.
+    // Başka yerde yapılan değişiklik bu sayfaya yenilemesiz ulaşır.
+    const announceComponentsChanged = async () => {
+        invalidate('components');
+        await afterInvalidation(COMPONENT_RECORDS_URL);
+    };
 
     useEffect(() => {
         if (!installConfirmationOpen) return;
@@ -348,7 +339,7 @@ export function ServiceShell({
             setSvc(findService(snapshot.services, serviceId));
             setRecordRead('known');
             refreshedRef.current?.();
-            announceComponentsChanged();
+            void announceComponentsChanged();
         } catch {
             showToast('error', t('services.scanFailed'));
         } finally {
@@ -414,7 +405,7 @@ export function ServiceShell({
                         // yeniden okunur; hiçbir şey iki kez gönderilmez. Bilinmeyen
                         // sonuç hata değildir ve hata rengiyle gösterilmez.
                         showToast('warning', t('common.resultUnknown'));
-                        await load(); announceComponentsChanged();
+                        await announceComponentsChanged();
                         return;
                     }
                     if (!r.ok) {
@@ -429,7 +420,7 @@ export function ServiceShell({
                             // da bilinmeyen sonuç. Sayfada kalır; işlem durumu
                             // değiştirmiş olabileceği için durum yeniden okunur.
                             setActionOutcome(refusal);
-                            await load(); announceComponentsChanged();
+                            await announceComponentsChanged();
                             return;
                         }
                         showToast('error', apiErrorText(refusal, t, 'svc.actionFailed'));
@@ -454,8 +445,7 @@ export function ServiceShell({
                     // the server refreshed the component record, so the state is read
                     // at once (alpha.125: no fixed 1.5-second wait).
                     // Yanıt, işlem bitip kayıt tazelendikten sonra gelir; durum hemen okunur.
-                    await load();
-                    announceComponentsChanged();
+                    await announceComponentsChanged();
                 } finally {
                     setBusy(false);
                 }

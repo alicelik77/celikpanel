@@ -106,7 +106,10 @@ export function PasswordInput({
     const padding = buttons === 3 ? 'pr-24' : buttons === 2 ? 'pr-16' : 'pr-9';
 
     return (
-        <div className={`min-w-0 field-${size}`}>
+        // `relative` holds the hidden announcement at the end: without it that
+        // line is placed on the document and gives it a second scroll bar.
+        // Gizli duyuru satırı bu kutuda kalır; yoksa sayfaya ikinci bir kaydırma çubuğu çıkar.
+        <div className={`relative min-w-0 field-${size}`}>
             <div className="relative">
                 <input
                     {...rest}

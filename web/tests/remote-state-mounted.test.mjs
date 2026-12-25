@@ -115,6 +115,7 @@ const stub = dataModule(`
   // The fail-closed decoder is ComponentOperation's; here it is the same test
   // on the one field these screens read. The operation tracker is not mounted.
   export const decodeManagedServicesSnapshot = (value) => (value && typeof value === 'object' && Array.isArray(value.services) ? value : null);
+  export const decodeComponentRecords = decodeManagedServicesSnapshot;
   export const useComponentOperation = () => globalThis.currentTest.operation ?? { startInstall: async () => true, locked: false, checking: false, catalogSnapshot: null };
   export const publishComponentCensus = () => {};
   // The Panel's stored update check (alpha.96): nothing found here.
@@ -193,6 +194,7 @@ own['/KeptSiteRecords'] = shared.compile('components/KeptSiteRecords.tsx', own);
 own['/lib/deletionGuide'] = compileSource('lib/deletionGuide.ts', (specifier) => (specifier.endsWith('/domainDeletionPending') ? deletionURL : shared.resolve(specifier.replace(/^\.\//, '../lib/'))));
 own['/DeletionWaitingGuide'] = shared.compile('components/DeletionWaitingGuide.tsx', own);
 const modalURL = shared.compile('components/AddDomainModal.tsx', own);
+const { COMPONENT_RECORDS_URL, fetchJoined, invalidate } = await import(remoteURL);
 const load = async (name, more = {}) => (await import(shared.compile(`components/${name}.tsx`, { ...own, ...more })))[name];
 const AddDomainModal = (await import(modalURL)).AddDomainModal;
 const Domains = await load('Domains', { '/AddDomainModal': modalURL });
@@ -623,7 +625,8 @@ const table = [
     read: '/api/v1/managed-services',
     negative: ['component.absent'],
     checking: 'component.checking', unknown: 'component.unknown',
-    known: [json({ services: [] }), 'component.absent'],
+    // The catalogue always has rows; this one does not have the component asked for.
+    known: [json({ services: [{ id: 'bind', name: 'BIND', is_installed: false, status: 'not_installed' }] }), 'component.absent'],
   },
   {
     screen: 'A domain page (looked up by name)', Component: DomainDetailByName, props: { domainName: 'example.com', onBack() {} },
@@ -1688,6 +1691,47 @@ test('A domain page: the certificate part of Security shares the page’s first 
 // --- A component's page (ServiceShell) ---------------------------------------------
 const record = (overrides = {}) => ({ id: 'redis', name: 'Redis', is_installed: true, status: 'active (running)', unit: 'redis-server', ...overrides });
 const shell = { serviceId: 'redis', name: 'Redis', icon: () => null, onBack() {}, children: 'component-panels' };
+
+// 25 December 2026: the lookup, the page under it and the sidebar's count asked
+// for the whole list one after the other, and on a slow server each answer
+// waited 5 to 11 seconds for the DNS program.
+test('A component page opened by its address asks once, with the sidebar count, and never for the whole list', async () => {
+  let answerRecords;
+  serve({ '/api/v1/managed-services': () => new Promise((resolve) => { answerRecords = () => resolve(Response.json({ scanned_at: '2026-12-24T21:00:00Z', services: [record({ versions: [] })] })); }) });
+  try {
+    const count = fetchJoined(COMPONENT_RECORDS_URL);
+    await mount(ServiceRecordLookup, { serviceId: 'redis', onBack() {}, children: () => React.createElement(ServiceShell, shell) });
+    const asked = () => calls.filter((call) => call.url.startsWith('/api/v1/managed-services')).map((call) => `${call.method} ${call.url}`);
+    assert.deepEqual(asked(), ['GET /api/v1/managed-services?view=records'], 'the page asked beside the count');
+    await act(async () => { answerRecords(); for (let turn = 0; turn < 6; turn++) await settled(); });
+    assert.equal((await (await count).json()).services.length, 1, 'the count lost its answer to the page');
+    assert.ok(has('component-panels') && !has('svc.checkingRecord'), 'the page waits although its record has arrived');
+    assert.deepEqual(asked(), ['GET /api/v1/managed-services?view=records'], 'the page asked again for what it had');
+  } finally { await cleanup(); }
+});
+
+test('A request on the way is shared, an answer that has arrived is not, and a change is asked about anew', async () => {
+  const release = [];
+  serve({ '/api/v1/managed-services': () => new Promise((resolve) => { release.push(() => resolve(Response.json({ services: [record()] }))); }) });
+  try {
+    const first = fetchJoined(COMPONENT_RECORDS_URL);
+    const second = fetchJoined(COMPONENT_RECORDS_URL);
+    assert.equal(reads('/api/v1/managed-services'), 1);
+    await settled();
+    // Something changed while the answer was on its way: it is nobody's answer.
+    invalidate('components');
+    const third = fetchJoined(COMPONENT_RECORDS_URL);
+    assert.equal(reads('/api/v1/managed-services'), 2, 'an answer from before the change was given out after it');
+    await settled();
+    release.forEach((answer) => answer());
+    for (const response of await Promise.all([first, second, third])) assert.equal((await response.json()).services.length, 1);
+    void fetchJoined(COMPONENT_RECORDS_URL);
+    assert.equal(reads('/api/v1/managed-services'), 3, 'an answer that had arrived was given out again');
+    await settled();
+    release.at(-1)();
+    await settled();
+  } finally { await cleanup(); }
+});
 
 test('A component page: a record that could not be read is not "not checked yet" and not "not installed"', async () => {
   for (const [failure, answer] of Object.entries(failures)) {

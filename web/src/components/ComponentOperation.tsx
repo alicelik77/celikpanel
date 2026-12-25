@@ -389,6 +389,28 @@ function refreshShownComponentRecords() {
 // Dışa açıktır: bu yükü makine hakkında bir iddiaya çeviren her ekran aynı
 // okunamaz yükleri reddetmelidir.
 export function decodeManagedServicesSnapshot(value: unknown): ManagedServicesSnapshot | null {
+    const records = decodeComponentRecords(value);
+    if (!records) return null;
+    const payload = value as Record<string, unknown>;
+    if (typeof payload.dns_identity_ready !== 'boolean') return null;
+    const mailHostname = decodeMailHostnameIdentity(payload.mail_hostname);
+    if (mailHostname === null) return null;
+    const profiles = decodeManagedMailProfiles(payload.profiles, new Set(records.services.map((service) => service.id as string)));
+    if (profiles === null) return null;
+    return {
+        services: records.services,
+        profiles,
+        dns_identity_ready: payload.dns_identity_ready,
+        mail_hostname: mailHostname,
+        scanned_at: records.scanned_at,
+        ...(payload.bundles !== undefined ? { bundles: payload.bundles } : {}),
+    };
+}
+
+export type ComponentRecords = Pick<ManagedServicesSnapshot, 'services' | 'scanned_at'>;
+
+// The component records of either answer: the whole list or the records alone.
+export function decodeComponentRecords(value: unknown): ComponentRecords | null {
     if (!value || typeof value !== 'object') return null;
     const payload = value as Record<string, unknown>;
     if (
@@ -457,14 +479,11 @@ export function decodeManagedServicesSnapshot(value: unknown): ManagedServicesSn
                 && (service.repair_available === undefined || typeof service.repair_available === 'boolean')
             );
         })
-        || typeof payload.dns_identity_ready !== 'boolean'
         || typeof payload.scanned_at !== 'string'
         || !Number.isFinite(Date.parse(payload.scanned_at))
     ) {
         return null;
     }
-    const mailHostname = decodeMailHostnameIdentity(payload.mail_hostname);
-    if (mailHostname === null) return null;
     const services = payload.services as Record<string, unknown>[];
     const serviceIDs = new Set<string>();
     for (const service of services) {
@@ -472,16 +491,7 @@ export function decodeManagedServicesSnapshot(value: unknown): ManagedServicesSn
         if (id.trim() !== id || id === '' || serviceIDs.has(id)) return null;
         serviceIDs.add(id);
     }
-    const profiles = decodeManagedMailProfiles(payload.profiles, serviceIDs);
-    if (profiles === null) return null;
-    return {
-        services,
-        profiles,
-        dns_identity_ready: payload.dns_identity_ready,
-        mail_hostname: mailHostname,
-        scanned_at: payload.scanned_at,
-        ...(payload.bundles !== undefined ? { bundles: payload.bundles } : {}),
-    };
+    return { services, scanned_at: payload.scanned_at };
 }
 
 // A snapshot confirms a terminal operation when it was taken after the

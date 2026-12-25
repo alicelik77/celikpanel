@@ -1,12 +1,13 @@
-import { decodeManagedServicesSnapshot, type ManagedServicesSnapshot } from '../components/ComponentOperation';
+import { decodeComponentRecords, decodeManagedServicesSnapshot, type ComponentRecords, type ManagedServicesSnapshot } from '../components/ComponentOperation';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { readApiError } from './apiError';
 import { publishComponentCensus } from './componentCensus';
 import { startVisibleReads } from './visibleReads';
-import { mapRemote, useRemote, type Remote, type RemoteHandle } from './remote';
+import { COMPONENT_RECORDS_URL, mapRemote, useRemote, type Remote, type RemoteHandle } from './remote';
 
 // The stored component records, for a screen that only shows them or takes a
-// component's own facts from them: GET /api/v1/managed-services. One address,
+// component's own facts from them: GET /api/v1/managed-services?view=records,
+// which never waits for the DNS program (25 December 2026). One address,
 // one decoder (the fail-closed one the operation tracker exports, plus the
 // shape of the one field read here that it does not look at), one request
 // shared by everything on screen. It reads the stored scan and never probes
@@ -16,7 +17,7 @@ import { mapRemote, useRemote, type Remote, type RemoteHandle } from './remote';
 // said "postgresql.conf not found" on an installed server for as long as the
 // read took, and for good when it failed.
 //
-// Every reader of this address uses `decodeManagedServices` (see
+// Every reader of this address uses `decodeRecords` (see
 // lib/remote.ts: the first reader's decoder is the address's decoder). The
 // answer is kept as the server sent it, so a reader takes what it needs with
 // `mapRemote`.
@@ -28,7 +29,6 @@ import { mapRemote, useRemote, type Remote, type RemoteHandle } from './remote';
 // taramayı okur, makineyi asla yoklamaz. Çözücünün reddettiği yük
 // bilinmeyendir; "hiçbir şey kurulu değil", "henüz bakılmadı" ya da "bu
 // bileşenin yapılandırma dosyası yok" değildir.
-export const MANAGED_SERVICES_URL = '/api/v1/managed-services';
 
 // `config_files` is the list a reader here walks. The server writes a list or
 // `null` (a Go list nobody appended to); anything else is not the contract.
@@ -42,10 +42,11 @@ function configFilesReadable(service: Record<string, unknown>): boolean {
     ));
 }
 
-export function decodeManagedServices(raw: unknown): ManagedServicesSnapshot {
-    const snapshot = decodeManagedServicesSnapshot(raw);
-    if (!snapshot || !snapshot.services.every(configFilesReadable)) throw new Error('shape');
-    return snapshot;
+export function decodeRecords(raw: unknown): ComponentRecords {
+    const records = decodeComponentRecords(raw);
+    // The catalogue always has rows: an answer with none is not "nothing here".
+    if (!records || records.services.length === 0 || !records.services.every(configFilesReadable)) throw new Error('shape');
+    return records;
 }
 
 // A panel that mounts within this time of the page's own read uses the page's
@@ -58,8 +59,8 @@ export function decodeManagedServices(raw: unknown): ManagedServicesSnapshot {
 // başarısız ikinci yanıt, ilkinin az önce gösterdiğini geri alıyordu.
 const FRESH_FOR_MS = 30_000;
 
-export function useManagedServices(): RemoteHandle<ManagedServicesSnapshot> {
-    return useRemote(MANAGED_SERVICES_URL, decodeManagedServices, { freshFor: FRESH_FOR_MS });
+export function useManagedServices(): RemoteHandle<ComponentRecords> {
+    return useRemote(COMPONENT_RECORDS_URL, decodeRecords, { freshFor: FRESH_FOR_MS, joined: true });
 }
 
 // The configuration files the scan found for one component. An empty list is a
@@ -202,7 +203,8 @@ export function runStoredRecordCheck(): Promise<ManagedServicesSnapshot | null> 
                 setCheckState(held ? 'held' : 'failed');
                 return null;
             }
-            const snapshot = decodeManagedServices(await response.json());
+            const snapshot = decodeManagedServicesSnapshot(await response.json());
+            if (!snapshot || !snapshot.services.every(configFilesReadable)) throw new Error('shape');
             // The check answers for the whole host: the sidebar badge takes it
             // from here.
             publishComponentCensus(snapshot.services);
@@ -223,7 +225,7 @@ export interface StoredRecordCheck {
     /** The check was refused because a change holds the server. */
     held: boolean;
     /** Reads the record again; it also allows one more check. */
-    retry: () => Promise<Remote<ManagedServicesSnapshot>>;
+    retry: () => Promise<Remote<ComponentRecords>>;
 }
 
 // A stable function: useSyncExternalStore resubscribes when it changes, which
@@ -244,7 +246,7 @@ function subscribeToCheck(listener: () => void): () => void {
     };
 }
 
-export function useStoredRecordCheck(handle: RemoteHandle<ManagedServicesSnapshot>): StoredRecordCheck {
+export function useStoredRecordCheck(handle: RemoteHandle<ComponentRecords>): StoredRecordCheck {
     const state = useSyncExternalStore(subscribeToCheck, () => checkState);
     const { remote, retry: reread } = handle;
     const unverified = isStoredRecordUnverified(remote);
@@ -272,7 +274,7 @@ export function useStoredRecordCheck(handle: RemoteHandle<ManagedServicesSnapsho
         void runStoredRecordCheck().then((snapshot) => { if (snapshot) void reread(); });
     }, [remote]);
 
-    const retry = useCallback((): Promise<Remote<ManagedServicesSnapshot>> => {
+    const retry = useCallback((): Promise<Remote<ComponentRecords>> => {
         if (checkState !== 'checking') setCheckState('idle');
         return reread();
     }, [reread]);
@@ -289,4 +291,4 @@ export function useStoredRecordCheck(handle: RemoteHandle<ManagedServicesSnapsho
     return { checking, held: unverified && state === 'held', retry };
 }
 
-export type { ManagedServicesSnapshot };
+export type { ComponentRecords };

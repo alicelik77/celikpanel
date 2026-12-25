@@ -1,3 +1,5 @@
+import { COMPONENT_RECORDS_URL, fetchJoined } from './remote';
+
 export interface ConfigFile {
     path: string;
     is_managed: boolean;
@@ -576,16 +578,13 @@ class API {
     // A fresh probe is an explicit user action: scanServices().
     // getServices ÖNBELLEKTEKİ taramayı okur (anlık — sistemi asla yoklamaz).
     // Taze yoklama açık bir kullanıcı eylemidir: scanServices().
+    // It is only counted (the sidebar), so it takes the records alone and
+    // joins the same request of a component's page (25 December 2026).
     async getServices(): Promise<Service[]> {
-        const data = await this.getServicesScan();
-        return data.services;
-    }
-
-    async getServicesScan(): Promise<ServicesScan> {
-        const res = await fetch(`${API_BASE}/managed-services`);
+        const res = await fetchJoined(COMPONENT_RECORDS_URL);
         if (!res.ok) throw new Error('Failed to fetch services');
         const data = await res.json();
-        return { scanned_at: data?.scanned_at ?? null, services: data?.services || [] };
+        return data?.services || [];
     }
 
     async scanServices(): Promise<ServicesScan> {

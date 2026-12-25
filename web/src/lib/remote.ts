@@ -66,6 +66,7 @@ export async function readRemote<T>(
     decode: Decode<T>,
     earlier?: Remote<T>,
     init?: RequestInit,
+    ask: (url: string) => Promise<Response> = (address) => (init ? fetch(address, init) : fetch(address)),
 ): Promise<Settled<T>> {
     const previous = earlier && lastKnown(earlier);
     const failed = (reason: ApiError, status?: number): Settled<T> => ({
@@ -75,7 +76,7 @@ export async function readRemote<T>(
         ...(previous ? { previous } : {}),
     });
     try {
-        const res = init ? await fetch(url, init) : await fetch(url);
+        const res = await ask(url);
         if (!res.ok) return failed(await readApiError(res), res.status);
         return { state: 'known', value: decode(await res.json()), observedAt: Date.now() };
     } catch {
@@ -169,12 +170,46 @@ interface Entry<T> {
     view: View<T>;
     decode: Decode<T>;
     init?: RequestInit;
+    joined: boolean;
     watchers: Set<() => void>;
     run: number;
     inflight: Promise<Settled<T>> | null;
 }
 
 const entries = new Map<string, Entry<unknown>>();
+
+// --- One request also with a reader outside the store ----------------------
+//
+// The sidebar's component count is no mounted reader of a page's address: it
+// asks once and keeps a number. While its request is on the way, a page that
+// opens takes the same answer instead of asking again, and the other way
+// round (25 December 2026: a component's page asked for the list three times
+// on a slow server). Only a request on the way is shared, never an answer
+// that has arrived, so nobody is given an old one; a retry, and everything a
+// change invalidates, asks anew.
+// Yalnız yoldaki istek paylaşılır; gelmiş yanıt asla paylaşılmaz.
+const onTheWay = new Map<string, Promise<Response>>();
+
+export function fetchJoined(url: string): Promise<Response> {
+    let request = onTheWay.get(url);
+    if (!request) {
+        const sent = fetch(url);
+        const arrived = () => { if (onTheWay.get(url) === sent) onTheWay.delete(url); };
+        sent.then(arrived, arrived);
+        onTheWay.set(url, sent);
+        request = sent;
+    }
+    return request.then((response) => response.clone());
+}
+
+// The records of the stored component scan, alone: what a page about one
+// component and the sidebar's count need. The whole answer of
+// /api/v1/managed-services also proves the DNS program for the mail bundles,
+// which takes seconds on a slow server; only the pages that offer those read
+// it. It stands here because both of its readers ask through this module.
+// Kayıtlı taramanın yalnız bileşen kayıtları; DNS kanıtını beklemez.
+export const COMPONENT_RECORDS_URL = '/api/v1/managed-services?view=records';
+
 const IDLE: View<never> = { remote: LOADING, reading: false };
 
 function publish<T>(entry: Entry<T>, view: View<T>) {
@@ -185,8 +220,9 @@ function publish<T>(entry: Entry<T>, view: View<T>) {
 function read<T>(url: string, entry: Entry<T>, replace: boolean): Promise<Settled<T>> {
     if (entry.inflight && !replace) return entry.inflight;
     const run = ++entry.run;
+    if (replace) onTheWay.delete(url);
     publish(entry, { remote: entry.view.remote, reading: true });
-    const pending: Promise<Settled<T>> = readRemote(url, entry.decode, entry.view.remote, entry.init).then((next) => {
+    const pending: Promise<Settled<T>> = readRemote(url, entry.decode, entry.view.remote, entry.init, entry.joined ? fetchJoined : undefined).then((next) => {
         // A read that was replaced, or whose readers have all left, changes
         // nothing: the newer read is the answer.
         // Yerini yenisine bırakan ya da okuyanı kalmayan okuma hiçbir şeyi
@@ -220,6 +256,8 @@ export interface RemoteOptions {
      */
     freshFor?: number;
     init?: RequestInit;
+    /** Shares a request on the way with `fetchJoined`; not for an address read with `init`. */
+    joined?: boolean;
 }
 
 // useRemote reads `url` and reports the three states. `decode` must be the
@@ -229,14 +267,14 @@ export interface RemoteOptions {
 // useRemote `url`i okur ve üç durumu bildirir. Bir adresi okuyan herkes aynı
 // `decode` işlevini verir. null adres hiçbir şey okumaz.
 export function useRemote<T>(url: string | null, decode: Decode<T>, options: RemoteOptions = {}): RemoteHandle<T> {
-    const { freshFor = 0, init } = options;
+    const { freshFor = 0, init, joined = false } = options;
     const [held, setHeld] = useState<{ url: string | null; view: View<T> }>(() => ({ url, view: shown<T>(url) }));
 
     useEffect(() => {
         if (url === null) return;
         let entry = entries.get(url) as Entry<T> | undefined;
         if (!entry) {
-            entry = { view: IDLE, decode, init, watchers: new Set(), run: 0, inflight: null };
+            entry = { view: IDLE, decode, init, joined, watchers: new Set(), run: 0, inflight: null };
             entries.set(url, entry as Entry<unknown>);
         }
         const mine = entry;
@@ -248,7 +286,12 @@ export function useRemote<T>(url: string | null, decode: Decode<T>, options: Rem
         watch();
         return () => {
             mine.watchers.delete(watch);
-            if (mine.watchers.size === 0 && entries.get(url) === mine) entries.delete(url);
+            if (mine.watchers.size === 0 && entries.get(url) === mine) {
+                entries.delete(url);
+                // Whoever opens the page again asks again: a request that hangs is
+                // not handed on.
+                onTheWay.delete(url);
+            }
         };
         // `decode`, `init` and `freshFor` belong to the address, not to a render,
         // so only a new address starts a new subscription.
@@ -443,6 +486,10 @@ const invalidationListeners = new Map<ReadKey, Set<() => void>>();
 // invalidate, adın kapsadığı ve ekranda okunan her adresi yeniden okur.
 export function invalidate(...keys: ReadKey[]): string[] {
     const asked: string[] = [];
+    // An answer asked for before the change is nobody's answer after it.
+    for (const url of [...onTheWay.keys()]) {
+        if (keys.some((key) => readKeyCovers(key, url))) onTheWay.delete(url);
+    }
     for (const [url, entry] of [...entries]) {
         if (keys.some((key) => readKeyCovers(key, url))) {
             asked.push(url);
@@ -455,6 +502,14 @@ export function invalidate(...keys: ReadKey[]): string[] {
     }
     for (const listener of told) listener();
     return asked;
+}
+
+// afterInvalidation waits for the read that `invalidate` just started for
+// `url`, so the screen that made the change shows the new state before it
+// says it is done, without asking a second time.
+// Değişikliği yapan ekran, ikinci kez sormadan yeni durumu bekler.
+export async function afterInvalidation(url: string): Promise<void> {
+    await entries.get(url)?.inflight;
 }
 
 // useInvalidation lets a screen that reads with its own request hear a name:
