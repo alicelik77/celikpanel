@@ -371,7 +371,8 @@ export function ResellerPlansTab() {
 
     return (
         <div data-reseller-plans="">
-            <p className="mb-3 max-w-[75ch] text-xs text-fg-subtle">{t('rights.resellerPlans.hint')}</p>
+            <p className="mb-1 max-w-[75ch] text-sm text-fg-muted">{t('rights.resellerPlans.purpose')}</p>
+            <p className="mb-3 text-xs text-fg-subtle">{t('rights.resellerPlans.hint')}</p>
             <BuiltinPlanRow kind="reseller" />
             <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs text-fg-subtle">{countText(mapRemote(rows, (list) => list.length)) === '1' ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: countText(mapRemote(rows, (list) => list.length)) })}</span>

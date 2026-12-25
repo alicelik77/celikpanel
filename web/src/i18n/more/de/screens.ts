@@ -1311,7 +1311,7 @@ export const screens: Record<string, string> = {
     'audit.resource.server': 'Server', // aef7de28
     'audit.resource.certificate_request': 'Zertifikatsanforderung', // 3826577f
     'audit.resource.service': 'Dienst', // d677190e
-    'audit.resource.service_plan': 'Tarif', // fa8ed0bd
+    'audit.resource.service_plan': 'Kundentarif', // 639e4271
     'audit.resource.settings': 'Einstellungen', // 74a883a0
     'audit.resource.subscription': 'Abonnement', // 4999c6c6
     'audit.resource.system_database': 'Systemdatenbank', // d2e6fd63
@@ -6568,7 +6568,8 @@ export const screens: Record<string, string> = {
     'rights.plan.confirm': 'Speichern', // 1509f561
     'rights.plan.everythingKept': 'Dieser Tarif enthält alles Angebotene. Seine Berechtigungen und seine Software bleiben, wie sie sind, solange Sie kein Häkchen ändern.', // b2890fca
     'rights.plan.deleteConfirm': 'Reseller-Tarif „{name}“ löschen? Das geht nur, wenn ihn kein Reseller hat.', // a0ec2281
-    'rights.resellerPlans.hint': 'Ein Reseller-Tarif ist eine Vorlage: was ein Reseller vergeben darf, und sein Kontingent. Reseller mit einem Tarif folgen dessen Änderungen.', // 2ad9c25d
+    'rights.resellerPlans.purpose': 'Für alle, die über diesen Server Hosting an eigene Kunden verkaufen: Der Tarif legt fest, was ein Reseller vergeben darf und wie viel alle seine Kunden zusammen höchstens nutzen können (sein Kontingent). Wenn Sie keine Reseller haben, brauchen Sie diesen Reiter nicht.', // 643abdb7
+    'rights.resellerPlans.hint': 'Eine Änderung des Tarifs aktualisiert jeden Reseller damit.', // b9bb2a0e
     'rights.resellerPlans.empty': 'Noch keine Reseller-Tarife', // 7ac266af
     'rights.resellerPlans.emptyHint': 'Erstellen Sie einen, um mehreren Resellern schnell dieselben Rechte zu geben.', // cd597f56
     'rights.offered.intro': 'Was Reseller und Kunden auf diesem Server erhalten können. Durch das Installieren von Software erhält sie noch niemand; sie muss hier angeboten werden. Das Ausblenden eines Eintrags ändert nichts, was läuft: Er kann nur nicht mehr gewählt werden. Die Tarife „Unbegrenzt“ folgen sofort.', // 28bd6673
@@ -7780,7 +7781,7 @@ export const screens: Record<string, string> = {
     'settings.2fa.resultUnknown': 'Die Verbindung brach ab, bevor die Antwort eintraf; deshalb ist nicht bekannt, ob die Änderung vorgenommen wurde. CelikPanel liest den aktuellen Stand erneut; nichts wird ein zweites Mal gesendet.', // 5c8bddcc
     'users.subtitle': 'Reseller und Kunden erstellen und verwalten', // 51fa0a0d
     'users.tab.accounts': 'Konten', // 8a7c8b67
-    'users.tab.plans': 'Tarife', // f84f4f14
+    'users.tab.plans': 'Kundentarife', // 5e6eb2aa
     'users.add': 'Konto hinzufügen', // ee7ee583
     'users.col.user': 'Benutzer', // b512d97e
     'users.col.role': 'Rolle', // 14736a2e
@@ -7881,7 +7882,7 @@ export const screens: Record<string, string> = {
     'team.saveFailed': 'Das Teammitglied konnte nicht gespeichert werden.', // c9ffa8f0
     'team.actionFailed': 'Die Aktion für das Teammitglied ist fehlgeschlagen.', // b29d03bf
     'plans.add': 'Tarif hinzufügen', // 263bea61
-    'plans.deleteConfirm': 'Tarif „{name}“ löschen?', // e0d22674
+    'plans.deleteConfirm': 'Kundentarif „{name}“ löschen?', // ac73e215
     'plans.col.name': 'Tarif', // fa8ed0bd
     'plans.col.domains': 'Domains', // ced67718
     'plans.col.databases': 'Datenbanken', // 61d2afe2
@@ -7896,19 +7897,20 @@ export const screens: Record<string, string> = {
     'plans.saveAnyway': 'Trotzdem speichern (nichts wird gelöscht)', // 1ae5783d
     'plans.deleted': 'Tarif gelöscht.', // ffd25c5f
     'plans.edit': 'Bearbeiten', // 464c4ffd
-    'plans.empty': 'Noch keine Tarife', // c021dd93
+    'plans.empty': 'Noch keine Kundentarife', // 09521bcc
     'plans.emptyHint': 'Tarife sind wiederverwendbare Vorlagen mit Limits für neue Kunden.', // bcea14b0
     'plans.checking': 'Die Tarife werden gelesen…', // 4d4f335e
     'plans.unknown': 'Die Tarife konnten nicht vom Server gelesen werden; deshalb wird die Liste nicht angezeigt. Das bedeutet nicht, dass es keine Tarife gibt. Es wurde nichts geändert. Versuchen Sie es erneut.', // 2182d610
     'plans.unlimited': 'Unbegrenzt', // 11dde17d
     'settings.audit.checking': 'Das Prüfprotokoll wird vom Server gelesen…', // b9056741
     'settings.audit.unknown': 'Das Prüfprotokoll konnte gerade nicht gelesen werden; deshalb ist nicht bekannt, ob etwas aufgezeichnet wurde. Es wurde nichts geändert. Versuchen Sie es erneut; schlägt es weiterhin fehl, prüfen Sie, ob der Dienst des Panels läuft.', // a63c42c0
+    'plans.purpose': 'Für Ihre Kunden: Der Tarif legt fest, was ein Kundenkonto nutzen darf, zum Beispiel wie viele Domains, Postfächer und wie viel Speicherplatz.', // 7c111a4d
     'plans.hint': '0 bedeutet unbegrenzt. Der monatliche Datenverkehr zählt nur für Websites; bei 100 % werden nur die Websites bis zum 1. geschlossen. Eine Änderung des Tarifs aktualisiert jedes Konto damit.', // 9c5fe9db
     'plans.col.owner': 'Inhaber', // 4b1b8aa3
     'plans.ownerGlobal': 'Alle (allgemein)', // 3f168466
     'users.changePlan': 'Tarif', // fa8ed0bd
     'users.planFor': 'Tarif für {name}', // 16de534d
-    'users.planNone': 'Es gibt noch keinen Tarif, den dieses Konto erhalten kann. Erstellen Sie zuerst einen auf dem Reiter „Tarife“.', // e2e41427
+    'users.planNone': 'Es gibt noch keinen Tarif, den dieses Konto erhalten kann. Erstellen Sie zuerst einen auf dem Reiter „Kundentarife“.', // 2f240f46
     'users.planApply': 'Tarif anwenden', // 52a9a8b1
     'users.planApplyAnyway': 'Trotzdem anwenden (nichts wird gelöscht)', // 8de5c877
     'users.planApplied': 'Tarif angewendet. Die Limits des Kontos sind aktualisiert.', // 1b67a6cf

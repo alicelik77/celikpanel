@@ -309,10 +309,10 @@ const b2Reset = async (extra = {}) => {
     await drainLog();
 };
 NEGATIVE.push(
-    'Set up two-factor', 'self-signed certificate', 'found no certificate', 'No accounts yet', 'No service plans yet', 'This folder is empty', 'No certificate',
+    'Set up two-factor', 'self-signed certificate', 'found no certificate', 'No accounts yet', 'No customer plans yet', 'This folder is empty', 'No certificate',
     'No samples yet', 'An active license is required', 'Not installed', 'has not been checked yet', 'Not checked yet', 'No configuration file was found', 'No log entries',
     'There is no subscription', 'is not on this server', 'has no component', 'was not issued',
-    'İki faktörü kur', 'kendinden imzalı sertifika', 'bir sertifika bulamadı', 'Henüz hesap yok', 'Henüz servis planı yok', 'Bu klasör boş', 'Sertifika yok', 'sertifika yok',
+    'İki faktörü kur', 'kendinden imzalı sertifika', 'bir sertifika bulamadı', 'Henüz hesap yok', 'Henüz müşteri planı yok', 'Bu klasör boş', 'Sertifika yok', 'sertifika yok',
     'Henüz örnek yok', 'aktif lisans gerekiyor', 'Kurulu değil', 'henüz bakılmadı', 'Henüz bakılmadı', 'ayar dosyası bulunamadı', 'Günlük kaydı yok',
     'abonelik henüz yok', 'bu sunucuda değil', 'bileşeni yok', 'sertifika alınamadı',
 );
@@ -1287,7 +1287,7 @@ const scenarios = {
         await b2Reset({ users: USERS, plans: PLANS, override: { [PLANS_URL]: { status: 502, body: { error: 'agent unavailable' } } } });
         page = await open();
         await shot(page, '52e-plans-could-not-read-on-accounts', await negatives(page));
-        await clickByText(page, ['Service plans', 'Servis planları'], 'main button');
+        await clickByText(page, ['Customer plans', 'Müşteri planları'], 'main button');
         await pause(500);
         await shot(page, '52f-plans-tab-could-not-read', await negatives(page));
         await closePage(page);

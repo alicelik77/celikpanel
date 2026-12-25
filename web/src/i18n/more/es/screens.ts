@@ -1311,7 +1311,7 @@ export const screens: Record<string, string> = {
     'audit.resource.server': 'Servidor', // aef7de28
     'audit.resource.certificate_request': 'Solicitud de certificado', // 3826577f
     'audit.resource.service': 'Servicio', // d677190e
-    'audit.resource.service_plan': 'Plan', // fa8ed0bd
+    'audit.resource.service_plan': 'Plan de cliente', // 639e4271
     'audit.resource.settings': 'Ajustes', // 74a883a0
     'audit.resource.subscription': 'Suscripción', // 4999c6c6
     'audit.resource.system_database': 'Base de datos del sistema', // d2e6fd63
@@ -6568,7 +6568,8 @@ export const screens: Record<string, string> = {
     'rights.plan.confirm': 'Guardar', // 1509f561
     'rights.plan.everythingKept': 'Este plan contiene todo lo que se ofrece. Sus tareas permitidas y su software quedan como están, a menos que cambie una marca.', // b2890fca
     'rights.plan.deleteConfirm': '¿Eliminar el plan de revendedor “{name}”? Solo es posible si ningún revendedor lo tiene.', // a0ec2281
-    'rights.resellerPlans.hint': 'Un plan de revendedor es una plantilla: lo que un revendedor puede repartir y su cupo. Los revendedores que tienen un plan siguen sus cambios.', // 2ad9c25d
+    'rights.resellerPlans.purpose': 'Para quienes venden alojamiento de este servidor a sus propios clientes: el plan establece lo que un revendedor puede repartir y cuánto pueden usar como máximo todos sus clientes juntos (su cupo). Si no tiene revendedores, no necesita esta pestaña.', // 643abdb7
+    'rights.resellerPlans.hint': 'Al cambiar un plan se actualizan todos los revendedores que lo tienen.', // b9bb2a0e
     'rights.resellerPlans.empty': 'Aún no hay planes de revendedor', // 7ac266af
     'rights.resellerPlans.emptyHint': 'Cree uno para dar rápidamente los mismos permisos a varios revendedores.', // cd597f56
     'rights.offered.intro': 'Lo que se puede dar a revendedores y clientes en este servidor. Instalar un software no se lo da a nadie; hay que ofrecerlo aquí. Ocultar un elemento no cambia nada de lo que está en ejecución: ya no se puede elegir. Los planes Ilimitado lo siguen de inmediato.', // 28bd6673
@@ -7780,7 +7781,7 @@ export const screens: Record<string, string> = {
     'settings.2fa.resultUnknown': 'La conexión se cortó antes de que llegara la respuesta, así que no se sabe si se hizo el cambio. CelikPanel está leyendo de nuevo el estado actual; no se envía nada por segunda vez.', // 5c8bddcc
     'users.subtitle': 'Crear y gestionar revendedores y clientes', // 51fa0a0d
     'users.tab.accounts': 'Cuentas', // 8a7c8b67
-    'users.tab.plans': 'Planes', // f84f4f14
+    'users.tab.plans': 'Planes de cliente', // 5e6eb2aa
     'users.add': 'Añadir cuenta', // ee7ee583
     'users.col.user': 'Usuario', // b512d97e
     'users.col.role': 'Rol', // 14736a2e
@@ -7881,7 +7882,7 @@ export const screens: Record<string, string> = {
     'team.saveFailed': 'No se pudo guardar el miembro del equipo.', // c9ffa8f0
     'team.actionFailed': 'Falló la acción sobre el miembro del equipo.', // b29d03bf
     'plans.add': 'Añadir plan', // 263bea61
-    'plans.deleteConfirm': '¿Eliminar el plan de servicio “{name}”?', // e0d22674
+    'plans.deleteConfirm': '¿Eliminar el plan de cliente “{name}”?', // ac73e215
     'plans.col.name': 'Plan', // fa8ed0bd
     'plans.col.domains': 'Dominios', // ced67718
     'plans.col.databases': 'Bases de datos', // 61d2afe2
@@ -7896,19 +7897,20 @@ export const screens: Record<string, string> = {
     'plans.saveAnyway': 'Guardar de todos modos (no se elimina nada)', // 1ae5783d
     'plans.deleted': 'Plan eliminado.', // ffd25c5f
     'plans.edit': 'Editar', // 464c4ffd
-    'plans.empty': 'Aún no hay planes de servicio', // c021dd93
+    'plans.empty': 'Aún no hay planes de cliente', // 09521bcc
     'plans.emptyHint': 'Los planes son plantillas de límites reutilizables para dar de alta a clientes.', // bcea14b0
     'plans.checking': 'Leyendo los planes…', // 4d4f335e
     'plans.unknown': 'No se pudieron leer los planes desde el servidor, así que no se muestra la lista. Esto no significa que no haya planes. No se cambió nada. Inténtelo de nuevo.', // 2182d610
     'plans.unlimited': 'Ilimitado', // 11dde17d
     'settings.audit.checking': 'Leyendo el registro de auditoría desde el servidor…', // b9056741
     'settings.audit.unknown': 'No se pudo leer ahora el registro de auditoría, así que no se sabe si se registró algo. No se cambió nada. Inténtelo de nuevo; si continúa, compruebe que el servicio del panel esté en ejecución.', // a63c42c0
+    'plans.purpose': 'Para sus clientes: el plan establece lo que puede usar una cuenta de cliente, por ejemplo cuántos dominios, cuántos buzones y cuánto espacio en disco.', // 7c111a4d
     'plans.hint': '0 significa ilimitado. El tráfico mensual solo se cuenta para los sitios web; al 100 % solo se cierran los sitios web hasta el día 1. Al cambiar un plan se actualizan todas las cuentas que lo tienen.', // 9c5fe9db
     'plans.col.owner': 'Propietario', // 4b1b8aa3
     'plans.ownerGlobal': 'Todos (global)', // 3f168466
     'users.changePlan': 'Plan', // fa8ed0bd
     'users.planFor': 'Plan para {name}', // 16de534d
-    'users.planNone': 'Aún no hay ningún plan que se pueda asignar a esta cuenta. Cree antes uno en la pestaña Planes.', // e2e41427
+    'users.planNone': 'Aún no hay ningún plan que se pueda asignar a esta cuenta. Cree antes uno en la pestaña Planes de cliente.', // 2f240f46
     'users.planApply': 'Aplicar plan', // 52a9a8b1
     'users.planApplyAnyway': 'Aplicar de todos modos (no se elimina nada)', // 8de5c877
     'users.planApplied': 'Plan aplicado. Los límites de la cuenta están actualizados.', // 1b67a6cf

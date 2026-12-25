@@ -22,7 +22,7 @@ Unter **Benutzer** kennzeichnet der Reiter **Angeboten** des Administrators jede
 
 ## Tarife {#plans}
 
-**Tarife** und, für den Administrator, **Reseller-Tarife**: Klicken Sie auf **Tarif hinzufügen**, füllen Sie **Name des Tarifs** aus, legen Sie seine Teile fest und klicken Sie auf **Speichern**. Eine Änderung, die etwas wegnimmt, zeigt zuerst die Konten, die dem Tarif folgen. **Unbegrenzt** und **Unbegrenzter Reseller** sind integriert und können nicht bearbeitet werden.
+**Kundentarife** und, für den Administrator, **Reseller-Tarife**: Klicken Sie auf **Tarif hinzufügen**, füllen Sie **Name des Tarifs** aus, legen Sie seine Teile fest und klicken Sie auf **Speichern**. Eine Änderung, die etwas wegnimmt, zeigt zuerst die Konten, die dem Tarif folgen. **Unbegrenzt** und **Unbegrenzter Reseller** sind integriert und können nicht bearbeitet werden.
 
 Das Panel bringt sechs **fertige Tarife** mit, die Sie verwenden, bearbeiten, umbenennen oder löschen können: **Starter**, **Standard** und **Pro** für Kunden, **Reseller Starter**, **Reseller Standard** und **Reseller Pro** für Reseller. Solange die Liste einen davon als **Bereit** kennzeichnet, gibt er alles Angebotene, auch was Sie später installieren, außer SSH, VPN, Proxy-Websites, Python-Anwendungen, den eigenen Programmen des Kontos und den KI- und Automatisierungs-Apps. Mit Ihrem ersten **Speichern** wird daraus ein gewöhnlicher Tarif mit den Häkchen, die Sie sehen. Ein gelöschter kommt nicht zurück.
 

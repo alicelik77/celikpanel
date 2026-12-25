@@ -46,7 +46,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'audit.resource.server': 'Sunucu',
     'audit.resource.certificate_request': 'Sertifika isteği',
     'audit.resource.service': 'Hizmet',
-    'audit.resource.service_plan': 'Paket',
+    'audit.resource.service_plan': 'Müşteri planı',
     'audit.resource.settings': 'Ayarlar',
     'audit.resource.subscription': 'Abonelik',
     'audit.resource.system_database': 'Sistem veritabanı',
