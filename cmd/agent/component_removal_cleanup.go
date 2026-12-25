@@ -174,7 +174,16 @@ func removalCleanupFor(serviceID, family string) componentRemovalCleanup {
 	case "wireguard":
 		// alpha.165: the VPN's removal takes the VPN rules guard along
 		// (vpn_rules_guard.go): its unchanged files, its state and its record.
-		return componentRemovalCleanup{files: vpnGuardRemovalFiles()}
+		// So go the two private files a crash left in the VPN's working folder
+		// and the folder, once it is empty (vpn_apply_directory.go); nothing
+		// else in /etc/wireguard is touched.
+		inOwnFolder := func([]byte) bool { return realDirectory(wgApplyDir()) }
+		return componentRemovalCleanup{
+			files: append(vpnGuardRemovalFiles(),
+				ownedRemovalFile{path: wgApplySourcePath(), owned: inOwnFolder},
+				ownedRemovalFile{path: wgApplyStrippedPath(), owned: inOwnFolder}),
+			parents: []string{wgApplyDir()},
+		}
 	}
 	return componentRemovalCleanup{}
 }

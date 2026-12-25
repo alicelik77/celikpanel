@@ -395,7 +395,11 @@ func writeServiceOperationBusy(w http.ResponseWriter) {
 // Guncellemeden sonraki baslangic isi mesgul ettiyse ret bunu soyler.
 const (
 	serviceOperationBusyReasonStartup = "agent_startup"
-	panelStartupBusyWindow            = 10 * time.Minute
+	// serviceOperationBusyReasonAgentHeld: the Agent refuses every change
+	// because it could not prove what an unfinished one left on the server (25
+	// December 2026). Waiting does not end it; the Agent's own start does.
+	serviceOperationBusyReasonAgentHeld = "agent_held"
+	panelStartupBusyWindow              = 10 * time.Minute
 )
 
 // panelProcessStartedAt is when this Panel process started.
@@ -426,6 +430,8 @@ func writeServiceOperationBusyReason(w http.ResponseWriter, reason string) {
 	switch reason {
 	case serviceOperationBusyReasonStartup:
 		message = "the server is finishing its start-up work after an update or restart; this ends by itself in a minute or two"
+	case serviceOperationBusyReasonAgentHeld:
+		message = "the server agent holds every change, because it could not prove what an unfinished change left on this server; websites, mail and DNS keep running; the server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes the check at its start), then presses the same button again"
 	case serviceOperationBusyReasonSettling:
 		message = "the panel could not yet record the end of the previous server change and is reading what the server did (an interrupted install is first run once more); this ends by itself, then press the same button again"
 	case serviceOperationBusyReasonUnsettled:
@@ -507,7 +513,7 @@ func (p *Panel) admitServiceMutation(ctx context.Context) (func(), string, error
 		return nil, serviceMutationRefusedBusy, nil
 	}
 	statusCtx, statusCancel := context.WithTimeout(ctx, panelMutationFinishTimeout)
-	agentJob, statusErr := p.statusAgentMutation(statusCtx, "")
+	agentJob, hold, statusErr := p.statusAgentMutationWithHold(statusCtx, "")
 	statusCancel()
 	if statusErr != nil {
 		release()
@@ -520,6 +526,10 @@ func (p *Panel) admitServiceMutation(ctx context.Context) (func(), string, error
 	}
 	if agentJob != nil && agentMutationActive(agentJob.Status) {
 		release()
+		if hold != "" {
+			log.Printf("[409] service mutation refused: the agent holds every change (%s) after %s", hold, hostMutationBusyHolderName(agentJob))
+			return nil, serviceOperationBusyReasonAgentHeld, nil
+		}
 		reason := serviceOperationBusyReason(agentJob, panelProcessStartedAt, time.Now())
 		if reason != "" {
 			log.Printf("[409] service mutation refused: start-up work %s holds the server", hostMutationBusyHolderName(agentJob))
@@ -960,7 +970,7 @@ func (p *Panel) syncWireGuardPeersAfterInstall(
 		return operationAdvanceFailure(err)
 	}
 	if err := p.syncVPNPeers(syncCtx); err != nil {
-		return serviceInstallFailure(fmt.Errorf(
+		return vpnUsersAfterInstallFailure(fmt.Errorf(
 			"WireGuard peer synchronization: %w",
 			err,
 		))
@@ -2488,6 +2498,8 @@ func (p *Panel) reconcileInterruptedServiceOperationLocked(
 				result = serviceOperationResult{}
 			}
 			result["success"] = false
+			annotateServiceOperationFailure(op.ServiceID, "syncing", syncFailure)
+			result = withServiceFailureGuidance(result, syncFailure)
 			terminalCtx, cancelTerminal := context.WithTimeout(
 				context.Background(),
 				panelMutationFinishTimeout,
@@ -2744,6 +2756,38 @@ func serviceInstallFailure(cause error) *serviceOperationFailure {
 		"The service could not be installed and verified.",
 		cause,
 	)
+}
+
+// The user list of a WireGuard that is already installed and set up could not
+// be applied (25 December 2026; D-024). "The service could not be installed"
+// was not true of it. vpn_users_not_applied: nothing is known to be held and
+// only the list is left. vpn_users_held: the Agent could not prove what the
+// attempt left on the running VPN and holds every change until its next start.
+const (
+	errCodeVPNUsersNotApplied = "vpn_users_not_applied"
+	errCodeVPNUsersHeld       = "vpn_users_held"
+)
+
+func vpnUsersAfterInstallFailure(cause error) *serviceOperationFailure {
+	if failure := platformServiceOperationFailure(cause); failure != nil {
+		return failure
+	}
+	failure := operationFailure(
+		errCodeVPNUsersNotApplied,
+		"WireGuard is installed, but CelikPanel could not confirm that its user list was applied. The server owner corrects what the reason names, then presses Re-sync safely on the VPN page.",
+		cause,
+	)
+	var held *agentMutationHeldError
+	if errors.As(cause, &held) {
+		failure.Code = errCodeVPNUsersHeld
+		failure.Message = "WireGuard is installed, but its user list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change. The server owner runs sudo systemctl restart celikpanel-agent, then presses Re-sync safely on the VPN page."
+	}
+	// The Agent puts the technical reason last (hostMutationFailureVoice); the
+	// line the owner reads is that reason, not the sentences before it.
+	if _, reason, found := strings.Cut(cause.Error(), " Reason: "); found {
+		failure.Detail = boundedServiceFailureDetail(reason)
+	}
+	return failure
 }
 
 func firewallSyncFailure(cause error) *serviceOperationFailure {

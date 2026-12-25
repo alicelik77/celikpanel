@@ -233,6 +233,11 @@ type serviceOperationTestAgent struct {
 	releaseFirewall             <-chan struct{}
 	firewallStartOnce           sync.Once
 
+	// peerHold: the peer call fails and leaves the Agent holding every change;
+	// status then answers mutationHold and Finish is refused.
+	peerHold     string
+	mutationHold string
+
 	installed    map[string]bool
 	active       map[string]bool
 	nodeVersions map[string]bool
@@ -393,6 +398,7 @@ func (a *serviceOperationTestAgent) ServiceMutationStatus(
 ) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	resp.MutationHold = a.mutationHold
 	if req.RequestID != "" {
 		resp.Job = cloneServiceOperationMutationJob(a.mutationJobs[req.RequestID])
 		if resp.Job != nil {
@@ -469,6 +475,12 @@ func (a *serviceOperationTestAgent) FinishServiceMutation(
 	if job == nil || job.OwnerID != req.OwnerID {
 		resp.Error = "service mutation owner mismatch"
 		resp.Job = cloneServiceOperationMutationJob(job)
+		return nil
+	}
+	if a.mutationHold != "" {
+		resp.Error = "service mutation manager is fail-closed"
+		resp.Job = cloneServiceOperationMutationJob(job)
+		resp.MutationHold = a.mutationHold
 		return nil
 	}
 	if req.Success {
@@ -848,6 +860,7 @@ func (a *serviceOperationTestAgent) SyncVPNPeersV2(
 	a.mutationEvents = append(a.mutationEvents, "call:vpn_peer_sync")
 	if a.peerError != "" {
 		resp.Error = a.peerError
+		a.mutationHold = a.peerHold
 		return nil
 	}
 	resp.Applied = true
@@ -1820,7 +1833,8 @@ func TestWireGuardPostInstallPeerSyncFailureFailsPanelOperation(t *testing.T) {
 		serviceOperationFailed,
 	)
 	if failed.Phase != "syncing" || failed.Error == nil ||
-		failed.Error.Code != "service_install_failed" {
+		failed.Error.Code != errCodeVPNUsersNotApplied ||
+		!strings.Contains(failed.Error.Detail, "simulated post-install peer failure") {
 		t.Fatalf("failed operation=%+v", failed)
 	}
 	var result serviceOperationResult
@@ -2254,6 +2268,56 @@ func TestValidDirectVPNPeerSyncRequiresExactRecoveryIdentity(t *testing.T) {
 	}
 }
 
+// The Agent holds every change after the user list of a freshly installed
+// WireGuard (25 December 2026): the operation says that and why, and every
+// later change is refused with the server owner's step, not as "busy".
+func TestWireGuardPostInstallHoldSaysWhyAndWhoActs(t *testing.T) {
+	fixture := newServiceOperationTestFixture(t)
+	prepareWireGuardOperationFixture(t, fixture)
+	fixture.agent.peerError = "VPN peer synchronization failed and automatic recovery is required. Reason: wg syncconf failed: this server refused the change"
+	fixture.agent.peerHold = transport.MutationHoldLedgerAmbiguous
+	recorder, queued := postServiceInstall(t, fixture, "wireguard")
+	if recorder.Code != http.StatusAccepted {
+		t.Fatalf("install status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	failed, _ := waitForServiceOperation(t, fixture.panel, fixture.userID, queued.ID, serviceOperationFailed)
+	if failed.Error == nil || failed.Error.Code != errCodeVPNUsersHeld || failed.Error.Component != "wireguard" ||
+		failed.Error.Detail != "wg syncconf failed: this server refused the change" ||
+		!strings.Contains(failed.Error.Message, "sudo systemctl restart celikpanel-agent") {
+		t.Fatalf("failed operation error=%+v", failed.Error)
+	}
+
+	refuse := func() apiErrorBody {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		release, busy := fixture.panel.beginServiceMutation(recorder,
+			serviceOperationAdminRequest(t, http.MethodPost, "/api/v1/managed-services/scan", "", fixture.userID))
+		if !busy {
+			release()
+			t.Fatal("a held server admitted a change")
+		}
+		var body apiErrorBody
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if recorder.Code != http.StatusConflict || body.Code != errCodeServiceOperationBusy {
+			t.Fatalf("answer %d %+v", recorder.Code, body)
+		}
+		return body
+	}
+	if body := refuse(); body.Reason != serviceOperationBusyReasonAgentHeld ||
+		!strings.Contains(body.Error, "sudo systemctl restart celikpanel-agent") {
+		t.Fatalf("held refusal=%+v", body)
+	}
+	// Once the Agent is free of its hold, the same job is ordinary work again.
+	fixture.agent.mu.Lock()
+	fixture.agent.mutationHold = ""
+	fixture.agent.mu.Unlock()
+	if body := refuse(); body.Reason == serviceOperationBusyReasonAgentHeld {
+		t.Fatalf("a working agent was called held: %+v", body)
+	}
+}
+
 func TestStartupRecoveryFreshSyncsSucceededWireGuardInstall(t *testing.T) {
 	fixture := newServiceOperationTestFixture(t)
 	prepareWireGuardOperationFixture(t, fixture)
@@ -2298,7 +2362,8 @@ func TestStartupRecoveryFailsSucceededWireGuardInstallWhenFreshSyncFails(t *test
 		t.Fatal(err)
 	}
 	if loaded.Status != serviceOperationFailed || loaded.Phase != "syncing" ||
-		loaded.Error == nil || loaded.Error.Code != "service_install_failed" {
+		loaded.Error == nil || loaded.Error.Code != errCodeVPNUsersNotApplied ||
+		!strings.Contains(loaded.Error.Detail, "simulated recovery peer failure") {
 		t.Fatalf("recovered operation=%+v", loaded)
 	}
 }

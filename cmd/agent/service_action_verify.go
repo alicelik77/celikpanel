@@ -105,6 +105,8 @@ func verifiedServiceAction(run mailServiceRunner, serviceID, unit, action string
 			break
 		}
 		result = unitServiceAction(run, serviceID, unit, action)
+	case serviceID == "wireguard" && action == "start":
+		result = wireGuardStart(run, serviceID, unit)
 	default:
 		result = unitServiceAction(run, serviceID, unit, action)
 	}
@@ -114,6 +116,32 @@ func verifiedServiceAction(run mailServiceRunner, serviceID, unit, action string
 		noteStopLeftUnitFailed(run, serviceID, watched, notFailedBefore, &result)
 	}
 	return result
+}
+
+// wireGuardStart: a person's Start of the VPN also brings it back at the next
+// boot (25 December 2026). The way out of a held server was to stop the VPN and
+// turn its unit off (systemctl disable --now); a Start that only started it
+// would have left a VPN that is gone after the next restart of the server.
+// The unit is enabled only after it started, as the VPN's setup leaves it.
+func wireGuardStart(run mailServiceRunner, serviceID, unit string) transport.ServiceActionResult {
+	result := unitServiceAction(run, serviceID, unit, "start")
+	if !result.Success {
+		return result
+	}
+	out, err := run("systemctl", "enable", unit)
+	if err == nil {
+		return result
+	}
+	detail := "the VPN is running now, but it could not be set to start with the server: " +
+		firstLine(fmt.Sprintf("%v: %s", err, mailServiceLine(out))) +
+		". The server owner runs: systemctl enable " + unit
+	failed := transport.ServiceActionResult{
+		Error: detail, Outcome: transport.ServiceActionFailed, Stage: transport.ServiceActionStageCommand, Detail: detail,
+	}
+	if !mailServiceExited(err) {
+		failed.Outcome = transport.ServiceActionUnknown
+	}
+	return failed
 }
 
 // A stop that succeeded and left the unit marked as failed (12 Oct 2026).

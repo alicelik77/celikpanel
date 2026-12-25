@@ -51,6 +51,8 @@ var serviceFailureGuidanceCodes = map[string]bool{
 	"service_install_failed":      true,
 	"mail_profile_install_failed": true,
 	"node_runtime_install_failed": true,
+	errCodeVPNUsersNotApplied:     true,
+	errCodeVPNUsersHeld:           true,
 }
 
 // A setup service child keeps its initial "queued" phase until the package

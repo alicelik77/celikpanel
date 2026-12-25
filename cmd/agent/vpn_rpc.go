@@ -547,6 +547,7 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 		response.Error = err.Error()
 		return nil
 	}
+	cleanWireGuardApplyDirectory()
 
 	current, configErr := readSecureVPNConfig()
 	newConfig := false
@@ -889,6 +890,7 @@ func (a *Agent) SyncVPNPeersV2(
 		response.Error = "the VPN server configuration could not be read"
 		return nil
 	}
+	cleanWireGuardApplyDirectory()
 	requestID, err := vpnPeerSyncCommitIdentity(ctx, commitment.Qualifier)
 	if err != nil {
 		response.Error = err.Error()
@@ -935,8 +937,19 @@ func (a *Agent) SyncVPNPeersV2(
 		return nil
 	}
 	if interfaceUp {
-		if err := applyWireGuardConfig(ctx, staged); err != nil {
+		if syncStarted, err := applyWireGuardConfig(ctx, staged); err != nil {
 			response.HostRestartRequired = vpnHostRestartRequired(err)
+			if !syncStarted {
+				// `wg syncconf` was never run, so the interface is as this
+				// attempt found it and there is nothing to put back: the plan
+				// ends as a clean failure, once the saved configuration is
+				// read back unchanged.
+				response.Error = endVPNPeerSyncAttempt(
+					ctx, current, false, err, nil,
+					"VPN peer synchronization failed and automatic recovery is required",
+				)
+				return nil
+			}
 			recoveryCtx, cancel, recoveryContextErr := serviceMutationCancellingRecoveryContext(ctx, 30*time.Second)
 			if recoveryContextErr != nil {
 				poisonErr := poisonVPNPeerSyncRollback(ctx, errors.Join(err, recoveryContextErr))
@@ -944,7 +957,7 @@ func (a *Agent) SyncVPNPeersV2(
 				response.Error = "VPN peer synchronization failed and automatic recovery is required"
 				return nil
 			}
-			rollbackErr := applyWireGuardBytes(recoveryCtx, current)
+			_, rollbackErr := applyWireGuardBytes(recoveryCtx, current)
 			cancel()
 			// R-055. The live apply failed. Whether this server may be handed
 			// back is not decided here: the rollback's own evidence - the live
@@ -970,7 +983,7 @@ func (a *Agent) SyncVPNPeersV2(
 				response.Error = "VPN peer synchronization was canceled and automatic recovery is required"
 				return nil
 			}
-			rollbackErr := applyWireGuardBytes(recoveryCtx, current)
+			_, rollbackErr := applyWireGuardBytes(recoveryCtx, current)
 			cancel()
 			if rollbackErr != nil {
 				poisonErr := poisonVPNPeerSyncRollback(ctx, rollbackErr)
@@ -1009,7 +1022,7 @@ func (a *Agent) SyncVPNPeersV2(
 		}
 		rollbackErr := runVPNCommitRollback(
 			interfaceUp,
-			func() error { return applyWireGuardBytes(recoveryCtx, current) },
+			func() error { _, err := applyWireGuardBytes(recoveryCtx, current); return err },
 			func() error { return writeSecureRootFile(wgConfPath(), current, 0o600) },
 		)
 		cancel()
@@ -1049,51 +1062,13 @@ func runVPNCommitRollback(
 	return errors.Join(rollbackErrors...)
 }
 
-func applyWireGuardBytes(ctx context.Context, config []byte) error {
+func applyWireGuardBytes(ctx context.Context, config []byte) (syncStarted bool, err error) {
 	staged, err := stageAtomicFile(wgConfPath(), config, 0o600)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer os.Remove(staged)
 	return applyWireGuardConfig(ctx, staged)
-}
-
-// wg-quick derives the interface name from the configuration basename: the
-// part before ".conf" must be a valid interface name of at most 15 characters.
-// A staged file is deliberately named ".wg0.conf.tmp-1234567890.conf", so it
-// can never be handed to wg-quick directly. stageWireGuardStripSource copies
-// the already-persisted bytes into a private 0700 directory under the only
-// basename wg-quick accepts here, "wg0.conf"; the caller removes the directory.
-//
-// wg-quick, arayüz adını yapılandırma dosyasının adından türetir: ".conf"
-// öncesindeki kısım en çok 15 karakterlik geçerli bir arayüz adı olmalıdır.
-// Sahnelenen dosya bilerek ".wg0.conf.tmp-1234567890.conf" adını taşır; bu
-// yüzden wg-quick'e doğrudan verilemez. stageWireGuardStripSource, kalıcı
-// yazılmış baytları özel 0700 bir dizine wg-quick'in burada kabul ettiği tek
-// ad olan "wg0.conf" ile kopyalar; dizini çağıran siler.
-func stageWireGuardStripSource(configPath string) (directory, source string, err error) {
-	content, err := os.ReadFile(configPath)
-	if err != nil {
-		return "", "", err
-	}
-	directory, err = os.MkdirTemp("", "celikpanel-wg-strip-*")
-	if err != nil {
-		return "", "", err
-	}
-	if err := os.Chmod(directory, 0o700); err != nil {
-		_ = os.RemoveAll(directory)
-		return "", "", err
-	}
-	source = filepath.Join(directory, wgIface+".conf")
-	if err := os.WriteFile(source, content, 0o600); err != nil {
-		_ = os.RemoveAll(directory)
-		return "", "", err
-	}
-	if err := os.Chmod(source, 0o600); err != nil {
-		_ = os.RemoveAll(directory)
-		return "", "", err
-	}
-	return directory, source, nil
 }
 
 // runWireGuardStrip is replaceable only by focused VPN tests; release code
@@ -1104,13 +1079,33 @@ var runWireGuardStrip = func(ctx context.Context, source string) ([]byte, error)
 	return serviceMutationCommand(ctx, "wg-quick", "strip", source).Output()
 }
 
-func applyWireGuardConfig(ctx context.Context, configPath string) error {
-	stripDirectory, stripSource, err := stageWireGuardStripSource(configPath)
+// applyWireGuardConfig brings the running interface to the configuration at
+// configPath. wg-quick derives the interface's name from the configuration's
+// basename, and a stage is deliberately named ".wg0.conf.tmp-1234567890.conf",
+// so it is given a copy named "wg0.conf" in CelikPanel's private folder
+// (vpn_apply_directory.go), which is removed afterwards.
+//
+// syncStarted is the answer the ledger's decision rests on. `wg syncconf` is
+// the first and only call here that can change the interface: everything before
+// it reads the configuration and writes CelikPanel's own private files. So an
+// error with syncStarted false proves that the interface was not touched, and
+// any error after it leaves the interface in doubt.
+//
+// syncStarted false ise arayüze dokunulmadığı kanıtlıdır: arayüzü
+// değiştirebilen ilk ve tek çağrı `wg syncconf`'tur.
+func applyWireGuardConfig(ctx context.Context, configPath string) (syncStarted bool, err error) {
+	content, err := os.ReadFile(configPath)
 	if err != nil {
-		return err
+		return false, err
 	}
-	defer os.RemoveAll(stripDirectory)
-	stripped, err := runWireGuardStrip(ctx, stripSource)
+	if err := makeWireGuardApplyDirectory(); err != nil {
+		return false, fmt.Errorf("prepare the VPN's working folder: %w", err)
+	}
+	defer cleanWireGuardApplyDirectory()
+	if err := writeWireGuardApplyFile(wgApplySourcePath(), content); err != nil {
+		return false, fmt.Errorf("write the VPN's working copy: %w", err)
+	}
+	stripped, err := runWireGuardStrip(ctx, wgApplySourcePath())
 	if err != nil {
 		// This used to discard the reason outright, which is the pattern
 		// R-046, R-053 and R-054 each found somewhere else. It is read now -
@@ -1120,26 +1115,14 @@ func applyWireGuardConfig(ctx context.Context, configPath string) error {
 		// Burasi nedeni tumuyle atardi. Artik okunuyor; ancak wg-quick'in
 		// buradaki ciktisi arayuz yapilandirmasinin kendisidir, bu yuzden
 		// disari cikan sey basarisizligin anlamidir, sozleri degil.
-		return newVPNKeyBearingHostError("wg-quick strip failed", stripped, err)
+		return false, newVPNKeyBearingHostError("wg-quick strip failed", stripped, err)
 	}
-	temporary, err := os.CreateTemp("", "celikpanel-wg-*.conf")
-	if err != nil {
-		return err
+	if err := writeWireGuardApplyFile(wgApplyStrippedPath(), stripped); err != nil {
+		return false, fmt.Errorf("write the VPN's working copy: %w", err)
 	}
-	defer os.Remove(temporary.Name())
-	if err := temporary.Chmod(0o600); err != nil {
-		temporary.Close()
-		return err
-	}
-	if _, err := temporary.Write(stripped); err != nil {
-		temporary.Close()
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
+	// From here on the interface may be changed.
 	if output, err := serviceMutationCommand(
-		ctx, "wg", "syncconf", wgIface, temporary.Name(),
+		ctx, "wg", "syncconf", wgIface, wgApplyStrippedPath(),
 	).CombinedOutput(); err != nil {
 		// R-055. This is the VPN's contact with the kernel, so it is where a
 		// machine that can load no module has to be named. The failure carries
@@ -1153,9 +1136,9 @@ func applyWireGuardConfig(ctx context.Context, configPath string) error {
 		// Cikti okunur ve yalnizca anlami cikar: wg kabul etmedigi
 		// yapilandirma satirini alintilar ve bu yapilandirma arayuzun
 		// PrivateKey'ini tasir.
-		return newVPNKeyBearingHostError("wg syncconf failed", output, err)
+		return true, newVPNKeyBearingHostError("wg syncconf failed", output, err)
 	}
-	return nil
+	return true, nil
 }
 
 type VPNPeerStat = transport.VPNPeerStat

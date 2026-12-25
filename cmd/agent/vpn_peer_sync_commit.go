@@ -229,7 +229,10 @@ func endVPNPeerSyncAttempt(
 	}
 	poisonErr := poisonVPNPeerSyncRollback(ctx, reason)
 	log.Printf("VPN peer sync left an ambiguous host: %v; poison: %v", reason, poisonErr)
-	return poisonMessage
+	// The reason goes with the answer (D-024): the screen that says the server
+	// is held says why. It was read where the command failed and holds no word
+	// of the tool's own (newVPNKeyBearingHostError).
+	return poisonMessage + ". Reason: " + strings.Join(strings.Fields(boundedHostMutationReason(reason)), " ")
 }
 
 func formatVPNPeerSyncReceiptMarker(requestID, qualifier string) (string, error) {
@@ -502,6 +505,19 @@ func removeLegacyVPNPeerSyncRecoveryStages() error {
 	return nil
 }
 
+// vpnPeerSyncRecoveryApplyOutcome judges a recovery whose apply failed. Once
+// `wg syncconf` began, the interface may be half applied: ambiguous, and the
+// ledger stays held. Before it, this recovery changed nothing: like a probe
+// that got no answer, the plan ends as failed with its reason, the server is
+// free again, and the words say what an interrupted earlier attempt may have
+// left on the running interface (vpnPeerSyncInterruptedAttemptSentence).
+func vpnPeerSyncRecoveryApplyOutcome(syncStarted bool) vpnPeerSyncHostOutcome {
+	if syncStarted {
+		return vpnPeerSyncHostAmbiguous
+	}
+	return vpnPeerSyncHostUntouched
+}
+
 // reconcilePersistedVPNPeerSyncHost makes the durable wg0.conf authoritative
 // again after an agent crash. The atomic target rename is the only commit
 // point: an intent never authorizes forward publication of a leftover stage.
@@ -521,6 +537,7 @@ func reconcilePersistedVPNPeerSyncHost(
 		// soyleyemez. Kapali-basarisiz.
 		return false, vpnPeerSyncHostAmbiguous, fmt.Errorf("read VPN recovery target: %w", err)
 	}
+	cleanWireGuardApplyDirectory()
 	targetRequestID, targetQualifier, markerFound, err := parseVPNPeerSyncReceiptMarker(diskConfig)
 	if err != nil {
 		return false, vpnPeerSyncHostAmbiguous, err
@@ -564,12 +581,8 @@ func reconcilePersistedVPNPeerSyncHost(
 		)
 	}
 	if interfaceUp {
-		if err := applyWireGuardBytes(ctx, diskConfig); err != nil {
-			// The live interface was being synchronised to the durable
-			// configuration and could not be. It may be half applied, so it
-			// stays ambiguous and still holds the lock.
-			// Canli arayuz yarim uygulanmis olabilir; belirsiz kalir.
-			return false, vpnPeerSyncHostAmbiguous, fmt.Errorf(
+		if syncStarted, err := applyWireGuardBytes(ctx, diskConfig); err != nil {
+			return false, vpnPeerSyncRecoveryApplyOutcome(syncStarted), fmt.Errorf(
 				"reconcile live VPN interface from durable config: %w", err,
 			)
 		}
@@ -585,6 +598,7 @@ func reconcilePersistedLegacyVPNPeerSyncHost(ctx context.Context) (
 	if err != nil {
 		return vpnPeerSyncHostAmbiguous, fmt.Errorf("read legacy VPN recovery target: %w", err)
 	}
+	cleanWireGuardApplyDirectory()
 	// A valid receipt may belong to an earlier completed bound update, but it
 	// can never turn an unbound legacy job into success. Malformed receipts are
 	// still ambiguous and fail closed.
@@ -601,8 +615,8 @@ func reconcilePersistedLegacyVPNPeerSyncHost(ctx context.Context) (
 		)
 	}
 	if interfaceUp {
-		if err := applyWireGuardBytes(ctx, diskConfig); err != nil {
-			return vpnPeerSyncHostAmbiguous, fmt.Errorf(
+		if syncStarted, err := applyWireGuardBytes(ctx, diskConfig); err != nil {
+			return vpnPeerSyncRecoveryApplyOutcome(syncStarted), fmt.Errorf(
 				"reconcile legacy live VPN interface from durable config: %w", err,
 			)
 		}

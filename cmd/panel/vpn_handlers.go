@@ -495,6 +495,13 @@ func (p *Panel) syncVPNPeersGenerationLocked(ctx context.Context, retries int) e
 		},
 	)
 	if err != nil {
+		// A held Agent ends the wait with its hold alone; what it answered to
+		// the call itself goes along, last, because it ends with the reason
+		// (D-024).
+		var held *agentMutationHeldError
+		if response.Error != "" && errors.As(err, &held) {
+			err = fmt.Errorf("%w: peer sync: %s", err, response.Error)
+		}
 		log.Printf("VPN peer synchronization failed: %v", err)
 		if stateErr := p.recordVPNSyncError(ctx, token, generation, err); stateErr != nil {
 			return errors.Join(
