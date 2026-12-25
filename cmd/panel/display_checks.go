@@ -314,8 +314,19 @@ type displayChecks struct {
 // again sooner, so its recovery shows within one reread of the screen.
 var remoteNotReadyFresh = 10 * time.Second
 
+// dnsNotServingFresh: a DNS program that was not found serving is looked at
+// again sooner. The page asks again by itself, so its start shows without a
+// page refresh.
+var dnsNotServingFresh = 5 * time.Second
+
 func (d *displayChecks) ready() *displayChecks {
 	d.once.Do(func() {
+		d.backend.freshFor = func(view dnsBackendRuntimeView) time.Duration {
+			if view.port53Conflict || !view.serving() {
+				return dnsNotServingFresh
+			}
+			return displayCheckFresh
+		}
 		d.remote.freshFor = func(a remoteDNSAuthority) time.Duration {
 			if !a.Ready {
 				return remoteNotReadyFresh
@@ -333,6 +344,20 @@ func (d *displayChecks) ready() *displayChecks {
 type dnsBackendRuntimeView struct {
 	runtimes       map[transport.DNSEngine]transport.DNSBackendRuntimeState
 	port53Conflict bool
+}
+
+// serving: one DNS program, the panel's own, was found running.
+func (v dnsBackendRuntimeView) serving() bool {
+	running, managed := 0, 0
+	for _, runtime := range v.runtimes {
+		if runtime.Running {
+			running++
+			if runtime.Installed && runtime.Managed {
+				managed++
+			}
+		}
+	}
+	return running == 1 && managed == 1
 }
 
 // dnsPublisherStatusForDisplay is dnsPublisherStatus for screens. The durable

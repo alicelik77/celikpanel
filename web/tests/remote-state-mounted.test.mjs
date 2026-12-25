@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import { apiErrorURL, compileSource, dataModule, domainDeletionQuestionURL, domainListURL, domainSubdomainsURL, reactURL, remoteURL, replaceLazyImport, sharedLayer } from './fixtures/shared-layer.mjs';
@@ -801,6 +801,37 @@ test('the dialogue uses the answer the page already has: one request for both', 
     assert.deepEqual(tree.root.findAll((node) => node.type === 'button' && node.props.type === 'submit').map((node) => node.props.disabled), [false]);
   } finally {
     await cleanup();
+  }
+});
+
+// 25 December 2026: opened in the second the DNS program read a new zone, the
+// page said it does not run and closed the form until it was loaded again.
+test('Add domain: a DNS program that is not serving is asked about again by itself, and the form opens when it serves', async () => {
+  for (const [name, first] of [
+    ['not running', json(caps({ dns_server: '', dns_server_state: 'not_running', dns_server_engine: 'bind' }))],
+    ['could not be read', failures['refused by the server']],
+  ]) {
+    let serving = false;
+    serve({ '/api/v1/hosting/capabilities': (request) => (serving ? json(caps()) : first)(request) });
+    mock.timers.enable({ apis: ['setInterval'] });
+    try {
+      await mount(AddDomainModal, { onClose() {}, onSuccess() {} });
+      const submit = () => tree.root.findAll((node) => node.type === 'button' && node.props.type === 'submit')[0];
+      assert.equal(submit().props.disabled, true, name);
+      const tick = () => act(async () => { mock.timers.tick(10_000); await settled(); await settled(); });
+      await tick();
+      assert.equal(reads('/api/v1/hosting/capabilities'), 2, name);
+      assert.equal(submit().props.disabled, true, `${name}: still so`);
+      serving = true;
+      await tick();
+      assert.equal(submit().props.disabled, false, `${name}: nobody pressed anything`);
+      await tick();
+      assert.equal(reads('/api/v1/hosting/capabilities'), 3, `${name}: a program that serves is not asked about again`);
+      assert.equal(calls.filter((call) => call.method !== 'GET').length, 0);
+    } finally {
+      mock.timers.reset();
+      await cleanup();
+    }
   }
 });
 

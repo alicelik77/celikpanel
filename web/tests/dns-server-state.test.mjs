@@ -32,6 +32,14 @@ test('the capability answer carries why the local DNS takes no new change', () =
     assert.equal(answer({ dns_server_state: 'made_up' }).dns_server_state, '');
 });
 
+test('an answer that can end by itself is looked at again, one that waits for a person is not', () => {
+    const known = (state) => ({ state: 'known', value: answer({ dns_server_state: state }), observedAt: 1 });
+    for (const state of ['switching', 'port53_conflict', 'not_running', 'engine_conflict']) assert.equal(caps.dnsMayComeBack(known(state)), true, state);
+    for (const state of ['none', 'secondary', 'pair_pending', 'ready', '']) assert.equal(caps.dnsMayComeBack(known(state)), false, state);
+    assert.equal(caps.dnsMayComeBack({ state: 'unknown', reason: null }), true);
+    assert.equal(caps.dnsMayComeBack({ state: 'loading' }), false);
+});
+
 for (const [locale, catalogue] of [['en', enScreens], ['tr', trScreens]]) {
     const t = fill(catalogue);
     test(`${locale}: a main DNS server waiting for its backup says the records are served and who confirms`, () => {

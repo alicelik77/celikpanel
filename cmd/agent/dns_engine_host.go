@@ -434,7 +434,11 @@ func (hostDNSEngineBackend) Readiness(
 	if exists && state.Engine == transport.DNSEngineBIND && layoutErr == nil {
 		publisher, _, publisherErr := newHostBINDPublisher(ctx, layout)
 		if publisherErr == nil {
-			tree, treeErr := publisher.LoadCurrent()
+			settled, _, tree, treeErr, settleErr := settledBINDGeneration(ctx, readDNSEngineState, publisher.LoadCurrent)
+			if settleErr != nil {
+				return transport.DNSBackendReadinessResponse{}, settleErr
+			}
+			state = settled
 			// A verified change of the published tree is the owner's, not
 			// a foreign DNS server and not an unknown read (Beta-1 fix).
 			states[0].OwnerChanged = bindOwnerChangedForBackendReadiness(states[0], treeErr)
@@ -940,6 +944,9 @@ func (hostDNSEngineBackend) Sync(
 	binding transport.ServiceMutationBinding,
 ) (string, error) {
 	ctx = withDNSPeerCatalogSession(ctx, "DNS zone change "+binding.MutationRequestID)
+	if transport.DNSEngine(commitment.Engine) == transport.DNSEngineBIND {
+		defer beginBINDPublication()()
+	}
 	engine := transport.DNSEngine(commitment.Engine)
 	if engine != transport.DNSEngineBIND && engine != transport.DNSEnginePowerDNS {
 		return "", errors.New("DNS V3 publication engine is unsupported")
@@ -1182,6 +1189,7 @@ func (hostDNSEngineBackend) RecoverZone(
 	binding transport.ServiceMutationBinding,
 ) (bool, error) {
 	ctx = withDNSPeerCatalogSession(ctx, "DNS zone recovery "+binding.MutationRequestID)
+	defer beginBINDPublication()()
 	state, exists, err := readDNSEngineState()
 	if err != nil || !exists {
 		return false, err
@@ -3636,7 +3644,7 @@ func parseDNSUnitIdentity(output string) (dnsUnitIdentity, error) {
 type dnsUnitProcesses = dnsunitidentity.Processes
 
 func inspectDNSUnitProcesses(ctx context.Context, systemctl, unit string) (dnsUnitProcesses, error) {
-	return inspectDNSUnitProcessesWithRunner(ctx, systemctl, unit, runDNSSystemctl)
+	return inspectDNSUnitProcessesWithRunner(ctx, systemctl, unit, settledDNSRunner(runDNSSystemctl))
 }
 
 func inspectDNSUnitProcessesWithRunner(

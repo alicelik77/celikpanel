@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // displayCheckTestClock enables the cache and drives its clock for one test.
@@ -227,6 +229,36 @@ func TestDisplayCheckKeepsANotReadyAnswerShorter(t *testing.T) {
 	now.advance(remoteNotReadyFresh + time.Second)
 	if _, view, _ := c.get(context.Background(), "k", read); !view.Rechecking {
 		t.Fatalf("a not-ready answer older than %s must be checked again, got %+v", remoteNotReadyFresh, view)
+	}
+}
+
+// 25 December 2026: a DNS program found not serving for one moment stayed on
+// the page as "not running". Whatever program it is, that answer is short.
+func TestDisplayCheckKeepsADNSProgramThatDoesNotServeShorter(t *testing.T) {
+	now := displayCheckTestClock(t)
+	ok := transport.DNSBackendRuntimeState{Installed: true, Running: true, Managed: true}
+	type runtimes = map[transport.DNSEngine]transport.DNSBackendRuntimeState
+	for name, c := range map[string]struct {
+		view  dnsBackendRuntimeView
+		short bool
+	}{
+		"bind serves":     {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEngineBIND: ok, transport.DNSEnginePowerDNS: {}}}, false},
+		"pdns serves":     {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEnginePowerDNS: ok, transport.DNSEngineBIND: {Installed: true}}}, false},
+		"stopped":         {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEnginePowerDNS: {Installed: true, Managed: true}}}, true},
+		"not proven ours": {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEngineBIND: {Installed: true, Running: true}}}, true},
+		"two run":         {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEngineBIND: ok, transport.DNSEnginePowerDNS: {Installed: true, Running: true}}}, true},
+		"port held":       {dnsBackendRuntimeView{runtimes: runtimes{transport.DNSEngineBIND: ok}, port53Conflict: true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var d displayChecks
+			check := &d.ready().backend
+			read := func(context.Context) (dnsBackendRuntimeView, error) { return c.view, nil }
+			_, _, _ = check.get(context.Background(), "k", read)
+			now.advance(dnsNotServingFresh + time.Second)
+			if _, view, _ := check.get(context.Background(), "k", read); view.Rechecking != c.short {
+				t.Fatalf("checked again after %s: %v", dnsNotServingFresh, view.Rechecking)
+			}
+		})
 	}
 }
 

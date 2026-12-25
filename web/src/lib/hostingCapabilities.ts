@@ -1,4 +1,4 @@
-import { lastKnown, useRemote, useRereadWhileRechecking, type Remote, type RemoteHandle } from './remote';
+import { lastKnown, useRefreshEvery, useRemote, useRereadWhileRechecking, type Remote, type RemoteHandle } from './remote';
 import type { TranslationKey } from '../i18n/en';
 
 // What this server can host right now: GET /api/v1/hosting/capabilities.
@@ -98,6 +98,20 @@ export function decodeHostingCapabilities(raw: unknown): HostingCapabilities {
 // yanıtını kullanır ve istek göndermez.
 const FRESH_FOR_MS = 30_000;
 
+// A DNS answer that ends by itself or by somebody's work on another page (the
+// program is started again, a change of the program ends) is asked again while
+// the page is open, and so is one that could not be read: nobody has to reload
+// the page to have "Add domain" back (25 December 2026).
+// DNS yanıtı kendiliğinden ya da başka bir sayfada düzelebilir: sayfa açıkken
+// yeniden sorulur, yenilemek gerekmez.
+export const DNS_LOOK_AGAIN_MS = 10_000;
+const dnsStatesThatEnd: DNSServerState[] = ['switching', 'port53_conflict', 'not_running', 'engine_conflict'];
+
+export function dnsMayComeBack(remote: Remote<HostingCapabilities>): boolean {
+    if (remote.state === 'loading') return false;
+    return remote.state === 'unknown' || dnsStatesThatEnd.includes(remote.value.dns_server_state);
+}
+
 // `enabled: false` is for a signed-in team member: the server-wide inventory
 // is not theirs to read, so nothing is requested and the caller must not draw
 // from the handle.
@@ -110,6 +124,7 @@ export function useHostingCapabilities(options: { enabled?: boolean } = {}): Rem
     );
     const shown = lastKnown(handle.remote);
     useRereadWhileRechecking(shown?.value.rechecking === true, shown?.observedAt, () => void handle.retry());
+    useRefreshEvery(handle, DNS_LOOK_AGAIN_MS, options.enabled !== false && dnsMayComeBack(handle.remote));
     return handle;
 }
 
