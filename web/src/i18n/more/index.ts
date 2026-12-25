@@ -22,4 +22,28 @@ export const moreLanguages: Partial<Record<Locale, MoreLanguage>> = {
         routes: () => import('./es/routes.ts'),
         help: () => import('./es/help.ts'),
     },
+    fr: {
+        shell: () => import('./fr/shell.ts'),
+        screens: () => import('./fr/screens.ts'),
+        routes: () => import('./fr/routes.ts'),
+        help: () => import('./fr/help.ts'),
+    },
+    pt: {
+        shell: () => import('./pt/shell.ts'),
+        screens: () => import('./pt/screens.ts'),
+        routes: () => import('./pt/routes.ts'),
+        help: () => import('./pt/help.ts'),
+    },
+    ru: {
+        shell: () => import('./ru/shell.ts'),
+        screens: () => import('./ru/screens.ts'),
+        routes: () => import('./ru/routes.ts'),
+        help: () => import('./ru/help.ts'),
+    },
+    zh: {
+        shell: () => import('./zh/shell.ts'),
+        screens: () => import('./zh/screens.ts'),
+        routes: () => import('./zh/routes.ts'),
+        help: () => import('./zh/help.ts'),
+    },
 };
