@@ -596,6 +596,9 @@ func mailProfileInstallFailure(cause error) *serviceOperationFailure {
 			cause,
 		)
 	}
+	if errors.Is(cause, errDNSReadinessTimedOut) {
+		return operationFailure(errCodeDNSCheckTimedOut, dnsCheckTimedOutMessage, cause)
+	}
 	if failure := platformServiceOperationFailure(cause); failure != nil {
 		return failure
 	}

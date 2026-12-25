@@ -490,6 +490,10 @@ type DNSBackendReadinessResponse struct {
 	SwitchJournalRequestID  string `json:"switch_journal_request_id,omitempty"`
 	SwitchJournalUnverified bool   `json:"switch_journal_unverified,omitempty"`
 	Error                   string `json:"error,omitempty"`
+	// TimedOut (25 December 2026, additive) comes only with Error: the check
+	// ran out of its time, so nothing is known about either engine. An older
+	// Agent leaves it false and the refusal stays a general one.
+	TimedOut bool `json:"timed_out,omitempty"`
 }
 
 type DNSSECRequest struct {

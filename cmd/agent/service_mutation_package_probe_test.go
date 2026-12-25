@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 	nativeV3 := runtime.GOOS == "linux" && os.Getenv("CELIKPANEL_V3_NATIVE_TRIAL") == "pdns-switch__intent__after-write__paired-primary__peer-reachable"
 	if !nativeV3 && os.Getenv("CELIKPANEL_DISPOSABLE_MAIL_VM") != "debian13-20260911" {
 		packageManagerMutationBusyProbe = func() (bool, error) { return false, nil }
+		packageManagerAdmissionBusyProbe = packageManagerMutationBusyProbe
 	}
 	// The same isolation, for the other thing these tests read off the machine:
 	// whether the host has finished starting. Startup recovery asks, and when

@@ -318,8 +318,8 @@ func readDNSEngineDBState(ctx context.Context, query dnsZoneStateQuery) (dnsEngi
 func validateDNSBackendReadiness(
 	response transport.DNSBackendReadinessResponse,
 ) (map[transport.DNSEngine]transport.DNSBackendRuntimeState, bool, string, error) {
-	if response.Error != "" || len(response.Engines) != 2 {
-		return nil, false, "", errors.New("DNS backend readiness is unavailable")
+	if err := dnsReadinessAnswerError(response); err != nil {
+		return nil, false, "", err
 	}
 	result := make(map[transport.DNSEngine]transport.DNSBackendRuntimeState, 2)
 	for _, runtime := range response.Engines {
@@ -367,7 +367,7 @@ func (p *Panel) readDNSBackendReadinessResponse(
 	if err := p.callAgentContext(
 		ctx, "Agent.DNSBackendReadiness", &transport.Empty{}, &response,
 	); err != nil {
-		return transport.DNSBackendReadinessResponse{}, fmt.Errorf("read DNS backend readiness: %w", err)
+		return transport.DNSBackendReadinessResponse{}, dnsReadinessReadError(err)
 	}
 	return response, nil
 }
@@ -2024,6 +2024,11 @@ func (p *Panel) makeDNSEnginePreview(
 	snapshot, err := p.dnsEngineSnapshot(ctx)
 	if err != nil {
 		return dnsEngineSwitchPreview{}, err
+	}
+	// A check that ran out of time says nothing about the chosen program, so
+	// it is not listed as "unavailable" among the reasons against it.
+	if errors.Is(snapshot.runtimeErr, errDNSReadinessTimedOut) {
+		return dnsEngineSwitchPreview{}, snapshot.runtimeErr
 	}
 	source := request.ExpectedSource.engine()
 	action := dnsEngineAction(snapshot, request.TargetEngine)
@@ -4293,6 +4298,9 @@ func (p *Panel) handleDNSEngineSwitch(
 		return
 	}
 	snapshot, err := p.dnsEngineSnapshot(r.Context())
+	if err == nil && errors.Is(snapshot.runtimeErr, errDNSReadinessTimedOut) {
+		err = snapshot.runtimeErr
+	}
 	if err != nil {
 		writeServerError(w, err)
 		return

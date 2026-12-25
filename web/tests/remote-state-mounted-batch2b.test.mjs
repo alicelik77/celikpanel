@@ -83,7 +83,7 @@ const stub = dataModule(`
   export const scanRefusedBySetup = () => false;
   export const useNavigationBlocker = () => {};
 `);
-const apiURL = compileSource('lib/api.ts', () => stub);
+const apiURL = compileSource('lib/api.ts', () => remoteURL);
 const shared = sharedLayer(stub);
 const lib = (path, more = {}) => shared.compile(path, more);
 // A module of src/lib imports its neighbours by their bare name.

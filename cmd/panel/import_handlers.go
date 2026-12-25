@@ -298,6 +298,9 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	// 1. Seçilen abonelik altında domain + site (kota uygulanır).
 	caps, err := p.hostingCaps(ctx)
 	if err != nil {
+		if refusedDNSCheckTimedOut(w, err) {
+			return
+		}
 		writeAgentError(w, err, "hosting capabilities")
 		return
 	}

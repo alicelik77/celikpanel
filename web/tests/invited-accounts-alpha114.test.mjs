@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import ts from 'typescript';
+import { compileSource, remoteURL } from './fixtures/shared-layer.mjs';
 
 // Invited accounts (alpha.114): an invited account that has not chosen its
 // password is never shown as active; its row offers Resend and Cancel; the
@@ -12,10 +12,7 @@ import ts from 'typescript';
 // gönder/iptal vardır; kapalı Kaydet neyin eksik olduğunu söyler.
 
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const moduleURL = (text) => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
-const api = await import(moduleURL(ts.transpileModule(source('../src/lib/api.ts'), {
-  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
-}).outputText));
+const api = await import(compileSource('lib/api.ts', () => remoteURL));
 
 const team = source('../src/components/TeamMembersPage.tsx');
 const users = source('../src/components/UsersPage.tsx');

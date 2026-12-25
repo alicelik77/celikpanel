@@ -326,7 +326,8 @@ export function Layout({ children, currentPage = '', onPageChange, mode = 'panel
                         </div>
                     </header>
 
-                    <main id="celikpanel-main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-auto">{children}</main>
+                    {/* `relative`: a hidden (sr-only) line far down a page scrolls with the page instead of stretching the document behind it (25 December 2026: two scroll bars). */}
+                    <main id="celikpanel-main-content" tabIndex={-1} className="relative min-h-0 flex-1 overflow-auto">{children}</main>
                     {setupMode && <footer data-setup-build className="shrink-0 border-t border-border bg-surface px-4 py-2 text-xs text-fg-muted [overflow-wrap:anywhere] md:hidden">
                         <BuildStamp runtime={panelRuntime} />
                     </footer>}

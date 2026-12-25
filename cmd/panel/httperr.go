@@ -825,6 +825,13 @@ func writeServerErrorAs(w http.ResponseWriter, caller *Caller, err error) {
 		writeHostStarting(w, err)
 		return
 	}
+	// 25 December 2026: the check of the DNS program ran out of time. What
+	// the request did before it is not known here; refusedDNSCheckTimedOut is
+	// for a request that did nothing.
+	if errors.Is(err, errDNSReadinessTimedOut) {
+		writeDNSCheckTimedOut(w, err, "", dnsCheckTimedOutMessage)
+		return
+	}
 	if classification, ok := classifyStableAgentError(err); ok {
 		log.Printf("[%d] %v", classification.Status, err)
 		body := apiErrorBody{

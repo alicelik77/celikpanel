@@ -17,7 +17,9 @@ import (
 )
 
 type domainDeletionRPCAgent struct {
-	mailComesBack []transport.MailBackMailbox
+	// dnsNotAnswered: the check of the DNS program runs out of time.
+	dnsNotAnswered bool
+	mailComesBack  []transport.MailBackMailbox
 	durableMutationRPCFixture
 	verifiedAPTAgentRPCFixture
 
@@ -105,6 +107,10 @@ func (a *domainDeletionRPCAgent) DNSBackendReadiness(
 	_ *transport.Empty,
 	resp *transport.DNSBackendReadinessResponse,
 ) error {
+	if a.dnsNotAnswered {
+		dnsReadinessNotAnswered(resp)
+		return nil
+	}
 	resp.Engines = []transport.DNSBackendRuntimeState{
 		{
 			Engine: transport.DNSEnginePowerDNS, Installed: true,

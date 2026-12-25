@@ -63,9 +63,22 @@ func (p *Panel) requireDNSPublisherOrHeldChange(
 	return ok
 }
 
+// requireActiveDNSPublisherForMutation is asked before the caller's own first
+// write: an answer it gives may say that the request changed nothing.
 func (p *Panel) requireActiveDNSPublisherForMutation(
 	w http.ResponseWriter,
 	ctx context.Context,
+) (dnsPublisherIdentity, bool) {
+	return p.requireActiveDNSPublisher(w, ctx, true)
+}
+
+// requireActiveDNSPublisher is that gate. A caller that wrote something
+// before it passes nothingWritten false: a check that ran out of time then
+// says only that the state is not known.
+func (p *Panel) requireActiveDNSPublisher(
+	w http.ResponseWriter,
+	ctx context.Context,
+	nothingWritten bool,
 ) (dnsPublisherIdentity, bool) {
 	identity, ready, err := p.activeDNSPublisher(ctx)
 	// A paired primary whose backup has not yet confirmed the current
@@ -86,7 +99,9 @@ func (p *Panel) requireActiveDNSPublisherForMutation(
 		}
 	}
 	if err != nil {
-		writeServerError(w, err)
+		if !nothingWritten || !refusedDNSCheckTimedOut(w, err) {
+			writeServerError(w, err)
+		}
 		return dnsPublisherIdentity{}, false
 	}
 	if !ready && identity.PairRole == transport.DNSPairRolePrimary {

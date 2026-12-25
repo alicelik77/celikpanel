@@ -1372,6 +1372,17 @@ func (p *Panel) updateServiceOperationPhase(ctx context.Context, id, phase strin
 	return nil
 }
 
+// noteWaitingServiceOperationPhase names what an operation that has not started
+// yet waits for; its status stays as it is.
+func (p *Panel) noteWaitingServiceOperationPhase(ctx context.Context, id, phase string) error {
+	_, err := p.execServiceOperationState(ctx, id, `
+		UPDATE service_operations SET phase=?, updated_at=?
+		WHERE id=? AND status IN (?, ?)`,
+		phase, time.Now().UTC().Format(time.RFC3339Nano), id, serviceOperationQueued, serviceOperationRunning,
+	)
+	return err
+}
+
 func marshalServiceOperationResult(result serviceOperationResult) (string, error) {
 	if result == nil {
 		result = serviceOperationResult{"success": false}

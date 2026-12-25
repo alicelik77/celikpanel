@@ -14,7 +14,7 @@ import { useI18n } from '../i18n';
 import { apiErrorText } from '../lib/apiError';
 import { componentName } from '../lib/componentName';
 import { decodeListIn, lastKnown, mapRemote, useRemote } from '../lib/remote';
-import { useManagedServices, useStoredRecordCheck, type ManagedServicesSnapshot } from '../lib/managedServices';
+import { useManagedServices, useStoredRecordCheck, type ComponentRecords } from '../lib/managedServices';
 
 // Webmail's address card is loaded only on Roundcube's page (alpha.139): the
 // other component pages do not carry it and its record flows.
@@ -51,7 +51,7 @@ interface Component {
 // One component's record in the stored scan, or null when the scan has no
 // such component.
 // Kayıtlı taramada bir bileşenin kaydı; taramada öyle bir bileşen yoksa null.
-function componentIn(snapshot: ManagedServicesSnapshot, serviceId: string): Component | null {
+function componentIn(snapshot: ComponentRecords, serviceId: string): Component | null {
     return (snapshot.services.find((service) => service.id === serviceId) as Component | undefined) ?? null;
 }
 

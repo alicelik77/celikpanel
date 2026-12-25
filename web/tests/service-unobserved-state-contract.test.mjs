@@ -293,6 +293,7 @@ test('the dashboard unchecked copy exists in both locales, in the components scr
 const serviceShell = readFileSync(new URL('../src/components/ServiceShell.tsx', import.meta.url), 'utf8');
 const componentDetail = readFileSync(new URL('../src/components/ComponentDetail.tsx', import.meta.url), 'utf8');
 const componentOperation = readFileSync(new URL('../src/components/ComponentOperation.tsx', import.meta.url), 'utf8');
+const managedServices = readFileSync(new URL('../src/lib/managedServices.ts', import.meta.url), 'utf8');
 
 test('a component page has three answers about its component, never two', () => {
   assert.match(serviceShell, /type ObservedState = 'unknown' \| 'absent' \| 'present';/);
@@ -313,23 +314,26 @@ test('a component page has three answers about its component, never two', () => 
 
 test('the component page reuses the shared fail-closed decoder and never invents an absence', () => {
   assert.match(componentOperation, /export function decodeManagedServicesSnapshot\(/);
-  assert.match(
-    serviceShell,
-    /import \{ decodeManagedServicesSnapshot, useComponentOperation \} from '\.\/ComponentOperation';/,
-  );
+  // The page takes the one shared read of the stored records (25 December
+  // 2026), and that read's decoder is the fail-closed one.
+  assert.match(serviceShell, /const records = useManagedServices\(\);/);
+  assert.match(managedServices, /const records = decodeComponentRecords\(raw\);[\s\S]{0,120}if \(!records \|\| [\s\S]{0,120}\) throw new Error\('shape'\);/);
+  assert.match(managedServices, /useRemote\(COMPONENT_RECORDS_URL, decodeRecords,/);
 
   const load = serviceShell.slice(
     serviceShell.indexOf('const load = async () => {'),
-    serviceShell.indexOf('        void load();'),
+    serviceShell.indexOf('const announceComponentsChanged'),
   );
-  assert.ok(load.length > 0, 'the page needs the cached-observation load it opens with');
-  // Opening a page must not probe the host: the load reads the cache only.
+  assert.ok(load.length > 0, 'the page needs the cached-observation read it opens with');
+  // Opening a page must not probe the host: it reads the stored records only.
   assert.doesNotMatch(load, /managed-services\/scan/);
-  const decode = load.indexOf('decodeManagedServicesSnapshot(await response.json())');
-  const refuse = load.indexOf('if (!snapshot) return;');
-  const apply = load.indexOf('setSvc(');
+  // Only an answer that was read reaches the record on screen; one that could
+  // not be read says so and leaves the record as it is.
+  const known = load.indexOf("records.remote.state === 'known'");
+  const apply = load.indexOf('setSvc(findService(records.remote.value.services, serviceId))');
+  const unknown = load.indexOf("records.remote.state === 'unknown'");
   assert.ok(
-    decode >= 0 && refuse > decode && apply > refuse,
+    known >= 0 && apply > known && unknown > apply && !load.slice(unknown).includes('setSvc('),
     'a payload this page cannot read must never reach state',
   );
 });

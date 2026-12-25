@@ -35,7 +35,7 @@ const own = { '/lib/suspension': suspensionURL };
 const { SuspensionDialog } = await import(shared.compile('components/SuspensionDialog.tsx', own));
 const { SuspendedScreen } = await import(shared.compile('components/SuspendedScreen.tsx', own));
 const { decodeAccountSuspension, decodeDeletable } = await import(suspensionURL);
-const apiURL = compileSource('lib/api.ts', () => stub);
+const apiURL = compileSource('lib/api.ts', () => remoteURL);
 const { parseCurrentUser, parseSuspended } = await import(apiURL);
 
 const preview = (action, extra = {}) => ({

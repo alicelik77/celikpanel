@@ -87,9 +87,9 @@
       "unprovenEmptyState": 1
     },
     "src/components/ServiceShell.tsx": {
-      "swallowedFailure": 2,
+      "swallowedFailure": 1,
       "ignoredFailure": 1,
-      "rawRead": 2,
+      "rawRead": 1,
       "unprovenEmptyState": 2
     },
     "src/components/StoreCatalogAdmin.tsx": {

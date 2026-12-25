@@ -8,7 +8,8 @@ import Renderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
 import { en } from '../src/i18n/en.ts';
 import { tr } from '../src/i18n/tr.ts';
-import { componentOperationGuidance, componentOperationPhaseKey } from '../src/lib/componentOperationGuidance.ts';
+import { componentOperationGuidance, componentOperationPhaseKey, removalOperationPhase, settlePhaseKey } from '../src/lib/componentOperationGuidance.ts';
+import { removalPhaseText } from '../src/lib/removalOperation.ts';
 
 const require = createRequire(import.meta.url);
 const reactURL = pathToFileURL(require.resolve('react')).href;
@@ -144,6 +145,12 @@ test('real mail profile and service scan stages are readable, unknown phases nev
     // A busy host makes the firewall update wait, never fail (lab run 4, I1).
     assert.equal(componentOperationPhaseKey('firewall_waiting'),'services.operation.phase.firewall_waiting');
     assert.equal(componentOperationPhaseKey('profile/webmail/firewall_waiting'),'services.operation.phase.firewall_waiting');
+    // An operation refused for a short package task waits for it and says so (25 December 2026).
+    assert.equal(componentOperationPhaseKey('package_manager_waiting'),'services.operation.phase.package_manager_waiting');
+    assert.equal(componentOperationPhaseKey('profile/webmail/package_manager_waiting'),'services.operation.phase.package_manager_waiting');
+    assert.equal(settlePhaseKey('package_manager_waiting'),'services.operation.phase.package_manager_waiting');
+    assert.equal(removalOperationPhase('package_manager_waiting').key,'services.operation.phase.package_manager_waiting');
+    assert.equal(removalPhaseText((key)=>key,'package_manager_waiting',(id)=>id),'services.operation.phase.package_manager_waiting');
     assert.equal(componentOperationPhaseKey('constructor'),'services.operation.running');
     assert.equal(componentOperationPhaseKey('profile/untrusted/service/installing'),'services.operation.running');
 });

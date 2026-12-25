@@ -20,6 +20,8 @@ type hostingCapabilitiesTestAgent struct {
 	installedErr error
 	instances    []core.ServiceInstance
 	instancesErr error
+	// readiness, when set, answers the DNS check instead of the installed list.
+	readiness func(*transport.DNSBackendReadinessResponse)
 }
 
 func (a *hostingCapabilitiesTestAgent) InstalledServiceIDsStrict(
@@ -48,6 +50,10 @@ func (a *hostingCapabilitiesTestAgent) DNSBackendReadiness(
 	_ *transport.Empty,
 	reply *transport.DNSBackendReadinessResponse,
 ) error {
+	if a.readiness != nil {
+		a.readiness(reply)
+		return nil
+	}
 	installed := make(map[string]bool, len(a.installed))
 	for _, id := range a.installed {
 		installed[id] = true

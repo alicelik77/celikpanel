@@ -71,6 +71,7 @@ const markerKey = setupStartMarkerKey;
 const mailServiceUnsupported = (code: string) => /^server_setup_service_unsupported:(postfix|dovecot|rspamd|roundcube)$/.test(code);
 const codeKey: Record<string, TranslationKey> = {
     license_required: 'license.restricted',
+    DNS_CHECK_TIMED_OUT: 'err.DNS_CHECK_TIMED_OUT',
     service_install_failed: 'setup.failure.install',
     mail_profile_install_failed: 'setup.failure.install',
     node_runtime_install_failed: 'setup.failure.install',

@@ -269,6 +269,7 @@ export const tr: Record<ShellKey, string> = {
     'services.operation.phase.syncing': "İlgili servis yapılandırması uygulanıyor…",
     'services.operation.phase.syncing_dns': "Gerekli DNS yapılandırması yayımlanıyor…",
     'services.operation.phase.firewall_waiting': "Bekleniyor: sunucuda başka bir değişiklik ya da paket yöneticisi sürüyor; güvenlik duvarı güncellemesi bekliyor ve hiçbir şey başlatmadı. Kimsenin bir şey yapması gerekmiyor: sunucu boşalınca kendiliğinden devam eder.",
+    'services.operation.phase.package_manager_waiting': "Bekleniyor: bu sunucuda bir paket işi sürüyor, örneğin sistemin kendi güncelleme denetimi. Bu işlem henüz başlamadı ve hiçbir şeyi değiştirmedi. Kimsenin bir şey yapması gerekmiyor: iş bitince kendiliğinden başlar. Yarım dakikadan uzun sürerse durur ve bunu söyler.",
     'services.operation.failed': 'Kurulum sunucuda başarısız oldu.',
     'services.operation.resultUnknown': "CelikPanel bu kurulumun bir adımının sonucunu doğrulayamadı; tahminde bulunmak yerine işlemi durdurdu. Bunun için sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor. Yapmanız gereken: aynı kurulumu yeniden başlatın; tamamlanan işler korunur ve bu adım bir kez daha uygulanır. Aynı adımda ikinci kez durursa Ayrıntı altındaki satırı sunucu yöneticisine ya da desteğe iletin.",
     'services.operation.phase.queued': 'Sunucuda sıraya alındı…',
