@@ -166,6 +166,7 @@ const shellErrorCodes = [
   'REQUEST_COMPLETED_RESULT_NOT_RETAINED', 'REQUEST_ID_REQUIRED', 'REQUEST_ID_REUSED', 'REQUEST_IN_PROGRESS', 'REQUEST_OUTCOME_UNKNOWN',
   'license_required', 'operation_start_failed', 'operation_state_persist_failed',
   'service_install_failed', 'node_runtime_install_failed', 'mail_profile_install_failed',
+  'vpn_users_held', 'vpn_users_not_applied',
   'service_operation_busy', 'service_operation_request_conflict', 'service_operation_runner_panicked',
   'SERVICE_STATE_UNVERIFIED',
 ];

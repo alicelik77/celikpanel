@@ -11,9 +11,18 @@ export function operationFailureSentence(failure: ApiError): TranslationKey | un
     return !failure.code && failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
 }
 
+// WireGuard itself is installed; what is left is its user list (cmd/panel
+// vpnUsersAfterInstallFailure). The window must not say "installation failed".
+// WireGuard kuruldu; kalan, kullanıcı listesidir.
+const INSTALLED_STEP_LEFT = new Set(['vpn_users_not_applied', 'vpn_users_held']);
+export function installedStepLeft(code: string | undefined): boolean {
+    return code !== undefined && INSTALLED_STEP_LEFT.has(code);
+}
+
 interface OperationObservation {
     status: string;
     phase: string;
+    error?: unknown;
 }
 
 export interface ComponentOperationGuidance {
@@ -31,12 +40,17 @@ export function componentOperationGuidance(
     interrupted: boolean,
     recovering: boolean,
     refreshing: boolean,
+    /** The state check is refused because the server agent holds every change (reason agent_held). */
+    agentHeld = false,
 ): ComponentOperationGuidance {
     if (operation?.status === 'failed') {
+        if (agentHeld) return { statusKey: 'services.operation.held', hintKey: 'services.operation.heldHint', failed: true };
+        const code = (operation.error as { code?: unknown } | null | undefined)?.code;
+        const stepLeft = installedStepLeft(typeof code === 'string' ? code : undefined);
         return {
-            statusKey: 'services.operation.failedChecking',
+            statusKey: stepLeft ? 'services.operation.stepLeftChecking' : 'services.operation.failedChecking',
             hintKey: interrupted
-                ? 'services.operation.failedConnectionHint'
+                ? stepLeft ? 'services.operation.uncertainHint' : 'services.operation.failedConnectionHint'
                 : 'services.operation.failedCheckingHint',
             failed: true,
         };

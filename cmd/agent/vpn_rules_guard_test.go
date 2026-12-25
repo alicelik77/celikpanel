@@ -601,7 +601,7 @@ func TestVPNRemovalTakesTheGuardAlong(t *testing.T) {
 		for _, file := range removalCleanupFor("wireguard", family).files {
 			paths = append(paths, file.path)
 		}
-		if !reflect.DeepEqual(paths, []string{vpnGuardTimerPath, vpnGuardServicePath, vpnGuardScriptPath, vpnGuardStatePath, vpnGuardRecordPath}) {
+		if !reflect.DeepEqual(paths, []string{vpnGuardTimerPath, vpnGuardServicePath, vpnGuardScriptPath, vpnGuardStatePath, vpnGuardRecordPath, wgApplySourcePath(), wgApplyStrippedPath()}) {
 			t.Fatalf("%s: cleanup %v", family, paths)
 		}
 	}

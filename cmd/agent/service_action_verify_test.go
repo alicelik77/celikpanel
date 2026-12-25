@@ -654,6 +654,48 @@ func TestServicesPageActionOnAWrapperUnitIsUnknownWithoutEvidence(t *testing.T) 
 	wantServiceAction(t, got, transport.ServiceActionUnknown, mailServiceStageVerify)
 }
 
+// Start of the VPN brings it back at the next boot too: the way out of a held
+// server was to stop it and to turn its unit off (25 December 2026).
+func TestServicesPageStartOfTheVPNEnablesItAgain(t *testing.T) {
+	installFakeMailHost(t)
+	const unit = "wg-quick@wg0"
+	for name, test := range map[string]struct {
+		action  string
+		act     func(*fakeSystemd, string, string) ([]byte, error)
+		outcome string
+		enabled bool
+	}{
+		"start":   {action: "start", enabled: true},
+		"restart": {action: "restart"},
+		"stop":    {action: "stop"},
+		"it does not start": {action: "start", outcome: transport.ServiceActionFailed,
+			act: func(_ *fakeSystemd, action, _ string) ([]byte, error) {
+				return []byte("Job for wg-quick@wg0.service failed."), fakeExit{"exit status 1"}
+			}},
+		"it starts and cannot be enabled": {action: "start", outcome: transport.ServiceActionFailed, enabled: true,
+			act: func(_ *fakeSystemd, action, _ string) ([]byte, error) {
+				if action == "enable" {
+					return []byte("Failed to enable unit: Unit file is masked."), fakeExit{"exit status 1"}
+				}
+				return nil, nil
+			}},
+	} {
+		s := &fakeSystemd{units: map[string]map[string][]string{}, showFails: map[string]bool{}, act: test.act}
+		s.set(unit+".service", "Type", "oneshot")
+		got := verifiedServiceAction(s.run, "wireguard", unit, test.action)
+		if got.Success != (test.outcome == "") || got.Outcome != test.outcome {
+			t.Fatalf("%s: answer = %+v", name, got)
+		}
+		if calledWith(s.calls, "systemctl enable "+unit) != test.enabled {
+			t.Fatalf("%s: calls = %v", name, s.calls)
+		}
+		if test.outcome != "" && test.enabled &&
+			(!strings.Contains(got.Detail, "the VPN is running now") || !strings.Contains(got.Detail, "Unit file is masked")) {
+			t.Fatalf("%s: the answer does not say what is and what is not done: %+v", name, got)
+		}
+	}
+}
+
 // A unit that runs its own daemon keeps its job result, in the words it always
 // had: Arch's `postgresql.service`, nginx, and an instance unit named directly
 // (which is not even asked what it is).

@@ -7,6 +7,33 @@ The administrator sets the VPN up on the server (UDP 51820, interface `wg0`, tun
 devices. Every device configuration is a full tunnel (`AllowedIPs = 0.0.0.0/0`, DNS
 `1.1.1.1`). How to use it: the user guide's VPN chapter (`docs/guide/en/30-vpn.md`).
 
+## How a change of the VPN's users is applied (25 December 2026) {#apply}
+
+A change writes the new configuration beside `wg0.conf`, brings the running interface to it
+with `wg-quick strip` and `wg syncconf wg0`, and then puts it in place as `wg0.conf`. The two
+tools read their input from one folder of CelikPanel's own, `/etc/wireguard/.celikpanel-wg-apply`
+(mode 0700, files 0600), because AppArmor on Ubuntu 26.04 lets them read a configuration only
+below `/etc/wireguard`; CelikPanel does not change the system's AppArmor files. The folder
+exists only while a change is applied. What a crash left is removed by the next change, by the
+Agent's start or by removing WireGuard; a file somebody else put into it is kept.
+
+**When it fails.** `wg syncconf` is the first call that can change the running interface. A
+failure before it ends cleanly with its reason and the server stays free. Once it began, a
+failure that cannot be put back makes the Agent hold every change to the server until its next
+start, because it cannot prove what the interface has.
+
+**A held server.** The server's owner runs `sudo systemctl restart celikpanel-agent`: only the
+Agent restarts, finishes the check at its start and accepts changes again. If it is held again,
+the VPN is turned off first, then the Agent restarted:
+
+```
+sudo systemctl disable --now wg-quick@wg0
+sudo systemctl restart celikpanel-agent
+```
+
+**Start** on the WireGuard component starts the VPN and also sets it to start with the server
+again.
+
 ## What a VPN client reaches (the VPN's filter, 8 December 2026; fix rounds 10 December 2026) {#forward-filter}
 
 **What was wrong.** Since the VPN's first release (v0.1.0-alpha.1) the VPN's nftables table

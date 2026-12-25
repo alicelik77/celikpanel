@@ -47,9 +47,12 @@ func TestApplyWireGuardConfigStripsCanonicalInterfaceBasename(t *testing.T) {
 	}
 	t.Cleanup(func() { runWireGuardStrip = previousStrip })
 
-	if err := applyWireGuardConfig(context.Background(), staged); err == nil ||
-		!strings.Contains(err.Error(), "wg-quick strip failed") {
+	syncStarted, err := applyWireGuardConfig(context.Background(), staged)
+	if err == nil || !strings.Contains(err.Error(), "wg-quick strip failed") {
 		t.Fatalf("applyWireGuardConfig error=%v, want the strip failure", err)
+	}
+	if syncStarted {
+		t.Fatal("a failure of wg-quick strip was reported as a touched interface")
 	}
 	if capturedPath == "" {
 		t.Fatal("wg-quick strip was never invoked")
@@ -62,8 +65,8 @@ func TestApplyWireGuardConfigStripsCanonicalInterfaceBasename(t *testing.T) {
 		t.Fatalf("wg-quick strip read %q, want the staged bytes %q", capturedContent, content)
 	}
 	stripDirectory := filepath.Dir(capturedPath)
-	if stripDirectory == configDirectory {
-		t.Fatalf("strip source %q sits in the config directory; the stage scanner would see it", capturedPath)
+	if filepath.Dir(stripDirectory) != configDirectory {
+		t.Fatalf("strip source %q is not in a folder below %q, where the tools may read it", capturedPath, configDirectory)
 	}
 	if _, err := os.Stat(stripDirectory); !os.IsNotExist(err) {
 		t.Fatalf("private strip directory %q survived the apply: %v", stripDirectory, err)
@@ -73,49 +76,93 @@ func TestApplyWireGuardConfigStripsCanonicalInterfaceBasename(t *testing.T) {
 	}
 }
 
-func TestStageWireGuardStripSourceUsesPrivateCanonicalCopy(t *testing.T) {
+// The private key is in both files while wg-quick and wg read them: the folder
+// is 0700 and the files are 0600, whatever a crash or somebody else left there.
+func TestWireGuardApplyDirectoryIsPrivateAndTakesLeftoversAway(t *testing.T) {
 	newVPNStripSourceTestConfigDir(t)
-	content := []byte("[Interface]\nPrivateKey = AAAA\n")
-	staged, err := stageAtomicFile(wgConfPath(), content, 0o600)
-	if err != nil {
+	if runtime.GOOS != "windows" {
+		previousOwner := repoFileOwnerUID
+		repoFileOwnerUID = func(os.FileInfo) (uint32, bool) { return 0, true }
+		t.Cleanup(func() { repoFileOwnerUID = previousOwner })
+	}
+	// What a crash leaves: the folder with both files.
+	if err := os.Mkdir(wgApplyDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Remove(staged)
+	for _, path := range []string{wgApplySourcePath(), wgApplyStrippedPath()} {
+		if err := os.WriteFile(path, []byte("left by a crash"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := makeWireGuardApplyDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(wgApplyDir())
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("a new run began with %v (%v)", entries, err)
+	}
+	if err := writeWireGuardApplyFile(wgApplySourcePath(), []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeWireGuardApplyFile(wgApplySourcePath(), []byte("two")); err == nil {
+		t.Fatal("a file that is already there was opened again")
+	}
+	if runtime.GOOS != "windows" {
+		for path, want := range map[string]os.FileMode{wgApplyDir(): 0o700, wgApplySourcePath(): 0o600} {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != want {
+				t.Fatalf("%s mode=%o, want %o", path, info.Mode().Perm(), want)
+			}
+		}
+	}
 
-	directory, source, err := stageWireGuardStripSource(staged)
-	if err != nil {
+	// Somebody else's file is kept, and the folder with it; ours goes.
+	foreign := filepath.Join(wgApplyDir(), "mine.txt")
+	if err := os.WriteFile(foreign, []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(directory)
-	if filepath.Dir(source) != directory {
-		t.Fatalf("strip source %q is not inside the private directory %q", source, directory)
-	}
-	if got := filepath.Base(source); got != wgIface+".conf" {
-		t.Fatalf("strip source basename=%q, want %q", got, wgIface+".conf")
-	}
-	copied, err := os.ReadFile(source)
-	if err != nil {
+	if err := removeWireGuardApplyDirectory(); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(copied, content) {
-		t.Fatalf("strip source content=%q, want %q", copied, content)
+	if _, err := os.Stat(foreign); err != nil {
+		t.Fatalf("a file CelikPanel did not write was removed: %v", err)
 	}
-	if runtime.GOOS == "windows" {
+	if _, err := os.Stat(wgApplySourcePath()); !os.IsNotExist(err) {
+		t.Fatalf("CelikPanel's own file stayed: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := makeWireGuardApplyDirectory(); err != nil {
+			t.Fatalf("a folder with somebody else's file stopped the VPN: %v", err)
+		}
+	}
+	if err := os.Remove(foreign); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeWireGuardApplyDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(wgApplyDir()); !os.IsNotExist(err) {
+		t.Fatalf("the folder stayed: %v", err)
+	}
+
+	// A link in the folder's place is never followed.
+	elsewhere := t.TempDir()
+	kept := filepath.Join(elsewhere, wgIface+".conf")
+	if err := os.WriteFile(kept, []byte("elsewhere"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, wgApplyDir()); err != nil {
+		t.Logf("no symbolic links here: %v", err)
 		return
 	}
-	directoryInfo, err := os.Stat(directory)
-	if err != nil {
-		t.Fatal(err)
+	if err := makeWireGuardApplyDirectory(); err == nil {
+		t.Fatal("a symbolic link was used as the private folder")
 	}
-	if directoryInfo.Mode().Perm() != 0o700 {
-		t.Fatalf("private strip directory mode=%o, want 700", directoryInfo.Mode().Perm())
-	}
-	sourceInfo, err := os.Stat(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sourceInfo.Mode().Perm() != 0o600 {
-		t.Fatalf("strip source mode=%o, want 600", sourceInfo.Mode().Perm())
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("a file behind the link was removed: %v", err)
 	}
 }
 

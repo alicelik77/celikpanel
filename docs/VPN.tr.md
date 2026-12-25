@@ -7,6 +7,34 @@ Yönetici VPN'i sunucuda kurar (UDP 51820, arayüz `wg0`, tünel `10.8.0.0/24`, 
 tüneldir (`AllowedIPs = 0.0.0.0/0`, DNS `1.1.1.1`). Kullanımı: kullanıcı kılavuzunun VPN
 bölümü (`docs/guide/tr/30-vpn.md`).
 
+## VPN kullanıcılarındaki bir değişiklik nasıl uygulanır (25 Aralık 2026) {#apply}
+
+Bir değişiklik yeni yapılandırmayı `wg0.conf`'un yanına yazar, çalışan arayüzü `wg-quick strip`
+ve `wg syncconf wg0` ile ona getirir, sonra onu `wg0.conf` olarak yerine koyar. İki araç
+girdisini CelikPanel'in kendi klasöründen, `/etc/wireguard/.celikpanel-wg-apply`'dan okur
+(izin 0700, dosyalar 0600); çünkü Ubuntu 26.04'teki AppArmor bir yapılandırmayı yalnız
+`/etc/wireguard` altından okumalarına izin verir. CelikPanel sistemin AppArmor dosyalarını
+değiştirmez. Klasör yalnız bir değişiklik uygulanırken vardır. Çökmenin bıraktığını bir sonraki
+değişiklik, ajanın açılışı ya da WireGuard'ın kaldırılması siler; başkasının içine koyduğu
+dosya kalır.
+
+**Başarısız olursa.** Çalışan arayüzü değiştirebilen ilk çağrı `wg syncconf`'tur. Ondan önceki
+bir hata nedeniyle birlikte temiz biter ve sunucu serbest kalır. O başladıktan sonra geri
+alınamayan bir hatada ajan, arayüzde ne olduğunu kanıtlayamadığı için bir sonraki açılışına
+kadar sunucudaki her değişikliği tutar.
+
+**Tutulan sunucu.** Sunucunun sahibi `sudo systemctl restart celikpanel-agent` çalıştırır:
+yalnız ajan yeniden başlar, denetimini açılışta bitirir ve değişiklikleri yeniden kabul eder.
+Yine tutuluyorsa önce VPN kapatılır, sonra ajan yeniden başlatılır:
+
+```
+sudo systemctl disable --now wg-quick@wg0
+sudo systemctl restart celikpanel-agent
+```
+
+WireGuard bileşenindeki **Başlat**, VPN'i başlatır ve sunucuyla birlikte açılmasını da yeniden
+sağlar.
+
 ## VPN istemcisi neye ulaşır (VPN'in süzgeci, 8 Aralık 2026; düzeltme turları 10 Aralık 2026) {#forward-filter}
 
 **Yanlış olan.** VPN'in ilk sürümünden (v0.1.0-alpha.1) beri VPN'in nftables tablosu
