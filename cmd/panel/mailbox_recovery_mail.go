@@ -48,5 +48,6 @@ func mailboxRecoveryMailText(m mailboxRecoveryMail) (string, string) {
 		key += "wasReset"
 	}
 	values := []string{"host", m.host, "mailbox", m.mailbox, "address", m.masked, "link", m.link, "page", m.requestPage}
-	return languages.Text(m.lang, key+".subject", values...), languages.Text(m.lang, key+".body", values...)
+	lang := accountMailLang(m.lang) // the kept one may not be offered now
+	return languages.Text(lang, key+".subject", values...), languages.Text(lang, key+".body", values...)
 }

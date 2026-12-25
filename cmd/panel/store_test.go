@@ -108,6 +108,7 @@ func TestStoreMethodPathLocaleAndOwnershipAreStrict(t *testing.T) {
 		{name: "trailing slash", method: http.MethodGet, path: "/api/v1/store/", id: storeAdminID, role: roleAdmin, want: http.StatusNotFound},
 		{name: "extra segment", method: http.MethodGet, path: "/api/v1/store/app_installer/extra", id: storeAdminID, role: roleAdmin, want: http.StatusNotFound},
 		{name: "locale", method: http.MethodGet, path: "/api/v1/store?locale=xx", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
+		{name: "locale not offered now", method: http.MethodGet, path: "/api/v1/store?locale=es", id: storeAdminID, role: roleAdmin, want: http.StatusOK},
 		{name: "unknown query", method: http.MethodGet, path: "/api/v1/store?debug=1", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
 		{name: "duplicate locale", method: http.MethodGet, path: "/api/v1/store?locale=en&locale=tr", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
 		{name: "duplicate subscription", method: http.MethodGet, path: "/api/v1/store?subscription_id=201&subscription_id=202", id: storeAdminID, role: roleAdmin, want: http.StatusBadRequest},
@@ -136,6 +137,14 @@ func TestStoreUsesLocalizedDatabaseOfferingAndComingSoonState(t *testing.T) {
 	item := decodeStoreItem(t, recorder)
 	if item.Name != "Yönetilen site güvenlik duvarı" {
 		t.Fatalf("localized name = %q", item.Name)
+	}
+	english := httptest.NewRecorder()
+	panel.handleStore(english, storeRequest(http.MethodGet, "/api/v1/store/firewall?locale=en", "", storeAdminID, roleAdmin))
+	// A page opened before Spanish was withdrawn still asks for it.
+	spanish := httptest.NewRecorder()
+	panel.handleStore(spanish, storeRequest(http.MethodGet, "/api/v1/store/firewall?locale=es", "", storeAdminID, roleAdmin))
+	if name := decodeStoreItem(t, spanish).Name; name == "" || name == item.Name || name != decodeStoreItem(t, english).Name {
+		t.Fatalf("the name for a language not offered now = %q", name)
 	}
 	if item.ReleaseState != "coming_soon" || item.State != "coming_soon" ||
 		item.PrimaryAction.Enabled || item.PrimaryAction.Type != "none" {

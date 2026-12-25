@@ -9,15 +9,17 @@
 // right wherever a screen writes it. `ready` offers the language: a language is
 // marked ready when every one of its strings is translated, and the same test
 // refuses a ready language that is not complete. English and Turkish are
-// written by hand; the others come from scripts/translations.mjs.
+// written by hand; the others come from scripts/translations.mjs. Spanish and
+// German were offered in beta.9 to beta.11 and wait since 25 December 2026; their
+// files stay, so `ready` here and on the server offers them again.
 //
 // Panelin dillerinin tek listesi. Dile bağlı her şey buraya sorar. Hazır
 // olmayan dil sunulmaz; hazır denilen dilin eksiksiz olduğunu test denetler.
 export const languages = [
     { code: 'tr', name: 'Türkçe', tag: 'tr-TR', dir: 'ltr', ready: true, loading: 'Yükleniyor…', reload: 'CelikPanel’i yeniden yükle' },
     { code: 'en', name: 'English', tag: 'en-US', dir: 'ltr', ready: true, loading: 'Loading…', reload: 'Reload CelikPanel' },
-    { code: 'es', name: 'Español', tag: 'es', dir: 'ltr', ready: true, loading: 'Cargando…', reload: 'Volver a cargar CelikPanel' },
-    { code: 'de', name: 'Deutsch', tag: 'de', dir: 'ltr', ready: true, loading: 'Wird geladen…', reload: 'CelikPanel neu laden' },
+    { code: 'es', name: 'Español', tag: 'es', dir: 'ltr', ready: false, loading: 'Cargando…', reload: 'Volver a cargar CelikPanel' },
+    { code: 'de', name: 'Deutsch', tag: 'de', dir: 'ltr', ready: false, loading: 'Wird geladen…', reload: 'CelikPanel neu laden' },
     { code: 'fr', name: 'Français', tag: 'fr', dir: 'ltr', ready: false, loading: 'Chargement…', reload: 'Recharger CelikPanel' },
     { code: 'pt', name: 'Português', tag: 'pt', dir: 'ltr', ready: false, loading: 'Carregando…', reload: 'Recarregar o CelikPanel' },
     { code: 'ru', name: 'Русский', tag: 'ru', dir: 'ltr', ready: false, loading: 'Загрузка…', reload: 'Перезагрузить CelikPanel' },
@@ -48,7 +50,16 @@ export function offeredLocale(tag: string | null | undefined): Locale | null {
     return readyLanguages.find((language) => language.code === code)?.code ?? null;
 }
 
+/**
+ * A stored choice the panel knows and does not offer now. It is read as English
+ * and stays stored as it is, so that it counts again when the language returns.
+ */
+export function waitingChoice(stored: string | null): boolean {
+    return languages.some((language) => language.code === stored && !language.ready);
+}
+
 /** The language of a first page: the stored choice, else the browser's; English when neither is offered. */
 export function firstLocale(stored: string | null, browser: string | undefined): Locale {
+    if (waitingChoice(stored)) return 'en';
     return offeredLocale(stored) ?? offeredLocale(browser) ?? 'en';
 }

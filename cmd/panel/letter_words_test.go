@@ -12,7 +12,7 @@ import (
 // a word (and, for a reader without a language, in the middle of a letter).
 func TestAnAlertsSubjectEndsAfterAWholeWord(t *testing.T) {
 	long := pendingAlertMail{kind: "vpn_forward_owner_changed", subject: "wg0"}
-	for _, language := range []string{"", "en", "tr", "es", "de"} {
+	for _, language := range append([]string{""}, offeredCodes()...) {
 		subject, body := alertMailText(language, []pendingAlertMail{long}, "server1.example.test", "https://server1.example.test:1923")
 		if !utf8.ValidString(subject) || utf8.RuneCountInString(subject) > alertSubjectLetters || strings.ContainsAny(subject, "\r\n") {
 			t.Fatalf("%q: subject %q", language, subject)
@@ -39,6 +39,17 @@ func TestAnAlertsSubjectEndsAfterAWholeWord(t *testing.T) {
 	if got := shortSubject(strings.Repeat("ş", 200)); utf8.RuneCountInString(got) != alertSubjectLetters || !utf8.ValidString(got) {
 		t.Fatalf("one long word: %q", got)
 	}
+}
+
+// offeredCodes are the languages the panel offers now.
+func offeredCodes() []string {
+	var codes []string
+	for _, language := range languages.All {
+		if language.Ready {
+			codes = append(codes, language.Code)
+		}
+	}
+	return codes
 }
 
 func wholeWordIn(text, word string) bool {
@@ -75,7 +86,7 @@ func TestALimitsLetterNamesWhoCanGiveThisReaderMore(t *testing.T) {
 			if kind == noticeDiskSuspended {
 				head = "usage.actSuspended."
 			}
-			for _, language := range []string{"en", "tr", "es", "de"} {
+			for _, language := range offeredCodes() {
 				_, letter := usageNoticeMail(language, kind, c.audience, c.body, "https://server1.example.test:1923")
 				for _, act := range []string{"customer", "reseller", "raise"} {
 					if said := strings.Contains(letter, languages.Text(language, head+act)); said != (act == c.want) {

@@ -237,7 +237,8 @@ func TestPanelWebmailPathOnlyRedirectsToItsOwnAddress(t *testing.T) {
 	// Without an address: a short page under the panel's strict policy,
 	// with no script, saying where the address is set, in the language the
 	// visitor's browser asks for, else in English.
-	for _, want := range [][3]string{{"", "Webmail address", "Web postası adresi"}, {"xx", "Webmail address", "Web postası adresi"}, {"tr-TR,tr;q=0.9,en;q=0.8", "Web postası adresi", "Webmail address"}} {
+	for _, want := range [][3]string{{"", "Webmail address", "Web postası adresi"}, {"xx", "Webmail address", "Web postası adresi"}, {"tr-TR,tr;q=0.9,en;q=0.8", "Web postası adresi", "Webmail address"},
+		{"de-DE,de;q=0.9", "Webmail address", "Web postası adresi"}} {
 		asks = want[0]
 		page := get("/webmail/")
 		csp := page.Result().Header.Get("Content-Security-Policy")

@@ -41,6 +41,7 @@ test('the button says the present language in its own name; the menu lists the o
     assert.equal(opener().props['aria-expanded'], true);
     assert.deepEqual(entries().map((entry) => [entry.props.lang, entry.findByType('span').children[0], entry.props['aria-checked']]),
         languages.filter(({ ready }) => ready).map(({ code, name }) => [code, name, code === 'tr']));
+    assert.deepEqual(entries().map((entry) => entry.props.lang), ['tr', 'en']);
     await act(async () => entries().find((entry) => entry.props.lang === 'en').props.onClick());
     assert.deepEqual(chosen, ['en']);
     assert.equal(list().length, 0);

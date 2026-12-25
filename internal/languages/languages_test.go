@@ -12,7 +12,7 @@ import (
 
 func TestOfferedNamesOnlyReadyLanguages(t *testing.T) {
 	for tag, want := range map[string]string{
-		"tr": "tr", "tr-TR,tr;q=0.9,en;q=0.8": "tr", " EN_us ": "en", "": "", "xx": "", "trx": "",
+		"tr": "tr", "tr-TR,tr;q=0.9,en;q=0.8": "tr", " EN_us ": "en", "": "", "xx": "", "trx": "", "es-MX": "", "de": "",
 	} {
 		if got := Offered(tag); got != want {
 			t.Errorf("Offered(%q) = %q, want %q", tag, got, want)
@@ -25,6 +25,12 @@ func TestOfferedNamesOnlyReadyLanguages(t *testing.T) {
 		if !language.Ready && Of(language.Code) != "en" {
 			t.Errorf("%s is not ready and is not read as English", language.Code)
 		}
+		if !Known(language.Code) {
+			t.Errorf("%s is not known", language.Code)
+		}
+	}
+	if Known("xx") || Known("") {
+		t.Error("a code that is no language is known")
 	}
 }
 
@@ -41,8 +47,9 @@ func TestTextFillsItsPlacesOnceAndFallsBackToEnglish(t *testing.T) {
 	}
 }
 
-// Every language that is ready has every text, and every text of any language
-// has the places of the English one.
+// Every language that is ready has every text, with the places of the English
+// one. A language that waits fails nothing: its texts are caught up before it is
+// offered.
 func TestReadyLanguagesAreComplete(t *testing.T) {
 	places := func(text string) string {
 		found := regexp.MustCompile(`\{\w+\}`).FindAllString(text, -1)
@@ -50,13 +57,14 @@ func TestReadyLanguagesAreComplete(t *testing.T) {
 		return strings.Join(found, " ")
 	}
 	for _, language := range All {
+		if !language.Ready {
+			continue
+		}
 		words := texts()[language.Code]
 		for key, english := range texts()["en"] {
 			text, ok := words[key]
 			if !ok {
-				if language.Ready {
-					t.Errorf("%s has no %s", language.Code, key)
-				}
+				t.Errorf("%s has no %s", language.Code, key)
 				continue
 			}
 			if places(text) != places(english) {
@@ -114,6 +122,8 @@ func TestACountTakesTheFormItsLanguageNeeds(t *testing.T) {
 func TestAcceptedTakesTheFirstOfferedLanguage(t *testing.T) {
 	for header, want := range map[string]string{
 		"": "en", "tr-TR,tr;q=0.9,en;q=0.8": "tr", "xx,tr;q=0.9": "tr", "xx": "en", "en-GB,tr": "en",
+		// Not offered now: English, or the next one the browser asks for.
+		"de-DE,de;q=0.9": "en", "es": "en", "de,tr;q=0.8": "tr",
 	} {
 		if got := Accepted(header); got != want {
 			t.Errorf("Accepted(%q) = %q, want %q", header, got, want)

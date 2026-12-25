@@ -537,9 +537,10 @@ func parseStoreQuery(r *http.Request) (int, string, error) {
 	if locale == "" {
 		locale = "en"
 	}
-	if languages.Offered(locale) != locale {
+	if !languages.Known(locale) {
 		return 0, "", errors.New("locale must be a language the panel offers")
 	}
+	locale = languages.Of(locale) // a page from before the language was withdrawn
 	subscriptionID := 0
 	if raw := r.URL.Query().Get("subscription_id"); raw != "" {
 		value, err := strconv.Atoi(raw)

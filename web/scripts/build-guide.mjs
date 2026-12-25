@@ -30,6 +30,8 @@ export const LOCALES = ['en', 'tr'];
 export function guideLocales(guideDir) {
     return [...LOCALES, ...languages.map(({ code }) => code).filter((code) => !LOCALES.includes(code) && existsSync(join(guideDir, code)) && readdirSync(join(guideDir, code)).some((name) => name.endsWith('.md')))];
 }
+/** The languages whose chapters must be whole: a waiting language's chapters stay as they were and fail nothing. */
+const OFFERED = languages.filter(({ ready }) => ready).map(({ code }) => code);
 const FIELDS = ['id', 'title', 'roles', 'topics', 'keywords'];
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ANCHOR = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -437,7 +439,7 @@ function linkMark(target, label, state, n) {
 // ------------------------------------------------------------- the whole guide
 
 /** Reads and checks every chapter. Returns { locales: {en: [...], tr: [...]}, errors }. */
-export function readGuide(guideDir) {
+export function readGuide(guideDir, offered = OFFERED) {
     const errors = [];
     const locales = {};
     for (const locale of guideLocales(guideDir)) {
@@ -457,14 +459,16 @@ export function readGuide(guideDir) {
                 continue;
             }
             const { chapter, errors: found } = parseChapter(readFileSync(join(dir, name), 'utf8'), file);
-            errors.push(...found);
+            if (offered.includes(locale)) errors.push(...found);
             if (!chapter) continue;
             if (chapter.id !== match[2]) errors.push(`${file}:1: id "${chapter.id}" must equal the file's slug "${match[2]}"`);
             locales[locale].push({ ...chapter, file, order: match[1], name });
         }
     }
-    for (const locale of Object.keys(locales)) checkLocale(locales[locale], errors);
-    for (const locale of Object.keys(locales).slice(1)) checkParity(locales, 'en', locale, errors);
+    for (const locale of Object.keys(locales).filter((code) => offered.includes(code))) {
+        checkLocale(locales[locale], errors);
+        if (locale !== 'en') checkParity(locales, 'en', locale, errors);
+    }
     return { locales, errors };
 }
 
@@ -833,7 +837,7 @@ export function buildGuide({ repoRoot }) {
     const guideDir = join(repoRoot, 'docs', 'guide');
     const { locales, errors } = readGuide(guideDir);
     const notes = [];
-    for (const locale of Object.keys(locales)) {
+    for (const locale of Object.keys(locales).filter((code) => OFFERED.includes(code))) {
         const claimed = new Set(locales[locale].flatMap((chapter) => chapter.topics.map((t) => t.topic)));
         for (const { topic, file } of sourceTopics(join(repoRoot, 'web', 'src'))) {
             if (!claimed.has(topic)) errors.push(`web/src/${file}: topic "${topic}" is claimed by no ${locale} chapter`);

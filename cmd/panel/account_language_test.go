@@ -94,7 +94,7 @@ func TestAccountLanguageRefusesWhatThePanelDoesNotOffer(t *testing.T) {
 	f := newAccountLanguageFixture(t)
 	token := f.tokens[authzMatrixCustomerID]
 	for _, body := range []string{``, `{}`, `{"language":""}`, `{"language":"xx"}`, `{"language":"TR"}`, `{"language":"tr-TR"}`, `{"language":7}`,
-		`{"language":"tr"} {"language":"en"}`, `{"language":"` + strings.Repeat("t", 400) + `"}`} {
+		`{"language":"es"}`, `{"language":"de"}`, `{"language":"tr"} {"language":"en"}`, `{"language":"` + strings.Repeat("t", 400) + `"}`} {
 		if got := f.send(t, token, http.MethodPut, body); got.Code != http.StatusBadRequest {
 			t.Fatalf("%q: status %d, want 400", body, got.Code)
 		}
@@ -107,6 +107,26 @@ func TestAccountLanguageRefusesWhatThePanelDoesNotOffer(t *testing.T) {
 	}
 	if stored := f.stored(t); len(stored) != 0 {
 		t.Fatalf("a refused request saved %v", stored)
+	}
+}
+
+// Spanish and German are not offered since 25 December 2026. Who chose one keeps
+// it stored, so that it counts again when the language returns; only the
+// person's own new choice replaces it.
+func TestAStoredLanguageThatIsNotOfferedNowIsKept(t *testing.T) {
+	f := newAccountLanguageFixture(t)
+	token := f.tokens[authzMatrixCustomerID]
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE users SET language = 'de' WHERE id = ?`, authzMatrixCustomerID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.send(t, token, http.MethodGet, ""); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != `{"language":"de"}` {
+		t.Fatalf("GET: %d %s", got.Code, got.Body.String())
+	}
+	if stored := f.stored(t); stored[authzMatrixCustomerID] != "de" {
+		t.Fatalf("after reading: %v", stored)
+	}
+	if got := f.send(t, token, http.MethodPut, `{"language":"tr"}`); got.Code != http.StatusOK || f.stored(t)[authzMatrixCustomerID] != "tr" {
+		t.Fatalf("a new choice: %d %v", got.Code, f.stored(t))
 	}
 }
 

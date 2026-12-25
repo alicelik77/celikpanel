@@ -124,7 +124,7 @@ test('search folds Turkish letters and matches the start of words', async () => 
     assert.match(page, /t\('guide\.search\.partial'\)/);
 });
 
-test('the shell carries the guide lazily, after the screen copy, with tour anchors', () => {
+test('the shell carries the guide lazily, after the screen copy, with tour anchors', async () => {
     const layout = read('../src/components/Layout.tsx');
     assert.match(layout, /const helpReady = !setupMode && screensReady && !screensFailed;/);
     // A part that cannot be fetched leaves the header without "?", never the shell broken.
@@ -143,6 +143,14 @@ test('the shell carries the guide lazily, after the screen copy, with tour ancho
     const app = read('../src/SignedIn.tsx');
     assert.match(app, /<Route path="\/help" element=\{<PageWithLayout><GuidePage \/><\/PageWithLayout>\} \/>/);
     assert.match(app, /<Route path="\/help\/:chapter" element=\{<PageWithLayout><GuidePage \/><\/PageWithLayout>\} \/>/);
+    // An address that names a language ("/help/de") is no chapter: the guide opens
+    // at its first one, in the language of the screen, and says so.
+    for (const role of ['admin', 'reseller', 'customer']) {
+        assert.ok((await chunk(role, 'en')).chapters.every(({ id }) => !['en', 'tr', 'es', 'de'].includes(id)), role);
+    }
+    const guidePage = read('../src/help/guide/GuidePage.tsx');
+    assert.match(guidePage, /chunk\.chapters\.find\(\(item\) => item\.id === requested\) \?\? chunk\.chapters\[0\]/);
+    assert.match(guidePage, /useGuideIndex\(guideRole, locale\)/);
     // alpha.132: the section (or its part) on screen names the chapter.
     assert.match(read('../src/components/DomainDetail.tsx'), /const topic = current \? guideTopic\(current\.id, shownPart\) : null;\s*useEffect\(\(\) => publishGuideTopic\(topic\), \[topic\]\);/);
     // The service help texts are untouched (their budget is nearly used).

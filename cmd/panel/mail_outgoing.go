@@ -1072,7 +1072,7 @@ func (p *Panel) sendPendingOutgoingNotices(ctx context.Context) error {
 			mark(item.id, "failed", "the notice could not be read")
 			continue
 		}
-		subject, text := outgoingNoticeMail(languages.Offered(item.language), item.kind, body, setup.baseURL)
+		subject, text := outgoingNoticeMail(accountLanguage(item.language), item.kind, body, setup.baseURL)
 		if subject == "" {
 			mark(item.id, "failed", "unknown notice kind")
 			continue

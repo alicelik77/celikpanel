@@ -196,7 +196,7 @@ func (p *Panel) sendPendingSecurityNotices(ctx context.Context) error {
 			mark(item.id, "failed", "the notice could not be read")
 			continue
 		}
-		subject, text := securityNoticeMail(languages.Offered(item.language), item.kind, item.audience, body, setup.baseURL)
+		subject, text := securityNoticeMail(accountLanguage(item.language), item.kind, item.audience, body, setup.baseURL)
 		if err := p.sendAccountMail(ctx, setup, strings.TrimSpace(item.email), accountMailContent{kind: accountMailSecurityNotice, subject: subject, body: text}); err != nil {
 			mark(item.id, "failed", boundedAgentDiagnostic(err.Error()))
 			continue

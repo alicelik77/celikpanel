@@ -70,6 +70,9 @@ authorizes no live configuration or assistant-side update of an installed panel.
 1. The panel itself speaks the nine languages of its website before version 1.0. Turkish and English
    are there; Spanish and German come in beta.9. French, Portuguese, Russian, Chinese and Arabic, which
    is written from right to left, come after beta.10, one at a time.
+   *Changed on 25 December 2026 by the owner:* the panel is offered in English and Turkish for now.
+   Spanish and German leave its language menu, their files stay, and the further languages wait; a
+   kept choice of Spanish or German reads English and counts again when the language returns.
 2. There is one list of languages: `web/src/i18n/languages.ts`, with the same list for the server in
    `internal/languages`; a test holds the two together. Whatever depends on the language asks it. No
    screen, letter or page names languages of its own.

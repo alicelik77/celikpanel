@@ -1,8 +1,8 @@
 import { setDecimalMark } from '../lib/decimal.ts';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TranslationKey } from './en';
 import { fill } from './fill.ts';
-import { firstLocale, languageOf, PICKED_LANGUAGE_KEY, type Locale } from './languages.ts';
+import { firstLocale, languageOf, PICKED_LANGUAGE_KEY, waitingChoice, type Locale } from './languages.ts';
 import { keepRouteWords } from './routeWords.ts';
 
 // A small, dependency-free i18n layer. The languages are listed in
@@ -145,6 +145,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const [loaded, setLoaded] = useState<LoadedCatalog | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [screensFailed, setScreensFailed] = useState(false);
+    const picked = useRef(false);
     const activeLocale = loaded?.locale;
     const boot = languageOf(targetLocale);
 
@@ -157,7 +158,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         loadShell(targetLocale)
             .then((catalog) => {
                 if (!current) return;
-                persistLocale(targetLocale);
+                // Only the person replaces a stored language that is not offered now.
+                if (picked.current || !waitingChoice(readStoredLocale())) persistLocale(targetLocale);
                 setScreensFailed(false);
                 setLoaded({ locale: targetLocale, catalog, screens: false });
             })
@@ -228,7 +230,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }, [drawnLocale]);
 
     const setLocale = (l: Locale) => {
+        picked.current = true;
         persistLocale(l, PICKED_LANGUAGE_KEY);
+        if (l === activeLocale) persistLocale(l);
         setTargetLocale(l);
     };
 

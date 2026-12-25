@@ -20,7 +20,8 @@ wrote. `npm run build` and `npm test` fail while the generated files are stale.
 - A further language's chapters (`docs/guide/es/`, …) are never written by hand:
   `web/scripts/translations.mjs` writes them from the English ones, line by line. When a
   chapter's lines change, run `node scripts/translations.mjs tidy` and `npm run guide`
-  in `web/`; the changed lines stand in English until they are translated.
+  in `web/`; the changed lines stand in English until they are translated. Only the
+  chapters of a language the panel offers (`web/src/i18n/languages.ts`) can fail the build.
 - `NN` is two digits and sets the order. `slug` is lowercase `a-z`, `0-9` and `-`,
   in English in both languages, and equals the chapter's `id`.
 - UTF-8, LF line endings, no byte-order mark.

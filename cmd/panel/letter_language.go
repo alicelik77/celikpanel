@@ -22,7 +22,16 @@ func letterLanguage(stored, own, to string) string {
 	if !strings.EqualFold(strings.TrimSpace(own), strings.TrimSpace(to)) {
 		return ""
 	}
-	return languages.Offered(stored)
+	return accountLanguage(stored)
+}
+
+// accountLanguage is the language an account's letters are in: English when
+// the stored one is not offered now (it stays stored), "" when none is stored.
+func accountLanguage(stored string) string {
+	if stored == "" {
+		return ""
+	}
+	return languages.Of(stored)
 }
 
 // inReaderLanguage is what say says in the reader's language, or in English

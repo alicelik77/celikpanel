@@ -479,6 +479,21 @@ func TestMailboxRecoveryPublicRoutesAreExactlyListed(t *testing.T) {
 	}
 }
 
+// A recovery address keeps the language it was set in. One the panel does not
+// offer now gets the letter in English.
+func TestMailboxRecoveryLettersInALanguageNotOfferedNowAreEnglish(t *testing.T) {
+	for _, kind := range []mailboxRecoveryMailKind{mailboxRecoveryMailConfirm, mailboxRecoveryMailReset, mailboxRecoveryMailActivated, mailboxRecoveryMailWasReset} {
+		mail := mailboxRecoveryMail{kind: kind, lang: "en", host: "server1.example.test", mailbox: "anna@example.test", masked: "a***@example.com", link: "https://server1.example.test/x", requestPage: "https://server1.example.test/y"}
+		subject, body := mailboxRecoveryMailText(mail)
+		for _, kept := range []string{"es", "de"} {
+			mail.lang = kept
+			if s, b := mailboxRecoveryMailText(mail); subject == "" || s != subject || b != body {
+				t.Fatalf("kind %d, %s: %q\n%s", kind, kept, s, b)
+			}
+		}
+	}
+}
+
 func TestMaskedRecoveryAddress(t *testing.T) {
 	for in, want := range map[string]string{"anna@elsewhere.test": "a***@elsewhere.test", "x@y.test": "x***@y.test", "bad": "***"} {
 		if got := maskedRecoveryAddress(in); got != want {

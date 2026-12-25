@@ -61,6 +61,13 @@ test('the language is saved when there is none or the person picked it, and only
   assert.deepEqual(await kept(answer({ language: 'tr' }), 'tr'), []);
 });
 
+test('a stored language the panel does not offer now is not replaced by English, only by a choice', async () => {
+  for (const stored of ['es', 'de']) {
+    assert.deepEqual(await kept(answer({ language: stored }), 'en'), [], stored);
+    assert.deepEqual(await kept(answer({ language: stored }), 'tr', new Map([['celikpanel.lang-picked', 'tr']])), [{ language: 'tr' }], stored);
+  }
+});
+
 test('a panel that cannot say or save it is left alone, without an error', async () => {
   assert.deepEqual(await kept(answer({ error: 'not found' }, 404), 'tr'), []);
   assert.deepEqual(await kept(answer({}), 'tr'), []);

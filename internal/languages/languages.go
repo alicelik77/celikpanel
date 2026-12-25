@@ -31,12 +31,14 @@ type Language struct {
 	Ready bool
 }
 
-// All is the list, in the order of the web list.
+// All is the list, in the order of the web list. Spanish and German were
+// offered in beta.9 to beta.11 and wait since 25 December 2026; their texts
+// stay.
 var All = []Language{
 	{Code: "tr", Ready: true},
 	{Code: "en", Ready: true},
-	{Code: "es", Ready: true},
-	{Code: "de", Ready: true},
+	{Code: "es"},
+	{Code: "de"},
 	{Code: "fr"},
 	{Code: "pt"},
 	{Code: "ru"},
@@ -57,6 +59,17 @@ func Offered(tag string) string {
 		}
 	}
 	return ""
+}
+
+// Known says that a code is one of the list, offered or not: a page or a
+// choice from the time it was offered may still name it.
+func Known(code string) bool {
+	for _, language := range All {
+		if language.Code == code {
+			return true
+		}
+	}
+	return false
 }
 
 // Of is Offered with English for everything else.

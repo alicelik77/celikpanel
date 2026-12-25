@@ -184,6 +184,14 @@ test('the first two minutes are a wait that moves: no unavailable heading, no co
   }
 });
 
+test('a stored language the panel does not offer now shows the page in English', async () => {
+  for (const lang of ['de', 'es']) {
+    const page = await open({ lang });
+    assert.equal(document.documentElement.lang, 'en', lang);
+    assert.equal(visibleText(page), `${copy.en.waitingTitle} ${copy.en.waitingText}`, lang);
+  }
+});
+
 test('after two minutes without an answer the page shows the help and the owner\'s commands, and asks every 15 seconds', async () => {
   const page = await open({ withMarker: true });
   await advance(page, state.WAIT_MS - state.WAITING_CHECK_MS);

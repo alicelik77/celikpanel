@@ -424,7 +424,7 @@ func (p *Panel) alertMailRecipients(ctx context.Context, db *sql.DB) ([]alertMai
 		if !pref.mailWanted(true) {
 			continue
 		}
-		add(a.email, languages.Offered(a.language))
+		add(a.email, accountLanguage(a.language))
 		if pref.ExtraEmail != "" {
 			add(pref.ExtraEmail, "")
 		}

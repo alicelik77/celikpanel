@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildGuide, parseChapter, staleFiles } from '../scripts/build-guide.mjs';
+import { buildGuide, parseChapter, readGuide, staleFiles } from '../scripts/build-guide.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -177,6 +177,27 @@ test('an index lists the chapters of its role; each chapter is one chunk per lan
         assert.match(files.get('web/src/help/guide/gen/chapters/start.en.ts'), /\["g","admin-only","",/);
         // The portal has every chapter, so the link stays a link there.
         assert.match(files.get('download-portal/guide/en/start.html'), /<a href="admin-only\.html">the admin part<\/a>/);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('the chapters of a language that is not offered now fail nothing; an offered one’s do', () => {
+    const root = mkdtempSync(join(tmpdir(), 'guide-waiting-'));
+    try {
+        const put = (locale, body) => {
+            mkdirSync(join(root, locale), { recursive: true });
+            writeFileSync(join(root, locale, '01-sample.md'), front() + body);
+        };
+        put('en', 'One.\n\n## Two {#two}\n\nThree.\n');
+        put('tr', 'Bir.\n\n## İki {#two}\n\nÜç.\n');
+        put('es', 'Uno.\n'); // made before the English chapter had its section
+        const { locales, errors } = readGuide(root);
+        assert.deepEqual(errors, []);
+        assert.equal(locales.es.length, 1, 'its chapters are still read');
+        assert.match(readGuide(root, ['en', 'tr', 'es']).errors.join('\n'), /es/);
+        put('tr', 'Bir.\n');
+        assert.match(readGuide(root).errors.join('\n'), /tr/, 'Turkish is still guarded');
     } finally {
         rmSync(root, { recursive: true, force: true });
     }

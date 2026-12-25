@@ -68,8 +68,8 @@ function gate() {
     return open;
 }
 
-async function mount(i18n, stored) {
-    globalThis.window = { localStorage: { getItem: () => stored, setItem: () => {} } };
+async function mount(i18n, stored, kept = new Map([['celikpanel.lang', stored]])) {
+    globalThis.window = { localStorage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } } };
     globalThis.document = { documentElement: { lang: 'en' } };
     let api = null;
     function Probe() {
@@ -130,6 +130,27 @@ for (const [from, to] of [['en', 'tr'], ['tr', 'en']]) {
         await view.settle();
         assert.equal(view.locale(), to);
         assert.equal(view.lang(), to);
+        await view.unmount();
+    });
+}
+
+// Spanish and German were offered in beta.9 to beta.11 and wait since 25
+// December 2026: such a browser shows English and forgets nothing.
+for (const stored of ['de', 'es']) {
+    test(`a stored ${stored} shows a whole English page and stays stored until the person picks a language`, async () => {
+        const kept = new Map([['celikpanel.lang', stored]]);
+        const i18n = await loadProvider(null);
+        const view = await mount(i18n, stored, kept);
+        await view.settle();
+        assert.deepEqual([view.locale(), view.lang()], ['en', 'en']);
+        assert.deepEqual([...kept], [['celikpanel.lang', stored]]);
+        // The menu marks English already; choosing it counts as a choice.
+        await view.switchTo('en');
+        await view.settle();
+        assert.equal(kept.get('celikpanel.lang'), 'en');
+        await view.switchTo('tr');
+        await view.settle();
+        assert.deepEqual([view.locale(), kept.get('celikpanel.lang'), kept.get('celikpanel.lang-picked')], ['tr', 'tr', 'tr']);
         await view.unmount();
     });
 }

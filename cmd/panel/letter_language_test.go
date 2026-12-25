@@ -32,7 +32,7 @@ func TestAccountLetterIsInTheAccountsOwnLanguage(t *testing.T) {
 	box := stubAlertMail(t, true)
 	ctx := context.Background()
 	f.exec(t, `UPDATE users SET language = 'tr' WHERE id = 9702`)
-	f.exec(t, `UPDATE users SET language = 'en' WHERE id = 9703`)
+	f.exec(t, `UPDATE users SET language = 'es' WHERE id = 9703`) // not offered now: English
 	f.exec(t, `INSERT INTO notification_preferences (user_id, mode, extra_email) VALUES (9702, 'action', 'desk@example.com')`)
 	if err := f.panel.setSetting(ctx, "notify.extra.account", "ops@example.com"); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,8 @@ func TestAlertLetterIsInTheAdministratorsLanguage(t *testing.T) {
 	box := stubAlertMail(t, true)
 	seedAlertAdmin(t, db, "turkish", true)
 	seedAlertAdmin(t, db, "unknown", true)
-	if _, err := db.Exec(`UPDATE users SET language = 'tr' WHERE username = 'turkish'`); err != nil {
+	seedAlertAdmin(t, db, "german", true)
+	if _, err := db.Exec(`UPDATE users SET language = CASE username WHEN 'turkish' THEN 'tr' ELSE 'de' END WHERE username IN ('turkish', 'german')`); err != nil {
 		t.Fatal(err)
 	}
 	openTestAlert(t, db, "cpu")
@@ -78,6 +79,11 @@ func TestAlertLetterIsInTheAdministratorsLanguage(t *testing.T) {
 	if turkish == "" || strings.HasPrefix(both, turkish) || !strings.Contains(both, turkish) || !strings.Contains(one, "https://panel.example.test") {
 		t.Fatalf("the one-language letter:\n%s\nboth:\n%s", one, both)
 	}
+	// A language the panel does not offer now: the English part alone.
+	english := strings.SplitN(bodyTo(t, box, "german@example.com"), "\n\n", 2)[0]
+	if english == "" || english == turkish || !strings.HasPrefix(both, english) {
+		t.Fatalf("the letter to a reader of German:\n%s\nboth:\n%s", english, both)
+	}
 }
 
 func TestLetterLanguage(t *testing.T) {
@@ -87,7 +93,10 @@ func TestLetterLanguage(t *testing.T) {
 		{"en", "a@example.test", "a@example.test", "en"},
 		{"", "a@example.test", "a@example.test", ""},
 		{"tr", "a@example.test", "desk@example.test", ""},
-		{"xx", "a@example.test", "a@example.test", ""}, // no longer offered
+		{"es", "a@example.test", "a@example.test", "en"}, // stored, not offered now
+		{"de", "a@example.test", "A@example.test", "en"},
+		{"de", "a@example.test", "desk@example.test", ""},
+		{"xx", "a@example.test", "a@example.test", "en"},
 	} {
 		if got := letterLanguage(c[0], c[1], c[2]); got != c[3] {
 			t.Errorf("%v: %q", c, got)
@@ -120,7 +129,7 @@ func TestNoticeWordsKeepTheNamesAnOlderPageReads(t *testing.T) {
 // A door's page stays in English and Turkish for every browser that does not
 // ask first for a further language the panel offers.
 func TestPageLanguage(t *testing.T) {
-	for _, header := range []string{"", "en-US,en;q=0.9", "tr-TR,tr;q=0.9", "xx"} {
+	for _, header := range []string{"", "en-US,en;q=0.9", "tr-TR,tr;q=0.9", "xx", "de-DE,de;q=0.9", "es-MX"} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Header.Set("Accept-Language", header)
 		if got := pageLanguage(r); got != "" {

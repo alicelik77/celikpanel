@@ -106,7 +106,8 @@ test('the panel and the guide go out and come back, every sentence', async () =>
     // (The check asks the list of languages, so the invented one takes the place of French, which has no guide yet.)
     renameSync(join(at, 'docs/guide/qx'), join(at, 'docs/guide/fr'));
     assert.deepEqual(guideLocales(join(at, 'docs/guide')), ['en', 'tr', 'es', 'de', 'fr']);
-    assert.deepEqual(readGuide(join(at, 'docs/guide')).errors, []);
+    // Checked as if it were offered, beside the two that are.
+    assert.deepEqual(readGuide(join(at, 'docs/guide'), ['en', 'tr', 'fr']).errors, []);
 
     // A sentence whose English changes is asked again; the old translation stays until then.
     const shellPath = join(at, 'web/src/i18n/en.ts');

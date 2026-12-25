@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fill } from '../src/i18n/fill.ts';
-import { firstLocale, languageOf, languages, offeredLocale, readyLanguages } from '../src/i18n/languages.ts';
+import { firstLocale, languageOf, languages, offeredLocale, readyLanguages, waitingChoice } from '../src/i18n/languages.ts';
 import { moreLanguages } from '../src/i18n/more/index.ts';
 import { keepRouteWords, routeWord } from '../src/i18n/routeWords.ts';
 import { gaps, panelSentences } from '../scripts/translations.mjs';
@@ -43,12 +43,19 @@ test('a first visit reads the stored choice, then the browser, then English', as
     assert.equal(firstLocale('nonsense', undefined), 'en');
     assert.equal(firstLocale(null, 'nl-NL'), 'en');
     for (const { code, ready } of languages) assert.equal(offeredLocale(code), ready ? code : null, 'a language that is not ready is not offered');
+    // Spanish and German wait since 25 December 2026: English, whatever the
+    // browser asks for, and the stored choice is known as one to keep.
+    assert.deepEqual(readyLanguages.map(({ code }) => code), ['tr', 'en']);
+    for (const browser of ['de-DE', 'es-MX']) assert.equal(firstLocale(null, browser), 'en');
+    for (const stored of ['es', 'de']) for (const browser of [undefined, 'en-US', 'tr-TR', 'de-DE']) assert.equal(firstLocale(stored, browser), 'en');
+    for (const [stored, waits] of [['es', true], ['de', true], ['tr', false], ['en', false], ['nonsense', false], [null, false]]) assert.equal(waitingChoice(stored), waits, stored);
     // With Spanish ready, a Mexican browser reads Spanish.
     const source = read('../src/i18n/languages.ts').replace(/(code: 'es'.*?)ready: false/, '$1ready: true');
     const { stripTypeScriptTypes } = await import('node:module');
     const withSpanish = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(source)));
     assert.equal(withSpanish.firstLocale(null, 'es-MX'), 'es');
     assert.equal(withSpanish.firstLocale('tr', 'es-MX'), 'tr');
+    assert.equal(withSpanish.firstLocale('es', 'en-US'), 'es', 'the kept choice counts again');
     assert.equal(languageOf('nonsense').code, 'en');
 });
 
