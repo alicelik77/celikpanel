@@ -78,8 +78,9 @@ server, run these two commands first:</p>
 <pre dir="ltr" tabindex="0"><code>sudo systemctl disable --now wg-quick@wg0&#10;sudo systemctl restart celikpanel-agent</code></pre>
 <p>They turn the VPN off and restart only the panel&#39;s agent. Websites, mail and
 DNS keep running. Then update from the panel&#39;s update screen, and afterwards
-press <strong>Start</strong> on the WireGuard component: it starts the VPN and lets it start
-with the server again. A server without this problem needs none of this.</p>
+press <strong>Repair and start</strong> on WireGuard&#39;s row in Components and confirm: it
+starts the VPN and lets it start with the server again. A server without this
+problem needs none of this.</p>
 </div>
 </section>
 <section class="part" aria-labelledby="what-this-release-gives">
@@ -137,7 +138,7 @@ before.</li>
 <li><strong>After an installation of WireGuard that did not finish, the window says
 what is left:</strong> that WireGuard is installed, which step is open, why, and who
 does what next. It does not have to be installed again.</li>
-<li><strong>Start on the WireGuard component also brings the VPN back after a restart
+<li><strong>Starting WireGuard from Components also brings the VPN back after a restart
 of the server.</strong> Until now a VPN that had been switched off for good ran only
 until the next restart.</li>
 <li><strong>Adding or deleting a domain on a slow server</strong> no longer ends with
@@ -221,6 +222,18 @@ general that an unfinished change is holding the server.</li>
 only the page of a single component became faster.</li>
 <li><strong>The installation window can say for a moment that the package manager is
 busy</strong> although only the panel is reading. It looks again by itself.</li>
+<li><strong>The list of domains can say &#34;BIND is not running&#34; for a moment</strong> when it is
+opened in the seconds in which BIND takes in a new domain, and then keeps
+&#34;Add domain&#34; closed. BIND is running; reload the page.</li>
+<li><strong>An account created under a user name that somebody had just been guessing
+at</strong> starts with that wait: its first new browser waits up to 15 minutes.
+Setting its password once more ends the wait.</li>
+<li><strong>On a server with a slow disk the panel itself can be away for a few minutes
+during the update,</strong> longer than the update screen says. Websites, mail and
+DNS keep running meanwhile.</li>
+<li><strong>On Ubuntu 26.04 the system log shows a few AppArmor &#34;DENIED&#34; lines each time
+the VPN starts.</strong> They come from Ubuntu&#39;s own WireGuard service and have no
+effect on the VPN.</li>
 <li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
 </ul>
 </div>
@@ -243,7 +256,25 @@ being read.</p>
 <section class="part" aria-labelledby="checked-on-real-systems">
 <header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
 <div class="notes">
-<p>CHECK-SENTENCES-HERE</p>
+<ul>
+<li>On beta.10 the installation of WireGuard failed and the server refused
+changes. After the two commands above, the update to a build of this version
+ran from the update screen. Websites, mail and DNS were asked once a second
+and answered every time; accounts, mailboxes and messages were the same
+afterwards.</li>
+<li>With this version WireGuard started; VPN users were added and removed, and a
+device connected with the configuration the panel gave. WireGuard was removed
+and installed again. After a restart of the server the VPN came back by
+itself.</li>
+<li>After ten wrong passwords from ten addresses, a new browser had to wait even
+with the right password; a browser that had signed in before got in. A new
+password by the mailed link, by the administrator or by the command on the
+server let a new browser in at once. The wait ended by itself after 15
+minutes.</li>
+<li>Four domains were deleted one straight after the other without an error.</li>
+<li>Ubuntu 26.04 only; this release was not tried on Debian. Internet traffic
+through the VPN was not tried.</li>
+</ul>
 </div>
 </section>
 </div>

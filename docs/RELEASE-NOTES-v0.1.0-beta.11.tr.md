@@ -31,9 +31,9 @@ sudo systemctl restart celikpanel-agent
 
 Komutlar VPN'i kapatır ve yalnız panelin ajanını yeniden başlatır. Siteler, posta
 ve DNS çalışmayı sürdürür. Ardından panelin güncelleme ekranından güncelleyin,
-sonra WireGuard bileşeninde **Başlat**'a basın: VPN'i başlatır ve sunucuyla
-birlikte açılmasını yeniden sağlar. Bu sorunu yaşamayan bir sunucuda bunların
-hiçbiri gerekmez.
+sonra Bileşenler'de WireGuard satırındaki **Onar ve başlat**'a basıp onaylayın:
+VPN'i başlatır ve sunucuyla birlikte açılmasını yeniden sağlar. Bu sorunu
+yaşamayan bir sunucuda bunların hiçbiri gerekmez.
 
 ## Bu sürüm ne getiriyor
 
@@ -87,7 +87,7 @@ hiçbiri gerekmez.
 - **Tamamlanmayan bir WireGuard kurulumundan sonra pencere ne kaldığını söyler:**
   WireGuard'ın kurulduğunu, hangi adımın kaldığını, nedenini ve kimin ne
   yapacağını. Yeniden kurmak gerekmez.
-- **WireGuard bileşenindeki Başlat, sunucu yeniden başlayınca da VPN'i geri
+- **WireGuard'ı Bileşenler'den başlatmak, sunucu yeniden başlayınca da VPN'i geri
   getirir.** Şimdiye kadar kalıcı olarak kapatılmış bir VPN yalnız bir sonraki
   yeniden başlatmaya kadar çalışıyordu.
 - **Yavaş bir sunucuda alan adı eklemek ya da silmek,** DNS programının denetimi
@@ -157,6 +157,18 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
   yalnız tek bir bileşenin sayfası hızlandı.
 - **Kurulum penceresi, yalnız panel okuma yaparken** kısa bir an paket
   yöneticisinin meşgul olduğunu söyleyebilir. Kendiliğinden yeniden bakar.
+- **Alan adları listesi kısa bir an "BIND çalışmıyor" diyebilir:** BIND'in yeni
+  bir alan adını aldığı saniyelerde açılırsa böyle yazar ve "Alan adı ekle"yi
+  kapalı tutar. BIND çalışıyordur; sayfayı yenileyin.
+- **Az önce parolası tahmin edilmeye çalışılmış bir kullanıcı adıyla açılan
+  hesap** o beklemeyle başlar: ilk yeni tarayıcısı en çok 15 dakika bekler.
+  Parolasını bir kez daha belirlemek beklemeyi bitirir.
+- **Diski yavaş bir sunucuda panelin kendisi güncelleme sırasında birkaç dakika
+  kapalı kalabilir;** bu, güncelleme ekranının söylediğinden uzundur. Siteler,
+  posta ve DNS bu sırada çalışmayı sürdürür.
+- **Ubuntu 26.04'te VPN her başladığında sistem günlüğünde birkaç AppArmor
+  "DENIED" satırı görünür.** Ubuntu'nun kendi WireGuard hizmetinden gelir, VPN'e
+  etkisi yoktur.
 - **Arch Linux deneyseldir:** bu sürüm onda denenmedi.
 
 ## Testlerle denetlendi
@@ -173,4 +185,17 @@ bir DNS denetimini ve paketler okunurken başlatılan bir kurulumu da denetlerle
 
 ## Gerçek sistemlerde denenenler
 
-CHECK-SENTENCES-HERE
+- beta.10'da WireGuard kurulumu başarısız oldu ve sunucu değişiklikleri
+  reddetti. Yukarıdaki iki komuttan sonra bu sürümün bir derlemesine güncelleme
+  ekranından geçildi. Web siteleri, posta ve DNS saniyede bir soruldu, her
+  seferinde yanıt verdi; hesaplar, posta kutuları ve iletiler sonra da aynıydı.
+- Bu sürümle WireGuard başladı; VPN kullanıcıları eklendi ve kaldırıldı, bir
+  cihaz panelin verdiği yapılandırmayla bağlandı. WireGuard kaldırılıp yeniden
+  kuruldu. Sunucu yeniden başlatıldıktan sonra VPN kendiliğinden geri geldi.
+- On ayrı adresten on yanlış paroladan sonra yeni bir tarayıcı doğru parolayla
+  bile bekledi; daha önce oturum açmış tarayıcı girebildi. E-postadaki
+  bağlantıyla, yöneticinin ya da sunucudaki komutun verdiği yeni parolayla yeni
+  bir tarayıcı hemen girdi. Bekleme 15 dakika sonra kendiliğinden bitti.
+- Dört alan adı art arda, hatasız silindi.
+- Yalnız Ubuntu 26.04; bu sürüm Debian'da denenmedi. VPN üzerinden internet
+  trafiği denenmedi.

@@ -14,7 +14,7 @@
         "tr": "Alan adları listesi her alt alan adını kendi alan adının altında ve alan adının eklendiği günü gösterir; başlıkları listeyi sıralar. Sertifikası 14 gün içinde bitecek ya da süresi dolmuş bir adın yanında işaret görünür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:42",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:43",
         "says": "**A subdomain stands under its domain,**"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Panelin girişinde yanlış denemeler, nereden gelirse gelsin, hesap başına sayılır. On denemeden sonra hesabın tanımadığı bir tarayıcı 15 dakika bekler; daha önce giriş yapmış tarayıcının kendi sayacı vardır. Sayfa ne zaman yeniden deneneceğini söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:63",
         "says": "**Wrong tries are counted for each user name, wherever they come from.**"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "“Servis planları”nın yeni adı “Müşteri planları”dır ve her plan sekmesi kimin için olduğunu söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:56",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:57",
         "says": "**\"Service plans\" are now called \"Customer plans\",**"
       }
     },
@@ -47,18 +47,18 @@
         "tr": "Lisans metni artık lisansların ücretsiz olduğunu açıkça söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:109",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:110",
         "says": "**The licence text now says plainly that licences are free of charge.**"
       }
     },
     {
       "kind": "fixed",
       "text": {
-        "en": "The VPN with WireGuard is optional; on Ubuntu 26.04 it can now be installed and its users can be changed. A change that fails before it touches the VPN no longer blocks other changes on the server, and Start also brings the VPN back after a restart of the server.",
-        "tr": "WireGuard ile VPN isteğe bağlıdır; Ubuntu 26.04’te artık kurulabilir ve kullanıcıları değiştirilebilir. VPN’e dokunmadan başarısız olan bir değişiklik sunucudaki öteki değişiklikleri artık engellemez; Başlat, sunucu yeniden başlayınca da VPN’i geri getirir."
+        "en": "The VPN with WireGuard is optional; on Ubuntu 26.04 it can now be installed and its users can be changed. A change that fails before it touches the VPN no longer blocks other changes on the server, and starting it from Components also brings the VPN back after a restart of the server.",
+        "tr": "WireGuard ile VPN isteğe bağlıdır; Ubuntu 26.04’te artık kurulabilir ve kullanıcıları değiştirilebilir. VPN’e dokunmadan başarısız olan bir değişiklik sunucudaki öteki değişiklikleri artık engellemez; Bileşenler’den başlatmak, sunucu yeniden başlayınca da VPN’i geri getirir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:82",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:83",
         "says": "**WireGuard works on Ubuntu 26.04.**"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Yavaş bir sunucuda alan adı eklemek ya da silmek, DNS denetimi on saniyeden uzun sürdü diye artık “iç hata” ile bitmez. Bir bileşenin sayfası daha hızlı açılır; panelin kendisi paket listesini okuyor diye bir kurulum da artık reddedilmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:95",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:96",
         "says": "**Adding or deleting a domain on a slow server** no longer ends with"
       }
     },
@@ -91,7 +91,7 @@
         "tr": "Biri bir hesabın parolasını tahmin etmeyi sürdürdükçe yeni bir tarayıcının defalarca beklemesi gerekebilir. Daha önce kullanılan tarayıcı ya da postayla parola sıfırlama, hesabın sahibini içeri alır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:145",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:146",
         "says": "**While somebody keeps guessing at your account,**"
       }
     }
