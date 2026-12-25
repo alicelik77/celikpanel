@@ -302,12 +302,13 @@ func (p *Panel) domainHealthCertificate(ctx context.Context, domainID int, name 
 		return check
 	}
 	check.At = until.UTC().Format(time.RFC3339)
-	days := int(until.Sub(now).Hours() / 24)
-	switch {
-	case !until.After(now):
+	// The same judgement as the domain list's (domain_list_certificate.go).
+	validity, days := certificateValidity(until, now)
+	switch validity {
+	case "expired":
 		check.State, check.Code, check.Fix = "problem", "expired", fix
 		return check
-	case days <= domainHealthCertificateDays:
+	case "expiring":
 		check.State, check.Code, check.Days, check.Fix = "problem", "expiring", domainHealthInt(days), fix
 		return check
 	}

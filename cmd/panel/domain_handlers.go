@@ -55,6 +55,10 @@ type DomainResponse struct {
 	// the zone stays); the window that refuses its deletion says so
 	// (domain_subdomains.go). Absent when false.
 	SubdomainsKeepDNS bool `json:"subdomains_keep_dns,omitempty"`
+	// Certificate: the active certificate's last day and what is wrong with
+	// it, if anything (domain_list_certificate.go). Absent without one, for a
+	// viewer who may not see SSL, and when it could not be read.
+	Certificate *domainListCertificate `json:"certificate,omitempty"`
 }
 
 // domainAppRecords is which domains hold a program record and which an AI
@@ -205,6 +209,13 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The list itself is still known if this read fails; it then says nothing
+	// of the certificates' last days.
+	certificates, err := p.domainListCertificates(r.Context(), domainHealthNow())
+	if err != nil {
+		log.Printf("domains list: read certificates: %v", err)
+	}
+
 	// The closed rights of each subscription, read once per subscription.
 	var closedRights *closedPermissionsCache
 	if caller != nil && !caller.hasAccountRole(roleAdmin) {
@@ -254,6 +265,7 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 
 		var phpVersionResponse, projectTypeResponse *string
 		var sslEnabledResponse *bool
+		var certificateResponse *domainListCertificate
 		var diskUsageResponse, bandwidthResponse *int64
 		if showPHP || showSSL || showStatistics || showProjectType {
 			// Query site info only when at least one authorized response field
@@ -278,6 +290,9 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 			}
 			if showSSL {
 				sslEnabledResponse = &sslEnabled
+				if certificate, ok := certificates[domain.ID]; ok {
+					certificateResponse = &certificate
+				}
 			}
 			if showStatistics {
 				diskUsageResponse = &diskUsage
@@ -321,6 +336,7 @@ func (p *Panel) handleDomains(w http.ResponseWriter, r *http.Request) {
 			HoldsApp:     appRecords.apps[domain.ID],
 
 			SubdomainsKeepDNS: subdomainsKeepDNS,
+			Certificate:       certificateResponse,
 		})
 	}
 
