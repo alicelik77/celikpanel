@@ -54,7 +54,7 @@ Yetki ayrımı bilinçli bir karar: internete bakan Panel asla root çalışmaz.
 
 ## Durum — v0.1.0 beta
 
-> **Beta: kendi sunucularımızda her gün kullanılıyor.** [Sistemler sayfasında](https://celikpanel.net/sistemler.html) listelenen sistemlere kurulur. İşinizi ona bağlamadan önce kendi yükünüzle deneyin ve verilerinizin yedeğini tutun. Bu sürümün bilinen sınırları [sürüm notlarındadır](docs/RELEASE-NOTES-v0.1.0-beta.10.tr.md).
+> **Beta: kendi sunucularımızda her gün kullanılıyor.** [Sistemler sayfasında](https://celikpanel.net/sistemler.html) listelenen sistemlere kurulur. İşinizi ona bağlamadan önce kendi yükünüzle deneyin ve verilerinizin yedeğini tutun. Bu sürümün bilinen sınırları [sürüm notlarındadır](docs/RELEASE-NOTES-v0.1.0-beta.11.tr.md).
 
 **Bugün çalışanlar** (işlevsel, sertleştirme sürüyor): domain ve site yönetimi · PHP sürüm seçimi ve FPM havuzları · SSL (Let's Encrypt + özel sertifika) · yetkili DNS (her düğümde bağımsız seçilen PowerDNS veya BIND; önizlemeli ve kurtarılabilir tek-sunucu ya da eşli değişim) · e-posta hesapları ve yönlendirme · çoklu sunucu destekli veritabanı yönetimi (MariaDB/PostgreSQL) · dosya yöneticisi · yedekleme/geri yükleme · cron · log görüntüleme · 14 servis için servis kontrolü.
 
@@ -150,7 +150,7 @@ curl --fail --show-error --location --proto '=https' --tlsv1.2 \
 sh /tmp/celikpanel-get.sh
 
 # Veya tam bir değişmez sürümü sabitleyin
-sh /tmp/celikpanel-get.sh --version v0.1.0-beta.10
+sh /tmp/celikpanel-get.sh --version v0.1.0-beta.11
 ```
 
 İlk kurulum sırasında terminal bağlantısı kesilirse aynı kurulum komutunu
@@ -238,8 +238,8 @@ izlenir ve sabitlenir.
 `make dist-sign` yalnız isteğe bağlı yerel GPG ürün akışı için kullanılabilir:
 
 ```bash
-make dist-sign VERSION=v0.1.0-beta.10 SIGNING_KEY=<tam-anahtar-parmak-izi>
-gpg --verify dist/celikpanel-v0.1.0-beta.10.tar.gz.asc dist/celikpanel-v0.1.0-beta.10.tar.gz
+make dist-sign VERSION=v0.1.0-beta.11 SIGNING_KEY=<tam-anahtar-parmak-izi>
+gpg --verify dist/celikpanel-v0.1.0-beta.11.tar.gz.asc dist/celikpanel-v0.1.0-beta.11.tar.gz
 ```
 
 İsteğe bağlı `.asc` dosyası altı kanonik herkese açık üründen biri değildir;

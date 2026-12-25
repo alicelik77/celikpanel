@@ -52,6 +52,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.11" aria-labelledby="h-v0.1.0-beta.11">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.11">v0.1.0-beta.11</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.11</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">At the panel’s sign-in, wrong tries are counted for each account, wherever they come from. After ten, a browser the account does not know waits 15 minutes; a browser that signed in before has a count of its own. The page says when to try again.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The VPN with WireGuard is optional; on Ubuntu 26.04 it can now be installed and its users can be changed. A change that fails before it touches the VPN no longer blocks other changes on the server, and Start also brings the VPN back after a restart of the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a slow server, adding or deleting a domain no longer ends with “internal error” because the DNS check took longer than ten seconds. A component’s page opens faster, and an installation is no longer refused because the panel itself was reading the list of packages.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The list of domains shows each subdomain under its domain and the day a domain was added, and its headings sort it. A mark appears beside a name when its certificate ends within 14 days or has ended.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">“Service plans” are now called “Customer plans”, and each tab of plans says whom it is for.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The licence text now says plainly that licences are free of charge.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">If installing the optional VPN (WireGuard) with an earlier version left a server refusing every change, the update is refused too. The release notes show the two commands to run on the server first.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">While somebody keeps guessing at an account, a new browser may have to wait again and again. The browser used before, or a password reset by mail, gets its owner in.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="release-notes-v0.1.0-beta.11.html">Full release notes of v0.1.0-beta.11</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.10" aria-labelledby="h-v0.1.0-beta.10">
 <header><span class="num">2026-12-25</span><h2 id="h-v0.1.0-beta.10">v0.1.0-beta.10</h2></header>
 <div>
