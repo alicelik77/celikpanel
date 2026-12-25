@@ -31,8 +31,9 @@ func Current() (carried Carried, ok bool) {
 
 // Version is the carried release's version as the verified pin names it
 // ("" in a build that carries none, or whose values are not Valid). The
-// administrator's Components entry shows it (slice S3); nothing decides by
-// it.
+// administrator's Components entry shows it (slice S3), and the Agent names
+// it with the program it has proven, which decides whether the panel sends
+// the tool the look (cmd/panel/dbmanager_look.go).
 func Version() string {
 	if _, ok := current(); !ok {
 		return ""

@@ -260,6 +260,20 @@ func TestDBManagerUnknownFieldIsRetriedOnceWithoutTheLook(t *testing.T) {
 			t.Fatal("the binding of the unknown second was not ended")
 		}
 	})
+	t.Run("nothing is sent again once a stop is owed", func(t *testing.T) {
+		b := newDBMPartB(t)
+		b.preparedAs("v0.1.0-beta.9")
+		b.control.setAnswer(func(dbmControlGot) string {
+			state := &b.panel.dbManager
+			state.mu.Lock()
+			state.subLocked(dbmTestSubscription).stop = &dbmStopMark{kind: dbmStopSafety, since: time.Now()}
+			state.mu.Unlock()
+			return unknown
+		})
+		if entered := b.enterWith(t, dbmLookBothBody); dbmAnswerCode(entered) != string(dbmCodeStopPending) || len(b.control.received()) != 1 {
+			t.Fatalf("%s after %d registrations", dbmAnswerCode(entered), len(b.control.received()))
+		}
+	})
 	t.Run("nothing is sent again once the tool is being turned off", func(t *testing.T) {
 		b := newDBMPartB(t)
 		b.preparedAs("v0.1.0-beta.9")
