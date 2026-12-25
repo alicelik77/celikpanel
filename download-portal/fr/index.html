@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Vos propres sites</h3><p>Mettez en place un site, son e-⁠mail et sa base de données au même endroit. Les certificats gratuits se renouvellent d’eux-mêmes, et les sauvegardes peuvent se faire chaque jour.</p></div>
 <div><h3>Les sites de vos clients</h3><p>Donnez à chaque client son propre compte ; il ne voit que ses propres sites. Il peut donner à un collègue, ou à vous, un accès séparé limité aux sections qu’il choisit.</p></div>
-<div><h3>Ceux qui vendent de l’hébergement</h3><p>Les offres fixent des limites pour les domaines, les boîtes aux lettres, les bases de données, le disque et le trafic. Vos revendeurs gèrent leurs propres clients, dans les droits que vous leur donnez.</p></div>
+<div><h3>Ceux qui vendent de l’hébergement</h3><p>Les offres fixent des limites pour les domaines, les boîtes aux lettres, les bases de données, le disque et le trafic. Vos revendeurs gèrent leurs propres clients, dans les droits que vous leur donnez. Des offres prêtes à l’emploi, pour les clients et pour les revendeurs, sont fournies avec le panneau.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Lire dans le navigateur</h3><p>Le webmail ne demande pas de compte du panneau : l’adresse et son mot de passe suffisent. Le panneau donne au webmail sa propre adresse, que vous pouvez changer.</p></div>
 <div><h3>Rediriger vers plusieurs personnes</h3><p>Le courrier d’une adresse peut aller à 20 autres au maximum. Il peut aussi rester dans la boîte.</p></div>
 <div><h3>Chercher dans les messages</h3><p>Sur Ubuntu 26.04 et Debian 13, le serveur de messagerie tient un index du texte : la recherche répond sans attente, même dans une grande boîte. Les pièces jointes ne sont pas fouillées.</p></div>
+<div><h3>Voir pourquoi vos e-⁠mails arrivent dans les spams</h3><p>Le panneau vérifie les enregistrements SPF, DKIM et DMARC de votre domaine ainsi que l’adresse de votre serveur, et dit ce qui est faux ou manquant. Si le DNS est sur ce serveur, il publie lui-même les enregistrements ; s’il est ailleurs, il vous donne ce qu’il faut ajouter.</p></div>
+<div><h3>Refuser les e-⁠mails porteurs de virus</h3><p>Facultatif : installez ClamAV depuis « Components », et les e-⁠mails entrants et sortants sont analysés avec leurs pièces jointes. Un message porteur d’un virus est refusé et n’arrive pas dans la boîte. Le contenu des archives protégées par mot de passe et les messages de plus de 25 Mo ne sont pas analysés.</p></div>
+<div><h3>Limiter les envois d’une boîte</h3><p>Facultatif : fixez à combien de destinataires une boîte aux lettres peut écrire en une heure. Si son mot de passe est volé et qu’elle se met à envoyer bien plus que d’habitude, elle ne peut plus envoyer tant que le mot de passe n’est pas changé.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">Les e-⁠mails supprimés par erreur reviennent</h2>
+<p class="big">Le panneau copie de lui-même chaque boîte aux lettres toutes les nuits et garde les 14 dernières nuits sur le serveur. À partir de ces copies, vous récupérez un message supprimé.</p>
+<ul class="facts">
+<li>Choisissez une nuit où le message était encore là. Vous voyez ce qui manque maintenant, dossier par dossier, avec l’expéditeur, l’objet et la date.</li>
+<li>Cochez ce que vous voulez. Chaque message revient dans le dossier où il était, avec sa propre date ; un dossier supprimé est recréé.</li>
+<li>Les autres messages de la boîte restent tels quels : aucun n’est modifié ni supprimé.</li>
+</ul>
+<p class="small">La récupération des e-⁠mails fonctionne sur Ubuntu 26.04 et Debian 13. Les copies sont sur le même serveur que vos e-⁠mails ; en envoyer aussi une copie ailleurs est facultatif.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="La page « Bring mail back » : 17 messages manquants dans bilgi@magaza.celikpanel.net, dossier par dossier ; trois messages de la boîte de réception et le dossier « Contracts » sont cochés, avec le bouton « Put back » en dessous." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Ramener votre site à son état d’hier</h2>
@@ -146,8 +167,8 @@
 <ul class="facts">
 <li>Sauvegardez les fichiers, une base de données ou le tout ensemble, et téléchargez la sauvegarde.</li>
 <li>Avant une restauration, l’état actuel est sauvegardé lui aussi ; si le résultat ne vous convient pas, vous pouvez y revenir.</li>
-<li>Facultatif : envoyez des copies chiffrées de vos sites et de vos e-⁠mails ailleurs, vers un stockage compatible S3 ou un serveur SFTP. Pour les e-⁠mails, le serveur doit être sous Ubuntu 26.04 ou Debian 13.</li>
-<li>Les e-⁠mails ne sont pas dans la sauvegarde du site : le panneau copie de lui-même chaque boîte aux lettres toutes les nuits et garde les 14 dernières nuits sur le serveur.</li>
+<li>Facultatif : envoyez des copies chiffrées de vos sites et de vos e-⁠mails ailleurs, vers un stockage compatible S3 ou un serveur SFTP. Pour les e-⁠mails, le serveur doit être sous Ubuntu 26.04 ou Debian 13.</li>
+<li>Les e-⁠mails ne sont pas dans la sauvegarde du site ; ils ont leurs propres copies, faites chaque nuit.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Chaque client reste dans son propre espace</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Copiez depuis votre ancien serveur ; rien n’y est supprimé</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel est gratuit</h2>
 <div class="gifts">
-<div><h3>Toutes les fonctions sont ouvertes</h3><p>Ouvrez autant de sites, de comptes et de domaines que vous voulez ; CelikPanel ne fixe aucune limite.</p></div>
+<div><h3>Toutes les fonctions sont ouvertes</h3><p>Sites, e-⁠mail, bases de données, DNS, sauvegardes et sécurité : vous utilisez tout dès le premier jour.</p></div>
 <div><h3>Sans carte bancaire</h3><p>Vous créez la licence de votre serveur en quelques étapes dans votre compte celikpanel.net.</p></div>
 <div><h3>CelikDBManager inclus</h3><p>Notre propre outil de base de données est fourni gratuitement avec le panneau.</p></div>
 </div>

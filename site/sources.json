@@ -1251,13 +1251,13 @@
     ],
     "front.shots": [
       {
-        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:16",
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:19",
         "says": "Every name, address and number is SAMPLE data"
       }
     ],
     "front.overview.alt": [
       {
-        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:56",
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:59",
         "says": "code: 'valid', days: 78"
       }
     ],

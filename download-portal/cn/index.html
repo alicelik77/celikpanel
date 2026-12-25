@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>您自己的网站</h3><p>在一个地方设置网站、邮件和数据库。免费证书会自动续期，备份可以每天进行。</p></div>
 <div><h3>您客户的网站</h3><p>为每位客户提供自己的账户；他们只能看到自己的网站。他们可以给团队成员或您一个单独的登录，只开放他们选定的部分。</p></div>
-<div><h3>销售主机服务的人</h3><p>套餐设定域名、邮箱、数据库、磁盘和流量的限额。您的代理商在您授予的权限范围内管理自己的客户。</p></div>
+<div><h3>销售主机服务的人</h3><p>套餐设定域名、邮箱、数据库、磁盘和流量的限额。您的代理商在您授予的权限范围内管理自己的客户。面板自带面向客户和代理商的现成套餐。</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>在浏览器中阅读</h3><p>使用网页邮箱不需要面板账户：有邮箱地址和密码就够了。面板会为网页邮箱分配自己的地址，您可以更改。</p></div>
 <div><h3>转发给多个人</h3><p>发往一个地址的邮件最多可以转到另外 20 个地址，也可以同时保留在邮箱中。</p></div>
 <div><h3>在邮件内容中搜索</h3><p>在 Ubuntu 26.04 和 Debian 13 上，邮件服务器会为正文建立索引，因此即使邮箱很大，搜索也无需等待。不搜索附件。</p></div>
+<div><h3>查看邮件为何进入垃圾邮件</h3><p>面板检查您域名的 SPF、DKIM 和 DMARC 记录以及服务器的地址，并指出哪里有误或缺少什么。如果 DNS 在这台服务器上，面板会自行发布这些记录；如果在别处，面板会告诉您需要添加什么。</p></div>
+<div><h3>拒收带病毒的邮件</h3><p>可选：从“Components”安装 ClamAV 后，收发的邮件会连同附件一起扫描。带病毒的邮件会被拒收，不会进入邮箱。受密码保护的压缩包内部以及超过 25 MB 的邮件不会扫描。</p></div>
+<div><h3>限制邮箱的发信量</h3><p>可选：设定一个邮箱每小时可以发送给多少位收件人。如果密码被盗，邮箱开始发送远多于平常的邮件，则在更改密码之前无法再发信。</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">误删的邮件可以找回</h2>
+<p class="big">面板每晚自动复制每个邮箱，并在服务器上保留最近 14 晚的副本。您可以从这些副本中找回已删除的邮件。</p>
+<ul class="facts">
+<li>选择邮件还在邮箱里的某一晚。您会按文件夹看到现在缺少的邮件，以及发件人、主题和日期。</li>
+<li>勾选您需要的邮件。每封邮件都会带着原来的日期回到原来的文件夹；已删除的文件夹会重新创建。</li>
+<li>邮箱中的其他邮件保持原样：不会更改或删除任何一封。</li>
+</ul>
+<p class="small">找回邮件可在 Ubuntu 26.04 和 Debian 13 上使用。副本与您的邮件在同一台服务器上；另外再向其他地方发送一份副本是可选的。</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="“Bring mail back”页面：bilgi@magaza.celikpanel.net 中缺少的 17 封邮件，按文件夹列出；收件箱中的三封邮件和“Contracts”文件夹已勾选，下方是“Put back”按钮。" loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">把网站恢复到昨天的状态</h2>
@@ -147,7 +168,7 @@
 <li>备份文件、某个数据库，或全部一起备份，并可下载备份。</li>
 <li>恢复之前，也会备份当前状态；如果您对结果不满意，可以退回到该状态。</li>
 <li>可选：把网站和邮件的加密副本发送到其他地方，即 S3 兼容存储或 SFTP 服务器。邮件副本要求服务器运行 Ubuntu 26.04 或 Debian 13。</li>
-<li>网站备份不包含邮件：面板每晚自动复制每个邮箱，并在服务器上保留最近 14 晚的副本。</li>
+<li>网站备份不包含邮件；邮件有自己的每晚副本。</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">每位客户都留在自己的空间内</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">从旧服务器复制；那里的内容不会被删除</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel 免费</h2>
 <div class="gifts">
-<div><h3>所有功能全部开放</h3><p>您可以开设任意数量的网站、账户和域名；CelikPanel 不设限制。</p></div>
+<div><h3>所有功能全部开放</h3><p>网站、邮件、数据库、DNS、备份和安全：从第一天起，您就可以全部使用。</p></div>
 <div><h3>无需银行卡</h3><p>只需几步，即可在您的 celikpanel.net 账户中为服务器创建许可证。</p></div>
 <div><h3>包含 CelikDBManager</h3><p>我们自己的数据库工具随面板提供，免费。</p></div>
 </div>

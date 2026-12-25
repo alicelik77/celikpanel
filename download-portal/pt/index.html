@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Seus próprios sites</h3><p>Configure um site, seu e-⁠mail e seu banco de dados em um só lugar. Os certificados gratuitos se renovam sozinhos, e os backups podem ser feitos todos os dias.</p></div>
 <div><h3>Os sites dos seus clientes</h3><p>Dê a cada cliente uma conta própria; ele vê somente os próprios sites. Ele pode dar a um colega de equipe, ou a você, um acesso separado apenas para as áreas que escolher.</p></div>
-<div><h3>Quem vende hospedagem</h3><p>Os planos definem limites de domínios, caixas postais, bancos de dados, disco e tráfego. Seus revendedores gerenciam os próprios clientes, dentro dos direitos que você lhes dá.</p></div>
+<div><h3>Quem vende hospedagem</h3><p>Os planos definem limites de domínios, caixas postais, bancos de dados, disco e tráfego. Seus revendedores gerenciam os próprios clientes, dentro dos direitos que você lhes dá. Planos prontos para clientes e para revendedores vêm com o painel.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Ler no navegador</h3><p>O webmail não exige conta no painel: o endereço e sua senha bastam. O painel dá ao webmail um endereço próprio, e você pode alterá-lo.</p></div>
 <div><h3>Encaminhar para várias pessoas</h3><p>O e-⁠mail de um endereço pode ir para até 20 outros. Também pode ficar na caixa postal.</p></div>
 <div><h3>Pesquisar dentro das mensagens</h3><p>No Ubuntu 26.04 e no Debian 13, o servidor de e-⁠mail mantém um índice do texto, e assim a pesquisa responde sem espera, mesmo em uma caixa postal grande. Os anexos não são pesquisados.</p></div>
+<div><h3>Veja por que seu e-⁠mail cai no spam</h3><p>O painel verifica os registros SPF, DKIM e DMARC do seu domínio e o endereço do seu servidor, e diz o que está errado ou faltando. Se o DNS está neste servidor, o próprio painel publica os registros; se está em outro lugar, ele mostra o que você precisa adicionar.</p></div>
+<div><h3>Recuse e-⁠mails com vírus</h3><p>Opcional: instale o ClamAV em “Components”, e os e-⁠mails recebidos e enviados são analisados com seus anexos. Uma mensagem com vírus é recusada e não chega à caixa postal. O conteúdo de arquivos compactados com senha e as mensagens com mais de 25 MB não são analisados.</p></div>
+<div><h3>Limite o que uma caixa postal envia</h3><p>Opcional: defina para quantos destinatários uma caixa postal pode enviar em uma hora. Se a senha for roubada e ela começar a enviar muito mais do que o normal, só volta a enviar depois que a senha for trocada.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">O e-⁠mail excluído por engano volta</h2>
+<p class="big">O painel copia cada caixa postal sozinho todas as noites e mantém as últimas 14 noites no servidor. É dessas cópias que você recupera uma mensagem excluída.</p>
+<ul class="facts">
+<li>Escolha uma noite em que a mensagem ainda estava lá. Você vê o que falta agora, pasta por pasta, com remetente, assunto e data.</li>
+<li>Marque o que quiser. Cada mensagem volta para a pasta em que estava, com a própria data; uma pasta excluída é criada de novo.</li>
+<li>As outras mensagens da caixa postal ficam como estão: nenhuma é alterada nem excluída.</li>
+</ul>
+<p class="small">A recuperação de e-⁠mails funciona no Ubuntu 26.04 e no Debian 13. As cópias ficam no mesmo servidor que o seu e-⁠mail; enviar uma cópia também para outro lugar é opcional.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="A página “Bring mail back”: 17 mensagens que faltam em bilgi@magaza.celikpanel.net, pasta por pasta; três mensagens da caixa de entrada e a pasta “Contracts” estão marcadas, com o botão “Put back” abaixo." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Volte seu site ao que era ontem</h2>
@@ -147,7 +168,7 @@
 <li>Faça backup dos arquivos, de um banco de dados ou de tudo junto, e baixe o backup.</li>
 <li>Antes de uma restauração, o estado atual também é salvo; se você não gostar do resultado, volte a ele.</li>
 <li>Opcional: envie cópias criptografadas dos seus sites e do seu e-⁠mail para outro lugar, para um armazenamento compatível com S3 ou um servidor SFTP. Para o e-⁠mail, o servidor precisa do Ubuntu 26.04 ou do Debian 13.</li>
-<li>O e-⁠mail não está no backup do site: o painel copia cada caixa postal sozinho todas as noites e mantém as últimas 14 noites no servidor.</li>
+<li>O e-⁠mail não está no backup do site; ele tem cópias próprias, feitas todas as noites.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Cada cliente fica no seu próprio espaço</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Copie do seu servidor antigo; nada é excluído lá</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">O CelikPanel é grátis</h2>
 <div class="gifts">
-<div><h3>Todos os recursos estão abertos</h3><p>Abra quantos sites, contas e domínios quiser; o CelikPanel não impõe limite.</p></div>
+<div><h3>Todos os recursos estão abertos</h3><p>Sites, e-⁠mail, bancos de dados, DNS, backups e segurança: você usa tudo desde o primeiro dia.</p></div>
 <div><h3>Sem cartão</h3><p>Você cria a licença do seu servidor na sua conta em celikpanel.net em poucas etapas.</p></div>
 <div><h3>CelikDBManager incluído</h3><p>Nossa própria ferramenta de banco de dados vem com o painel, gratuitamente.</p></div>
 </div>

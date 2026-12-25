@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Sus propios sitios</h3><p>Configure un sitio, su correo y su base de datos en un solo lugar. Los certificados gratuitos se renuevan solos, y las copias de seguridad pueden hacerse cada día.</p></div>
 <div><h3>Los sitios de sus clientes</h3><p>Dé a cada cliente su propia cuenta; solo ve sus propios sitios. Puede dar a un compañero de equipo, o a usted, un acceso aparte solo para las secciones que elija.</p></div>
-<div><h3>Quienes venden hosting</h3><p>Los planes fijan límites de dominios, buzones, bases de datos, disco y tráfico. Sus revendedores gestionan a sus propios clientes, dentro de los permisos que usted les da.</p></div>
+<div><h3>Quienes venden hosting</h3><p>Los planes fijan límites de dominios, buzones, bases de datos, disco y tráfico. Sus revendedores gestionan a sus propios clientes, dentro de los permisos que usted les da. Con el panel vienen planes de cliente y planes de revendedor listos para usar.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Leerlo en el navegador</h3><p>El webmail no necesita una cuenta del panel: bastan la dirección y su contraseña. El panel asigna al webmail su propia dirección, y usted puede cambiarla.</p></div>
 <div><h3>Reenviar a varias personas</h3><p>El correo de una dirección puede enviarse hasta a otras 20. También puede quedarse en el buzón.</p></div>
 <div><h3>Buscar dentro de los mensajes</h3><p>En Ubuntu 26.04 y Debian 13, el servidor de correo mantiene un índice del texto, de modo que la búsqueda responde sin espera, también en un buzón grande. No se busca en los archivos adjuntos.</p></div>
+<div><h3>Vea por qué su correo acaba en spam</h3><p>El panel comprueba los registros SPF, DKIM y DMARC de su dominio y la dirección de su servidor, y dice qué está mal o qué falta. Si el DNS está en este servidor, el propio panel publica los registros; si está en otro lugar, le indica qué debe añadir.</p></div>
+<div><h3>Rechace el correo con virus</h3><p>Opcional: instale ClamAV desde «Componentes» y el correo entrante y saliente se analiza junto con sus archivos adjuntos. Un mensaje con un virus se rechaza y no llega al buzón. El contenido de los archivos comprimidos con contraseña y los mensajes de más de 25 MB no se analizan.</p></div>
+<div><h3>Limite lo que envía un buzón</h3><p>Opcional: fije a cuántos destinatarios puede enviar un buzón en una hora. Si le roban la contraseña y empieza a enviar mucho más de lo habitual, no puede volver a enviar hasta que se cambie la contraseña.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">El correo eliminado por error vuelve</h2>
+<p class="big">El panel copia cada buzón por sí solo todas las noches y conserva las últimas 14 noches en el servidor. De esas copias recupera usted un mensaje eliminado.</p>
+<ul class="facts">
+<li>Elija una noche en la que el mensaje todavía estaba. Verá lo que falta ahora, carpeta por carpeta, con remitente, asunto y fecha.</li>
+<li>Marque lo que quiera. Cada mensaje vuelve a la carpeta en la que estaba, con su propia fecha; una carpeta eliminada se crea de nuevo.</li>
+<li>Los demás mensajes del buzón quedan como están: ninguno se cambia ni se elimina.</li>
+</ul>
+<p class="small">Recuperar correo funciona en Ubuntu 26.04 y Debian 13. Las copias están en el mismo servidor que su correo; enviar también una copia a otro lugar es opcional.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/mailback-en-light-phone.webp" width="632" height="1260">
+<img src="../assets/shots/mailback-en-light.webp" srcset="../assets/shots/mailback-en-light.webp 770w, ../assets/shots/mailback-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="La página «Bring mail back»: 17 mensajes que faltan en bilgi@magaza.celikpanel.net, carpeta por carpeta; están marcados tres mensajes de la bandeja de entrada y la carpeta «Contracts», con el botón «Put back» debajo." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Devuelva su sitio a como estaba ayer</h2>
@@ -147,7 +168,7 @@
 <li>Copie los archivos, una base de datos o todo junto, y descargue la copia de seguridad.</li>
 <li>Antes de restaurar también se guarda una copia del estado actual; si no le gusta el resultado, vuelva a él.</li>
 <li>Opcional: envíe copias cifradas de sus sitios y de su correo a otro lugar, a un almacenamiento compatible con S3 o a un servidor SFTP. Para el correo, el servidor necesita Ubuntu 26.04 o Debian 13.</li>
-<li>El correo no está en la copia de seguridad del sitio: el panel copia cada buzón por sí solo todas las noches y conserva las últimas 14 noches en el servidor.</li>
+<li>El correo no está en la copia de seguridad del sitio; tiene sus propias copias, que se hacen cada noche.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Cada cliente permanece en su propio espacio</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Copie desde su servidor antiguo; allí no se borra nada</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel es gratis</h2>
 <div class="gifts">
-<div><h3>Todas las funciones están abiertas</h3><p>Abra tantos sitios, cuentas y dominios como quiera; CelikPanel no pone límite.</p></div>
+<div><h3>Todas las funciones están abiertas</h3><p>Sitios, correo, bases de datos, DNS, copias de seguridad y seguridad: usted lo usa todo desde el primer día.</p></div>
 <div><h3>Sin tarjeta</h3><p>Usted crea la licencia de su servidor en su cuenta de celikpanel.net en unos pocos pasos.</p></div>
 <div><h3>CelikDBManager incluido</h3><p>Nuestra propia herramienta de bases de datos viene con el panel, sin coste.</p></div>
 </div>

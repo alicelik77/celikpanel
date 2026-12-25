@@ -83,7 +83,7 @@
 <div class="thirds">
 <div><h3>Kendi siteleriniz</h3><p>Sitenizi, postasını ve veritabanını aynı yerden açarsınız. Ücretsiz sertifikalar kendiliğinden yenilenir, yedekler her gün alınabilir.</p></div>
 <div><h3>Müşterilerinizin siteleri</h3><p>Her müşteriye kendi hesabını açarsınız; yalnız kendi sitelerini görür. Müşteriniz de ekibine ya da size, alan alan seçtiği işler için ayrı bir giriş verebilir.</p></div>
-<div><h3>Hosting satanlar</h3><p>Planlarla alan adı, posta kutusu, veritabanı, disk ve trafik sınırı koyarsınız. Bayileriniz kendi müşterilerini, sizin verdiğiniz haklar içinde yönetir.</p></div>
+<div><h3>Hosting satanlar</h3><p>Planlarla alan adı, posta kutusu, veritabanı, disk ve trafik sınırı koyarsınız. Bayileriniz kendi müşterilerini, sizin verdiğiniz haklar içinde yönetir. Müşteriler ve bayiler için hazır planlar panelle birlikte gelir.</p></div>
 </div>
 </div>
 </section>
@@ -135,10 +135,31 @@
 <div><h3>Tarayıcıdan okuyun</h3><p>Web posta için panel hesabı gerekmez: adres ve parola yeter. Web postanın adresini panel kendisi verir, siz değiştirebilirsiniz.</p></div>
 <div><h3>Birden çok kişiye yönlendirin</h3><p>Bir adrese gelen posta 20 adrese kadar gider. İsterseniz posta kutusunda da kalır.</p></div>
 <div><h3>İletilerin içinde arayın</h3><p>Ubuntu 26.04 ve Debian 13’te posta sunucusu ileti metinlerinin dizinini tutar; büyük bir kutuda da arama beklemeden yanıt verir. Eklerin içi aranmaz.</p></div>
+<div><h3>Posta neden spam’e düşüyor, görün</h3><p>Panel, alan adınızın SPF, DKIM ve DMARC kayıtlarını ve sunucunuzun adresini denetler; yanlış ya da eksik olanı söyler. DNS bu sunucudaysa kayıtları kendisi yayımlar, başka yerdeyse eklemeniz gerekeni verir.</p></div>
+<div><h3>Virüslü postayı kabul etmeyin</h3><p>İsteğe bağlı: Bileşenler’den ClamAV’ı kurun, gelen ve giden posta ekleriyle birlikte taranır. Virüslü ileti reddedilir, kutuya düşmez. Parolalı arşivlerin içi ve 25 MB’tan büyük iletiler taranmaz.</p></div>
+<div><h3>Gönderime sınır koyun</h3><p>İsteğe bağlı: bir posta kutusunun saatte kaç alıcıya gönderebileceğini belirleyin. Parolası çalınıp olağandan çok daha fazla göndermeye başlayan kutu, parolası değişene kadar gönderemez.</p></div>
 </div>
 </div>
 </section>
-<section class="band" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-mailback">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-mailback">Yanlışlıkla silinen e-⁠posta geri gelir</h2>
+<p class="big">Panel her posta kutusunu her gece kendiliğinden kopyalar ve son 14 geceyi sunucuda saklar. Silinen iletiyi o kopyalardan siz geri getirirsiniz.</p>
+<ul class="facts">
+<li>İletinin kutuda durduğu bir geceyi seçin. Şimdi eksik olanları klasör klasör, gönderen, konu ve tarihiyle görürsünüz.</li>
+<li>İstediklerinizi işaretleyin. Her ileti bulunduğu klasöre, kendi tarihiyle döner; silinmiş klasör yeniden açılır.</li>
+<li>Kutudaki öteki iletiler olduğu gibi kalır: hiçbiri değişmez, silinmez.</li>
+</ul>
+<p class="small">Geri getirme Ubuntu 26.04 ve Debian 13’te çalışır. Kopyalar postanızla aynı sunucuda durur; başka bir yere de kopya göndermek isteğe bağlıdır.</p>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="assets/shots/mailback-tr-light-phone.webp" width="632" height="1220">
+<img src="assets/shots/mailback-tr-light.webp" srcset="assets/shots/mailback-tr-light.webp 770w, assets/shots/mailback-tr-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="648" alt="Posta geri getir sayfası: bilgi@magaza.celikpanel.net kutusunda eksik olan 17 ileti, klasör klasör; gelen kutusunda üç ileti ve Sözleşmeler klasörü işaretli, altında Geri koy düğmesi." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">Sitenizi dünkü hâline döndürün</h2>
@@ -147,7 +168,7 @@
 <li>Dosyaları, bir veritabanını ya da hepsini birlikte yedekleyin; yedeği bilgisayarınıza indirin.</li>
 <li>Geri yüklemeden önce şimdiki durumun da yedeği alınır; sonucu beğenmezseniz ona dönersiniz.</li>
 <li>İsteğe bağlı: sitelerinizin ve postanızın şifrelenmiş kopyalarını başka bir yere, S3 uyumlu bir depoya ya da SFTP sunucusuna gönderin. Posta için sunucuda Ubuntu 26.04 ya da Debian 13 gerekir.</li>
-<li>Posta, site yedeğine girmez: panel her posta kutusunu her gece kendiliğinden kopyalar ve son 14 geceyi sunucuda saklar.</li>
+<li>Posta, site yedeğine girmez; onun gecelik kopyaları ayrıdır.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -155,7 +176,7 @@
 </picture>
 </div>
 </section>
-<section class="band tint" aria-labelledby="h-security">
+<section class="band" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">Her müşteri kendi alanında kalır</h2>
@@ -173,7 +194,7 @@
 </dl>
 </div>
 </section>
-<section class="band" aria-labelledby="h-copy">
+<section class="band tint" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">Eski sunucunuzdan kopyalayın; orada hiçbir şey silinmez</h2>
 <div class="copying">
@@ -236,7 +257,7 @@
 <div class="wrap">
 <h2 id="h-free">CelikPanel ücretsiz</h2>
 <div class="gifts">
-<div><h3>Bütün özellikler açık</h3><p>İstediğiniz kadar site, hesap ve alan adı açın; CelikPanel sınır koymaz.</p></div>
+<div><h3>Bütün özellikler açık</h3><p>Siteler, e-posta, veritabanları, DNS, yedekler ve güvenlik: hepsini ilk günden kullanırsınız.</p></div>
 <div><h3>Kart istenmez</h3><p>Sunucunuzun lisansını celikpanel.net hesabınızda birkaç adımda oluşturursunuz.</p></div>
 <div><h3>CelikDBManager da içinde</h3><p>Kendi geliştirdiğimiz veritabanı aracı panelle birlikte ücretsiz gelir.</p></div>
 </div>
