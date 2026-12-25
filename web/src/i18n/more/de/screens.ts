@@ -95,6 +95,7 @@ export const screens: Record<string, string> = {
     'err.account_mail_send_failed': 'Das Mailsystem des Servers hat die Nachricht nicht angenommen; deshalb wurde nichts gesendet. Versuchen Sie es in einigen Minuten erneut; wenn es weiter nicht gelingt, bitten Sie Ihren Administrator, den Maildienst zu prüfen.', // 924f018f
     'err.account_link_invalid': 'Dieser Link ist nicht mehr gültig: Er wurde verwendet, durch einen neueren ersetzt oder ist abgelaufen. Es wurde nichts geändert. Fordern Sie einen neuen Link an.', // 864d3ed4
     'err.account_link_changed_elsewhere': 'Ihr Konto wurde während des Speicherns an anderer Stelle geändert; deshalb wurde nichts geändert. Fordern Sie einen neuen Link an.', // f854a5b7
+    'err.account_password_busy': 'Der Server setzt gerade andere Passwörter; deshalb wurde nichts geändert. Ihr Link ist weiterhin gültig: Versuchen Sie es in einigen Sekunden erneut.', // 100ef828
     'err.account_email_missing': 'Ihr Konto hat keine E-Mail-Adresse; deshalb wurde nichts gesendet. Fügen Sie zuerst eine Adresse hinzu.', // 67925b3d
     'err.account_email_already_verified': 'Ihre E-Mail-Adresse ist bereits bestätigt; deshalb wurde nichts gesendet.', // 2fbfbbbb
     'err.account_email_verification_too_many': 'Zu viele Bestätigungsnachrichten für dieses Konto; deshalb wurde nichts gesendet. Warten Sie eine Stunde und versuchen Sie es dann erneut.', // c3c99213

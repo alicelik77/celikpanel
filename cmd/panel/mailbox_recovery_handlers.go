@@ -63,9 +63,9 @@ const (
 )
 
 var (
-	mailboxRecoveryRequestLimiter = newRateLimiter(5, 15*time.Minute)  // per client address: forgot-password requests
+	mailboxRecoveryRequestLimiter = newRateLimiter(5, 15*time.Minute)  // per client address (signinAddressKey): forgot-password requests
 	mailboxRecoveryMailboxLimiter = newRateLimiter(3, time.Hour)       // per mailbox: reset mails
-	mailboxRecoveryLinkLimiter    = newRateLimiter(30, 15*time.Minute) // per client address: link reads and uses
+	mailboxRecoveryLinkLimiter    = newRateLimiter(30, 15*time.Minute) // per client address (signinAddressKey): link reads and uses
 	mailboxRecoveryConfirmLimiter = newRateLimiter(3, time.Hour)       // per mailbox: confirmation mails
 	mailboxRecoverySetterLimiter  = newRateLimiter(20, time.Hour)      // per signed-in person: confirmation mails
 )
@@ -351,7 +351,7 @@ func (p *Panel) handleMailboxRecoveryRequest(w http.ResponseWriter, r *http.Requ
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !mailboxRecoveryRequestLimiter.allow(clientIP(r)) {
+	if !mailboxRecoveryRequestLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -462,7 +462,7 @@ func (p *Panel) handleMailboxRecoveryConfirm(w http.ResponseWriter, r *http.Requ
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !mailboxRecoveryLinkLimiter.allow(clientIP(r)) {
+	if !mailboxRecoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -561,7 +561,7 @@ func (p *Panel) handleMailboxRecoveryLink(w http.ResponseWriter, r *http.Request
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !mailboxRecoveryLinkLimiter.allow(clientIP(r)) {
+	if !mailboxRecoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -601,7 +601,7 @@ func (p *Panel) handleMailboxRecoveryReset(w http.ResponseWriter, r *http.Reques
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !mailboxRecoveryLinkLimiter.allow(clientIP(r)) {
+	if !mailboxRecoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}

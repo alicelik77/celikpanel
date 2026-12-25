@@ -655,6 +655,115 @@ func TestPasswordLinkMakesTheBrowserKnown(t *testing.T) {
 	}
 }
 
+// Setting a password through a link: a link that opens nothing never makes the
+// panel hash one, a full door answers "busy" and leaves the link as it was, and
+// neither the sign-in's load nor the links' keeps the other out. A signed-in
+// person's own password change stands at neither door.
+func TestPasswordLinkHashesBehindItsOwnDoor(t *testing.T) {
+	panel, database, user, _ := newBrakeTestPanel(t)
+	resetAccountRecoveryLimiters()
+	t.Cleanup(resetAccountRecoveryLimiters)
+	guard := panel.signin.ready()
+	open := guard.linkDoor
+	if cap(open.places) != linkDoorRunning || cap(open.waiting) != signinDoorWaiting || cap(open.reserved) != 0 || open.wait != signinDoorWait {
+		t.Fatalf("the links' door: %d %d %d %s", cap(open.places), cap(open.waiting), cap(open.reserved), open.wait)
+	}
+	full := func() *signinDoor { return newSigninDoor(0, 0, 0, time.Millisecond) }
+	const fresh = `Another horse battery staple!`
+	set := func(purpose, token string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		panel.handleSetPasswordByLink(recorder, brakeTestRequest("/", fmt.Sprintf(`{"token":%q,"new_password":%q}`, token, fresh)), purpose)
+		return recorder
+	}
+	for _, purpose := range []string{accountLinkPasswordReset, accountLinkInvitation} {
+		var epoch int64
+		if err := database.GetDB().QueryRow(`SELECT auth_epoch FROM users WHERE id = ?`, user.ID).Scan(&epoch); err != nil {
+			t.Fatal(err)
+		}
+		token, _, _, err := issueAccountLink(t.Context(), database.GetDB(), purpose, user.ID, user.Email, epoch, accountLinkDeliveryLink, 0, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guard.linkDoor = full()
+		// A made-up link is refused as one, before the door.
+		if got := set(purpose, strings.Repeat("A", 43)); got.Code != http.StatusGone {
+			t.Fatalf("%s: a made-up link came to the door: %d %s", purpose, got.Code, got.Body)
+		}
+		got := set(purpose, token)
+		if got.Code != http.StatusServiceUnavailable || apiErrorCode(t, got) != errCodeAccountPasswordBusy ||
+			got.Header().Get("Retry-After") != "3" || got.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: busy: %d %v %s", purpose, got.Code, got.Header(), got.Body)
+		}
+		// The sign-in is not touched by it.
+		if got := brakeTestLogin(panel, user.Username, brakeTestWrong); got.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: a sign-in beside full links: %d", purpose, got.Code)
+		}
+		// The link still works, also while the sign-in's door is full.
+		signins := guard.door
+		guard.linkDoor, guard.door = open, full()
+		if got := set(purpose, token); got.Code != http.StatusOK {
+			t.Fatalf("%s: the link after busy: %d %s", purpose, got.Code, got.Body)
+		}
+		guard.door = signins
+	}
+
+	// Both doors full of strangers: the own password still changes.
+	guard.door, guard.linkDoor = full(), full()
+	request := brakeTestRequest("/", fmt.Sprintf(`{"current_password":%q,"new_password":%q}`, fresh, `Yet another horse battery!`))
+	request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: user.ID}))
+	recorder := httptest.NewRecorder()
+	panel.handleChangeOwnPassword(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("own password under load: %d %s", recorder.Code, recorder.Body)
+	}
+}
+
+// "Forgot password" and the links, of accounts and of mailboxes, count an IPv6
+// address by its /64, as the sign-in does.
+func TestRecoveryLimitsCountTheAddressBlock(t *testing.T) {
+	panel, _, _, _ := newBrakeTestPanel(t)
+	resetAccountRecoveryLimiters()
+	resetMailboxRecoveryLimiters()
+	t.Cleanup(resetAccountRecoveryLimiters)
+	t.Cleanup(resetMailboxRecoveryLimiters)
+	ask := func(handler http.HandlerFunc, method, address string) int {
+		request := httptest.NewRequest(method, "/", strings.NewReader("{"))
+		request.RemoteAddr = address
+		recorder := httptest.NewRecorder()
+		handler(recorder, request)
+		return recorder.Code
+	}
+	for name, one := range map[string]struct {
+		method  string
+		handler http.HandlerFunc
+		limiter *rateLimiter
+	}{
+		"mail status":     {http.MethodGet, panel.handleAccountMailStatus, recoveryLinkLimiter},
+		"forgot password": {http.MethodPost, panel.handleRecoveryRequest, recoveryRequestLimiter},
+		"link":            {http.MethodPost, panel.handleRecoveryLink, recoveryLinkLimiter},
+		"reset":           {http.MethodPost, panel.handleRecoveryReset, recoveryLinkLimiter},
+		"invitation":      {http.MethodPost, panel.handleRecoveryAcceptInvitation, recoveryLinkLimiter},
+		"confirm address": {http.MethodPost, panel.handleRecoveryVerifyEmail, recoveryLinkLimiter},
+		"mailbox forgot":  {http.MethodPost, panel.handleMailboxRecoveryRequest, mailboxRecoveryRequestLimiter},
+		"mailbox confirm": {http.MethodPost, panel.handleMailboxRecoveryConfirm, mailboxRecoveryLinkLimiter},
+		"mailbox link":    {http.MethodPost, panel.handleMailboxRecoveryLink, mailboxRecoveryLinkLimiter},
+		"mailbox reset":   {http.MethodPost, panel.handleMailboxRecoveryReset, mailboxRecoveryLinkLimiter},
+	} {
+		one.limiter.reset()
+		for i := 0; i < one.limiter.limit; i++ {
+			if got := ask(one.handler, one.method, fmt.Sprintf("[2001:db8:1:2::%x]:1000", i+1)); got == http.StatusTooManyRequests {
+				t.Fatalf("%s: refused at %d", name, i+1)
+			}
+		}
+		if got := ask(one.handler, one.method, "[2001:db8:1:2:ffff::9]:2000"); got != http.StatusTooManyRequests {
+			t.Errorf("%s: a new address of the same /64 passed: %d", name, got)
+		}
+		if got := ask(one.handler, one.method, "[2001:db8:1:3::1]:1000"); got == http.StatusTooManyRequests {
+			t.Errorf("%s: another /64 was refused", name)
+		}
+	}
+}
+
 // The limit per address and the password door keep a place for the known
 // browser; for everybody else, also with a mark that does not count, the limit
 // per address still comes before the password check.

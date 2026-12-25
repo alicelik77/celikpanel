@@ -102,6 +102,7 @@ export const trAccountAccessScreens: Record<AccountAccessScreenKey, string> = {
     'err.account_mail_send_failed': 'Sunucunun posta sistemi iletiyi kabul etmedi; hiçbir şey gönderilmedi. Birkaç dakika sonra yeniden deneyin; sürerse yöneticinizden posta hizmetini denetlemesini isteyin.',
     'err.account_link_invalid': 'Bu bağlantı artık geçerli değil: kullanıldı, yenisiyle değiştirildi ya da süresi doldu. Hiçbir şey değişmedi. Yeni bir bağlantı isteyin.',
     'err.account_link_changed_elsewhere': 'Kaydedilirken hesabınız başka bir yerden değiştirildi; hiçbir şey değişmedi. Yeni bir bağlantı isteyin.',
+    'err.account_password_busy': 'Sunucu şu anda başka parolaları ayarlıyor; hiçbir şey değişmedi. Bağlantınız hâlâ geçerli: birkaç saniye sonra yeniden deneyin.',
     'err.account_email_missing': 'Hesabınızın e-posta adresi yok; hiçbir şey gönderilmedi. Önce bir adres ekleyin.',
     'err.account_email_already_verified': 'E-posta adresiniz zaten onaylı; hiçbir şey gönderilmedi.',
     'err.account_email_verification_too_many': 'Bu hesaba çok fazla onay iletisi gitti; hiçbir şey gönderilmedi. Bir saat bekleyip yeniden deneyin.',

@@ -50,7 +50,7 @@ func (p *Panel) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if p.users == nil {
-		_, _ = auth.VerifyPassword(req.Password, dummyHash)
+		_, _ = p.signinPassword(r.Context(), req.Password, dummyHash, nil)
 		writeSignInStatusUnavailable(w)
 		return
 	}

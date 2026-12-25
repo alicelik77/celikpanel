@@ -106,6 +106,7 @@ export const enAccountAccessScreens = {
     'err.account_mail_send_failed': 'The server’s mail system did not accept the message, so nothing was sent. Try again in a few minutes; if it keeps failing, ask your administrator to check the mail service.',
     'err.account_link_invalid': 'This link is not valid any more: it was used, replaced by a newer one, or it expired. Nothing was changed. Ask for a new link.',
     'err.account_link_changed_elsewhere': 'Your account was changed somewhere else while this was being saved, so nothing was changed. Ask for a new link.',
+    'err.account_password_busy': 'The server is busy setting other passwords at this moment, so nothing was changed. Your link still works: try again in a few seconds.',
     'err.account_email_missing': 'Your account has no email address, so nothing was sent. Add an address first.',
     'err.account_email_already_verified': 'Your email address is already confirmed, so nothing was sent.',
     'err.account_email_verification_too_many': 'Too many confirmation messages for this account, so nothing was sent. Wait an hour, then try again.',

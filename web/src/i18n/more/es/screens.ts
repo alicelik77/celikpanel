@@ -95,6 +95,7 @@ export const screens: Record<string, string> = {
     'err.account_mail_send_failed': 'El sistema de correo del servidor no aceptó el mensaje, así que no se envió nada. Inténtelo de nuevo en unos minutos; si sigue fallando, pida a su administrador que compruebe el servicio de correo.', // 924f018f
     'err.account_link_invalid': 'Este enlace ya no es válido: se usó, se sustituyó por otro más reciente o ha caducado. No se cambió nada. Pida un enlace nuevo.', // 864d3ed4
     'err.account_link_changed_elsewhere': 'Su cuenta se cambió en otro lugar mientras se guardaba esto, así que no se cambió nada. Pida un enlace nuevo.', // f854a5b7
+    'err.account_password_busy': 'En este momento el servidor está ocupado estableciendo otras contraseñas, así que no se cambió nada. Su enlace sigue siendo válido: inténtelo de nuevo en unos segundos.', // 100ef828
     'err.account_email_missing': 'Su cuenta no tiene dirección de correo, así que no se envió nada. Añada primero una dirección.', // 67925b3d
     'err.account_email_already_verified': 'Su dirección de correo ya está confirmada, así que no se envió nada.', // 2fbfbbbb
     'err.account_email_verification_too_many': 'Hay demasiados mensajes de confirmación para esta cuenta, así que no se envió nada. Espere una hora e inténtelo de nuevo.', // c3c99213

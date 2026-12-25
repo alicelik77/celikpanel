@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alicelik/celikpanel/internal/auth"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 )
 
@@ -69,6 +68,7 @@ const (
 	errCodeAccountEmailVerified    = "account_email_already_verified"
 	errCodeAccountVerifyTooMany    = "account_email_verification_too_many"
 	errCodeAccountRecoveryConflict = "account_link_changed_elsewhere"
+	errCodeAccountPasswordBusy     = "account_password_busy"
 )
 
 // English originals of the coded answers (the screens use web/src/i18n).
@@ -82,15 +82,16 @@ const (
 	accountEmailMissingMessage     = "Your account has no email address, so nothing was sent. Add an address first."
 	accountEmailVerifiedMessage    = "Your email address is already confirmed, so nothing was sent."
 	accountVerifyTooManyMessage    = "Too many confirmation messages for this account, so nothing was sent. Wait an hour, then try again."
+	accountPasswordBusyMessage     = "The server is busy setting other passwords at this moment, so nothing was changed. Your link still works: try again in a few seconds."
 	accountRecoveryConflictMessage = "Your account was changed somewhere else while this was being saved, so nothing was changed. Ask for a new link."
 )
 
 // The limiters. Package-level so the Panel struct is unchanged; tests reset
 // them with resetAccountRecoveryLimiters.
 var (
-	recoveryRequestLimiter = newRateLimiter(5, 15*time.Minute)  // per client address: reset requests
+	recoveryRequestLimiter = newRateLimiter(5, 15*time.Minute)  // per client address (signinAddressKey): reset requests
 	recoveryAccountLimiter = newRateLimiter(3, time.Hour)       // per account: reset mails
-	recoveryLinkLimiter    = newRateLimiter(30, 15*time.Minute) // per client address: link reads and uses
+	recoveryLinkLimiter    = newRateLimiter(30, 15*time.Minute) // per client address (signinAddressKey): link reads and uses
 	verificationLimiter    = newRateLimiter(3, time.Hour)       // per account: confirmation mails
 	invitationMailLimiter  = newRateLimiter(10, time.Hour)      // per invited account: invitation mails
 )
@@ -173,7 +174,7 @@ func (p *Panel) handleAccountMailStatus(w http.ResponseWriter, r *http.Request) 
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	if !recoveryLinkLimiter.allow(clientIP(r)) {
+	if !recoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -189,7 +190,7 @@ func (p *Panel) handleRecoveryRequest(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !recoveryRequestLimiter.allow(clientIP(r)) {
+	if !recoveryRequestLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -304,7 +305,7 @@ func (p *Panel) handleRecoveryLink(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !recoveryLinkLimiter.allow(clientIP(r)) {
+	if !recoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -320,10 +321,7 @@ func (p *Panel) handleRecoveryLink(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusBadRequest, errCodeAccountRecoveryInvalid, accountRecoveryInvalidMessage, "")
 		return
 	}
-	row, err := lookupAccountLink(r.Context(), p.db.GetDB(), req.Purpose, req.Token)
-	if err == nil {
-		err = p.accountLinkOwnerUsable(r.Context(), p.db.GetDB(), row)
-	}
+	row, err := p.usableAccountLink(r.Context(), req.Purpose, req.Token)
 	if err != nil {
 		writeAccountLinkError(w, err)
 		return
@@ -361,6 +359,15 @@ func (p *Panel) accountLinkOwnerUsable(ctx context.Context, q accountLinkQueryer
 	return err
 }
 
+// usableAccountLink reads a link that can still be used, without using it.
+func (p *Panel) usableAccountLink(ctx context.Context, purpose, token string) (accountLinkRow, error) {
+	row, err := lookupAccountLink(ctx, p.db.GetDB(), purpose, token)
+	if err == nil {
+		err = p.accountLinkOwnerUsable(ctx, p.db.GetDB(), row)
+	}
+	return row, err
+}
+
 func (p *Panel) handleRecoveryReset(w http.ResponseWriter, r *http.Request) {
 	p.handleSetPasswordByLink(w, r, accountLinkPasswordReset)
 }
@@ -375,7 +382,7 @@ func (p *Panel) handleSetPasswordByLink(w http.ResponseWriter, r *http.Request, 
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !recoveryLinkLimiter.allow(clientIP(r)) {
+	if !recoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}
@@ -393,12 +400,22 @@ func (p *Panel) handleSetPasswordByLink(w http.ResponseWriter, r *http.Request, 
 		writePasswordRefusal(w, refusal)
 		return
 	}
-	// A malformed token is refused before the (slow) password hash.
+	// A malformed token, and one that opens nothing, is refused before the
+	// (slow) password hash; setPasswordByLink reads the link again and uses it.
 	if !wellFormedAccountLinkToken(req.Token) {
 		writeAccountLinkError(w, errAccountLinkInvalid)
 		return
 	}
-	hash, err := auth.HashPassword(req.NewPassword)
+	if _, err := p.usableAccountLink(r.Context(), purpose, req.Token); err != nil {
+		writeAccountLinkError(w, err)
+		return
+	}
+	hash, err := p.linkPasswordHash(r.Context(), req.NewPassword)
+	if errors.Is(err, errSigninBusy) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(signinDoorWait/time.Second)))
+		writeCodedError(w, http.StatusServiceUnavailable, errCodeAccountPasswordBusy, accountPasswordBusyMessage, "")
+		return
+	}
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -489,7 +506,7 @@ func (p *Panel) handleRecoveryVerifyEmail(w http.ResponseWriter, r *http.Request
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
-	if !recoveryLinkLimiter.allow(clientIP(r)) {
+	if !recoveryLinkLimiter.allow(signinAddressKey(r)) {
 		writeCodedError(w, http.StatusTooManyRequests, errCodeAccountRecoveryTooMany, accountRecoveryTooManyMessage, "")
 		return
 	}

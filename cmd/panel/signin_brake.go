@@ -73,6 +73,10 @@ const (
 	signinDoorKnown   = 1
 	signinDoorWaiting = 24
 	signinDoorWait    = 3 * time.Second
+	// A reset or invitation link hashes the new password behind a door of its
+	// own, so a flood of sign-ins cannot keep the holder of a link out, nor the
+	// other way round. The links' own queue is as long as the sign-in's.
+	linkDoorRunning = 2
 
 	errCodeSigninBraked       = "SIGNIN_BRAKED"
 	errCodeSigninAddressLimit = "SIGNIN_ADDRESS_LIMIT"
@@ -262,6 +266,7 @@ type signinGuard struct {
 	strangers *signinBrake
 	known     *signinBrake
 	door      *signinDoor
+	linkDoor  *signinDoor      // for a password set through a link
 	wallClock func() time.Time // for the known-browser cookie's end
 }
 
@@ -270,6 +275,7 @@ func (g *signinGuard) ready() *signinGuard {
 		g.strangers = newSigninBrake(signinBrakeSlots)
 		g.known = newSigninBrake(signinBrakeSlots)
 		g.door = newSigninDoor(signinDoorRunning, signinDoorKnown, signinDoorWaiting, signinDoorWait)
+		g.linkDoor = newSigninDoor(linkDoorRunning, 0, signinDoorWaiting, signinDoorWait)
 		g.wallClock = time.Now
 	})
 	return g
@@ -285,6 +291,19 @@ func (p *Panel) signinPassword(ctx context.Context, password, hash string, brows
 	}
 	defer leave()
 	return auth.VerifyPassword(password, hash)
+}
+
+// linkPasswordHash is auth.HashPassword behind the links' door: the one place
+// where somebody without a session makes the panel hash a new password. A
+// signed-in person's own password change stands at neither door: its limit is
+// per account (allowSensitiveAuthAttempt), and strangers cannot fill it.
+func (p *Panel) linkPasswordHash(ctx context.Context, password string) (string, error) {
+	leave := p.signin.ready().linkDoor.enter(ctx, false)
+	if leave == nil {
+		return "", errSigninBusy
+	}
+	defer leave()
+	return auth.HashPassword(password)
 }
 
 // takeSigninTry admits one sign-in try for the user name (epoch: the account's
@@ -334,7 +353,8 @@ func (p *Panel) allowSigninAddress(w http.ResponseWriter, r *http.Request, brows
 	return false
 }
 
-// signinAddressKey is what the sign-in limits count an address by: an IPv4
+// signinAddressKey is what the limits of the sign-in, of "forgot password" and
+// of the account and mailbox links count an address by: an IPv4
 // address whole (also written as IPv6), an IPv6 address by its /64, because one
 // connection commands a whole /64. clientIP itself stays as it is for the
 // record of actions and the listed addresses.
