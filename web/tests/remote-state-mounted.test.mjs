@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { apiErrorURL, compileSource, dataModule, domainDeletionQuestionURL, domainSubdomainsURL, reactURL, remoteURL, replaceLazyImport, sharedLayer } from './fixtures/shared-layer.mjs';
+import { apiErrorURL, compileSource, dataModule, domainDeletionQuestionURL, domainListURL, domainSubdomainsURL, reactURL, remoteURL, replaceLazyImport, sharedLayer } from './fixtures/shared-layer.mjs';
 import { englishCatalogue, englishScreens, turkishCatalogue, turkishScreens } from './locale-catalogue.mjs';
 
 // NO NEGATIVE UI UNLESS KNOWN, on the mounted screens (9 Oct 2026, D-024).
@@ -150,7 +150,7 @@ const requestIdentityURL = compileSource('lib/requestIdentity.ts', () => stub);
 const own = {
   '/auth/domainAccess': domainAccessURL, '/lib/domainDeletionPending': deletionURL,
   // alpha.134: the delete question and the words of its result, shipped.
-  '/lib/domainDeletionQuestion': domainDeletionQuestionURL, '/lib/domainSubdomains': domainSubdomainsURL, '/lib/subscriptions': subscriptionsURL,
+  '/lib/domainDeletionQuestion': domainDeletionQuestionURL, '/lib/domainSubdomains': domainSubdomainsURL, '/lib/domainList': domainListURL, '/lib/subscriptions': subscriptionsURL,
   '/lib/accounts': accountsURL, '/lib/suspension': compileSource('lib/suspension.ts', besideRemote), '/lib/managedServices': managedServicesURL, '/lib/sslTier': sslTierURL, '/lib/hstsRemaining': hstsRemainingURL,
   '/lib/requestIdentity': requestIdentityURL,
   // alpha.132: the keys of a row of section tabs (Settings, a domain's page).

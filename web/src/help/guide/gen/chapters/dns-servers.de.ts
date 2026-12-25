@@ -19,8 +19,8 @@ const chapter = {
     ["p",["„Außerhalb von CelikPanel geändert“ bedeutet, dass das DNS direkt auf dem Server geändert wurde, zum Beispiel mit ",["c","rndc"],". Das Panel behält Ihre Änderung bei. Solange sie besteht, veröffentlicht das Panel auf diesem Server keine DNS-Änderung; das DNS nach einem solchen Eingriff an das Panel zurückzugeben, ist noch nicht möglich."]],
     ["h",2,"advanced","Erweitert"],
     ["p",[["b","Erweitert"]," enthält das DNS-Programm (",["b","Autoritativer DNS-Server"],"), die Kopplung und ",["b","Verbindungen zu DNS-Servern"]," für Panels, die hier Einträge veröffentlichen. ",["b","DNS-Änderungen entziehen"]," beendet eine solche Verbindung; bestehende Zonen werden weiter ausgeliefert."]],
-    ["h",2,"infrastructure-zone","Die Infrastrukturzone"],
-    ["p",["Die Ersteinrichtung erstellt eine Zone für die eigenen Namen des Panels: Paneladressen, Mail-Hosts und Nameserver. Sie ist mit ",["b","Infrastrukturzone · nur DNS"]," gekennzeichnet und hat weder eine Website noch Postfächer. Einträge mit der Kennzeichnung ",["b","Von der Ersteinrichtung verwaltet"]," ändern sich nur, wenn Sie die Ersteinrichtung erweitern; die übrigen Einträge gehören Ihnen."]],
+    ["h",2,"infrastructure-zone","Der eigene Name des Servers"],
+    ["p",["Die Ersteinrichtung erstellt eine Zone für die eigenen Namen des Panels: Paneladressen, Mail-Hosts und Nameserver. Sie ist mit ",["b","Eigener Name des Servers · nur DNS"]," gekennzeichnet und hat weder eine Website noch Postfächer. Einträge mit der Kennzeichnung ",["b","Von der Ersteinrichtung verwaltet"]," ändern sich nur, wenn Sie die Ersteinrichtung erweitern; die übrigen Einträge gehören Ihnen."]],
   ],
 } as unknown as GuideChapter;
 

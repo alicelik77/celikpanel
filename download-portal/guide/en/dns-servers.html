@@ -33,8 +33,8 @@
 <p>&quot;Changed outside CelikPanel&quot; means the DNS was changed directly on the server, for example with <code>rndc</code>. The panel keeps your change. While it stays, the panel publishes no DNS change on this server; handing DNS back to the panel after such an edit is not available yet.</p>
 <h2 id="advanced">Advanced</h2>
 <p><strong>Advanced</strong> holds the DNS software (<strong>Authoritative DNS server</strong>), the pairing, and <strong>Connections to DNS servers</strong> for panels that publish records here. <strong>Revoke DNS changes</strong> ends such a connection; existing zones keep serving.</p>
-<h2 id="infrastructure-zone">The infrastructure zone</h2>
-<p>Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked <strong>Infrastructure zone · DNS only</strong> and has no website or mailboxes. Records marked <strong>Managed by server setup</strong> change only by extending setup; other records are yours.</p>
+<h2 id="infrastructure-zone">The server's own name</h2>
+<p>Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked <strong>This server’s own name · DNS only</strong> and has no website or mailboxes. Records marked <strong>Managed by server setup</strong> change only by extending setup; other records are yours.</p>
 <nav class="guide-pager" aria-label="Chapters"><a rel="prev" href="customers.html"><span>Previous</span>Customers and subscriptions</a><a rel="next" href="security.html"><span>Next</span>Security: firewall, Fail2ban, emergencies and malware</a></nav>
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">

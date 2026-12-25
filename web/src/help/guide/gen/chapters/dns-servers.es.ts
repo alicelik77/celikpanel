@@ -19,8 +19,8 @@ const chapter = {
     ["p",["“Cambiado fuera de CelikPanel” significa que el DNS se cambió directamente en el servidor, por ejemplo con ",["c","rndc"],". El panel conserva su cambio. Mientras siga ahí, el panel no publica ningún cambio de DNS en este servidor; todavía no es posible devolver el DNS al panel después de una modificación así."]],
     ["h",2,"advanced","Avanzado"],
     ["p",[["b","Avanzado"]," contiene el programa DNS (",["b","Servidor DNS autoritativo"],"), el emparejamiento y ",["b","Conexiones con servidores DNS"],", para los paneles que publican registros aquí. ",["b","Revocar los cambios de DNS"]," termina una de esas conexiones; las zonas existentes se siguen publicando."]],
-    ["h",2,"infrastructure-zone","La zona de infraestructura"],
-    ["p",["La configuración crea una zona para los nombres propios del panel: direcciones del panel, servidores de correo y servidores de nombres. Está marcada como ",["b","Zona de infraestructura · solo DNS"]," y no tiene sitio web ni buzones. Los registros marcados como ",["b","Gestionado por la configuración del servidor"]," solo cambian al ampliar la configuración; los demás registros son suyos."]],
+    ["h",2,"infrastructure-zone","El nombre propio del servidor"],
+    ["p",["La configuración crea una zona para los nombres propios del panel: direcciones del panel, servidores de correo y servidores de nombres. Está marcada como ",["b","Nombre propio del servidor · solo DNS"]," y no tiene sitio web ni buzones. Los registros marcados como ",["b","Gestionado por la configuración del servidor"]," solo cambian al ampliar la configuración; los demás registros son suyos."]],
   ],
 } as unknown as GuideChapter;
 

@@ -146,7 +146,7 @@ const guide: GuideIndex = {
     [15,"registrar","At your registrar",""],
     [15,"outside","Changes made outside the panel",""],
     [15,"advanced","Advanced",""],
-    [15,"infrastructure-zone","The infrastructure zone",""],
+    [15,"infrastructure-zone","The server's own name",""],
     [16,"","Security: firewall, Fail2ban, emergencies and malware","firewall nftables fail2ban unban audit emergency withdraw clamav malware quarantine hold updates"],
     [16,"firewall","Firewall",""],
     [16,"fail2ban","Fail2ban and the audit",""],

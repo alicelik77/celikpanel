@@ -731,10 +731,7 @@ func certificateProblems(ctx context.Context, db *sql.DB, now time.Time) ([]moni
 			continue
 		}
 		days := int(expiry.Sub(now).Hours() / 24)
-		failed := renewal == "failed"
-		if state, native := strings.CutPrefix(renewal, nativeRenewalStatusPrefix); native && transport.SiteRenewalStateIsProblem(state) {
-			failed = true
-		}
+		failed := certificateRenewalFailed(renewal)
 		kind := ""
 		switch {
 		case !expiry.After(now):

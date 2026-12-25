@@ -30,6 +30,6 @@ The main DNS server sends its domains to the backup by standard zone transfer, a
 
 **Advanced** holds the DNS software (**Authoritative DNS server**), the pairing, and **Connections to DNS servers** for panels that publish records here. **Revoke DNS changes** ends such a connection; existing zones keep serving.
 
-## The infrastructure zone {#infrastructure-zone}
+## The server's own name {#infrastructure-zone}
 
-Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked **Infrastructure zone · DNS only** and has no website or mailboxes. Records marked **Managed by server setup** change only by extending setup; other records are yours.
+Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked **This server’s own name · DNS only** and has no website or mailboxes. Records marked **Managed by server setup** change only by extending setup; other records are yours.

@@ -30,6 +30,6 @@ Der Haupt-DNS-Server sendet seine Domains mit der üblichen Zonenübertragung an
 
 **Erweitert** enthält das DNS-Programm (**Autoritativer DNS-Server**), die Kopplung und **Verbindungen zu DNS-Servern** für Panels, die hier Einträge veröffentlichen. **DNS-Änderungen entziehen** beendet eine solche Verbindung; bestehende Zonen werden weiter ausgeliefert.
 
-## Die Infrastrukturzone {#infrastructure-zone}
+## Der eigene Name des Servers {#infrastructure-zone}
 
-Die Ersteinrichtung erstellt eine Zone für die eigenen Namen des Panels: Paneladressen, Mail-Hosts und Nameserver. Sie ist mit **Infrastrukturzone · nur DNS** gekennzeichnet und hat weder eine Website noch Postfächer. Einträge mit der Kennzeichnung **Von der Ersteinrichtung verwaltet** ändern sich nur, wenn Sie die Ersteinrichtung erweitern; die übrigen Einträge gehören Ihnen.
+Die Ersteinrichtung erstellt eine Zone für die eigenen Namen des Panels: Paneladressen, Mail-Hosts und Nameserver. Sie ist mit **Eigener Name des Servers · nur DNS** gekennzeichnet und hat weder eine Website noch Postfächer. Einträge mit der Kennzeichnung **Von der Ersteinrichtung verwaltet** ändern sich nur, wenn Sie die Ersteinrichtung erweitern; die übrigen Einträge gehören Ihnen.

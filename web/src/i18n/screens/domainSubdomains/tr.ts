@@ -3,6 +3,18 @@
 import type { DomainSubdomainsScreenKey } from './en';
 
 export const trDomainSubdomainsScreens: Record<DomainSubdomainsScreenKey, string> = {
+    'domains.subdomainOf': '{name} alt alanı',
+    'domains.ssl.active': 'SSL sertifikası etkin',
+    'domains.ssl.none': 'SSL sertifikası yok',
+    'domains.ssl.activeUntil': 'SSL sertifikası etkin · son günü {date}',
+    'domains.ssl.activeRenews': 'SSL sertifikası etkin · son günü {date}, kendiliğinden yenilenir',
+    'domains.ssl.expiredOn': 'SSL sertifikasının süresi doldu · son günü {date}',
+    'domains.ssl.notUsed': 'SSL sertifikası var, ama site onu kullanmıyor',
+    'domains.ssl.ends': 'SSL {n} gün sonra bitiyor',
+    'domains.ssl.endsOne': 'SSL 1 gün sonra bitiyor',
+    'domains.ssl.endsToday': 'SSL bir günden az sürede bitiyor',
+    'domains.ssl.expired': 'SSL süresi doldu',
+    'domains.ssl.notRenewed': '{text}, yenilenemedi',
     'domains.subdomains.title': '{name} şimdi silinemez',
     'domains.subdomains.show': 'Listede göster',
     'domains.subdomains.more': '{names} ve {n} tane daha',

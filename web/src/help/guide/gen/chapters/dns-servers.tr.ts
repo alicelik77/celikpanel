@@ -19,8 +19,8 @@ const chapter = {
     ["p",["\"CelikPanel dışında değiştirildi\", DNS'in doğrudan sunucuda, örneğin ",["c","rndc"]," ile değiştirildiğini söyler. Panel değişikliğinizi korur. O değişiklik durdukça panel bu sunucuda hiçbir DNS değişikliği yayımlamaz; böyle bir düzenlemeden sonra DNS'i panele geri vermek henüz mümkün değil."]],
     ["h",2,"advanced","Gelişmiş"],
     ["p",[["b","Gelişmiş"]," bölümünde DNS yazılımı (",["b","Yetkili DNS sunucusu"],"), eşleşme ve buraya kayıt yayımlayan paneller için ",["b","DNS sunucularına bağlantılar"]," durur. ",["b","DNS değişiklik iznini iptal et"]," böyle bir bağlantıyı bitirir; mevcut bölgeler yanıt vermeyi sürdürür."]],
-    ["h",2,"infrastructure-zone","Altyapı bölgesi"],
-    ["p",["Kurulum, panelin kendi adları için bir bölge oluşturur: panel adresleri, posta sunucuları ve ad sunucuları. ",["b","Altyapı bölgesi · yalnız DNS"]," olarak işaretlidir; web sitesi ya da posta kutusu yoktur. ",["b","Sunucu kurulumu yönetiyor"]," işaretli kayıtlar yalnız kurulum genişletilerek değişir; diğer kayıtlar sizindir."]],
+    ["h",2,"infrastructure-zone","Sunucunun kendi adı"],
+    ["p",["Kurulum, panelin kendi adları için bir bölge oluşturur: panel adresleri, posta sunucuları ve ad sunucuları. ",["b","Sunucunun kendi adı · yalnız DNS"]," olarak işaretlidir; web sitesi ya da posta kutusu yoktur. ",["b","Sunucu kurulumu yönetiyor"]," işaretli kayıtlar yalnız kurulum genişletilerek değişir; diğer kayıtlar sizindir."]],
   ],
 } as unknown as GuideChapter;
 

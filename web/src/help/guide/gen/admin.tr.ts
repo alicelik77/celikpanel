@@ -146,7 +146,7 @@ const guide: GuideIndex = {
     [15,"registrar","Alan adı firmanızda",""],
     [15,"outside","Panel dışında yapılan değişiklikler",""],
     [15,"advanced","Gelişmiş",""],
-    [15,"infrastructure-zone","Altyapı bölgesi",""],
+    [15,"infrastructure-zone","Sunucunun kendi adı",""],
     [16,"","Güvenlik: güvenlik duvarı, Fail2ban, acil durumlar ve zararlı yazılım","guvenlik duvari nftables fail2ban yasak kaldirma denetim acil durum geri cekme clamav zararli yazilim virus antivirus karantina bekleme guncellemeler"],
     [16,"firewall","Güvenlik duvarı",""],
     [16,"fail2ban","Fail2ban ve denetim",""],

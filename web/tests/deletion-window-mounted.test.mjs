@@ -16,11 +16,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, domainDeletionQuestionURL, domainSubdomainsURL, reactURL, remoteURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import { compileSource, dataModule, domainDeletionQuestionURL, domainListURL, domainSubdomainsURL, reactURL, remoteURL, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enScreens, trScreens } from './locale-catalogue.mjs';
 
 const unexpected = (file) => (specifier) => { throw new Error(`${file} imports ${specifier}`); };
-const icons = ['Globe', 'Plus', 'Trash2', 'ExternalLink', 'Settings', 'Lock', 'HardDrive', 'Network', 'AlertTriangle', 'HelpCircle',
+const icons = ['ArrowDown', 'ArrowUp', 'Globe', 'Plus', 'Trash2', 'ExternalLink', 'Settings', 'Lock', 'HardDrive', 'Network', 'AlertTriangle', 'HelpCircle',
   'CheckCircle2', 'Clock', 'Loader2', 'XCircle', 'RefreshCw', 'Info', 'ChevronDown', 'ChevronRight', 'Search', 'X', 'MoreHorizontal',
   'Check', 'Copy', 'AlertCircle', 'CircleAlert', 'CircleHelp', 'CircleCheck', 'ArrowRight', 'ChevronLeft', 'Ban', 'MoreVertical', 'Hourglass'];
 // Translation keys come back marked (#key), with their values, so a test reads
@@ -32,6 +32,7 @@ const stub = dataModule(`
   const t = (key, vars) => '#' + key + (vars ? JSON.stringify(vars) : '');
   export const useI18n = () => ({ t, locale: 'en' });
   export const useNavigate = () => () => {};
+  export const Link = 'a';
   export const useSearchParams = () => [new URLSearchParams(''), () => {}];
   export const useAuth = () => ({ role: globalThis.testRole ?? 'admin' });
   export const captureToasts = () => () => {};
@@ -63,6 +64,7 @@ const { Domains } = await import(shared.compile('components/Domains.tsx', {
   '/lib/deletionGuide': guideURL,
   '/lib/domainDeletionQuestion': domainDeletionQuestionURL,
   '/lib/domainSubdomains': domainSubdomainsURL,
+  '/lib/domainList': domainListURL,
   '/lib/remote': remoteURL,
 }));
 

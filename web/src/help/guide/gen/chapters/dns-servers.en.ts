@@ -19,8 +19,8 @@ const chapter = {
     ["p",["\"Changed outside CelikPanel\" means the DNS was changed directly on the server, for example with ",["c","rndc"],". The panel keeps your change. While it stays, the panel publishes no DNS change on this server; handing DNS back to the panel after such an edit is not available yet."]],
     ["h",2,"advanced","Advanced"],
     ["p",[["b","Advanced"]," holds the DNS software (",["b","Authoritative DNS server"],"), the pairing, and ",["b","Connections to DNS servers"]," for panels that publish records here. ",["b","Revoke DNS changes"]," ends such a connection; existing zones keep serving."]],
-    ["h",2,"infrastructure-zone","The infrastructure zone"],
-    ["p",["Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked ",["b","Infrastructure zone · DNS only"]," and has no website or mailboxes. Records marked ",["b","Managed by server setup"]," change only by extending setup; other records are yours."]],
+    ["h",2,"infrastructure-zone","The server's own name"],
+    ["p",["Setup creates a zone for the panel's own names: panel addresses, mail hosts and nameservers. It is marked ",["b","This server’s own name · DNS only"]," and has no website or mailboxes. Records marked ",["b","Managed by server setup"]," change only by extending setup; other records are yours."]],
   ],
 } as unknown as GuideChapter;
 

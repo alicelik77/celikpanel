@@ -146,7 +146,7 @@ const guide: GuideIndex = {
     [15,"registrar","Bei Ihrem Registrar",""],
     [15,"outside","Änderungen außerhalb des Panels",""],
     [15,"advanced","Erweitert",""],
-    [15,"infrastructure-zone","Die Infrastrukturzone",""],
+    [15,"infrastructure-zone","Der eigene Name des Servers",""],
     [16,"","Sicherheit: Firewall, Fail2ban, Notfälle und Schadsoftware","firewall nftables fail2ban aussperrung aufheben prufung notfall zuruckziehen clamav schadsoftware malware quarantane sperre aktualisierungen"],
     [16,"firewall","Firewall",""],
     [16,"fail2ban","Fail2ban und die Prüfung",""],
