@@ -169,6 +169,12 @@ case "$command_name" in
       fi
       [ "$(/bin/cat "$VPN_TEST_INTERFACE")" = "1" ] || exit 1
     elif [ "$1" = "syncconf" ]; then
+      # The rule of Ubuntu 26.04's AppArmor profiles for both tools: a
+      # configuration is read below the VPN's own folder and nowhere else.
+      case "$3" in
+        "$VPN_TEST_CONFIG_DIR"/*) ;;
+        *) echo 'fopen: Permission denied' >&2; exit 1 ;;
+      esac
       /bin/cp "$3" "$VPN_TEST_LIVE_CONFIG"
 	  if [ "${VPN_TEST_SYNCCONF_FAIL_ALWAYS:-0}" = "1" ]; then
 	    exit 1
@@ -205,6 +211,15 @@ case "$command_name" in
     ;;
   wg-quick)
     if [ "$1" = "strip" ]; then
+      case "$2" in
+        "$VPN_TEST_CONFIG_DIR"/*) ;;
+        *) echo "/usr/bin/wg-quick: line 41: $2: Permission denied" >&2; exit 1 ;;
+      esac
+      if [ "${VPN_TEST_STRIP_DENIED:-0}" = "1" ]; then
+        echo "/usr/bin/wg-quick: line 41: $2: Permission denied PrivateKey" >&2
+        /bin/cat "$2"
+        exit 1
+      fi
       case "${2##*/}" in
         wg0.conf) ;;
         *)

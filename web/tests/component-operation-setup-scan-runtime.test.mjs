@@ -35,7 +35,7 @@ const handoverURL = dataModule(compile(read('../src/lib/panelHandover.ts')));
 const stub = dataModule(`import React from '${reactURL}';
  const fixture = () => globalThis.operationTest;
  export const useI18n = () => ({ t: (key, vars) => (vars ? key + ' ' + JSON.stringify(vars) : key) });
- export const readApiError = async response => ({ message: 'error ' + response.status });
+ export const readApiError = async response => { const body = await response.clone().json().catch(() => ({})); return { message: 'error ' + response.status, code: body.code, reason: body.reason }; };
  export const useNavigationBlocker = () => {};
  export const useAuth = () => ({ role: globalThis.operationRole ?? 'admin' });
  export const showToast = (kind, message) => { fixture().toasts.push([kind, message]); };
@@ -289,5 +289,28 @@ test('a failed operation never takes the stored scan: the setup refusal keeps it
     await fire();
     assert.equal(count(STORED), 0);
     assert.equal(count(SCAN), 2);
+  } finally { await close(); }
+});
+
+test('a failed operation on a server whose agent holds every change says that, and closes by itself once the agent is free', async () => {
+  const failed = operation('failed', { error: { code: 'vpn_users_held', message: 'x', component: 'wireguard', step: 'configure', detail: 'wg syncconf failed' } });
+  const held = json({ error: 'held', code: 'service_operation_busy', reason: 'agent_held' }, 409);
+  await open({ [STATUS]: [json(failed)], [SCAN]: [held, () => { throw new TypeError('the agent restarts'); }, held, json(snapshot('2026-10-08T10:05:00.000Z'))] });
+  try {
+    assert.equal(overlay().props.agentHeld, true);
+    assert.equal(overlay().props.interrupted, false, 'an answered refusal is not a lost connection');
+    assert.deepEqual(pending(), [RETRY_DELAY_MS]);
+    assert.equal(seen.value.failure, null, 'the lock stays while the state is not read');
+    await fire();
+    assert.equal(overlay().props.interrupted, true);
+    assert.equal(overlay().props.agentHeld, true, 'the owner reads the same words while the agent restarts');
+    await fire();
+    assert.equal(overlay().props.agentHeld, true);
+    assert.equal(overlay().props.interrupted, false);
+    await fire();
+    assert.equal(seen.value.failure.code, 'vpn_users_held');
+    assert.deepEqual(seen.value.failure.details, ['wg syncconf failed']);
+    assert.equal(overlay(), null, 'only the failure notice is left');
+    assert.equal(count(SCAN), 4);
   } finally { await close(); }
 });

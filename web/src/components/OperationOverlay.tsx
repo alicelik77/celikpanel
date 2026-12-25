@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2 as LoaderCircle, WifiOff, X } from 'lucide-react
 import { useI18n } from '../i18n';
 import type { ApiError } from '../lib/apiError';
 import { operationError, type ComponentOperation, type InteractionBlockView } from './ComponentOperation';
-import { componentOperationGuidance, componentOperationPhaseKey, INSTALL_TOGETHER_KIND, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
+import { componentOperationGuidance, componentOperationPhaseKey, installedStepLeft, INSTALL_TOGETHER_KIND, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
 import { Button, ErrorBanner, KeepWords } from './ui';
 import { dbManagerTranslation, type DbManagerKey } from '../i18n/dbManager';
 import { dbmWordsIn, decodeDbmState } from '../lib/dbManagerState';
@@ -16,6 +16,8 @@ type OperationOverlayProps = {
     recovering: boolean;
     refreshing: boolean;
     interrupted: boolean;
+    /** The state check after a failure is refused because the server agent holds every change. */
+    agentHeld?: boolean;
     /** The component being changed; the database tool's window speaks of turning it on (slice S3, decision f). */
     serviceId?: string;
 };
@@ -103,9 +105,9 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
             </div>
         );
     }
-    const { view, operation, label, submitting, recovering, refreshing, interrupted } = props;
+    const { view, operation, label, submitting, recovering, refreshing, interrupted, agentHeld } = props;
     const disconnected = view?.interrupted ?? interrupted;
-    const guidance = componentOperationGuidance(operation, disconnected, recovering, refreshing);
+    const guidance = componentOperationGuidance(operation, disconnected, recovering, refreshing, agentHeld);
     // The database tool's own window (decision f): turning on, never installing; its words are the tool's own.
     const tool = !view && operation?.kind !== REMOVE_TOGETHER_KIND && (operation?.service_id || props.serviceId) === 'dbmanager';
     const toolStatus = guidance.statusKey ? DBM_STATUS[guidance.statusKey] : undefined;
@@ -140,6 +142,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
         : installing?.package_name && guidance.hintKey === 'services.operation.backgroundHint'
             ? t('services.operation.installTogetherHint', { together: installing.package_name.split(',').join(', ') })
             : t(guidance.hintKey));
+    const held = !view && guidance.hintKey === 'services.operation.heldHint';
     const operationID = view?.operationID || operation?.id;
     const busy = view?.busy ?? (!disconnected && !knownFailure);
     const severity = view?.severity ?? (knownFailure ? 'error' : 'warning');
@@ -178,7 +181,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                         ? say(knownFailure ? 'dbm.op.failedTitle' : 'dbm.op.title')
                         : removal
                         ? t(knownFailure ? 'services.operation.removeFailedTitle' : 'services.operation.removeTitle', { name: removal.service_id })
-                        : t(knownFailure ? (operationFailureSentence(knownFailure) ? 'services.operation.stoppedTitle' : 'services.operation.failedTitle') : 'services.operation.title', { name: label || t('services.install') }))}
+                        : t(knownFailure ? (installedStepLeft(knownFailure.code) ? 'services.operation.stepLeftTitle' : operationFailureSentence(knownFailure) ? 'services.operation.stoppedTitle' : 'services.operation.failedTitle') : 'services.operation.title', { name: label || t('services.install') }))}
                 </h2>
                 {/* While reconnecting the lock reads by itself: shown with motion and a
                     sentence that nothing needs pressing, for a bounded time (owner rule
@@ -203,6 +206,13 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                             {t('services.operation.reconnectingAuto')}
                         </p>
                     ))}
+                {/* Who acts and what to do stands before the error's own lines (D-024). */}
+                {held && (
+                    <p role="status" className="mt-4 rounded-lg border border-warning-mark/50 bg-warning-mark/10 px-4 py-3 text-left text-sm leading-6 text-fg" data-operation-held="">
+                        <KeepWords text={hint} />
+                        <span className="mt-1 block text-xs text-fg-muted" data-sudo-note="">{t('common.sudoNote')}</span>
+                    </p>
+                )}
                 {view?.details && view.details.length > 0 && (
                     <dl className="mt-4 grid grid-cols-1 gap-2 text-left text-xs sm:grid-cols-3">
                         {view.details.map((detail) => (
@@ -237,7 +247,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                         </Button>
                     </div>
                 )}
-                {hint && (
+                {hint && !held && (
                     <p className="mt-4 rounded-lg border border-border bg-surface-2 px-4 py-3 text-xs leading-5 text-fg-subtle">
                         {hint}
                     </p>

@@ -912,8 +912,11 @@ export function operationError(value: unknown, fallback: string): ApiError {
                 reason: 'result_unknown',
             };
         }
-        const details = Array.isArray(raw.details)
-            ? raw.details.filter((item): item is string => typeof item === 'string')
+        // The reason WireGuard's user list was not applied stands under the
+        // sentence, not only in the server's journal (D-024).
+        const cause = raw.code === 'vpn_users_not_applied' || raw.code === 'vpn_users_held' ? [raw.detail] : undefined;
+        const details = Array.isArray(raw.details ?? cause)
+            ? ((raw.details ?? cause) as unknown[]).filter((item): item is string => typeof item === 'string' && item !== '')
             : undefined;
         return {
             message:
@@ -991,6 +994,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
     );
     const [refreshingCatalog, setRefreshingCatalog] = useState(false);
     const [connectionInterrupted, setConnectionInterrupted] = useState(false);
+    const [agentHeld, setAgentHeld] = useState(false);
     const [failure, setFailure] = useState<ApiError | null>(null);
     const [catalogSnapshot, setCatalogSnapshot] = useState<ManagedServicesSnapshot | null>(null);
     const interactionBlocksRef = useRef(new Map<object, InteractionBlockView>());
@@ -1093,6 +1097,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
         setDiscoveringActive(false);
         setRefreshingCatalog(false);
         setConnectionInterrupted(false);
+        setAgentHeld(false);
     };
 
     const adoptOperation = (
@@ -1109,6 +1114,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
         setLabel(nextLabel);
         setFailure(null);
         setConnectionInterrupted(false);
+        setAgentHeld(false);
         setRecoveringRequest(false);
         setSubmitting(false);
         setOperation(next);
@@ -1584,8 +1590,9 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                 if (response.status === 409) {
                     const error = await readApiError(response);
                     // The server's own start-up work holds it (alpha.121): not
-                    // this request, so it is said, not recovered.
-                    if (error.code === ERROR_CODE_OPERATION_BUSY && error.reason !== 'agent_startup') {
+                    // this request, so it is said, not recovered. So is an
+                    // agent that holds every change until its next start.
+                    if (error.code === ERROR_CODE_OPERATION_BUSY && error.reason !== 'agent_startup' && error.reason !== 'agent_held') {
                         return await recoverCurrentOperation(
                             request,
                             'busy',
@@ -1693,7 +1700,18 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
             // 401 işlemini AuthGate yönetir; kalıcı işaretçi giriş boyunca korunmalıdır.
             if (scanResponse.status === 401) return;
             if (!scanResponse.ok) {
-                setConnectionInterrupted(true);
+                // An answered refusal that names the holding agent is not a
+                // lost connection: the window says who acts, and this check
+                // goes on by itself until the agent is free again. Its words
+                // stay while the agent restarts and nothing answers.
+                let held = false;
+                if (scanResponse.status === 409) {
+                    const refusal = await readApiError(scanResponse);
+                    if (cancelled) return;
+                    held = refusal.code === ERROR_CODE_OPERATION_BUSY && refusal.reason === 'agent_held';
+                    setAgentHeld(held);
+                }
+                setConnectionInterrupted(!held);
                 schedule(
                     () => void refreshFailedSnapshot(terminalFailure, terminalOperation),
                     RETRY_DELAY_MS,
@@ -2005,6 +2023,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                         recovering={recoveringRequest}
                         refreshing={refreshingCatalog}
                         interrupted={connectionInterrupted}
+                        agentHeld={agentHeld}
                         serviceId={recoveryMarkerRef.current?.service_id}
                     />
                 </Suspense>,

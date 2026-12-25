@@ -8,6 +8,8 @@ import Renderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
 import { en } from '../src/i18n/en.ts';
 import { tr } from '../src/i18n/tr.ts';
+import { shell as esShell } from '../src/i18n/more/es/shell.ts';
+import { shell as deShell } from '../src/i18n/more/de/shell.ts';
 import { componentOperationGuidance, componentOperationPhaseKey, removalOperationPhase, settlePhaseKey } from '../src/lib/componentOperationGuidance.ts';
 import { removalPhaseText } from '../src/lib/removalOperation.ts';
 
@@ -99,6 +101,44 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             tree.root.findByType('button').props.onClick();
             assert.equal(dismissed,1);
         });
+    });
+}
+
+// WireGuard was installed and its user list was not applied; the agent may hold
+// every change after it (25 December 2026). The window says what is true, why,
+// and who acts, in every offered language.
+for (const [locale,catalog] of Object.entries({en,tr,es:esShell,de:deShell})) {
+    test(`${locale}: a WireGuard whose user list is left says so, with the reason, and a holding agent names the owner's step`,async()=>{
+        globalThis.operationGuidanceCatalog=catalog;
+        const failed=code=>operation('failed',{phase:'syncing',service_id:'wireguard',error:{code,message:'x',component:'wireguard',step:'configure',detail:'wg syncconf failed: refused'}});
+        for (const code of ['vpn_users_not_applied','vpn_users_held']) {
+            await withOverlay({label:'WireGuard',operation:failed(code),refreshing:true},tree=>{
+                const text=JSON.stringify(tree.toJSON());
+                assert.ok(text.includes(catalog['services.operation.stepLeftTitle'].replace('{name}','WireGuard')));
+                assert.ok(text.includes(catalog['services.operation.stepLeftChecking']));
+                assert.ok(!text.includes(catalog['services.operation.failedChecking']));
+                assert.deepEqual(tree.root.findByType('error-banner').props.error.details,['wg syncconf failed: refused']);
+                assert.ok(catalog['err.'+code].includes('VPN'));
+            });
+        }
+        await withOverlay({label:'WireGuard',operation:failed('vpn_users_held'),refreshing:true,agentHeld:true},tree=>{
+            const text=JSON.stringify(tree.toJSON());
+            assert.ok(text.includes(catalog['services.operation.held']));
+            assert.ok(text.includes('sudo systemctl restart celikpanel-agent'));
+            assert.ok(text.includes(catalog['common.sudoNote']));
+            assert.ok(!text.includes(catalog['services.operation.failedConnectionHint']));
+            assert.equal(tree.root.findAllByType('offline-icon').length,0);
+        });
+        // While the agent restarts nothing answers for a moment: the words stay.
+        await withOverlay({label:'WireGuard',operation:failed('vpn_users_held'),refreshing:true,agentHeld:true,interrupted:true},tree=>{
+            const text=JSON.stringify(tree.toJSON());
+            assert.ok(text.includes(catalog['services.operation.heldHint']));
+            assert.ok(!text.includes(catalog['services.operation.failedConnectionHint']));
+        });
+        await withOverlay({label:'WireGuard',operation:failed('vpn_users_not_applied'),refreshing:true,interrupted:true},tree=>{
+            assert.ok(!JSON.stringify(tree.toJSON()).includes(catalog['services.operation.failedConnectionHint']),'it does not say that the installation failed');
+        });
+        assert.ok(catalog['err.service_operation_busy.agent_held'].includes('sudo systemctl restart celikpanel-agent'));
     });
 }
 
