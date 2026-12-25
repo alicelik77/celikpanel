@@ -549,7 +549,7 @@ func TestDBManagerUnusedStopAfterFiveMinutes(t *testing.T) {
 	swapDBMVar(t, &dbmEndCall, func(context.Context, int64, string) (dbmEndAnswer, error) { return dbmEndAnswer{Ended: 1}, nil })
 	s := &f.panel.dbManager
 	t0 := time.Now()
-	s.keepPrepare(dbmTestSubscription, nil, t0)
+	s.keepPrepare(dbmTestSubscription, nil, "", t0)
 	w := f.open(t, doorAdminID, 5, 6, nil)
 	f.panel.dbmStopsDue(t0.Add(time.Hour))
 	dbmSettle(f.panel)

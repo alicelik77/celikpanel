@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileSource } from './fixtures/shared-layer.mjs';
 
@@ -12,7 +13,7 @@ const unexpected = (file) => (specifier) => { throw new Error(`${file} imports $
 const stateURL = compileSource('lib/dbManagerState.ts', unexpected('lib/dbManagerState.ts'));
 const openURL = compileSource('lib/dbManagerOpen.ts', (specifier) => (specifier === './dbManagerState' ? stateURL : unexpected('lib/dbManagerOpen.ts')(specifier)));
 const {
-  openDbManager, submitDbmFallback, watchDbmWindow, dbmDoorAction, DBM_OPENING_PATH,
+  openDbManager, submitDbmFallback, watchDbmWindow, dbmDoorAction, dbmShownLook, DBM_OPENING_PATH,
 } = await import(openURL);
 
 const HOST = 'panel.example.test';
@@ -135,6 +136,35 @@ test('Open opens the panel’s opening page in the click, cuts the opener, write
   for (const request of h.sent) assert.ok(!request.url.includes(PASS));
   assert.ok(!('location' in h.win) || h.win.location === undefined);
   assert.equal(h.win.closes, 0);
+});
+
+test('the pass is asked with the look the panel has at the click; what is not known is left out', async () => {
+  const page = (dark, theme) => ({ classList: { contains: (name) => name === 'dark' && dark }, dataset: theme === undefined ? {} : { theme } });
+  assert.deepEqual(dbmShownLook(page(true, 'forest')), { look: 'dark', style: 'forest' });
+  // The default style carries no attribute (theme/ThemeProvider.tsx).
+  assert.deepEqual(dbmShownLook(page(false)), { look: 'light', style: 'celik' });
+  assert.deepEqual(dbmShownLook({ dataset: { theme: 'sky' } }), { style: 'sky' });
+  assert.deepEqual(dbmShownLook({ classList: { contains: () => true } }), { look: 'dark' });
+  for (const nothing of [undefined, null, {}]) assert.deepEqual(dbmShownLook(nothing), {});
+  for (const look of [{ look: 'dark', style: 'forest' }, { look: 'light' }, { style: 'amber' }, {}]) {
+    const h = harness({ look });
+    assert.equal((await openDbManager(target, h.deps)).kind, 'opened');
+    assert.deepEqual(JSON.parse(h.sent[0].init.body), { language: 'tr', ...look });
+  }
+});
+
+test('the look is where the theme provider puts it, and both Open buttons send it', () => {
+  const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  const provider = source('theme/ThemeProvider.tsx');
+  assert.match(provider, /document\.documentElement\.classList\.toggle\('dark', dark\)/);
+  assert.match(provider, /if \(skin === 'celik'\) delete document\.documentElement\.dataset\.theme;\s+else document\.documentElement\.dataset\.theme = skin;/);
+  for (const path of ['components/dbmanager/DBManagerCard.tsx', 'components/databases/DatabasesPage.tsx']) {
+    assert.match(source(path), /look: dbmShownLook\(document\.documentElement\)/, path);
+  }
+  // The styles the panel has are the ones its server takes (cmd/panel/dbmanager_look.go).
+  const styles = [...provider.matchAll(/\{ id: '(\w+)', nameKey/g)].map((found) => found[1]);
+  const taken = readFileSync(new URL('../../cmd/panel/dbmanager_look.go', import.meta.url), 'utf8').match(/dbmStyles = \[\]string\{([^}]*)\}/)[1];
+  assert.deepEqual([...taken.matchAll(/"(\w+)"/g)].map((found) => found[1]), styles);
 });
 
 test('the pass is asked in English for an English panel', async () => {

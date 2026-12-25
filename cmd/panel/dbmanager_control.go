@@ -445,6 +445,14 @@ func dbmRegistrationBody(k []byte, reg dbmRegistration, password string, databas
 	// celikdbmanager/internal/core/control/control.go:555-556 at a32c4f5).
 	member("connections")
 	body = strconv.AppendInt(body, dbmConnections, 10)
+	// The panel's look, each member without the other and only a listed word
+	// (dbmanager_look.go); a registration without them ends as before.
+	if reg.Look != "" {
+		text("look", reg.Look)
+	}
+	if reg.Style != "" {
+		text("style", reg.Style)
+	}
 	return append(body, '}')
 }
 
@@ -454,7 +462,7 @@ func dbmRegistrationBody(k []byte, reg dbmRegistration, password string, databas
 func dbmRegistrationBodySize(reg dbmRegistration, panelSession, account, password string, databases []string) int {
 	t := reg.Target
 	size := 512
-	for _, s := range []string{reg.Binding, panelSession, account, reg.Origin, reg.ReturnLink, reg.Language,
+	for _, s := range []string{reg.Binding, panelSession, account, reg.Origin, reg.ReturnLink, reg.Language, reg.Look, reg.Style,
 		t.Engine, t.Database, t.Database, t.User, t.Socket, strconv.Itoa(t.Port), password} {
 		size += dbmJSONStringMax(s)
 	}
@@ -526,6 +534,7 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 	if p.dbManager.registrationClosed() {
 		return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
 	}
+	reg = p.dbManager.lookForTool(reg)
 	status, data, err := d.send(ctx, k, reg, databases)
 	if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
 		// No listener (a start limit hit, the sockets stopped): nothing was
@@ -553,6 +562,7 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 			if p.dbManager.registrationClosed() {
 				return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
 			}
+			reg = p.dbManager.lookForTool(reg)
 			status, data, err = d.send(ctx, k, reg, databases)
 		}
 		if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
@@ -561,6 +571,19 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 			}
 			return &dbmSeamRefusal{Code: dbmCodeStartUnknownText, Status: http.StatusServiceUnavailable}
 		}
+	}
+	if err == nil && (reg.Look != "" || reg.Style != "") && dbmUnknownField(status, data) {
+		// The tool does not take the look after all: nothing was registered.
+		// The same registration is sent once more without the two members,
+		// under the same total deadline, and asks first what every send asks.
+		if p.dbManager.stopOwed(reg.Target.Subscription) {
+			return &dbmSeamRefusal{Code: string(dbmCodeStopPending)}
+		}
+		if p.dbManager.registrationClosed() {
+			return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
+		}
+		reg.Look, reg.Style = "", ""
+		status, data, err = d.send(ctx, k, reg, databases)
 	}
 	if err != nil {
 		switch dbmControlFailureOf(err) {

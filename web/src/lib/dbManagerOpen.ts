@@ -5,7 +5,7 @@
 // 1. in the click, a new window is opened on the panel's own opening page and its way back to this page is cut;
 // 2. once THAT page has loaded (never the window's first, empty document), "Opening the database tool…" is written
 //    into its element with DOM calls;
-// 3. the pass is asked for, with the panel's interface language; then "Signing in as {user}…";
+// 3. the pass is asked for, with the panel's interface language and its look (dbmShownLook); then "Signing in as {user}…";
 // 4. the pass's address is checked (https, this host name, port 1925, the door's enter path, nothing else), and a
 //    form with the one hidden field is built and submitted in the NEW window's own document. The pass is never put
 //    into an address, a log, storage or this page's DOM;
@@ -68,6 +68,23 @@ export interface DbmWindow {
 
 export type DbmLanguage = 'en' | 'tr';
 
+/** How the panel looks to the person now: what the tool's window is opened in. A part that is not known is left out. */
+export interface DbmLook {
+    look?: 'light' | 'dark';
+    style?: string;
+}
+
+/**
+ * The look on the page at this moment, read where theme/ThemeProvider.tsx puts it: the class `dark` on <html> (a
+ * choice that follows the device is resolved there already) and the style in data-theme, absent for the default one.
+ */
+export function dbmShownLook(root: { classList?: { contains(name: string): boolean }; dataset?: { theme?: string } } | null | undefined): DbmLook {
+    return {
+        ...(root?.classList ? { look: root.classList.contains('dark') ? 'dark' as const : 'light' as const } : {}),
+        ...(root?.dataset ? { style: root.dataset.theme || 'celik' } : {}),
+    };
+}
+
 export interface DbmOpenTarget {
     domainId: number;
     databaseId: number;
@@ -81,6 +98,8 @@ export interface DbmOpenDeps {
     hostname: string;
     /** The panel's interface language: the tool's page opens in it. */
     language: DbmLanguage;
+    /** The panel's look at the click (dbmShownLook); the panel takes only the words it knows. */
+    look?: DbmLook;
     /** The two sentences, already in the interface language. */
     sentences: { opening: string; signingIn: string };
     /** Told each time a sentence is written, so the card says the same. */
@@ -201,7 +220,7 @@ async function askPass(target: DbmOpenTarget, deps: DbmOpenDeps): Promise<PassAn
             response = await deps.send(dbmPassURL(target.domainId, target.databaseId), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ language: deps.language }),
+                body: JSON.stringify({ language: deps.language, ...deps.look }),
                 cache: 'no-store',
                 credentials: 'same-origin',
                 ...(controller ? { signal: controller.signal } : {}),

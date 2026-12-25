@@ -24,7 +24,7 @@ import {
 } from '../../lib/visibleDatabases';
 // The database tool's Open (the card's own, unchanged) and its words: part of this page's own chunk, because the new
 // window must be opened inside the click, which an import awaited there would not be.
-import { openDbManager, type DbmOpenOutcome, type DbmWindow } from '../../lib/dbManagerOpen';
+import { dbmShownLook, openDbManager, type DbmOpenOutcome, type DbmWindow } from '../../lib/dbManagerOpen';
 import { dbManagerTranslation, type DbManagerKey } from '../../i18n/dbManager';
 // The new-password form is the one the domain's Databases section uses; it is
 // fetched when it is opened.
@@ -196,6 +196,7 @@ export function DatabasesPage() {
                 send: (url, init) => fetch(url, init),
                 hostname: window.location.hostname,
                 language: locale === 'tr' ? 'tr' : 'en',
+                look: dbmShownLook(document.documentElement),
                 sentences: { opening: say('dbm.opening'), signingIn: say('dbm.signingInNoName') },
             })).kind;
         } catch {

@@ -157,6 +157,9 @@ type dbmPass struct {
 	// pages are registered in it. "" when the page did not send one: enter
 	// then falls back to the browser's Accept-Language.
 	language string
+	// look and style are how the panel page looked when it asked for the
+	// pass: a listed word each, or "" (dbmanager_look.go).
+	look, style string
 }
 
 // dbmPassLanguage is the language the tool is registered in for this pass.
@@ -1027,6 +1030,7 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
 		Language: dbmPassLanguage(pass, r), Idle: idleSeconds, Life: lifeSeconds,
+		Look: pass.look, Style: pass.style,
 		Databases: databases,
 		Connected: func() {
 			// The tool's control socket took the connection: from here the

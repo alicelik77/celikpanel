@@ -287,7 +287,10 @@ func (d dbmPanelTarget) CheckAtEnter(ctx context.Context, caller *Caller, pass d
 // dbmPrepared is what the Agent reported at a subscription's last Prepare.
 type dbmPrepared struct {
 	engines []transport.DBManagerEngine
-	at      time.Time
+	// tool is the release of the tool whose program the Agent found installed
+	// ("" from an Agent that does not say it).
+	tool string
+	at   time.Time
 }
 
 // dbManagerAgentCall calls one of the Agent's DBManager calls for a
@@ -426,7 +429,7 @@ func (p *Panel) dbmPrepareRun(ctx context.Context, subscription int64, flight *d
 		flight.err = &dbmSeamRefusal{Code: code}
 		return
 	}
-	p.dbManager.keepPrepare(subscription, answer.Engines, time.Now())
+	p.dbManager.keepPrepare(subscription, answer.Engines, answer.Tool, time.Now())
 	flight.engines, flight.err = answer.Engines, nil
 }
 
@@ -451,13 +454,13 @@ func (p *Panel) dbmStartFailed(ctx context.Context, subscription int64) bool {
 	return false
 }
 
-func (s *dbManagerState) keepPrepare(subscription int64, engines []transport.DBManagerEngine, now time.Time) {
+func (s *dbManagerState) keepPrepare(subscription int64, engines []transport.DBManagerEngine, tool string, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.prepared == nil {
 		s.prepared = map[int64]dbmPrepared{}
 	}
-	s.prepared[subscription] = dbmPrepared{engines: append([]transport.DBManagerEngine(nil), engines...), at: now}
+	s.prepared[subscription] = dbmPrepared{engines: append([]transport.DBManagerEngine(nil), engines...), tool: tool, at: now}
 	// A prepared subscription's sockets listen: an instance may run from now
 	// (part C's unused stop counts from here).
 	sub := s.subLocked(subscription)
@@ -627,8 +630,9 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	// Slice S3 (the planner's decision 3): the page's interface language,
-	// kept with the pass; the tool's pages are registered in it.
-	language, ok := dbmPassBodyLanguage(r)
+	// kept with the pass; the tool's pages are registered in it. Beside it
+	// the panel's look (dbmanager_look.go).
+	asked, ok := dbmReadPassBody(r)
 	if !ok {
 		writeCodedError(w, http.StatusBadRequest, errCodeDBMBadLanguage,
 			`The request names a language CelikDBManager does not take: send {"language": "en"} or {"language": "tr"}, or no body.`, "")
@@ -706,7 +710,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	value, err := p.dbManager.mintPass(dbmPass{
 		sessionHash: sessionHash, userID: caller.ID, host: host,
 		domainID: t.DomainID, databaseID: t.DatabaseID, databaseUserID: t.DatabaseUserID, subscription: t.Subscription,
-		language: language,
+		language: asked.language, look: asked.look, style: asked.style,
 	}, now)
 	if err != nil {
 		if errors.Is(err, errDBToolsTooManyPasses) {

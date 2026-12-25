@@ -143,14 +143,14 @@ func TestPageLanguage(t *testing.T) {
 func TestDBManagerOpensInEnglishForALanguageItDoesNotSpeak(t *testing.T) {
 	for body, want := range map[string]string{``: "", `{}`: "", `{"language":"en"}`: "en", `{"language":"tr"}`: "tr",
 		`{"language":"es"}`: "en", `{"language":"ar"}`: "en"} {
-		got, ok := dbmPassBodyLanguage(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
-		if !ok || got != want {
-			t.Errorf("%q opens in %q %v, want %q", body, got, ok, want)
+		got, ok := dbmReadPassBody(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		if !ok || got.language != want {
+			t.Errorf("%q opens in %q %v, want %q", body, got.language, ok, want)
 		}
 	}
 	for _, body := range []string{`{"language":"xx"}`, `{"language":""}`, `{"language":"es","x":1}`, `[]`} {
-		if got, ok := dbmPassBodyLanguage(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))); ok {
-			t.Errorf("%q was accepted as %q", body, got)
+		if got, ok := dbmReadPassBody(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))); ok {
+			t.Errorf("%q was accepted as %q", body, got.language)
 		}
 	}
 }

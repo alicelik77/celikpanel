@@ -102,6 +102,7 @@ func newDBMFake(t *testing.T, carried bool, engines dbManagerEngines) *dbmFake {
 		engines:  func(context.Context) dbManagerEngines { return engines },
 		probe:    func(context.Context) (string, string) { return sitesandbox.DBMProbeEnforced, "test" },
 		carried:  func() (dbmanagerpin.Carried, bool) { return pin, carried },
+		version:  func() string { return "v0.1.0-beta.9" },
 		withLease: func(fn func(context.Context) error) (bool, error) {
 			f.leases++
 			if f.busy {

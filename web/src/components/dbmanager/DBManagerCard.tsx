@@ -6,7 +6,7 @@ import {
     DBM_WAIT_FOR_MS, DBM_WAIT_READ_MS, dbmToolStateURL, dbmUserPasswordURL, dbmWaits, decodeDbmToolState,
     type DbmState, type DbmToolState,
 } from '../../lib/dbManagerState';
-import { openDbManager, submitDbmFallback, watchDbmWindow, type DbmDocument, type DbmHeldPass, type DbmWindow } from '../../lib/dbManagerOpen';
+import { dbmShownLook, openDbManager, submitDbmFallback, watchDbmWindow, type DbmDocument, type DbmHeldPass, type DbmWindow } from '../../lib/dbManagerOpen';
 import type { DbManagerKey } from '../../i18n/dbManager';
 import { dbManagerPasswordTranslation } from '../../i18n/dbManagerPassword';
 import { DatabaseUserPassword } from '../DatabaseUserPassword';
@@ -170,6 +170,7 @@ export function DBManagerOpen({ domainId, databaseId, name, read, isAdmin, readO
             send: (url, init) => fetch(url, init),
             hostname: window.location.hostname,
             language: locale === 'tr' ? 'tr' : 'en',
+            look: dbmShownLook(document.documentElement),
             sentences: { opening: say('dbm.opening'), signingIn: say('dbm.signingIn', { user: row.user }) },
             onSentence: (step) => { if (mounted.current) setBusy(step); },
         });

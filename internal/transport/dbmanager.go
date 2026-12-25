@@ -88,7 +88,11 @@ type DBManagerFileState struct {
 // findings that do not close Open (State included: a tool that is not
 // installed, or a state that could not be read, is OK false).
 type DBManagerResponse struct {
-	OK      bool              `json:"ok"`
+	OK bool `json:"ok"`
+	// Tool is the carried release of the tool (its version as the pin names
+	// it) whose program Prepare had just found installed when it answered OK;
+	// "" on every other answer and from an Agent before v0.1.0-beta.12.
+	Tool    string            `json:"tool,omitempty"`
 	Code    string            `json:"code,omitempty"`
 	Kind    string            `json:"kind,omitempty"`
 	Detail  string            `json:"detail,omitempty"`

@@ -105,6 +105,11 @@ type dbmRegistration struct {
 	Language string
 	Idle     int64
 	Life     int64
+	// Look ("light" or "dark") and Style (dbmStyles) are how the panel looked
+	// to the person at the Open; each "" when it is not known. They are left
+	// out for a tool that is not known to take them (dbmanager_look.go).
+	Look  string
+	Style string
 	// Databases is the list registered with the window (the door reads it at
 	// enter; nil: the registration reads it). Connected, when set, is called
 	// once the control socket took the registration's connection (the

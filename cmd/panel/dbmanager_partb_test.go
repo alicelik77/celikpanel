@@ -476,8 +476,8 @@ func TestDBManagerTargetFunction(t *testing.T) {
 			if x.setup != nil {
 				x.setup(t, f)
 			}
-			f.panel.dbManager.keepPrepare(dbmTestSubscription, dbmTestPrepared().Engines, time.Now())
-			f.panel.dbManager.keepPrepare(9821, dbmTestPrepared().Engines, time.Now())
+			f.panel.dbManager.keepPrepare(dbmTestSubscription, dbmTestPrepared().Engines, "", time.Now())
+			f.panel.dbManager.keepPrepare(9821, dbmTestPrepared().Engines, "", time.Now())
 			target, err := f.panel.dbManagerTarget(context.Background(), x.caller, x.domain, x.database)
 			if x.code != "" {
 				var refusal *dbmSeamRefusal

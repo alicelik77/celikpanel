@@ -756,6 +756,20 @@ server's page as today.
   > with `DBM_BAD_LANGUAGE` before a pass is made), kept with the pass and used at enter; without
   > it, the browser's `Accept-Language` as before (`cmd/panel/dbmanager_door.go`, `dbmPassLanguage`).
 
+  > **Amendment of 25 December 2026 (the owner's word of that day: the tool wears the panel's
+  > look).** A registration may end with two more members, each without the other: `"look"`
+  > (`light` or `dark`) and `"style"` (`celik`, `sky`, `forest` or `amber`). The panel page reads
+  > both off itself at the click, so a choice that follows the device is `light` or `dark` by then,
+  > and sends them in the pass request's body beside `language`. They are untrusted text there: the
+  > pass keeps one of these words or nothing, and what is not one of them is left out, never an
+  > error (`cmd/panel/dbmanager_look.go`). They are sent only when the Agent's last `Prepare` for
+  > the subscription named the installed release (`tool` in its answer, set after it compared the
+  > program with the one it carries) and that release is `v0.1.0-beta.7` or later; an earlier one
+  > refuses the whole registration. If the tool answers `unknown_field` all the same, the same
+  > registration is sent once more without the two members, inside the one deadline of C.3. The
+  > tool reads them once per window: after the panel's look is changed, the database is opened
+  > again.
+
 - **The databases the window may reach.** `databases` lists the databases of the same
   subscription and database server on which the panel records a grant for this user. In the panel
   way the tool connects only to the databases listed (S0, a requirement). Today the list is for

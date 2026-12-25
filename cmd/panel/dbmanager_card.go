@@ -303,7 +303,7 @@ func dbmWithoutHoles(code dbmCode, words languages.Words) languages.Words {
 
 // dbmNotListedState is DBM_DATABASE_NOT_LISTED with its words chosen by the
 // right the tool named (its rights words, the tool's own at beta.1 and the
-// same up to the pinned beta.6):
+// same up to the pinned beta.9):
 // a right on another database, a database the server shows the user, a
 // right across the server, or rights the tool could not read.
 func dbmNotListedState(reader dbmReader, rights []string) dbmStateOut {
@@ -662,43 +662,60 @@ func dbmEngineName(name string) string {
 
 // ---- the pass body (the planner's decision 3) ----
 
-// dbmPassBodyLanguage reads the pass request's body: empty, or one JSON
-// object whose only field is "language". CelikDBManager speaks English and
-// Turkish: for a person who reads the panel in another of its languages it
-// opens in English. ok is false for anything else (nothing is minted).
-func dbmPassBodyLanguage(r *http.Request) (string, bool) {
+// dbmPassBody is what the panel page says of the person's screen when it asks
+// for a pass: the interface language, and how the panel looks.
+type dbmPassBody struct {
+	language, look, style string
+}
+
+// dbmReadPassBody reads the pass request's body: empty, or one JSON object
+// whose only fields are "language", "look" and "style". CelikDBManager speaks
+// English and Turkish: for a person who reads the panel in another of its
+// languages it opens in English. A look or a style that is not a listed word
+// is left out (dbmanager_look.go). ok is false for anything else (nothing is
+// minted).
+func dbmReadPassBody(r *http.Request) (dbmPassBody, bool) {
+	none := dbmPassBody{}
 	if r.Body == nil {
-		return "", true
+		return none, true
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1025))
 	if err != nil || len(raw) > 1024 {
-		return "", false
+		return none, false
 	}
 	if strings.TrimSpace(string(raw)) == "" {
-		return "", true
+		return none, true
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
-		return "", false
+		return none, false
 	}
-	language := ""
+	body, language := none, ""
 	for name, value := range fields {
-		if name != "language" {
-			return "", false
-		}
-		if err := json.Unmarshal(value, &language); err != nil {
-			return "", false
+		switch name {
+		case "language":
+			if err := json.Unmarshal(value, &language); err != nil {
+				return none, false
+			}
+		case "look":
+			body.look = dbmListedWord(value, dbmLooks)
+		case "style":
+			body.style = dbmListedWord(value, dbmStyles)
+		default:
+			return none, false
 		}
 	}
 	if _, present := fields["language"]; !present || language == "en" || language == "tr" {
-		return language, true
+		body.language = language
+		return body, true
 	}
 	for _, known := range languages.All {
 		if known.Code == language {
-			return "en", true
+			body.language = "en"
+			return body, true
 		}
 	}
-	return "", false
+	return none, false
 }
 
 // ---- the opening page (the planner's decision 5) ----

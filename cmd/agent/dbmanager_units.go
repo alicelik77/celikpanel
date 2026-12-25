@@ -155,6 +155,8 @@ type dbManagerSystem struct {
 	engines    func(ctx context.Context) dbManagerEngines
 	probe      func(ctx context.Context) (string, string)
 	carried    func() (dbmanagerpin.Carried, bool)
+	// version is the carried release's version, as the pin names it.
+	version func() string
 	// withLease runs fn under a fresh server-wide lease taken without
 	// waiting; busy reports a lease held by another operation. fn's error
 	// is the step's recorded outcome.
@@ -199,6 +201,7 @@ func productionDBManagerSystem() *dbManagerSystem {
 		engines:    readDBManagerEngines,
 		probe:      runDBManagerProbe,
 		carried:    dbmanagerpin.Current,
+		version:    dbmanagerpin.Version,
 		withLease:  dbManagerWithOwnLease,
 		now:        time.Now,
 		egress:     ensureDBManagerEgress,
@@ -1602,6 +1605,9 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 		return dbmFail(resp, dbmStartUnknown, "the sockets were started, but their states could not be read: %v", err)
 	}
 	resp.Units = dbmUnits(after)
+	// The program's checksum was compared above, so the installed tool is
+	// this release; the panel sends it only what it takes.
+	resp.Tool = s.version()
 	return resp
 }
 
