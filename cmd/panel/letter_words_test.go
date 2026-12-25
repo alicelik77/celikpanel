@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"io"
+	"mime"
+	"mime/quotedprintable"
+	"net/mail"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/alicelik/celikpanel/internal/languages"
@@ -38,6 +44,50 @@ func TestAnAlertsSubjectEndsAfterAWholeWord(t *testing.T) {
 	}
 	if got := shortSubject(strings.Repeat("ş", 200)); utf8.RuneCountInString(got) != alertSubjectLetters || !utf8.ValidString(got) {
 		t.Fatalf("one long word: %q", got)
+	}
+}
+
+// Chinese is written without spaces: its subject ends after a character, never
+// at a space far before it, and with no mark left hanging.
+func TestAChineseSubjectIsCutNearItsEnd(t *testing.T) {
+	got := shortSubject("server1.example.test " + strings.Repeat("服务已停止，请检查。", 30))
+	kept, short := strings.CutSuffix(got, "...")
+	if letters := utf8.RuneCountInString(got); !short || letters > alertSubjectLetters || letters < alertSubjectLetters-5 || !utf8.ValidString(got) {
+		t.Fatalf("%d letters: %q", letters, got)
+	}
+	if strings.HasSuffix(kept, "，") || strings.HasSuffix(kept, "。") {
+		t.Fatalf("a mark is left at the end: %q", got)
+	}
+}
+
+// Letters of every language travel as plain ASCII in short lines and arrive as
+// they were written.
+func TestALetterInRussianOrChineseArrivesAsWritten(t *testing.T) {
+	for subject, body := range map[string]string{
+		strings.Repeat("Служба остановлена на server1.example.test, ", 4): strings.Repeat("Проверьте службу на странице «Мониторинг». ", 60) + "\n\nhttps://server1.example.test:1923",
+		strings.Repeat("服务已停止，请检查。", 14):                                  strings.Repeat("服务器上的服务已停止，请在面板中检查。", 80) + "\n\nhttps://server1.example.test:1923",
+	} {
+		raw, err := buildAccountMail(accountMailSetup{from: "panel@example.test", domain: "example.test", host: "server1.example.test"}, "ada@example.test",
+			accountMailContent{kind: accountMailAlert, subject: subject, body: body}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(raw), "\r\n") {
+			if len(line) > len("Subject: ")+75 || strings.ContainsFunc(line, func(r rune) bool { return r > 126 }) {
+				t.Fatalf("a line of %d bytes: %q", len(line), line)
+			}
+		}
+		message, err := mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := new(mime.WordDecoder).DecodeHeader(message.Header.Get("Subject")); err != nil || got != subject {
+			t.Fatalf("subject %q, %v", got, err)
+		}
+		read, err := io.ReadAll(quotedprintable.NewReader(message.Body))
+		if err != nil || strings.TrimSpace(strings.ReplaceAll(string(read), "\r\n", "\n")) != body {
+			t.Fatalf("body %q, %v", read, err)
+		}
 	}
 }
 

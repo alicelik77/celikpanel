@@ -1004,7 +1004,8 @@ func alertWords(item pendingAlertMail) languages.Words {
 	}
 }
 
-// A subject longer than this ends after a whole word; the letter says it all.
+// A subject longer than this ends after a whole word (Chinese has no spaces: there
+// after any of its characters); the letter says it all.
 const alertSubjectLetters = 160
 
 func shortSubject(subject string) string {
@@ -1014,14 +1015,14 @@ func shortSubject(subject string) string {
 	}
 	cut := alertSubjectLetters - 3
 	end := cut
-	for end > 0 && !unicode.IsSpace(letters[end]) {
+	for end > 0 && !unicode.IsSpace(letters[end]) && !unicode.Is(unicode.Han, letters[end-1]) {
 		end--
 	}
 	if end == 0 {
 		end = cut // one word that long: between two of its letters
 	}
 	return strings.TrimRightFunc(string(letters[:end]), func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(",;:.(-–—", r)
+		return unicode.IsSpace(r) || strings.ContainsRune(",;:.(-–—，；：。、（“", r)
 	}) + "..."
 }
 
@@ -1033,7 +1034,7 @@ func alertMailText(language string, items []pendingAlertMail, host, baseURL stri
 	case language != "" && len(items) > 1:
 		subject = languages.Text(language, "alert.mail.subjectMany", "n", strconv.Itoa(len(items)), "host", host)
 	case language != "":
-		subject = shortSubject(languages.Text(language, "alert.mail.subject", "host", host, "alert", strings.TrimSuffix(alertWords(items[0]).Of(language), ".")))
+		subject = shortSubject(languages.Text(language, "alert.mail.subject", "host", host, "alert", strings.TrimSuffix(strings.TrimSuffix(alertWords(items[0]).Of(language), "."), "。")))
 	case len(items) > 1:
 		subject = fmt.Sprintf("CelikPanel: %d alerts on %s / %d uyarı", len(items), host, len(items))
 	default:

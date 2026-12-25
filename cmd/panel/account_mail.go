@@ -305,7 +305,9 @@ func buildAccountMail(setup accountMailSetup, to string, content accountMailCont
 	}
 	header("From", "CelikPanel <"+setup.from+">")
 	header("To", "<"+to+">")
-	header("Subject", mime.QEncoding.Encode("utf-8", subject))
+	// One coded word a line: a long subject in Russian or Chinese would otherwise pass
+	// the 998 bytes a line of a letter may have.
+	header("Subject", strings.ReplaceAll(mime.QEncoding.Encode("utf-8", subject), "?= =?", "?=\r\n =?"))
 	header("Date", now.UTC().Format(time.RFC1123Z))
 	header("Message-ID", "<"+hex.EncodeToString(idBytes)+"@"+setup.domain+">")
 	header("MIME-Version", "1.0")
