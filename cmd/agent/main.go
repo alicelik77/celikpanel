@@ -738,6 +738,8 @@ func main() {
 	// else reads or writes limits.
 	cleanupSiteSliceRuntime()
 	startClock.step("site limits pushed for a moment, cleaned up")
+	// Private files a WireGuard change of beta.10 or earlier left in /tmp.
+	removeOldWireGuardTempFiles(oldWireGuardTempDir, time.Now())
 	// R3a second part: a site's tool step (celiktool-<id>) an earlier Agent
 	// left running is stopped before anything is reconciled or served; its
 	// operation answers as when the Agent stopped (site_tool_step.go).
