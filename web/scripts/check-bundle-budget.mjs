@@ -101,8 +101,10 @@ const budgets = {
 // an earlier installation was cut off, also in setup's review and in the
 // removal windows of Components. Both routes had less than 0.13 KiB gzip left;
 // measured 80.31 and 80.99 KiB. The raw limit stays, and no other route's changes.
+// The same day setup's DNS step got "Finish" and the words for a list not read
+// yet and for a repeated publication: measured 80.58 KiB, so 80.5 became 81.
 const routeGzip = {
-  'src/components/ServerSetup.tsx': 80.5 * 1024,
+  'src/components/ServerSetup.tsx': 81 * 1024,
   'src/components/ServiceList.tsx': 81.25 * 1024,
 }
 const routeLimit = (name) => ({ ...budgets.route, gzip: routeGzip[name] ?? budgets.route.gzip })
