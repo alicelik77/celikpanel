@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.11.tr.md)
 
+> **Published** on 2026-12-26 (UTC): release commit `7c80264e4`, GitHub pre-release at 00:15:38Z, download portal at about 00:20Z (public check 27/27).
+
 **This is a release of corrections, with some improvements.** WireGuard can be
 installed on Ubuntu 26.04 and its users can be changed. Many wrong sign-in
 tries for one account are slowed, wherever they come from, and the browser you
@@ -32,8 +34,9 @@ sudo systemctl restart celikpanel-agent
 
 They turn the VPN off and restart only the panel's agent. Websites, mail and
 DNS keep running. Then update from the panel's update screen, and afterwards
-press **Start** on the WireGuard component: it starts the VPN and lets it start
-with the server again. A server without this problem needs none of this.
+press **Repair and start** on WireGuard's row in Components and confirm: it
+starts the VPN and lets it start with the server again. A server without this
+problem needs none of this.
 
 ## What this release gives
 
@@ -89,7 +92,7 @@ with the server again. A server without this problem needs none of this.
 - **After an installation of WireGuard that did not finish, the window says
   what is left:** that WireGuard is installed, which step is open, why, and who
   does what next. It does not have to be installed again.
-- **Start on the WireGuard component also brings the VPN back after a restart
+- **Starting WireGuard from Components also brings the VPN back after a restart
   of the server.** Until now a VPN that had been switched off for good ran only
   until the next restart.
 - **Adding or deleting a domain on a slow server** no longer ends with
@@ -159,6 +162,22 @@ server taken before the update.
   only the page of a single component became faster.
 - **The installation window can say for a moment that the package manager is
   busy** although only the panel is reading. It looks again by itself.
+- **The list of domains can say "BIND is not running" for a moment** when it is
+  opened in the seconds in which BIND takes in a new domain, and then keeps
+  "Add domain" closed. BIND is running; reload the page.
+- **An account created under a user name that somebody had just been guessing
+  at** starts with that wait: its first new browser waits up to 15 minutes.
+  Setting its password once more ends the wait.
+- **The Security section of a domain with an uploaded certificate may not
+  open** and say "This section could not be loaded". The certificate keeps
+  serving the site. Found after this release was built; it is in the panel
+  since the alpha releases and is corrected in the next release.
+- **On a server with a slow disk the panel itself can be away for a few minutes
+  during the update,** longer than the update screen says. Websites, mail and
+  DNS keep running meanwhile.
+- **On Ubuntu 26.04 the system log shows a few AppArmor "DENIED" lines each time
+  the VPN starts.** They come from Ubuntu's own WireGuard service and have no
+  effect on the VPN.
 - **Arch Linux is experimental:** this release was not tried on it.
 
 ## Checked by tests
@@ -176,4 +195,20 @@ being read.
 
 ## Checked on real systems
 
-CHECK-SENTENCES-HERE
+- On beta.10 the installation of WireGuard failed and the server refused
+  changes. After the two commands above, the update to a build of this version
+  ran from the update screen. Websites, mail and DNS were asked once a second
+  and answered every time; accounts, mailboxes and messages were the same
+  afterwards.
+- With this version WireGuard started; VPN users were added and removed, and a
+  device connected with the configuration the panel gave. WireGuard was removed
+  and installed again. After a restart of the server the VPN came back by
+  itself.
+- After ten wrong passwords from ten addresses, a new browser had to wait even
+  with the right password; a browser that had signed in before got in. A new
+  password by the mailed link, by the administrator or by the command on the
+  server let a new browser in at once. The wait ended by itself after 15
+  minutes.
+- Four domains were deleted one straight after the other without an error.
+- Ubuntu 26.04 only; this release was not tried on Debian. Internet traffic
+  through the VPN was not tried.

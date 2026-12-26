@@ -467,7 +467,7 @@ func TestTheNewestPublishedHiddenLineIsFrozen(t *testing.T) {
 		names = append(names, p.Releases...)
 	}
 	sort.Strings(names)
-	if strings.Join(names, " ") != "v0.1.0-alpha.170 v0.1.0-alpha.170 v0.1.0-beta.1 v0.1.0-beta.10 v0.1.0-beta.2 v0.1.0-beta.3 v0.1.0-beta.4 v0.1.0-beta.5 v0.1.0-beta.6 v0.1.0-beta.7 v0.1.0-beta.8 v0.1.0-beta.9" {
+	if strings.Join(names, " ") != "v0.1.0-alpha.170 v0.1.0-alpha.170 v0.1.0-beta.1 v0.1.0-beta.10 v0.1.0-beta.11 v0.1.0-beta.2 v0.1.0-beta.3 v0.1.0-beta.4 v0.1.0-beta.5 v0.1.0-beta.6 v0.1.0-beta.7 v0.1.0-beta.8 v0.1.0-beta.9" {
 		t.Fatalf("the frozen releases: %v", names)
 	}
 }

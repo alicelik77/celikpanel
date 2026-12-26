@@ -77,9 +77,9 @@ reddedilir. Önce sunucuda şu iki komutu çalıştırın:</p>
 <pre dir="ltr" tabindex="0"><code>sudo systemctl disable --now wg-quick@wg0&#10;sudo systemctl restart celikpanel-agent</code></pre>
 <p>Komutlar VPN&#39;i kapatır ve yalnız panelin ajanını yeniden başlatır. Siteler, posta
 ve DNS çalışmayı sürdürür. Ardından panelin güncelleme ekranından güncelleyin,
-sonra WireGuard bileşeninde <strong>Başlat</strong>&#39;a basın: VPN&#39;i başlatır ve sunucuyla
-birlikte açılmasını yeniden sağlar. Bu sorunu yaşamayan bir sunucuda bunların
-hiçbiri gerekmez.</p>
+sonra Bileşenler&#39;de WireGuard satırındaki <strong>Onar ve başlat</strong>&#39;a basıp onaylayın:
+VPN&#39;i başlatır ve sunucuyla birlikte açılmasını yeniden sağlar. Bu sorunu
+yaşamayan bir sunucuda bunların hiçbiri gerekmez.</p>
 </div>
 </section>
 <section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
@@ -135,7 +135,7 @@ değiştirilebilir.</li>
 <li><strong>Tamamlanmayan bir WireGuard kurulumundan sonra pencere ne kaldığını söyler:</strong>
 WireGuard&#39;ın kurulduğunu, hangi adımın kaldığını, nedenini ve kimin ne
 yapacağını. Yeniden kurmak gerekmez.</li>
-<li><strong>WireGuard bileşenindeki Başlat, sunucu yeniden başlayınca da VPN&#39;i geri
+<li><strong>WireGuard&#39;ı Bileşenler&#39;den başlatmak, sunucu yeniden başlayınca da VPN&#39;i geri
 getirir.</strong> Şimdiye kadar kalıcı olarak kapatılmış bir VPN yalnız bir sonraki
 yeniden başlatmaya kadar çalışıyordu.</li>
 <li><strong>Yavaş bir sunucuda alan adı eklemek ya da silmek,</strong> DNS programının denetimi
@@ -219,6 +219,22 @@ yalnız genel olarak, yarım kalan bir değişikliğin sunucuyu tuttuğunu yazar
 yalnız tek bir bileşenin sayfası hızlandı.</li>
 <li><strong>Kurulum penceresi, yalnız panel okuma yaparken</strong> kısa bir an paket
 yöneticisinin meşgul olduğunu söyleyebilir. Kendiliğinden yeniden bakar.</li>
+<li><strong>Alan adları listesi kısa bir an &#34;BIND çalışmıyor&#34; diyebilir:</strong> BIND&#39;in yeni
+bir alan adını aldığı saniyelerde açılırsa böyle yazar ve &#34;Alan adı ekle&#34;yi
+kapalı tutar. BIND çalışıyordur; sayfayı yenileyin.</li>
+<li><strong>Az önce parolası tahmin edilmeye çalışılmış bir kullanıcı adıyla açılan
+hesap</strong> o beklemeyle başlar: ilk yeni tarayıcısı en çok 15 dakika bekler.
+Parolasını bir kez daha belirlemek beklemeyi bitirir.</li>
+<li><strong>Sertifikası elle yüklenmiş bir alan adının Güvenlik bölümü açılmayabilir</strong>
+ve &#34;Bu bölüm yüklenemedi&#34; diyebilir. Sertifika siteye hizmet etmeyi sürdürür.
+Bu sürüm derlendikten sonra bulundu; alfa sürümlerinden beri paneldedir ve
+bir sonraki sürümde düzeltilir.</li>
+<li><strong>Diski yavaş bir sunucuda panelin kendisi güncelleme sırasında birkaç dakika
+kapalı kalabilir;</strong> bu, güncelleme ekranının söylediğinden uzundur. Siteler,
+posta ve DNS bu sırada çalışmayı sürdürür.</li>
+<li><strong>Ubuntu 26.04&#39;te VPN her başladığında sistem günlüğünde birkaç AppArmor
+&#34;DENIED&#34; satırı görünür.</strong> Ubuntu&#39;nun kendi WireGuard hizmetinden gelir, VPN&#39;e
+etkisi yoktur.</li>
 <li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
 </ul>
 </div>
@@ -240,7 +256,22 @@ bir DNS denetimini ve paketler okunurken başlatılan bir kurulumu da denetlerle
 <section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
 <header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
 <div class="notes">
-<p>CHECK-SENTENCES-HERE</p>
+<ul>
+<li>beta.10&#39;da WireGuard kurulumu başarısız oldu ve sunucu değişiklikleri
+reddetti. Yukarıdaki iki komuttan sonra bu sürümün bir derlemesine güncelleme
+ekranından geçildi. Web siteleri, posta ve DNS saniyede bir soruldu, her
+seferinde yanıt verdi; hesaplar, posta kutuları ve iletiler sonra da aynıydı.</li>
+<li>Bu sürümle WireGuard başladı; VPN kullanıcıları eklendi ve kaldırıldı, bir
+cihaz panelin verdiği yapılandırmayla bağlandı. WireGuard kaldırılıp yeniden
+kuruldu. Sunucu yeniden başlatıldıktan sonra VPN kendiliğinden geri geldi.</li>
+<li>On ayrı adresten on yanlış paroladan sonra yeni bir tarayıcı doğru parolayla
+bile bekledi; daha önce oturum açmış tarayıcı girebildi. E-postadaki
+bağlantıyla, yöneticinin ya da sunucudaki komutun verdiği yeni parolayla yeni
+bir tarayıcı hemen girdi. Bekleme 15 dakika sonra kendiliğinden bitti.</li>
+<li>Dört alan adı art arda, hatasız silindi.</li>
+<li>Yalnız Ubuntu 26.04; bu sürüm Debian&#39;da denenmedi. VPN üzerinden internet
+trafiği denenmedi.</li>
+</ul>
 </div>
 </section>
 </div>
