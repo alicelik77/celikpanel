@@ -33,6 +33,14 @@ const dnsWriteLockStatement = `UPDATE dns_zone_sync_state SET zone_name = zone_n
 
 // beginDNSWriteTx begins a transaction that already holds the write lock.
 func beginDNSWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
+	return beginWriteTx(ctx, database)
+}
+
+// beginWriteTx is the same for any other job that reads before it writes: the
+// jobs that run on a timer beside every other writer (alerts, traffic) use it,
+// so that they wait for the lock like everyone else instead of losing their
+// round to "database is locked".
+func beginWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

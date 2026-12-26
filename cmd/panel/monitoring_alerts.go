@@ -161,7 +161,8 @@ func (p *Panel) evaluateMonitoringAlerts(ctx context.Context, now time.Time) {
 // applyAlertProblems moves every alert one step with the current list.
 func applyAlertProblems(ctx context.Context, db *sql.DB, report monitoringProblemsReport, settings alertSettings,
 	now time.Time, diskPercent func() (float64, bool)) error {
-	tx, err := db.BeginTx(ctx, nil)
+	// It reads the open alerts first and writes after (dns_write_tx.go).
+	tx, err := beginWriteTx(ctx, db)
 	if err != nil {
 		return err
 	}

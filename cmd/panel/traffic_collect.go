@@ -137,7 +137,8 @@ func (p *Panel) commitTrafficBatches(ctx context.Context, epoch string, lastSeq 
 	}
 	batches := append([]transport.TrafficBatch(nil), resp.Batches...)
 	sort.Slice(batches, func(i, j int) bool { return batches[i].Seq < batches[j].Seq })
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	// It reads each website's subscription first and writes after (dns_write_tx.go).
+	tx, err := beginWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return err
 	}
