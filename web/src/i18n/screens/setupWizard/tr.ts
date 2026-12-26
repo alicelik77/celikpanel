@@ -128,7 +128,7 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.v2.engine.existing": "Bu sunucuda başka bir DNS yazılımı zaten çalışıyor ve kurulum onu asla değiştirmez; onu seçin.",
     "setup.v2.engine.paused": "Bu sürümde PowerDNS ana DNS sunucusu olarak durduruldu; BIND kullanın.",
     "setup.v2.engine.unsupported": "Bu sistemde sunulmuyor.",
-    "setup.v2.engine.unknown": "Bu sunucunun DNS durumu okunamadı; sayfayı yenileyin.",
+    "setup.v2.engine.unknown": "Henüz okunmadı: CelikPanel bu sunucuda hangi DNS yazılımının bulunduğunu okumayı sürdürüyor. Bu sayfa kendiliğinden yeniden sorar; yanıt gelince seçenek açılır.",
     "setup.v2.engine.notOffered": "Seçilen DNS yazılımı bu sunucuda bu görev için sunulmuyor; diğerini seçin.",
     "setup.v2.blocker.mainDNS": "Bu sunucu DNS listesini tutmadığı hâlde “Ana DNS sunucusu” seçilmiş. DNS adımına dönüp yeniden seçin.",
     "setup.v2.review.untouched": "Dokunulmayacaklar",

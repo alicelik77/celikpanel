@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
+	"regexp"
+	"strconv"
 	"testing"
 	"time"
 
@@ -74,5 +77,27 @@ func TestServerSetupDNSRollbackNamesTheInterruptedPackageRun(t *testing.T) {
 		x.execution.Error.Reason != "package_reinstall_required" ||
 		x.execution.Error.RepairCommand != "sudo dpkg --configure -a; sudo apt-get install --reinstall redis-server" {
 		t.Fatalf("the stopped run does not name the command: %+v %+v", x.execution, x.execution.Error)
+	}
+}
+
+// One reading of the component list took 6 to 16 s on the slow server of 25
+// December 2026; the list's limit and the limit of its longest question leave
+// more than twice that, and the page waits longer than the list's limit.
+func TestServerSetupComponentListWaitsForASlowServer(t *testing.T) {
+	const measured = 16 * time.Second
+	longest, err := agentRPCTimeout("Agent.InstalledServiceIDsStrict")
+	if err != nil || serverSetupCatalogLimit < 2*measured || longest < serverSetupCatalogLimit {
+		t.Fatalf("list %s, its longest question %s, %v", serverSetupCatalogLimit, longest, err)
+	}
+	page, err := os.ReadFile("../../web/src/components/ServerSetupComponents.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`const setupCatalogRequestLimit = (\d+);`).FindSubmatch(page)
+	if match == nil {
+		t.Fatal("the page's own limit was not found")
+	}
+	if ms, _ := strconv.Atoi(string(match[1])); time.Duration(ms)*time.Millisecond <= serverSetupCatalogLimit {
+		t.Fatalf("the page gives up after %d ms, before the panel's answer", ms)
 	}
 }

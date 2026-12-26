@@ -1062,7 +1062,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             return null;
         case 'dnshome':
             if (draft.dns_mode === 'local' && dnsNames.mismatch) return 'setup.dnsMappingMismatch';
-            if (draft.dns_mode === 'local' && setupEngineChoice(catalog, draft.dns_engine, draft.dns_role, serverCount === 1)?.offered === false) return 'setup.v2.engine.notOffered';
+            if (draft.dns_mode === 'local') {
+                const engine = setupEngineChoice(catalog, draft.dns_engine, draft.dns_role, serverCount === 1);
+                if (engine?.offered === false) return engine.reason === 'server_setup_inventory_unavailable' ? 'setup.v2.engine.unknown' : 'setup.v2.engine.notOffered';
+            }
             if (dnsSelectionError) return dnsSelectionError;
             if (draft.dns_mode === 'existing' && !remoteVerified) return 'setup.remote.proof.failed';
             return null;

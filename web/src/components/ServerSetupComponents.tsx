@@ -25,6 +25,13 @@ let rememberedCatalog: SetupComponentCatalog | null = null;
 const pageShown = () => {
     try { return typeof document === 'undefined' || !document || document.visibilityState !== 'hidden'; } catch { return true; }
 };
+// The panel's own limit for one reading is 45 s (serverSetupCatalogLimit); the
+// page waits a little longer, so it hears the answer.
+const setupCatalogRequestLimit = 50000;
+// The list, or the DNS part of it, was not read: not the same as "this server
+// does not offer it".
+const notReadYet = (catalog: SetupComponentCatalog) => catalog.inventory_state === 'unknown'
+    || !!catalog.dns_engines?.some(engine => engine.reason === 'server_setup_inventory_unavailable');
 export function useSetupComponentCatalog(enabled: boolean, watch = false) {
     const [catalog, setCatalog] = useState<SetupComponentCatalog | null>(rememberedCatalog);
     const [failed, setFailed] = useState(false);
@@ -39,12 +46,14 @@ export function useSetupComponentCatalog(enabled: boolean, watch = false) {
         let alive = true;
         const background = quiet.current;
         const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 20000);
+        const timeout = window.setTimeout(() => controller.abort(), setupCatalogRequestLimit);
         if (!background) setFailed(false);
         void fetch('/api/v1/setup/components', { cache: 'no-store', signal: controller.signal }).then(async response => {
             if (!response.ok) throw new Error('catalog unavailable');
             const next = decodeSetupComponentCatalog(await response.json());
             if (!next) throw new Error('catalog invalid');
+            // A list that was read is never replaced by a background read that was not.
+            if (background && notReadYet(next) && rememberedCatalog && !notReadYet(rememberedCatalog)) return;
             rememberedCatalog = next;
             if (alive) { setCatalog(next); setFailed(false); }
         }).catch(() => { if (alive && !background) setFailed(true); }).finally(() => {
@@ -54,20 +63,27 @@ export function useSetupComponentCatalog(enabled: boolean, watch = false) {
         return () => { alive = false; controller.abort(); window.clearTimeout(timeout); };
     }, [enabled, attempt]);
     const blocked = !!catalog && setupBlockers(catalog).length > 0;
+    // Not read yet: on whatever step the page is, it reads again by itself 10
+    // seconds after each answer until the list is there.
+    // Liste okunamadiysa sayfa, okunana kadar kendiliginden yeniden okur.
+    const unread = enabled && (failed || (!!catalog && notReadYet(catalog)));
+    const rereads = unread || (watch && blocked);
+    const listens = unread || watch;
     useEffect(() => {
-        if (!watch || typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return;
+        if (!listens || typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return;
         const onChange = () => setShown(pageShown());
+        onChange();
         document.addEventListener('visibilitychange', onChange);
         return () => document.removeEventListener('visibilitychange', onChange);
-    }, [watch]);
+    }, [listens]);
     useEffect(() => {
-        if (!enabled || !watch || !blocked || settled === 0) return;
+        if (!enabled || !rereads || settled === 0) return;
         if (!shown) { rested.current = true; return; }
-        const delay = rested.current ? 0 : 15000;
+        const delay = rested.current ? 0 : unread ? 10000 : 15000;
         rested.current = false;
         const timer = window.setTimeout(() => { quiet.current = true; setAttempt(value => value + 1); }, delay);
         return () => window.clearTimeout(timer);
-    }, [enabled, watch, blocked, settled, shown]);
+    }, [enabled, rereads, unread, settled, shown]);
     return { catalog, failed, reload };
 }
 
@@ -142,7 +158,7 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
             {system && <span className="text-fg-muted">{t('setup.components.summaryHost', { system })}</span>}
         </p>
         <p className="text-sm leading-6 text-fg-muted">{t('setup.components.catalogueNote')}</p>
-        {catalog.inventory_state === 'unknown' && <p role="alert" className="text-sm text-danger">{t('setup.components.inventoryUnknown')}</p>}
+        {catalog.inventory_state === 'unknown' && <p role="status" className="text-sm text-fg-muted">{t('setup.components.inventoryUnknown')}</p>}
         {unknown.length > 0 && <div role="alert" className="space-y-2 text-sm text-danger"><p>{t('setup.components.savedUnavailable')}</p><Button type="button" onClick={() => onChange(selected.filter(id => { const row = lookup.get(id); return !!row && wizard(row) === 'choice'; }))}>{t('setup.components.removeUnavailable')}</Button></div>}
         <div className="grid items-start gap-5 xl:grid-cols-2">
         {shown.map(category => <fieldset key={category} className="min-w-0 rounded-lg border border-border bg-surface">

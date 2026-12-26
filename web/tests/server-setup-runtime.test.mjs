@@ -1495,6 +1495,45 @@ test('wizard v2: one server reads the catalogue\'s own-DNS row, a pair reads the
     } finally { await cleanup(); }
 });
 
+// Real-system check, 25 December 2026: on a slow server the list was not read
+// in time and the DNS step said "not offered on this server".
+test('a DNS list that is not read yet is never called not offered, and the page reads it again by itself', async () => {
+    const roles = ['main', 'backup', 'own'];
+    const rows = answer => ['bind', 'pdns'].flatMap(id => roles.map(role => ({ id, role, ...answer })));
+    let list = () => ({ ...setupCatalogFixture(), inventory_state: 'unknown', dns_engines: rows({ offered: false, reason: 'server_setup_inventory_unavailable' }) });
+    let requests = 0;
+    init(); const base = globalThis.fetch;
+    globalThis.fetch = async (url, options) => url === '/api/v1/setup/components' ? (requests++, Response.json(list())) : base(url, options);
+    const again = [];
+    globalThis.window.setTimeout = (fn, ms) => { if (ms === 10000) { again.push(fn); return 5000 + again.length; } return setTimeout(fn, ms); };
+    globalThis.window.clearTimeout = id => { if (typeof id === 'number' && id > 5000) again[id - 5001] = null; else clearTimeout(id); };
+    const fire = () => act(async () => { const index = again.findIndex(Boolean); const run = again[index]; again[index] = null; run(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    try {
+        await mount(); await toDNSHome(); await type('setup-local_ip', '203.0.113.10');
+        await submit();
+        assert.ok(textOf().includes('setup.v2.engine.unknown'), 'the step says it is not read yet');
+        assert.equal(textOf().includes('setup.v2.engine.notOffered'), false);
+        assert.equal(calls.some(call => call.url === '/api/v1/setup/plan'), false, 'nothing goes on without the list');
+        // Two unread answers in a row: it goes on asking, one request at a time.
+        for (let round = 0; round < 2; round++) {
+            assert.equal(again.filter(Boolean).length, 1);
+            const before = requests; await fire();
+            assert.equal(requests, before + 1);
+        }
+        list = () => ({ ...setupCatalogFixture(), dns_engines: rows({ offered: true }) });
+        await fire();
+        assert.equal(again.filter(Boolean).length, 0, 'once the list is read it stops asking');
+        await submit();
+        assert.equal(textOf().includes('setup.v2.engine.unknown'), false);
+        assert.equal(putDraft().dns_mode, 'local', 'the step goes on without a reload');
+    } finally { await cleanup(); }
+    for (const [words, asks] of [[enScreens, /asks again by itself/], [trScreens, /kendiliğinden yeniden sorar/]])
+        for (const key of ['setup.v2.engine.unknown', 'setup.components.inventoryUnknown', 'setup.components.loadFailed']) {
+            assert.match(words[key], asks, key);
+            assert.doesNotMatch(words[key], /not offered|sunulmuyor|reload|yenileyin/i, key);
+        }
+});
+
 function waitingFixture(draft, phase, extra = () => null) {
     init('admin', { status: 'waiting', draft: { ...fresh().draft, ...draft }, server_ip: '203.0.113.10' });
     const marker = { plan_id: 'a'.repeat(32), request_id: 'b'.repeat(32), panel_domain: 'panel.example.com' };
