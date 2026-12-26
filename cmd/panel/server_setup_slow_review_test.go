@@ -1,0 +1,52 @@
+package main
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// 25 December 2026: on a slow server the package manager's simulation behind
+// the setup review took 20 to 60 s, the review gave up at 20 s every time and
+// setup could not start. A simulation that needs 60 s, even one for every
+// request of the plan, is now waited for; one that hangs still ends.
+func TestServerSetupReviewWaitsForASimulationThatNeedsSixtySeconds(t *testing.T) {
+	f, _ := setupOperationFixture(t)
+	const needs = 60 * time.Second
+	asked := 0
+	f.panel.serverSetupInstallPreview = func(ctx context.Context, _ transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
+		asked++
+		deadline, bounded := ctx.Deadline()
+		if !bounded {
+			t.Fatal("a simulation that hangs would keep the review for ever")
+		}
+		if time.Until(deadline) < needs {
+			return transport.ServiceInstallPreviewResponse{}, context.DeadlineExceeded
+		}
+		return transport.ServiceInstallPreviewResponse{State: "known"}, nil
+	}
+	var steps []serverSetupPlanStep
+	for i := range core.ManagedServices {
+		id := core.ManagedServices[i].ID
+		if managedDNSEngineServiceID(id) {
+			continue
+		}
+		steps = append(steps, serverSetupPlanStep{Kind: "service", Target: id})
+		if len(steps) == maxInstallPreviewSteps+1 {
+			break
+		}
+	}
+	if updates, state := f.panel.serverSetupPackageUpdates(context.Background(), steps); state != "known" || updates == nil || asked != 2 {
+		t.Fatalf("the review gave up on a slow server: state %q after %d requests", state, asked)
+	}
+	// The Panel hears the Agent's own answer (at most 225 s there): neither
+	// its call nor the start's fresh plan ends before it.
+	const agentAnswersWithin = 225 * time.Second
+	if serverSetupPackageUpdateBound <= agentAnswersWithin || agentRPCInstallPreviewTimeout <= agentAnswersWithin ||
+		serverSetupStartLimit <= 2*agentAnswersWithin {
+		t.Fatalf("bounds: review %s, call %s, start %s", serverSetupPackageUpdateBound, agentRPCInstallPreviewTimeout, serverSetupStartLimit)
+	}
+}

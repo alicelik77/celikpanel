@@ -32,8 +32,10 @@ import (
 const (
 	serviceInstallPreviewPath = "/api/v1/service/install-preview"
 	// alpha.121: a first simulation, at most one refresh of a managed
-	// repository's lists and a second simulation (the Agent bounds them).
-	serviceInstallPreviewBound = 110 * time.Second
+	// repository's lists and a second simulation. The Agent bounds them at
+	// 225 s together (90 s for one simulation on a slow server); the Panel
+	// waits a little longer, so it hears the Agent's own answer.
+	serviceInstallPreviewBound = 4 * time.Minute
 	maxInstallPreviewSteps     = 8
 )
 

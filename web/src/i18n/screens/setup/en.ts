@@ -185,6 +185,7 @@ export const enSetupScreens = {
     "setup.hostUnidentified": "The plan could not be made: CelikPanel could not identify this server because its check refused a system tool or file. Reason: {cause}. Nothing was changed. You, the server's owner: correct this on the server itself, then review the plan again.",
     "setup.agentUnreachable.start": "CelikPanel could not reach its Agent on this server, so setup did not start and nothing was changed. You, the owner: check that the agent runs (sudo systemctl status celikpanel-agent, and sudo systemctl start celikpanel-agent if it is stopped); then start setup.",
     "setup.hostBusy.start": "Another change is running on this server (for example a component installing from Components), so setup did not start and nothing was changed. Nobody needs to fix anything: wait until it finishes (its progress shows on its own page), then start setup.",
+    "setup.planSlow": "The server is working out what the installs would bring. On a slow server this can take a few minutes. Nothing is being installed or changed yet, and you do not need to do anything.",
     "setup.packageUpdates.refresh": "Refresh the review",
     "setup.packageUpdates.waitReview": "Review the updates",
     "setup.packageUpdates.waitHelp": "This component's install, and the ones after it, would also bring these updates of already installed packages from your distribution, within its current release. Confirming them lets setup continue from this step; nothing already done is repeated.",

@@ -16,10 +16,12 @@ const (
 	agentRPCQuickReadTimeout    = 20 * time.Second
 	agentRPCStandardReadTimeout = 60 * time.Second
 	agentRPCNetworkReadTimeout  = 2 * time.Minute
-	agentRPCMutationTimeout     = 3 * time.Minute
-	agentRPCDatabaseTimeout     = 10 * time.Minute
-	agentRPCDeploymentTimeout   = 20 * time.Minute
-	agentRPCBulkImportTimeout   = 30 * time.Minute
+	// The install preview: longer than the Agent's own bound (225 s).
+	agentRPCInstallPreviewTimeout = serviceInstallPreviewBound
+	agentRPCMutationTimeout       = 3 * time.Minute
+	agentRPCDatabaseTimeout       = 10 * time.Minute
+	agentRPCDeploymentTimeout     = 20 * time.Minute
+	agentRPCBulkImportTimeout     = 30 * time.Minute
 	// alpha.118: a whole-site malware scan or WordPress copy; the Agent
 	// bounds its own work at two hours.
 	agentRPCSiteLongTimeout = 135 * time.Minute
@@ -373,7 +375,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.NginxInspect":                  agentRPCQuickReadTimeout,
 	"Agent.PkgFamily":                     agentRPCQuickReadTimeout,
 	"Agent.ServiceRemovalPreviewV1":       agentRPCStandardReadTimeout,
-	"Agent.ServiceInstallPreviewV1":       agentRPCNetworkReadTimeout,
+	"Agent.ServiceInstallPreviewV1":       agentRPCInstallPreviewTimeout,
 	"Agent.PHPToolBindingsV1":             agentRPCQuickReadTimeout,
 	"Agent.PostfixQueue":                  agentRPCQuickReadTimeout,
 	"Agent.ServiceHealthV1":               agentRPCQuickReadTimeout,

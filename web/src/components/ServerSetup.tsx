@@ -38,6 +38,13 @@ function useSetupI18n() {
 type Step = SetupEditorStep | 'progress';
 const requestOptions = (body: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const setupRequestLimit = 20000;
+// The plan is made from the package manager's own simulation of the installs,
+// which took 20 to 60 s on a slow server (25 Dec 2026). The server gives one
+// simulation 4 min and answers by then; the page waits a little longer, so it
+// shows that answer instead of giving up on a review that is being made.
+const setupPlanRequestLimit = 300_000;
+// After this time the page says that a slow server may need some minutes.
+const setupPlanSlowNotice = 8_000;
 // The start waits longer (18 Dec 2026): the server makes the plan again before
 // it starts, 12 s on Debian 13 and 18.7 s on a 2 GB Ubuntu 26.04 machine, and
 // at 20 s the page gave up. 90 s is about five times the slowest measured
@@ -401,6 +408,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const [error, setError] = useState(() => savedMarker.foreign ? t('setup.staleStart') : '');
     const [reconnecting, setReconnecting] = useState(false);
     const [reconnectSlow, setReconnectSlow] = useState(false);
+    const [planSlow, setPlanSlow] = useState(false);
     const [enrollmentNotice, setEnrollmentNotice] = useState<'checking' | 'busy' | 'unknown' | null>(null);
     // The mail enrollment continuation the owner pressed, from the press until
     // a read shows that operation moved on (set18 O3): the button stays
@@ -438,6 +446,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const heading = useRef<HTMLHeadingElement>(null);
     const markerRef = useRef(marker);
     markerRef.current = marker;
+    // Reads the plan with its own time and, while it takes long, says so.
+    const readPlan = useCallback(async (revision: number) => {
+        const slow = window.setTimeout(() => { if (alive.current) setPlanSlow(true); }, setupPlanSlowNotice);
+        try { return await setupFetch('/api/v1/setup/plan', requestOptions({ revision }), setupPlanRequestLimit); }
+        finally { window.clearTimeout(slow); if (alive.current) setPlanSlow(false); }
+    }, []);
     const accept = useCallback((value: ServerSetupSnapshot) => { if (value.installation_id) installationRef.current = value.installation_id; setSnapshot(value); setup.accept(value); }, [setup.accept]);
     const failureText = (code: string, message?: string, reason?: string) => {
         // The clock reason with the seconds the server measured (N2/N4).
@@ -538,7 +552,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 restoreReview.current = false;
                 let refusal = t('setup.planFailed');
                 try {
-                    const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: restoredSnapshot.current.revision }));
+                    const response = await readPlan(restoredSnapshot.current.revision);
                     if (!response.ok) refusal = await setupPlanRefusal(response, t);
                     const reviewed = response.ok ? decodeSetupPlan(await response.json(), restoredSnapshot.current.revision) : null;
                     if (!reviewed || (restoredSnapshot.current.draft.dns_mode === 'existing' && reviewed.can_start
@@ -566,7 +580,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         } catch (failure) {
             if (alive.current && epoch === pollEpoch.current) { setResolving(false); setReconnecting(true); setStartSeen(failure instanceof SetupStartPending && !(failure.seen === 'absent' && startInFlight.current) ? failure.seen : null); }
         } finally { pollingRef.current = false; }
-    }, [setup.reload, accept, user.username]);
+    }, [setup.reload, accept, user.username, readPlan]);
     useEffect(() => {
         void reconcile();
         void setup.reload(true).then(value => { if (alive.current) setSnapshot(value); }).catch(() => {});
@@ -697,7 +711,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 setStep(after);
                 return;
             }
-            const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: saved.revision }));
+            const response = await readPlan(saved.revision);
             if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), saved.revision);
             if (!reviewed || (saved.draft.dns_mode === 'existing' && reviewed.can_start && reviewed.remote_dns_connection?.id !== saved.draft.remote_dns_connection_id)) throw new Error(t('setup.planFailed'));
@@ -726,7 +740,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     // read again (the stored list) and confirmed again.
                     localStorage.removeItem(markerKey(user.username));
                     markerRef.current = null; setMarker(null); setAcknowledged(false); setStep('review');
-                    const again = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
+                    const again = await readPlan(snapshot.revision);
                     if (!again.ok) throw new Error(await setupPlanRefusal(again, t));
                     const reviewed = decodeSetupPlan(await again.json(), snapshot.revision);
                     if (!reviewed) throw new Error(t('setup.planFailed'));
@@ -768,7 +782,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         if (pendingRef.current) return;
         pendingRef.current = true; setBusy(true); setError('');
         try {
-            const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
+            const response = await readPlan(snapshot.revision);
             if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), snapshot.revision);
             if (!reviewed) throw new Error(t('setup.planFailed'));
@@ -1171,7 +1185,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             <div className="md:hidden"><ServerSetupSteps steps={steps} current={hasOperation ? 'progress' : step} mobile /></div>
             <div className="min-w-0">
             {error && <p role="alert" className="mb-5 rounded-lg border border-danger/40 bg-danger/5 p-4 text-sm text-danger">{error}</p>}
-            {resolving ? <div className="flex items-center gap-3"><Spinner label={t('setup.resuming')} /><p>{t('setup.resuming')}</p></div>
+            {resolving ? <div className="flex flex-wrap items-center gap-3"><Spinner label={t('setup.resuming')} /><p>{t('setup.resuming')}</p>{planSlow && <p role="status" className="w-full max-w-2xl text-sm leading-6 text-fg-muted" data-setup-plan-slow="">{t('setup.planSlow')}</p>}</div>
                 : step === 'progress' || hasOperation ? <section aria-labelledby="setup-progress-title">
                     <h2 id="setup-progress-title" className="text-xl font-semibold">{t(handoverDrop ? 'setup.handover.dropTitle' : reconnecting ? 'setup.reconnecting' : stateTitle ?? (finishing ? 'setup.finishingTitle' : execution?.status === 'failed' ? 'setup.operationFailed' : waitingLicense ? 'setup.licenseWaiting' : execution?.status === 'waiting' ? 'setup.waiting' : execution?.status === 'succeeded' ? 'setup.verifying' : 'setup.installing'))}</h2>
                     {/* The page reads the operation again by itself while it reconnects: that is
@@ -1342,6 +1356,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                         {plan.can_start && <label className="mt-6 flex cursor-pointer items-start gap-3 text-sm leading-6"><input id="setup-confirm" type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-primary" /><span>{t('setup.confirm')}</span></label>}
                     </section>}
                     <div className="setup-actions sticky bottom-0 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-bg py-4">
+                        {planSlow && <p role="status" className="w-full text-sm leading-6 text-fg-muted" data-setup-plan-slow="">{t('setup.planSlow')}</p>}
                         {step !== 'domain' && <Button type="button" variant="secondary" disabled={busy} onClick={() => { setStep(steps[Math.max(0, steps.indexOf(step) - 1)]); setPlan(null); setAcknowledged(false); setError(''); }}>{t('setup.back')}</Button>}
                         <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
                         {step === 'review' && startBlock && !busy && <SetupStartReason id="setup-start-reason" block={startBlock} />}
@@ -1514,7 +1529,7 @@ function SetupPackageUpdatesWait({ executionID, onContinued }: { executionID: st
     const [acknowledged, setAcknowledged] = useState(false);
     const [problem, setProblem] = useState<TranslationKey | null>(null);
     const call = async (body: Record<string, unknown>) => {
-        const response = await setupFetch('/api/v1/setup/package-updates', requestOptions({ execution_id: executionID, ...body }));
+        const response = await setupFetch('/api/v1/setup/package-updates', requestOptions({ execution_id: executionID, ...body }), setupPlanRequestLimit);
         // A body that is not JSON throws here; the caller shows the failure.
         const text = await response.text();
         const value: unknown = text ? JSON.parse(text) : null;

@@ -56,7 +56,16 @@ const (
 	// installed or not.
 	errCodeInstallModPHPRefused = "INSTALL_MOD_PHP_REFUSED"
 
-	serviceInstallPreviewBound = 25 * time.Second
+	// serviceInstallPreviewBound bounds one simulation of the preview. On a
+	// slow server one apt simulation took 20 to 60 s (25 December 2026); it
+	// changes nothing, so it may take 90 s before it counts as hanging.
+	// serviceInstallPreviewWhole bounds the answer: a first simulation, at
+	// most one refresh of a managed repository's lists, a second simulation.
+	// The Panel waits longer than this (serviceInstallPreviewBound there), so
+	// a simulation it asked for never runs on unheard, holding the package
+	// lock against the owner's next try.
+	serviceInstallPreviewBound = 90 * time.Second
+	serviceInstallPreviewWhole = 2*serviceInstallPreviewBound + repoListsRefreshBound
 	notableInstallCap          = 48
 )
 
@@ -809,9 +818,7 @@ func (a *Agent) ServiceInstallPreviewV1(req *transport.ServiceInstallPreviewRequ
 		resp.Error = "missing request"
 		return nil
 	}
-	// Bounded as a whole: a first simulation, at most one refresh of a
-	// managed repository's lists, and a second simulation.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*serviceInstallPreviewBound+repoListsRefreshBound)
+	ctx, cancel := context.WithTimeout(context.Background(), serviceInstallPreviewWhole)
 	defer cancel()
 	profile, err := detectHostPlatform()
 	if err != nil {
@@ -858,9 +865,7 @@ func (a *Agent) ServiceInstallPreviewV1(req *transport.ServiceInstallPreviewRequ
 			return exactDefaultPackage(ctx, svc, family, defaults)
 		}
 		ops.simulate = func(ctx context.Context, packages []string) (aptSimulation, error) {
-			simCtx, cancel := context.WithTimeout(ctx, serviceInstallPreviewBound)
-			defer cancel()
-			return runAptSimulation(simCtx, runPackageSimulationCommand, aptGet, aptInstallArgs(packages))
+			return simulatePreviewInstall(ctx, runPackageSimulationCommand, aptGet, packages)
 		}
 		ops.repoEnabled = func(id string) bool {
 			_, ok := enabledRepoLocations()[id]
@@ -881,6 +886,13 @@ func (a *Agent) ServiceInstallPreviewV1(req *transport.ServiceInstallPreviewRequ
 	}
 	serviceInstallPreviewWithOps(ctx, req, resp, ops)
 	return nil
+}
+
+// simulatePreviewInstall is one bounded simulation of the preview.
+func simulatePreviewInstall(ctx context.Context, run packageSimulationRunner, aptGet string, packages []string) (aptSimulation, error) {
+	simCtx, cancel := context.WithTimeout(ctx, serviceInstallPreviewBound)
+	defer cancel()
+	return runAptSimulation(simCtx, run, aptGet, aptInstallArgs(packages))
 }
 
 // aptInstallArgs is the one argument list of a real install; its

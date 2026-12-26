@@ -1142,8 +1142,12 @@ func serverSetupPackageUpdatesDigest(plan serverSetupPlan) string {
 	return serverSetupID(append([]string{"package-updates", plan.PackageUpdatesState}, lines...)...)
 }
 
-// serverSetupPackageUpdateBound bounds the review's read-only simulation.
-const serverSetupPackageUpdateBound = 20 * time.Second
+// serverSetupPackageUpdateBound bounds one read-only simulation the review
+// asks for (at most maxInstallPreviewSteps components). It is the Agent's own
+// time for that answer: at 20 s a slow server, whose simulation took 20 to
+// 60 s, could never be reviewed (25 December 2026), and the simulation the
+// review had given up kept the package lock against the next try.
+const serverSetupPackageUpdateBound = serviceInstallPreviewBound
 
 // serverSetupPackageUpdatesUnreadCode: the review could not read which
 // installed distribution packages the plan's installs would also update, so
@@ -1174,13 +1178,16 @@ func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSet
 	if len(batch) == 0 {
 		return nil, ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, serverSetupPackageUpdateBound)
-	defer cancel()
+	ask := func(request transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
+		askCtx, cancel := context.WithTimeout(ctx, serverSetupPackageUpdateBound)
+		defer cancel()
+		return preview(askCtx, request)
+	}
 	updates := []transport.NotableInstall{}
 	seen := map[string]bool{}
 	for start := 0; start < len(batch); start += maxInstallPreviewSteps {
 		end := min(start+maxInstallPreviewSteps, len(batch))
-		resp, err := preview(ctx, transport.ServiceInstallPreviewRequest{Steps: batch[start:end]})
+		resp, err := ask(transport.ServiceInstallPreviewRequest{Steps: batch[start:end]})
 		if err != nil || resp.State != "known" {
 			return nil, "unknown"
 		}
@@ -1260,8 +1267,11 @@ func serverSetupPackageUpdatesCovered(reviewed, fresh serverSetupPlan) bool {
 // context was cancelled and nothing was started although the page then said
 // that nothing needed to be done). It is longer than the page's own wait for
 // the start (web: setupStartRequestLimit), so a start the page stopped
-// waiting for still ends here, with its operation or its refusal.
-const serverSetupStartLimit = 3 * time.Minute
+// waiting for still ends here, with its operation or its refusal. The fresh
+// plan simulates the installs again, in one or two requests for an ordinary
+// plan: the limit leaves both their full time and two minutes for the rest,
+// so a slow simulation cannot use up the time the first write needs.
+const serverSetupStartLimit = 2*serverSetupPackageUpdateBound + 2*time.Minute
 
 // serverSetupStartKey names one start the panel has received and not yet
 // answered: the panel and the start's request identity.

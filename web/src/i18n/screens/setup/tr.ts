@@ -176,6 +176,7 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     "setup.hostUnidentified": "Plan hazırlanamadı: CelikPanel bu sunucuyu tanıyamadı, çünkü denetimi bir sistem aracını ya da dosyasını reddetti. Neden: {cause}. Hiçbir şey değiştirilmedi. Sunucunun sahibi olarak bunu sunucunun kendisinde düzeltin, sonra planı yeniden inceleyin.",
     "setup.agentUnreachable.start": "CelikPanel bu sunucudaki Agent'ına ulaşamadı; bu yüzden kurulum başlamadı ve hiçbir şey değişmedi. Siz, sunucu sahibi: Agent'ın çalıştığını denetleyin (sudo systemctl status celikpanel-agent; durmuşsa sudo systemctl start celikpanel-agent); sonra kurulumu başlatın.",
     "setup.hostBusy.start": "Bu sunucuda başka bir değişiklik sürüyor (örneğin Bileşenler'den kurulan bir bileşen); bu yüzden kurulum başlamadı ve hiçbir şey değişmedi. Kimsenin bir şeyi düzeltmesi gerekmiyor: o bitene kadar bekleyin (ilerlemesi kendi sayfasında görünür), sonra kurulumu başlatın.",
+    "setup.planSlow": "Sunucu, kurulumların neler getireceğini hesaplıyor. Yavaş bir sunucuda bu birkaç dakika sürebilir. Henüz hiçbir şey kurulmuyor ya da değiştirilmiyor; bir şey yapmanız gerekmiyor.",
     "setup.packageUpdates.refresh": "İncelemeyi yenile",
     "setup.packageUpdates.waitReview": "Güncellemeleri incele",
     "setup.packageUpdates.waitHelp": "Bu bileşenin ve sonrakilerin kurulumu, kurulu paketlerin dağıtımınızın mevcut sürümü içindeki şu güncellemelerini de getirir. Onaylamanız kurulumun bu adımdan sürmesini sağlar; yapılmış hiçbir şey yinelenmez.",

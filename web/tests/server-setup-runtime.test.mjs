@@ -2042,14 +2042,15 @@ test('an unconfirmed start the server refuses as unknown is dropped; a lost answ
 
 // 18 Dec 2026, first-setup check on a 2 GB Ubuntu 26.04 machine: the server made the plan again for 18.7 s before it
 // started, the page gave up at 20 s, nothing started, and the page said that it asks again by itself and nothing is to
-// be done. The start's own request now waits longer than the other setup requests (90 s, not 20 s).
+// be done. The start's own request now waits longer than the other setup requests (90 s, not 20 s). 25 Dec 2026: on a
+// slow server the package manager's simulation behind the plan took 20 to 60 s, so the plan has its own, longer time.
 test('the start request waits longer than the other setup requests', async () => {
     init(); const limits = []; const timer = globalThis.window.setTimeout;
     globalThis.window.setTimeout = (callback, ms) => { limits.push(ms); return timer(callback, ms); };
     const read = fetch; const used = {};
     globalThis.fetch = async (url, options) => {
         // setupFetch arms its limit right before it sends.
-        if (url === '/api/v1/setup/plan' || url === '/api/v1/setup/start') used[url] = limits.at(-1);
+        if (url === '/api/v1/setup/plan' || url === '/api/v1/setup/start' || (url === '/api/v1/setup' && options?.method === 'PUT')) used[url] = limits.at(-1);
         if (url === '/api/v1/setup/start') { calls.push({ url, options }); return Response.json(execution(JSON.parse(options.body)), { status: 202 }); }
         return read(url, options);
     };
@@ -2058,8 +2059,33 @@ test('the start request waits longer than the other setup requests', async () =>
         await act(async () => tree.root.findByProps({ type: 'checkbox' }).props.onChange({ target: { checked: true } }));
         await act(async () => findButton('setup.start').props.onClick());
         assert.equal(used['/api/v1/setup/start'], 90000, 'the start waits 90 s');
-        assert.equal(used['/api/v1/setup/plan'], 20000, 'the other setup requests keep 20 s');
+        assert.equal(used['/api/v1/setup/plan'], 300000, 'a plan is given the time its simulation needs');
+        assert.equal(used['/api/v1/setup'], 20000, 'the other setup requests keep 20 s');
         assert.equal(calls.filter(call => call.url === '/api/v1/setup/start').length, 1);
+    } finally { await cleanup(); }
+});
+test('a review that takes long says that a slow server may need minutes and that nothing is changed', async () => {
+    init(); const slow = []; const timer = globalThis.window.setTimeout; const read = fetch; let answer;
+    globalThis.window.setTimeout = (callback, ms) => { if (ms === 8000) { slow.push(callback); return 0; } return timer(callback, ms); };
+    globalThis.fetch = async (url, options) => {
+        if (url === '/api/v1/setup/plan') { calls.push({ url, options }); return new Promise(resolve => { answer = () => resolve(Response.json(plan())); }); }
+        return read(url, options);
+    };
+    const said = () => tree.root.findAll(node => typeof node.type === 'string' && node.props['data-setup-plan-slow'] === '');
+    try {
+        await mount(); await toDNSHome();
+        await act(async () => tree.root.findByProps({ name: 'setup-dns', value: 'external' }).props.onChange());
+        // The answer is held, so the submit is not awaited.
+        await act(async () => { void tree.root.findByType('form').props.onSubmit({ preventDefault() {} }); await new Promise(resolve => setTimeout(resolve, 0)); });
+        assert.ok(answer, 'the plan is being read');
+        assert.equal(said().length, 0, 'a quick review says nothing');
+        await act(async () => slow.at(-1)());
+        assert.equal(said().length, 1);
+        assert.equal(said()[0].props.role, 'status');
+        await act(async () => { answer(); await new Promise(resolve => setTimeout(resolve, 0)); });
+        assert.equal(said().length, 0, 'the line ends with the answer');
+        assert.ok(findButton('setup.start'), 'the review is shown');
+        assert.equal(calls.filter(call => call.url === '/api/v1/setup/plan').length, 1);
     } finally { await cleanup(); }
 });
 
