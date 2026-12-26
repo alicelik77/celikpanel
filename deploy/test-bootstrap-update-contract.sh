@@ -512,7 +512,8 @@ printf 'running\n'
 FAKE_CAPABILITY_SYSTEMCTL
 cat > "$capability_root/usr/bin/timeout" <<'FAKE_CAPABILITY_TIMEOUT'
 #!/bin/bash
-exec /usr/bin/timeout "$@"
+# The scripts wait 10 s for an answer; one second is enough here.
+exec /usr/bin/timeout "${@/#10s/1s}"
 FAKE_CAPABILITY_TIMEOUT
 cat > "$capability_root/usr/bin/systemctl-degraded" <<'FAKE_SYSTEMCTL_DEGRADED'
 #!/bin/bash
@@ -526,12 +527,21 @@ exit 1
 FAKE_SYSTEMCTL_STARTING
 cat > "$capability_root/usr/bin/systemctl-hanging" <<'FAKE_SYSTEMCTL_HANGING'
 #!/bin/bash
-/usr/bin/sleep 30
+exec /usr/bin/sleep 30
 FAKE_SYSTEMCTL_HANGING
+cat > "$capability_root/usr/bin/systemctl-late" <<'FAKE_SYSTEMCTL_LATE'
+#!/bin/bash
+if [[ ! -e "$0.asked" ]]; then
+    : > "$0.asked"
+    exec /usr/bin/sleep 30
+fi
+printf 'running\n'
+FAKE_SYSTEMCTL_LATE
 chmod 0700 "$capability_root/usr/bin/systemctl" "$capability_root/usr/bin/timeout" \
     "$capability_root/usr/bin/systemctl-degraded" \
     "$capability_root/usr/bin/systemctl-starting" \
-    "$capability_root/usr/bin/systemctl-hanging"
+    "$capability_root/usr/bin/systemctl-hanging" \
+    "$capability_root/usr/bin/systemctl-late"
 
 configure_platform_capabilities() {
     local ecosystems=" $1 "
@@ -748,6 +758,10 @@ if run_platform_classifier_with_systemctl \
     "$capability_root/usr/bin/systemctl-hanging" >/dev/null 2>&1; then
     die 'bootstrap accepted a systemctl readiness timeout'
 fi
+[[ "$(run_platform_classifier_with_systemctl \
+    "$capability_root/usr/bin/systemctl-late")" == 'apt amd64' ]] \
+    || die 'bootstrap did not ask a busy systemd again'
+rm -f -- "$capability_root/usr/bin/systemctl-late.asked"
 
 chmod 0770 "$capability_root/usr/bin/apt-get"
 if run_platform_classifier $'ID=custom\nID_LIKE=debian\n' x86_64 apt >/dev/null 2>&1; then
@@ -1228,7 +1242,7 @@ for lifecycle_script in "$INSTALL" "$ROLLBACK"; do
         'validate_vendor_tool timeout' \
         'validate_vendor_directory_chain "$SYSTEMD_PRIVATE_SOCKET"' \
         '[[ -S "$SYSTEMD_PRIVATE_SOCKET" && ! -L "$SYSTEMD_PRIVATE_SOCKET" ]]' \
-        '"$TIMEOUT_BIN" --signal=KILL --kill-after=1s 3s' \
+        '"$TIMEOUT_BIN" --signal=KILL --kill-after=1s 10s' \
         '"$SYSTEMCTL_BIN" is-system-running' \
         '0:running|0:degraded|1:degraded)'
     require_function_sequence "$lifecycle_script" vendor_machine_architecture \
@@ -1581,6 +1595,14 @@ if run_rollback_classifier_with_systemctl \
     "$capability_root/usr/bin/systemctl-starting" >/dev/null 2>&1; then
     die 'rollback accepted systemd before it reached running/degraded'
 fi
+if run_rollback_classifier_with_systemctl \
+    "$capability_root/usr/bin/systemctl-hanging" >/dev/null 2>&1; then
+    die 'rollback accepted a systemctl readiness timeout'
+fi
+[[ "$(run_rollback_classifier_with_systemctl \
+    "$capability_root/usr/bin/systemctl-late")" == 'inert apt' ]] \
+    || die 'rollback did not ask a busy systemd again'
+rm -f -- "$capability_root/usr/bin/systemctl-late.asked"
 mv -- "$capability_root/run/systemd/private" "$capability_root/run/systemd/private.saved"
 if run_rollback_classifier $'ID=custom\nID_LIKE=debian\n' x86_64 apt >/dev/null 2>&1; then
     die 'rollback accepted a missing systemd private socket'

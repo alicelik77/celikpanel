@@ -50,8 +50,7 @@ const (
 	// stopped a setup and called the server unsupported. The limits are those
 	// of the Agent's other questions to systemd
 	// (cmd/agent/service_mutation_systemd.go). install.sh and rollback.sh ask
-	// the same question themselves, with 3 s of their own; nothing here
-	// depends on theirs.
+	// the same question themselves, up to three times 10 s.
 	systemdQuestionTimeout  = 10 * time.Second
 	systemdUnansweredLimit  = 30 * time.Second
 	systemdQuestionPause    = time.Second

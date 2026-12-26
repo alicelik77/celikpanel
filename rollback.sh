@@ -344,7 +344,7 @@ validate_vendor_tool() {
 }
 
 validate_systemd_runtime() {
-    local canonical owner group mode links permissions readiness readiness_status=0
+    local canonical owner group mode links permissions readiness readiness_status=0 attempt
     validate_vendor_tool systemctl
     validate_vendor_tool timeout
     [[ "$SYSTEMD_PRIVATE_SOCKET" == "$SYSTEMD_RUNTIME_DIR/private" ]] \
@@ -374,11 +374,19 @@ validate_systemd_runtime() {
     (( (permissions & 0022) == 0 || permissions == 8#777 )) \
         || die "systemd private socket is group/other writable (mode $mode) and is not systemd's pre-v252 0777"
 
-    readiness=$(LC_ALL=C SYSTEMD_COLORS=0 SYSTEMD_PAGER= \
-        "$TIMEOUT_BIN" --signal=KILL --kill-after=1s 3s \
-        "$SYSTEMCTL_BIN" is-system-running 2>/dev/null) || readiness_status=$?
+    # A busy server answers late (25 December 2026: more than 3 s). A question
+    # that got no answer (124 or 137, stopped by timeout) is asked again, three
+    # times in all; an answer is judged at once.
+    for attempt in 1 2 3; do
+        readiness_status=0
+        readiness=$(LC_ALL=C SYSTEMD_COLORS=0 SYSTEMD_PAGER= \
+            "$TIMEOUT_BIN" --signal=KILL --kill-after=1s 10s \
+            "$SYSTEMCTL_BIN" is-system-running 2>/dev/null) || readiness_status=$?
+        (( readiness_status == 124 || readiness_status == 137 )) || break
+    done
     case "$readiness_status:$readiness" in
         0:running|0:degraded|1:degraded) ;;
+        124:*|137:*) die "systemd did not answer within 30 seconds, so the server is too busy to go on now; try again in a few minutes" ;;
         *) die "systemd is not ready (state=${readiness:-unknown}, status=$readiness_status)" ;;
     esac
 }
