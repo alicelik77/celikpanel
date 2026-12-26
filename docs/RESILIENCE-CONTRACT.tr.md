@@ -10311,3 +10311,31 @@ bağlantıyı tutar.
   neden değildir, adım kendiliğinden bitse de. Bunların hiçbiri gerçek bir
   makinede gösterilmedi; adımlar betadan önceki birleşik Debian 13 ve Ubuntu
   26.04 denemesindedir. **Hiçbir P0 işi kapanmaz.**
+
+### Yavaş sunucu ilk kurulumunu bitirir ya da sürdürebileceği yerde durur (26 Aralık 2026)
+
+25 Aralık 2026'da yavaş bir sanal makinede görüldü (v0.1.0-beta.11): inceleme
+vazgeçti, bir paket işlemi yarıda öldürüldü ve temiz bir geri almadan sonra
+kurulum sayfası duraklatılmış kaldı. İlkeler 2, 3, 4 ve 6; D-024 ve D-025.
+
+- **Paket yöneticisi.** Paketleri ya da listelerini değiştiren komut, işlemin
+  kirasının, iptalinin ve süresinin dışında çalışır
+  (`cmd/agent/package_manager_run.go`). Bitene kadar işlemin işçisi olarak
+  kayıtlı kalır; işlem sonra kaydedilmiş nedeniyle sona erer ve panelin var olan
+  sonuç okuması onu bulur. Sona ermiş işlem paket işlemi başlatmaz. Salt-okur
+  benzetim ve sorgular sınırlarını korur.
+- **systemd'nin geç yanıtı.** Yanıtsız kalan birim sorusu 30 saniye boyunca
+  yeniden sorulur, sonra bilinmiyor sayılır; asla "etkin değil" denmez.
+  Yanıtlanmış bir ret doğrulanmış hata olarak kalır.
+- **Geri alma kanıtı.** Etkinleştirmesi başladıktan sonra geri alınan ilk BIND
+  kurulumu named'i durmuş, devre dışı ve maskesiz bırakır. Agent artık bu biçimi
+  de kanıtlar (`dns_engine_rollback_stopped_again.go`): tam bu başarısız istek,
+  günlük yok, motor durumu yok, kendi kurulum makbuzu, BIND önceden yoktu,
+  hiçbir birim etkinleştirilmiş, maskeli, hatalı ya da çalışır değil, süreç yok,
+  genel 53 numaralı bağlantı noktasını dinleyen yok. Kurulum geri alınan adımı
+  gösterir ve düzeltilmiş plan sunar.
+- **Şema ya da sürüm geçişi.** Yok; saklanan kanıt değişmedi.
+- **Kanıt.** Yerine konmuş paket yöneticisi ve systemctl ile bileşen testleri.
+- **Açık.** Gerçek yavaş bir makinede gösterilmedi. Agent'ın kendi servisini
+  durdurmak (`KillMode=control-group`, 30 saniye) paket işlemini yine sona
+  erdirir. **Hiçbir P0 işi kapanmaz.**

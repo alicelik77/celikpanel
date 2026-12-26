@@ -2008,6 +2008,40 @@ func (a *Agent) firstPresentUnitWithProfile(svc *core.ManagedService, profile ho
 	return a.firstPresentUnitWithExecutable(svc, systemctl)
 }
 
+// unitFileLookupName: instances of template units ("wg-quick@wg0") never appear
+// in list-unit-files, so their template ("wg-quick@") is looked up instead.
+// Şablon unit örnekleri ("wg-quick@wg0") list-unit-files'ta hiç görünmez —
+// onun yerine şablonu ("wg-quick@") aranır.
+func unitFileLookupName(unit string) string {
+	if at := strings.IndexByte(unit, '@'); at >= 0 {
+		return unit[:at+1]
+	}
+	return unit
+}
+
+// unitFilesListedWithExecutable asks once for all of a component's unit names:
+// systemd reads every unit file for each question, seconds on a slow server.
+func unitFilesListedWithExecutable(systemctl string, units []string) map[string]bool {
+	listed := map[string]bool{}
+	if len(units) == 0 {
+		return listed
+	}
+	args := []string{"list-unit-files"}
+	for _, unit := range units {
+		args = append(args, unitFileLookupName(unit)+".service")
+	}
+	out, err := serviceMutationCommand(context.Background(), systemctl, append(args, "--no-legend")...).Output()
+	if err != nil {
+		return listed
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			listed[strings.TrimSuffix(fields[0], ".service")] = true
+		}
+	}
+	return listed
+}
+
 func (a *Agent) firstPresentUnitWithExecutable(svc *core.ManagedService, systemctl string) string {
 	// Pattern matches are consulted after the explicit names but count just as
 	// much: with only php8.3-fpm installed there is no plain `php-fpm` unit, and
@@ -2015,17 +2049,9 @@ func (a *Agent) firstPresentUnitWithExecutable(svc *core.ManagedService, systemc
 	// Desen eşleşmeleri açık adlardan sonra bakılır ama aynı ölçüde geçerlidir:
 	// yalnız php8.3-fpm kuruluyken düz bir `php-fpm` unit'i yoktur ve bu olmadan
 	// runtime hiç kurulu değilmiş gibi okunurdu.
+	listed := unitFilesListedWithExecutable(systemctl, svc.SystemNames)
 	for _, unit := range svc.SystemNames {
-		// Instances of template units ("wg-quick@wg0") never appear in
-		// list-unit-files — look their template ("wg-quick@") up instead.
-		// Şablon unit örnekleri ("wg-quick@wg0") list-unit-files'ta hiç
-		// görünmez — onun yerine şablonunu ("wg-quick@") ara.
-		lookup := unit
-		if at := strings.IndexByte(unit, '@'); at >= 0 {
-			lookup = unit[:at+1]
-		}
-		out, err := serviceMutationCommand(context.Background(), systemctl, "list-unit-files", lookup+".service", "--no-legend").Output()
-		if err == nil && strings.TrimSpace(string(out)) != "" {
+		if listed[unitFileLookupName(unit)] {
 			// A unit name that is an ALIAS of some other component's unit does
 			// not prove this component is installed. Arch's valkey package
 			// ships /usr/lib/systemd/system/redis.service as a symlink to

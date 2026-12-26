@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/bindroot"
 	"github.com/alicelik/celikpanel/internal/dnsunitidentity"
@@ -38,7 +37,7 @@ func runSystemdDNSIdentity(ctx context.Context, name string) ([]byte, error) {
 	if ctx == nil {
 		return nil, errors.New("DNS unit identity observation requires a context")
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	queryCtx, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(queryCtx, "/usr/bin/systemctl", "show", name,
 		"--property=Id,Names,FragmentPath,DropInPaths,SourcePath,Transient,ExecStart",
@@ -172,7 +171,7 @@ func SystemdBINDTargetRunner(ctx context.Context, name string) ([]byte, error) {
 	if ctx == nil || (name != "named.service" && name != "bind9.service") {
 		return nil, errors.New("unsupported BIND target unit query")
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	queryCtx, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(queryCtx, "/usr/bin/systemctl", "show", name,
 		"--property="+dnsunitidentity.TargetObservationProperties, "--no-pager")

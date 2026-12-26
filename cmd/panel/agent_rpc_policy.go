@@ -340,7 +340,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.CheckSystemUpdate":             agentRPCNetworkReadTimeout,
 	"Agent.DNSSECStatus":                  agentRPCQuickReadTimeout,
 	"Agent.DNSBackendReadiness":           agentRPCStandardReadTimeout,
-	"Agent.DNSEngineRollbackEvidenceV1":   agentRPCQuickReadTimeout,
+	"Agent.DNSEngineRollbackEvidenceV1":   agentRPCStandardReadTimeout,
 	"Agent.DovecotStats":                  agentRPCQuickReadTimeout,
 	"Agent.Fail2banConfig":                agentRPCQuickReadTimeout,
 	"Agent.Fail2banStatus":                agentRPCQuickReadTimeout,

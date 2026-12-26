@@ -15,7 +15,11 @@ import (
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
-const dnsEngineRollbackEvidenceLimit = 15 * time.Second
+// dnsEngineRollbackEvidenceLimit bounds one read of the evidence. The proofs in
+// it take up to dnsRuntimeInspectionTimeout elsewhere; at 15 s a slow server
+// never finished them, and a rolled-back install was never shown as one. The
+// Panel waits longer than this (agentRPCStandardReadTimeout) and asks again.
+const dnsEngineRollbackEvidenceLimit = dnsRuntimeInspectionTimeout
 
 var (
 	readRollbackEvidenceJournal          = readDNSEngineSwitchJournal
@@ -25,6 +29,7 @@ var (
 	readRollbackEvidenceTargetHost       = verifiedDNSEngineRollbackTargetHost
 	verifyRollbackEvidenceTargetSeal     = verifyDNSEngineRollbackTargetSeal
 	readRollbackEvidenceNeverPlaced      = verifyDNSEngineInstallNeverPlaced
+	readRollbackEvidenceStoppedAgain     = verifyBINDInstallStoppedAgain
 )
 
 type dnsEngineRollbackTargetHost struct {
@@ -282,16 +287,21 @@ func classifyDNSEngineRollbackHostEvidence(
 		ctx, manifest.TargetEngine, host,
 	); err != nil {
 		// A first install whose exact receipt exists but that never placed
-		// a package has nothing to seal (dns_engine_rollback_never_placed.go).
+		// a package has nothing to seal (dns_engine_rollback_never_placed.go);
+		// one undone after its activation began has no mask left
+		// (dns_engine_rollback_stopped_again.go).
 		if installExists {
-			neverPlaced, proofErr := readRollbackEvidenceNeverPlaced(
-				ctx, manifest.TargetEngine, install, host,
-			)
-			if proofErr != nil {
-				return transport.DNSEngineRollbackUnverified, proofErr
-			}
-			if neverPlaced {
-				return transport.DNSEngineRollbackSafe, nil
+			for _, proof := range []func(
+				context.Context, transport.DNSEngine,
+				dnsEngineInstallOwnershipReceipt, dnsEngineRollbackTargetHost,
+			) (bool, error){readRollbackEvidenceNeverPlaced, readRollbackEvidenceStoppedAgain} {
+				proved, proofErr := proof(ctx, manifest.TargetEngine, install, host)
+				if proofErr != nil {
+					return transport.DNSEngineRollbackUnverified, proofErr
+				}
+				if proved {
+					return transport.DNSEngineRollbackSafe, nil
+				}
 			}
 		}
 		return transport.DNSEngineRollbackRuntimeUnsealed, nil

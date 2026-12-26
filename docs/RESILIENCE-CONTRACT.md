@@ -11080,3 +11080,30 @@ until the backup reports ready.
   finishes by itself. Nothing here was shown on a real machine; the combined
   Debian 13 and Ubuntu 26.04 check before the beta carries the steps. **No P0
   item is closed.**
+
+### A slow server finishes its first setup, or stops where it can go on (2026-12-26)
+
+Seen on a slow virtual machine on 2026-12-25 (v0.1.0-beta.11): the review gave
+up, a package run was killed half-way, and the setup page stayed paused after a
+clean rollback. Invariants 2, 3, 4 and 6; D-024 and D-025.
+
+- **Package manager.** A command that changes packages or their lists runs
+  outside the operation's lease, cancellation and deadline
+  (`cmd/agent/package_manager_run.go`). It stays recorded as the operation's
+  worker until it ends; the operation then ends with its recorded reason and
+  the panel's existing settling reads it. An ended operation starts no
+  package run. Read-only simulations and queries keep their limits.
+- **Late answer from systemd.** A unit question without an answer is asked
+  again for 30 seconds and is then unknown, never "not enabled". An answered
+  refusal stays a verified failure.
+- **Rollback proof.** A first BIND install undone after its activation began
+  leaves named stopped, disabled and without a mask. The Agent now proves that
+  shape too (`dns_engine_rollback_stopped_again.go`): exact failed request, no
+  journal, no engine state, its own install receipt, BIND not there before,
+  no unit enabled, masked, failed or active, no process, no public port-53
+  listener. Setup then shows the rolled-back step and offers a revised plan.
+- **Schema or version transition.** None; no stored evidence changed.
+- **Evidence.** Component tests with stand-in package managers and systemctl.
+- **Open.** Not shown on a real slow machine. Stopping the Agent's own service
+  (`KillMode=control-group`, 30 seconds) still ends a package run. **No P0
+  item is closed.**

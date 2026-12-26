@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/dnsunitidentity"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
@@ -26,7 +25,7 @@ func SystemdPDNSRuntimeRunner(ctx context.Context, name string) ([]byte, error) 
 	if ctx == nil || (name != "named.service" && name != "bind9.service" && name != "pdns.service") {
 		return nil, errors.New("unsupported PowerDNS runtime query")
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	queryCtx, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(queryCtx, "/usr/bin/systemctl", "show", name,
 		"--property=MainPID,ControlPID,SubState,NeedDaemonReload", "--no-pager")

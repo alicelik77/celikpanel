@@ -9,7 +9,16 @@ import (
 	"github.com/alicelik/celikpanel/internal/checkresult"
 )
 
-const serviceMutationUnitWait = 8 * time.Second
+// serviceMutationUnitLimits bound the reading that decides whether a unit was
+// enabled or started. probe: one question to systemctl. On a slow server
+// systemd was busy for seconds with one listing of the units (2.5 s, Ubuntu
+// 26.04, 25 December 2026) and a two-second limit undid an installation that
+// had succeeded. unanswered: a question without an answer is asked again until
+// this long; then the state is unknown, never "not enabled". answered: how long
+// a unit systemd does report on may take to become active.
+var serviceMutationUnitLimits = struct {
+	probe, unanswered, answered, pause time.Duration
+}{10 * time.Second, 30 * time.Second, 8 * time.Second, 200 * time.Millisecond}
 
 var serviceMutationSystemctlResolver = resolveVerifiedSystemctlExecutable
 
@@ -63,7 +72,9 @@ func verifyServiceMutationUnit(ctx context.Context, serviceName string, wantActi
 }
 
 func verifyServiceMutationUnitWithExecutable(ctx context.Context, systemctl, serviceName string, wantActive bool) error {
-	deadline := time.Now().Add(serviceMutationUnitWait)
+	limits := serviceMutationUnitLimits
+	giveUp := time.Now().Add(limits.unanswered)
+	var firstAnswer time.Time
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -81,7 +92,7 @@ func verifyServiceMutationUnitWithExecutable(ctx context.Context, systemctl, ser
 		(*serviceMutationExecutionTracker)(nil),
 	)
 	for {
-		probeCtx, cancel := context.WithTimeout(reconcileCtx, 2*time.Second)
+		probeCtx, cancel := context.WithTimeout(reconcileCtx, limits.probe)
 		if !wantActive {
 			out, err := runServiceMutationCombinedOutput(probeCtx, systemctl, "is-enabled", serviceName)
 			ended := probeCtx.Err() != nil
@@ -90,6 +101,10 @@ func verifyServiceMutationUnitWithExecutable(ctx context.Context, systemctl, ser
 				return nil
 			}
 			if ended {
+				if time.Now().Before(giveUp) {
+					time.Sleep(limits.pause)
+					continue
+				}
 				// systemctl did not answer in time: unknown, not "not enabled".
 				return checkresult.Incomplete(fmt.Errorf("%s: systemctl is-enabled did not answer in time", serviceName))
 			}
@@ -112,14 +127,20 @@ func verifyServiceMutationUnitWithExecutable(ctx context.Context, systemctl, ser
 			strings.Contains(state, "ConditionResult=no") {
 			return fmt.Errorf("%s did not become active (%s)", serviceName, firstLine(state))
 		}
-		if time.Now().After(deadline) {
-			if lastUnanswered {
+		if lastUnanswered {
+			if time.Now().After(giveUp) {
 				// The last reading never came (systemctl or D-Bus timed
 				// out): the unit's state is unknown, not "inactive".
 				return checkresult.Incomplete(fmt.Errorf("%s: systemctl show did not answer in time", serviceName))
 			}
-			return fmt.Errorf("%s did not become active (%s)", serviceName, firstLine(state))
+		} else {
+			if firstAnswer.IsZero() {
+				firstAnswer = time.Now()
+			}
+			if time.Since(firstAnswer) > limits.answered {
+				return fmt.Errorf("%s did not become active (%s)", serviceName, firstLine(state))
+			}
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(limits.pause)
 	}
 }

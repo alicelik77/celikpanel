@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-	"time"
 )
 
 // NativeUnitObservation is an instantaneous systemd property read. It does not
@@ -41,7 +40,7 @@ func SystemdUnitRunner(ctx context.Context, name string) ([]byte, error) {
 	if !allowedDNSUnit(name) {
 		return nil, errors.New("unsupported native DNS unit")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", name,
 		"--no-pager", "-p", "Id", "-p", "Names", "-p", "LoadState",

@@ -33,9 +33,12 @@ const (
 	aptBINDCacheParentPath         = "/var/cache/bind"
 	pacmanBINDGenerationRoot       = "/var/named/celikpanel"
 	abandonedAPTBindGenerationRoot = "/etc/bind/celikpanel"
-	bindDaemonReloadTimeout        = 15 * time.Second
-	bindIdentityInspectionTimeout  = 15 * time.Second
-	dnsRuntimeInspectionTimeout    = 45 * time.Second
+	// A daemon reload reads every unit again and an identity is asked right
+	// after it. systemd goes on with the reload when its client is stopped, so
+	// a short limit only turned a late answer into a rolled-back install.
+	bindDaemonReloadTimeout       = 45 * time.Second
+	bindIdentityInspectionTimeout = 45 * time.Second
+	dnsRuntimeInspectionTimeout   = 45 * time.Second
 
 	dnsSecondaryWriteDeniedError = "directional secondary DNS cannot publish panel-local zones"
 )

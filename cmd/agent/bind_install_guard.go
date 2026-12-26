@@ -11,7 +11,10 @@ import (
 	"github.com/alicelik/celikpanel/internal/dnsunitrestore"
 )
 
-const bindInstallRollbackTimeout = 30 * time.Second
+// bindInstallRollbackTimeout bounds putting the units back after a failed
+// package installation: up to a dozen systemctl calls, seconds each on a slow
+// server. One cut short leaves a mask behind.
+const bindInstallRollbackTimeout = 90 * time.Second
 
 var bindInstallUnitNames = []string{"bind9.service", "named.service"}
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,5 +49,29 @@ func TestServerSetupReviewWaitsForASimulationThatNeedsSixtySeconds(t *testing.T)
 	if serverSetupPackageUpdateBound <= agentAnswersWithin || agentRPCInstallPreviewTimeout <= agentAnswersWithin ||
 		serverSetupStartLimit <= 2*agentAnswersWithin {
 		t.Fatalf("bounds: review %s, call %s, start %s", serverSetupPackageUpdateBound, agentRPCInstallPreviewTimeout, serverSetupStartLimit)
+	}
+}
+
+// The proof that a DNS installation was undone may take the Agent 45 s
+// (dnsEngineRollbackEvidenceLimit) on a slow server; a Panel that hung up
+// sooner kept the setup page paused after a clean rollback.
+func TestServerSetupWaitsForTheRollbackProofOfASlowServer(t *testing.T) {
+	limit, err := agentRPCTimeout("Agent.DNSEngineRollbackEvidenceV1")
+	if err != nil || limit < 60*time.Second {
+		t.Fatalf("limit=%v err=%v", limit, err)
+	}
+}
+
+// A DNS step undone because an earlier package run had been cut off: the
+// stopped run carries the one command, which the page turns into its sentence.
+func TestServerSetupDNSRollbackNamesTheInterruptedPackageRun(t *testing.T) {
+	agent := newDNSEngineTestAgent()
+	agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + dnsEnginePackageManagerInterruptedSentence
+	agent.rollbackEvidenceOutcome = transport.DNSEngineRollbackSafe
+	x := newSetupDNSOutcomeFixture(t, setupDNSTestDraft(), agent)
+	x.poll(t)
+	if x.execution.Status != "failed" || x.execution.Error == nil || x.execution.Error.Code != "server_setup_dns_rolled_back" ||
+		!strings.Contains(x.execution.Error.Message, "sudo dpkg --configure -a") {
+		t.Fatalf("the stopped run does not name the command: %+v %+v", x.execution, x.execution.Error)
 	}
 }

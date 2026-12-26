@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -29,7 +28,7 @@ func SystemdCgroupUnitRunner(ctx context.Context, name string) ([]byte, error) {
 	if ctx == nil || (name != "named.service" && name != "pdns.service") {
 		return nil, errors.New("unsupported DNS cgroup unit")
 	}
-	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(bounded, "/usr/bin/systemctl", "show", name,
 		"--no-pager", "-p", "Id", "-p", "Slice", "-p", "ControlGroup")

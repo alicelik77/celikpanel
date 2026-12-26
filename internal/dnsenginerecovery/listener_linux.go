@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"reflect"
 	"sort"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/dnslistener"
 )
@@ -40,7 +39,7 @@ func SSListenerRunner(ctx context.Context) ([]byte, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("locate native ss: %w", err)
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	queryCtx, cancel := context.WithTimeout(ctx, nativeProbeLimit)
 	defer cancel()
 	cmd := exec.CommandContext(queryCtx, path, "-H", "-lntup", "sport = :53")
 	output := &boundedListenerOutput{}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/checkresult"
 )
@@ -57,6 +58,9 @@ func TestServiceUnitProbeThatNeverAnswersIsUnknown(t *testing.T) {
 	if err := os.WriteFile(slow, []byte("#!/bin/sh\nexec sleep 5\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	limits := serviceMutationUnitLimits
+	t.Cleanup(func() { serviceMutationUnitLimits = limits })
+	serviceMutationUnitLimits.probe, serviceMutationUnitLimits.unanswered = 50*time.Millisecond, 200*time.Millisecond
 	err := verifyServiceMutationUnitWithExecutable(context.Background(), slow, "example.service", false)
 	if err == nil || !checkresult.Is(err) {
 		t.Fatalf("systemctl is-enabled that never answers must be unknown: %v", err)
@@ -67,5 +71,38 @@ func TestServiceUnitProbeThatNeverAnswersIsUnknown(t *testing.T) {
 	}
 	if err := verifyServiceMutationUnitWithExecutable(context.Background(), refuses, "example.service", false); err == nil || checkresult.Is(err) {
 		t.Fatalf("an answered \"disabled\" stays a verified failure: %v", err)
+	}
+}
+
+// The lab of 25 December 2026: systemd was busy, `systemctl is-enabled` had no
+// answer in time and a finished DNS installation was undone. A question without
+// an answer is asked again; the answer that comes then counts.
+func TestServiceUnitProbeAsksAgainWhenSystemdAnswersLate(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("shell stand-in for systemctl")
+	}
+	limits := serviceMutationUnitLimits
+	t.Cleanup(func() { serviceMutationUnitLimits = limits })
+	if limits.probe < 10*time.Second || limits.unanswered < 3*limits.probe || limits.unanswered > time.Minute {
+		t.Fatalf("limits=%+v: a slow server is given up too soon, or a hanging one noticed too late", limits)
+	}
+	serviceMutationUnitLimits.probe, serviceMutationUnitLimits.unanswered = 300*time.Millisecond, 20*time.Second
+	dir := t.TempDir()
+	busy := filepath.Join(dir, "systemctl")
+	script := `#!/bin/sh
+echo x >> "` + dir + `/asked.$1"
+[ "$(wc -l < "` + dir + `/asked.$1")" -lt 3 ] && exec sleep 30
+case "$1" in
+  is-enabled) echo enabled ;;
+  show) printf 'ActiveState=active\nSubState=running\n' ;;
+esac
+`
+	if err := os.WriteFile(busy, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, wantActive := range []bool{false, true} {
+		if err := verifyServiceMutationUnitWithExecutable(context.Background(), busy, "named.service", wantActive); err != nil {
+			t.Fatalf("wantActive=%v: a late answer was taken for a failure: %v", wantActive, err)
+		}
 	}
 }

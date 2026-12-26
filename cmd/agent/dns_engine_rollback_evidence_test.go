@@ -80,6 +80,13 @@ func withRollbackEvidenceReadersForTest(t *testing.T) {
 	) (bool, error) {
 		return false, nil
 	}
+	stoppedAgain := readRollbackEvidenceStoppedAgain
+	t.Cleanup(func() { readRollbackEvidenceStoppedAgain = stoppedAgain })
+	readRollbackEvidenceStoppedAgain = func(
+		context.Context, transport.DNSEngine, dnsEngineInstallOwnershipReceipt, dnsEngineRollbackTargetHost,
+	) (bool, error) {
+		return false, nil
+	}
 	readRollbackEvidenceTargetHost = func(
 		transport.DNSEngine,
 	) (dnsEngineRollbackTargetHost, error) {
