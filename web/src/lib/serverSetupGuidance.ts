@@ -525,7 +525,7 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
         // Neden, kimin islem yapacagi ve sonraki eylem adim listesinden once,
         // katlanmadan soylenir.
         const open = (execution.checks || []).filter(check => check.state !== 'ready' && !check.advisory);
-        result.messages.push(text(execution.status === 'waiting' ? 'setup.guide.verificationWaiting' : 'setup.guide.verification'));
+        result.messages.push(text(execution.status === 'waiting' ? 'setup.guide.verificationWaiting' : open.length > 0 ? 'setup.guide.verification' : 'setup.guide.verificationRunning'));
         if (open.length > 0) { result.checks = open.map(setupCheckLine); result.checksAt = 0; }
         const codes = new Set<string>();
         for (const check of open) {

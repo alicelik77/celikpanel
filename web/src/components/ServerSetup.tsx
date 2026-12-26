@@ -410,6 +410,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const [reconnecting, setReconnecting] = useState(false);
     const [reconnectSlow, setReconnectSlow] = useState(false);
     const [planSlow, setPlanSlow] = useState(false);
+    const [checksSlow, setChecksSlow] = useState(false);
     const [enrollmentNotice, setEnrollmentNotice] = useState<'checking' | 'busy' | 'unknown' | null>(null);
     // The mail enrollment continuation the owner pressed, from the press until
     // a read shows that operation moved on (set18 O3): the button stays
@@ -428,7 +429,8 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     }, [verificationResult, verifyingRequirements]);
     // checks: the run's own last recorded checks when the owner's check passed.
     // A newer unmet result from the run itself ends the finishing state.
-    const [finishingRun, setFinishingRun] = useState<{ checks: string } | null>(null);
+    // took: how long that check needed; the server asks the same questions twice more before it completes setup.
+    const [finishingRun, setFinishingRun] = useState<{ checks: string; took: number } | null>(null);
     const [finishingSlow, setFinishingSlow] = useState(false);
     // Every check passed on the owner's check; the server is completing setup.
     const finishing = !!finishingRun && !finishingSlow && execution?.status === 'waiting' && execution.phase === 'verification';
@@ -453,6 +455,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         try { return await setupFetch('/api/v1/setup/plan', requestOptions({ revision }), setupPlanRequestLimit); }
         finally { window.clearTimeout(slow); if (alive.current) setPlanSlow(false); }
     }, []);
+    // Reads the final checks and, while a slow server takes long, says so.
+    const reloadChecks = useCallback(async (kind: true | 'manual') => {
+        const slow = window.setTimeout(() => { if (alive.current) setChecksSlow(true); }, setupPlanSlowNotice);
+        try { return await setup.reload(kind); }
+        finally { window.clearTimeout(slow); if (alive.current) setChecksSlow(false); }
+    }, [setup.reload]);
     const accept = useCallback((value: ServerSetupSnapshot) => { if (value.installation_id) installationRef.current = value.installation_id; setSnapshot(value); setup.accept(value); }, [setup.accept]);
     const failureText = (code: string, message?: string, reason?: string) => {
         // The clock reason with the seconds the server measured (N2/N4).
@@ -570,7 +578,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 setStep('progress');
                 if (next.status === 'succeeded') {
                     try {
-                        const state = await setup.reload(true);
+                        const state = await reloadChecks(true);
                         if (!alive.current) return;
                         accept(state);
                         setCompletionFailed(state.status !== 'ready');
@@ -581,7 +589,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         } catch (failure) {
             if (alive.current && epoch === pollEpoch.current) { setResolving(false); setReconnecting(true); setStartSeen(failure instanceof SetupStartPending && !(failure.seen === 'absent' && startInFlight.current) ? failure.seen : null); }
         } finally { pollingRef.current = false; }
-    }, [setup.reload, accept, user.username, readPlan]);
+    }, [reloadChecks, accept, user.username, readPlan]);
     useEffect(() => {
         void reconcile();
         void setup.reload(true).then(value => { if (alive.current) setSnapshot(value); }).catch(() => {});
@@ -613,7 +621,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     }, [execution, finishingRun]);
     useEffect(() => {
         if (!finishingRun) return;
-        const timer = window.setTimeout(() => setFinishingSlow(true), setupFinishingLimit);
+        const timer = window.setTimeout(() => setFinishingSlow(true), Math.max(setupFinishingLimit, 3 * finishingRun.took));
         return () => window.clearTimeout(timer);
     }, [finishingRun]);
     // The press is settled by the operation itself: another run, another state
@@ -810,11 +818,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         try {
             // 'manual' lets a run waiting at its final check finish on its next
             // pass when every check passes; the server, not this page, completes it.
-            const latest = await setup.reload('manual');
+            const asked = Date.now();
+            const latest = await reloadChecks('manual');
             if (!alive.current) return;
             accept(latest);
             setVerificationResult({ checks: latest.checks, failed: false });
-            if (setupChecksPassed(latest.checks)) setFinishingRun({ checks: JSON.stringify(execution?.checks || []) });
+            if (setupChecksPassed(latest.checks)) setFinishingRun({ checks: JSON.stringify(execution?.checks || []), took: Date.now() - asked });
             await reconcile();
         } catch { if (alive.current) setVerificationResult({ checks: [], failed: true }); }
         finally { pendingRef.current = false; if (alive.current) { setBusy(false); setVerifyingRequirements(false); } }
@@ -1257,6 +1266,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                             : waitingVerification ? !finishing && <Button variant="primary" disabled={busy} loading={verifyingRequirements} onClick={() => void verifyManual()}>{t(verifyingRequirements ? 'setup.verifyChecking' : 'setup.verify')}</Button>
                                 : (reconnecting || completionFailed) && <Button variant={handoverDrop ? 'secondary' : 'primary'} disabled={busy} onClick={() => void (marker && !execution ? resumeUnconfirmed() : reconcile())}>{t(marker && !execution ? 'setup.resumeConfirmed' : 'setup.reconnect')}</Button>}
                     </div>
+                    {checksSlow && <p role="status" className="mt-4 max-w-3xl text-sm leading-6 text-fg-muted" data-setup-checks-slow="">{t('setup.verifySlow')}</p>}
                     {waitingVerification && <div role="status" aria-live="polite" aria-atomic="true" className="mt-4 text-sm">
                         {verificationMessage && <div ref={verificationBox} className="scroll-mb-6 rounded-lg border border-border bg-surface p-4">
                             {finishing ? <p className="flex items-start gap-3 font-medium" data-setup-finishing=""><Loader2 className="mt-0.5 h-4 w-4 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true" /><span>{t(verificationMessage)}</span></p>

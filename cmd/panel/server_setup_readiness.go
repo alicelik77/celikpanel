@@ -76,13 +76,16 @@ func setupDNSCheck(draft serverSetupDraft, ready bool, reason string, err error)
 	return check
 }
 
-func setupTLSReady(ctx context.Context, domain string) bool {
+// setupTLSReady asks the panel's own listener for its certificate. An answer
+// that did not come in time is an error, not "not ready": nobody has to act
+// on a certificate because the server was busy.
+func setupTLSReady(ctx context.Context, domain string) (bool, error) {
 	if domain == "" {
-		return false
+		return false, nil
 	}
 	host, port, err := net.SplitHostPort(listenAddr())
 	if err != nil {
-		return false
+		return false, nil
 	}
 	if host == "" || host == "0.0.0.0" {
 		host = "127.0.0.1"
@@ -93,93 +96,101 @@ func setupTLSReady(ctx context.Context, domain string) bool {
 	// Dial only the configured listener; the name is used for certificate
 	// verification, never as an arbitrary network target.
 	// Yalniz panel dinleyicisine baglan; alan adi sertifika dogrulamasi icindir.
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 3 * time.Second}, Config: &tls.Config{ServerName: domain, MinVersion: tls.VersionTLS12}}
+	dialer := tls.Dialer{Config: &tls.Config{ServerName: domain, MinVersion: tls.VersionTLS12}}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
-		return false
+		if ctx.Err() != nil {
+			return false, fmt.Errorf("the panel's own HTTPS address did not answer in time: %w", ctx.Err())
+		}
+		return false, nil
 	}
 	conn.Close()
-	return true
+	return true, nil
+}
+
+// The final check asks its questions one after another, each with its own
+// time: a busy server answers each of them slowly, and asked side by side
+// they would only slow each other down until all of them ran out together. A
+// program that hangs costs its own question's time and leaves the other
+// answers as they are. Until 26 December 2026 all questions shared 18 s, so a
+// slow server on which everything worked never finished its setup.
+// Son kontrol sorularini sirayla sorar ve her sorunun kendi suresi vardir.
+const (
+	// The panel's own HTTPS address, and one local mail listener.
+	serverSetupListenerCheckLimit = 15 * time.Second
+	// One question to the Agent; longer than the Agent's own time for it.
+	serverSetupAgentCheckLimit = 45 * time.Second
+	// The DNS check asks the DNS program up to three times (40 s in the
+	// Agent each) and public DNS once.
+	serverSetupDNSCheckLimit = 2*time.Minute + 30*time.Second
+	// The mail host's identity: public DNS and port 25 in the Agent.
+	serverSetupMailHealthLimit = time.Minute
+	// serverSetupCheckPassLimit is the time of a whole pass asked for by the
+	// page. It exceeds the sum of the limits above and in
+	// setupMailIPv6Check, so a pass always ends with its answers and never by
+	// being cut. The page waits a little longer still (web:
+	// setupChecksRequestLimit).
+	serverSetupCheckPassLimit = 10 * time.Minute
+)
+
+// serverSetupCheckTime gives one question of the final check its own time.
+// Tests replace it to stand in for a slow or a hanging answer.
+var serverSetupCheckTime = func(ctx context.Context, _ string, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
+// askServerSetupCheck runs one question of the final check in its own time.
+func askServerSetupCheck(ctx context.Context, id string, limit time.Duration, ask func(context.Context) error) error {
+	own, cancel := serverSetupCheckTime(ctx, id, limit)
+	defer cancel()
+	return ask(withAgentRPCReadTime(own, limit))
 }
 
 func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSetupDraft) ([]serverSetupCheck, error) {
 	if p.serverSetupProbe != nil {
 		return p.serverSetupProbe(ctx, draft)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
-	defer cancel()
+	askAgent := func(id, method string, args, reply any) error {
+		return askServerSetupCheck(ctx, id, serverSetupAgentCheckLimit, func(ctx context.Context) error {
+			return p.callAgentContext(ctx, method, args, reply)
+		})
+	}
 	checks := []serverSetupCheck{}
 	cert := currentPanelCert()
-	tlsReady := cert.HTTPSEnabled && !cert.SelfSigned && cert.ExpiresAt.After(time.Now()) && setupTLSReady(ctx, draft.PanelDomain)
-	checks = append(checks, setupCheck("panel_https", tlsReady, nil))
+	tlsReady := cert.HTTPSEnabled && !cert.SelfSigned && cert.ExpiresAt.After(time.Now())
+	var panelTLSErr error
+	if tlsReady {
+		panelTLSErr = askServerSetupCheck(ctx, "panel_https", serverSetupListenerCheckLimit, func(ctx context.Context) (err error) {
+			tlsReady, err = setupTLSReady(ctx, draft.PanelDomain)
+			return err
+		})
+	}
+	checks = append(checks, setupCheck("panel_https", tlsReady, panelTLSErr))
 	var renewal transport.PanelRenewalReadinessResponse
 	var renewalErr error
 	if draft.PanelDomain != "" {
-		renewalErr = p.callAgentContext(ctx, "Agent.PanelRenewalReadiness", &transport.PanelRenewalReadinessRequest{Domain: draft.PanelDomain}, &renewal)
+		renewalErr = askAgent("panel_renewal", "Agent.PanelRenewalReadiness", &transport.PanelRenewalReadinessRequest{Domain: draft.PanelDomain}, &renewal)
 	}
 	checks = append(checks, setupCheck("panel_renewal", renewal.Ready, renewalErr))
 	var firewall transport.FirewallStatusResponse
-	firewallErr := p.callAgentContext(ctx, "Agent.FirewallStatus", &transport.Empty{}, &firewall)
+	firewallErr := askAgent("firewall", "Agent.FirewallStatus", &transport.Empty{}, &firewall)
 	// Required ports are checked after the fresh installed-service inventory
 	// below; a saved enabled flag cannot prove that current workloads are reachable.
-	mode, modeErr := p.setupDNSManagementMode(ctx)
-	dnsReady := false
-	// dnsReason: what the DNS check still waits for, typed, so the screen
-	// says who acts and the next action instead of a general sentence
-	// (alpha.114 lab E8, D-024).
-	dnsReason := ""
-	if serverSetupManualSecondaryHosting(draft) {
-		dnsReady, modeErr = p.serverSetupManualSecondaryHostingReadiness(ctx, draft)
-		dnsReason = setupDNSReasonBackupNotServing
-	} else if serverSetupSecondaryHosting(draft) {
-		dnsReady, dnsReason, modeErr = p.serverSetupSecondaryHostingReadinessReason(ctx, draft)
-	} else if modeErr == nil && mode == draft.DNSMode && !(draft.Purpose == "dns" && mode != "local") {
-		dnsReady, modeErr = p.setupDNSModeReadiness(ctx, mode)
-		dnsReason = setupDNSReasonEngineNotReady
-		if mode == setupDNSModeExisting {
-			dnsReason = setupDNSReasonPublisherUnconfirmed
-		} else if !dnsReady && modeErr == nil && p.activeDNSEngineStopped(ctx) != "" {
-			dnsReason = setupDNSReasonEngineStopped
-		}
-	} else if modeErr == nil {
-		dnsReason = setupDNSReasonSetupChanged
-	}
-	if dnsReady && mode == setupDNSModeExisting && !serverSetupSecondaryHosting(draft) {
-		var connectionID string
-		connectionID, modeErr = p.defaultRemoteDNSConnectionID(ctx)
-		dnsReady = modeErr == nil && connectionID == draft.RemoteDNSConnectionID
-		dnsReason = setupDNSReasonPublisherMissing
-	}
-	if dnsReady && mode == setupDNSModeLocal && serverSetupNeedsDNSPublisher(draft) && !serverSetupSecondaryHosting(draft) {
-		_, dnsReady, modeErr = p.activeDNSPublisher(ctx)
-		dnsReason = setupDNSPublisherReason(draft)
-	}
-	if dnsReady && mode == setupDNSModeLocal && !serverSetupSecondaryHosting(draft) {
-		dnsReady, modeErr = p.setupDNSNameserverReadiness(ctx)
-		dnsReason = setupDNSReasonNameserversNotPublic
-	}
-	dnsCheck := setupDNSCheck(draft, dnsReady, dnsReason, modeErr)
-	if dnsCheck.Reason == setupDNSReasonEngineStopped {
-		if engine := p.activeDNSEngineStopped(ctx); engine != "" {
-			if dnsCheck.Vars == nil {
-				dnsCheck.Vars = map[string]string{}
-			}
-			dnsCheck.Vars["engine"], dnsCheck.Vars["unit"] = dnsEngineDisplayName(engine), dnsEngineStartUnit(engine)
-		}
-	}
-	if errors.Is(modeErr, errSetupDNSPeerIPv6Unverified) {
-		dnsCheck.State, dnsCheck.Code, dnsCheck.Reason, dnsCheck.Vars = "action_required", "dns_peer_ipv6_unverified", "", nil
-	}
+	var dnsCheck serverSetupCheck
+	_ = askServerSetupCheck(ctx, "dns", serverSetupDNSCheckLimit, func(ctx context.Context) error {
+		dnsCheck = p.serverSetupDNSCompletionCheck(ctx, draft)
+		return nil
+	})
 	checks = append(checks, dnsCheck)
 	var installed []string
-	installedErr := p.callAgentContext(ctx, "Agent.InstalledServiceIDsStrict", &transport.Empty{}, &installed)
+	installedErr := askAgent("installed", "Agent.InstalledServiceIDsStrict", &transport.Empty{}, &installed)
 	firewallReady := installedErr == nil && setupFirewallReady(firewall, installed, panelPort())
 	if firewallErr == nil {
 		firewallErr = installedErr
 	}
 	checks = append(checks, setupCheck("firewall", firewallReady, firewallErr))
 	var units []core.Service
-	unitsErr := p.callAgentContext(ctx, "Agent.GetServices", &transport.Empty{}, &units)
+	unitsErr := askAgent("services", "Agent.GetServices", &transport.Empty{}, &units)
 	required := []string{}
 	switch draft.Purpose {
 	case "web", "web_mail":
@@ -224,6 +235,9 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 	if servicesReady {
 		serviceHost = p.managedServiceHostProfile()
 		pkgFamily = serviceHost.PackageFamily
+		if pkgFamily == "" {
+			unitsErr = errors.New("the server's system could not be read")
+		}
 	}
 	installedSet := map[string]bool{}
 	for _, id := range installed {
@@ -287,16 +301,17 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		}
 		servicesReady = servicesReady && present && running
 	}
+	var nodeErr error
 	if (draft.Customization == nil && draft.Purpose == "application") || (draft.Customization != nil && serverSetupHasComponent(draft, "node")) {
 		var versions transport.NodeVersionsResponse
-		err := p.callAgentContext(ctx, "Agent.ListNodeVersions", &transport.Empty{}, &versions)
+		nodeErr = askAgent("node", "Agent.ListNodeVersions", &transport.Empty{}, &versions)
 		found := false
 		for _, version := range versions.Installed {
 			if strings.TrimPrefix(version, "v") == strings.TrimPrefix(draft.NodeVersion, "v") {
 				found = true
 			}
 		}
-		servicesReady = servicesReady && err == nil && found
+		servicesReady = servicesReady && nodeErr == nil && found
 		if draft.Customization != nil {
 			_, unsupported := core.ManagedServiceInstallBlockForHost(core.GetManagedServiceByID("node"), serviceHost)
 			servicesReady = servicesReady && unsupported == "" && nodeSemverRe.MatchString(draft.NodeVersion)
@@ -305,6 +320,9 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 	serviceErr := installedErr
 	if serviceErr == nil {
 		serviceErr = unitsErr
+	}
+	if serviceErr == nil {
+		serviceErr = nodeErr
 	}
 	checks = append(checks, setupCheck("services", servicesReady, serviceErr))
 	if mailProfiles := serverSetupMailProfileIDs(draft); len(mailProfiles) > 0 {
@@ -320,16 +338,20 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		mailHost, _, snapshotErr := p.loadMailTLSSnapshotLocked(ctx, 0)
 		mailTLSSyncMu.Unlock()
 		var hostCertificate transport.MailHostCertificateStatusResponse
-		hostErr := p.callAgentContext(ctx, "Agent.MailHostCertificateStatus", &transport.MailHostCertificateStatusRequest{Domain: draft.MailHostname}, &hostCertificate)
+		hostErr := askAgent("mail_certificate", "Agent.MailHostCertificateStatus", &transport.MailHostCertificateStatusRequest{Domain: draft.MailHostname}, &hostCertificate)
 		if hostErr == nil && hostCertificate.Error != "" {
 			hostErr = errors.New("host mail certificate proof unavailable")
 		}
 		mailTLSReady := profilesReady && snapshotErr == nil && mailHost == draft.MailHostname && hostErr == nil && setupMailHostCertificateReady(hostCertificate, draft.MailHostname)
 		var tlsErr error
 		if mailTLSReady {
-			tlsErr = probeSetupMailTLS(ctx, "127.0.0.1:587", draft.MailHostname, true, nil)
+			tlsErr = askServerSetupCheck(ctx, "mail_submission", serverSetupListenerCheckLimit, func(ctx context.Context) error {
+				return probeSetupMailTLS(ctx, "127.0.0.1:587", draft.MailHostname, true, nil)
+			})
 			if tlsErr == nil {
-				tlsErr = probeSetupMailTLS(ctx, "127.0.0.1:993", draft.MailHostname, false, nil)
+				tlsErr = askServerSetupCheck(ctx, "mail_imap", serverSetupListenerCheckLimit, func(ctx context.Context) error {
+					return probeSetupMailTLS(ctx, "127.0.0.1:993", draft.MailHostname, false, nil)
+				})
 			}
 			mailTLSReady = tlsErr == nil
 		}
@@ -345,7 +367,9 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		}
 		checks = append(checks, setupCheck("mail_tls", mailTLSReady, mailErr))
 		var health transport.MailHealthResponse
-		healthErr := p.callAgentContext(ctx, "Agent.MailHealth", &transport.Empty{}, &health)
+		healthErr := askServerSetupCheck(ctx, "mail_identity", serverSetupMailHealthLimit, func(ctx context.Context) error {
+			return p.callAgentContext(ctx, "Agent.MailHealth", &transport.Empty{}, &health)
+		})
 		if healthErr == nil && health.Error != "" {
 			healthErr = errors.New("mail host health could not be read")
 		}
@@ -365,6 +389,59 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		checks = append(checks, setupCheck("peer_mail_dkim", present, err))
 	}
 	return checks, nil
+}
+
+// serverSetupDNSCompletionCheck is the DNS part of the final check.
+func (p *Panel) serverSetupDNSCompletionCheck(ctx context.Context, draft serverSetupDraft) serverSetupCheck {
+	mode, modeErr := p.setupDNSManagementMode(ctx)
+	dnsReady := false
+	// dnsReason: what the DNS check still waits for, typed, so the screen
+	// says who acts and the next action instead of a general sentence
+	// (alpha.114 lab E8, D-024).
+	dnsReason := ""
+	if serverSetupManualSecondaryHosting(draft) {
+		dnsReady, modeErr = p.serverSetupManualSecondaryHostingReadiness(ctx, draft)
+		dnsReason = setupDNSReasonBackupNotServing
+	} else if serverSetupSecondaryHosting(draft) {
+		dnsReady, dnsReason, modeErr = p.serverSetupSecondaryHostingReadinessReason(ctx, draft)
+	} else if modeErr == nil && mode == draft.DNSMode && !(draft.Purpose == "dns" && mode != "local") {
+		dnsReady, modeErr = p.setupDNSModeReadiness(ctx, mode)
+		dnsReason = setupDNSReasonEngineNotReady
+		if mode == setupDNSModeExisting {
+			dnsReason = setupDNSReasonPublisherUnconfirmed
+		} else if !dnsReady && modeErr == nil && p.activeDNSEngineStopped(ctx) != "" {
+			dnsReason = setupDNSReasonEngineStopped
+		}
+	} else if modeErr == nil {
+		dnsReason = setupDNSReasonSetupChanged
+	}
+	if dnsReady && mode == setupDNSModeExisting && !serverSetupSecondaryHosting(draft) {
+		var connectionID string
+		connectionID, modeErr = p.defaultRemoteDNSConnectionID(ctx)
+		dnsReady = modeErr == nil && connectionID == draft.RemoteDNSConnectionID
+		dnsReason = setupDNSReasonPublisherMissing
+	}
+	if dnsReady && mode == setupDNSModeLocal && serverSetupNeedsDNSPublisher(draft) && !serverSetupSecondaryHosting(draft) {
+		_, dnsReady, modeErr = p.activeDNSPublisher(ctx)
+		dnsReason = setupDNSPublisherReason(draft)
+	}
+	if dnsReady && mode == setupDNSModeLocal && !serverSetupSecondaryHosting(draft) {
+		dnsReady, modeErr = p.setupDNSNameserverReadiness(ctx)
+		dnsReason = setupDNSReasonNameserversNotPublic
+	}
+	dnsCheck := setupDNSCheck(draft, dnsReady, dnsReason, modeErr)
+	if dnsCheck.Reason == setupDNSReasonEngineStopped {
+		if engine := p.activeDNSEngineStopped(ctx); engine != "" {
+			if dnsCheck.Vars == nil {
+				dnsCheck.Vars = map[string]string{}
+			}
+			dnsCheck.Vars["engine"], dnsCheck.Vars["unit"] = dnsEngineDisplayName(engine), dnsEngineStartUnit(engine)
+		}
+	}
+	if errors.Is(modeErr, errSetupDNSPeerIPv6Unverified) {
+		dnsCheck.State, dnsCheck.Code, dnsCheck.Reason, dnsCheck.Vars = "action_required", "dns_peer_ipv6_unverified", "", nil
+	}
+	return dnsCheck
 }
 
 func setupPanelURL(domain string) string {
@@ -563,9 +640,9 @@ func probeSetupMailTLS(ctx context.Context, address, mailHostname string, submis
 	if config.InsecureSkipVerify {
 		return errors.New("mail readiness requires certificate verification")
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	probeCtx, cancel := context.WithTimeout(ctx, serverSetupListenerCheckLimit)
 	defer cancel()
-	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(probeCtx, "tcp", address)
+	conn, err := (&net.Dialer{}).DialContext(probeCtx, "tcp", address)
 	if err != nil {
 		return err
 	}

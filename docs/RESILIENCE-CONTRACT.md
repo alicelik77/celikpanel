@@ -11102,6 +11102,12 @@ clean rollback. Invariants 2, 3, 4 and 6; D-024 and D-025.
   journal, no engine state, its own install receipt, BIND not there before,
   no unit enabled, masked, failed or active, no process, no public port-53
   listener. Setup then shows the rolled-back step and offers a revised plan.
+- **The last check.** The questions of setup's final check run one after
+  another, each with its own time (15 s to ask a local listener, 45 s for one
+  question to the Agent, 60 s for the mail host's identity, 150 s for DNS), not
+  18 s for all of them. A question without an answer is unknown, never "not
+  ready" and never met; the answers of the others stay. A pass asked for by the
+  page ends after 10 minutes at the latest and the page waits longer than that.
 - **Schema or version transition.** None; no stored evidence changed.
 - **Evidence.** Component tests with stand-in package managers and systemctl.
 - **Open.** Not shown on a real slow machine. Stopping the Agent's own service

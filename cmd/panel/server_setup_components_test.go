@@ -37,6 +37,12 @@ func (a *setupComponentsTestAgent) InstalledServiceIDsStrict(request *transport.
 func attachSetupComponentsAgent(t *testing.T, f serviceOperationTestFixture) *setupComponentsTestAgent {
 	t.Helper()
 	a := &setupComponentsTestAgent{serviceOperationTestAgent: f.agent}
+	attachTestAgent(t, f, a)
+	return a
+}
+
+func attachTestAgent(t *testing.T, f serviceOperationTestFixture, a any) {
+	t.Helper()
 	server := rpc.NewServer()
 	if err := server.RegisterName("Agent", a); err != nil {
 		t.Fatal(err)
@@ -49,7 +55,6 @@ func attachSetupComponentsAgent(t *testing.T, f serviceOperationTestFixture) *se
 	client, _ := connector(context.Background())
 	f.panel.agentClient = transport.NewReconnectingClientWithContextConnector(client, connector)
 	t.Cleanup(func() { client.Close() })
-	return a
 }
 
 func customSetupPlanForTest(t *testing.T, f serviceOperationTestFixture, state serverSetupState, ids ...string) serverSetupPlan {

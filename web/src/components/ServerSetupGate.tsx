@@ -7,6 +7,12 @@ import { Layout } from './Layout';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { Button, Spinner } from './ui';
 
+// The final check asks its questions one after another and gives each its own
+// time, so a slow server answers all of them; the server ends the whole pass at
+// 10 min (cmd/panel serverSetupCheckPassLimit). The page waits a little longer,
+// so it shows the server's answer instead of giving up on it.
+const setupChecksRequestLimit = 630_000;
+
 interface ServerSetupContextValue {
     snapshot: ServerSetupSnapshot | null;
     // 'manual': the owner's explicit "Check requirements again". It also lets a
@@ -51,7 +57,7 @@ export function ServerSetupGate({ children }: { children: ReactNode }) {
         const current = ++generation.current;
         controller.current?.abort();
         const pending = new AbortController(); controller.current = pending;
-        const timeout = window.setTimeout(() => pending.abort(), checks ? 25000 : 15000);
+        const timeout = window.setTimeout(() => pending.abort(), checks ? setupChecksRequestLimit : 15000);
         try {
             const response = await fetch(`/api/v1/setup${checks === 'manual' ? '?check=1&manual=1' : checks ? '?check=1' : ''}`, { cache: 'no-store', signal: pending.signal });
             if (!response.ok) throw new Error('setup status');

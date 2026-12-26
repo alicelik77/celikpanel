@@ -160,25 +160,29 @@ func (a *Agent) MailHostCertificateStatus(req *transport.MailHostCertificateStat
 	if !ok {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), setupRenewalQuestionLimit)
 	defer cancel()
 	if hook.Mode == recoveryruntime.MailRenewalHookIndependent && !independentMailRenewalScheduleReady(ctx) {
+		if ctx.Err() != nil {
+			resp.Error = errSetupRenewalNotAnswered.Error()
+			return nil
+		}
 		resp.Error = "The independent mail renewal timer or loaded service does not match the installed configuration; the server owner must review its native unit status before verification."
 		return nil
 	}
-	if !setupPanelRenewalRouteReady(ctx, req.Domain, setupPanelRenewalAuthenticator(config)) {
+	ready, err := setupRenewalScheduleReady(ctx, req.Domain, setupPanelRenewalAuthenticator(config))
+	if err != nil {
+		resp.Error = err.Error()
 		return nil
 	}
-	for _, timer := range []string{"certbot.timer", "certbot-renew.timer"} {
-		if serviceMutationCommand(ctx, "systemctl", "is-active", "--quiet", timer).Run() == nil && serviceMutationCommand(ctx, "systemctl", "is-enabled", "--quiet", timer).Run() == nil {
-			if hook.Revalidate() != nil {
-				resp.Error = "Mail renewal configuration changed during verification; check again after the owner operation finishes."
-				return nil
-			}
-			resp.RenewalReady = true
-			return nil
-		}
+	if !ready {
+		return nil
 	}
+	if hook.Revalidate() != nil {
+		resp.Error = "Mail renewal configuration changed during verification; check again after the owner operation finishes."
+		return nil
+	}
+	resp.RenewalReady = true
 	return nil
 }
 

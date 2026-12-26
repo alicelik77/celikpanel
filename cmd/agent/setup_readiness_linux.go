@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -108,6 +109,31 @@ func setupPanelRenewalRouteReady(ctx context.Context, domain, authenticator stri
 	return serviceMutationCommand(ctx, "systemctl", "is-active", "--quiet", "nginx").Run() == nil
 }
 
+// setupRenewalQuestionLimit bounds the questions one renewal reading asks
+// systemd (at most seven, one after another). The Panel waits longer for the
+// answer. It was 8 s, which a server with little CPU could not keep.
+const setupRenewalQuestionLimit = 30 * time.Second
+
+var errSetupRenewalNotAnswered = errors.New("the server did not answer in time, so whether the certificate renews by itself is not known; it is asked again")
+
+// setupRenewalScheduleReady: the challenge can be served and one of certbot's
+// timers is active and enabled. When the time ran out before that was proven,
+// the answer is not known; it is never "not ready".
+func setupRenewalScheduleReady(ctx context.Context, domain, authenticator string) (bool, error) {
+	if setupPanelRenewalRouteReady(ctx, domain, authenticator) {
+		for _, timer := range []string{"certbot.timer", "certbot-renew.timer"} {
+			if serviceMutationCommand(ctx, "systemctl", "is-active", "--quiet", timer).Run() == nil &&
+				serviceMutationCommand(ctx, "systemctl", "is-enabled", "--quiet", timer).Run() == nil {
+				return true, nil
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return false, errSetupRenewalNotAnswered
+	}
+	return false, nil
+}
+
 // Read-only: checks the active identity, exact managed hook, renewal lineage
 // and timer. It never issues a certificate or enables a unit.
 // Salt-okur: kimligi, yonetilen hook'u, lineage'i ve zamanlayiciyi kontrol eder.
@@ -138,21 +164,15 @@ func (a *Agent) PanelRenewalReadiness(req *transport.PanelRenewalReadinessReques
 		return nil
 	}
 	authenticator := setupPanelRenewalAuthenticator(config)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), setupRenewalQuestionLimit)
 	defer cancel()
-	if !setupPanelRenewalRouteReady(ctx, domain, authenticator) {
-		return nil
+	ready, err := setupRenewalScheduleReady(ctx, domain, authenticator)
+	if err != nil {
+		return err
 	}
-	for _, timer := range []string{"certbot.timer", "certbot-renew.timer"} {
-		if serviceMutationCommand(ctx, "systemctl", "is-active", "--quiet", timer).Run() != nil {
-			continue
-		}
-		if serviceMutationCommand(ctx, "systemctl", "is-enabled", "--quiet", timer).Run() != nil {
-			continue
-		}
+	if ready {
 		resp.Ready = true
 		resp.Code = "ready"
-		return nil
 	}
 	return nil
 }

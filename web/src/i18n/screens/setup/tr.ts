@@ -292,6 +292,8 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     "setup.verifying": "Sonuç doğrulanıyor",
     "setup.verify": "Gereksinimleri tekrar kontrol et",
     "setup.verifyChecking": "Gereksinimler kontrol ediliyor…",
+    "setup.verifySlow": "Kontrol sürüyor. Yavaş bir sunucunun bütün soruları yanıtlaması birkaç dakika sürebilir. Bir şey yapmanız gerekmiyor; sonuç burada kendiliğinden görünür.",
+    "setup.guide.verificationRunning": "Bütün kurulum adımları bitti. Panel şimdi her şeyin çalıştığını kontrol ediyor; yavaş bir sunucuda bu birkaç dakika sürebilir. Bir şey yapmanız gerekmiyor.",
     "setup.verifyWaiting": "Gereksinimler bekleniyor",
     "setup.verifyStillWaiting": "Kontrol tamamlandı. Şu gereksinimler hâlâ işlem bekliyor:",
     "setup.verifyUnknown": "Bazı kontroller tamamlanamadı. Sunucunun hazır olduğu henüz doğrulanmadı:",
@@ -448,7 +450,7 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     'setup.guide.reverseDNSPropagation': 'Sunucu sağlayıcınızda yapılan bir değişikliğin genel DNS’e ulaşması birkaç dakikadan birkaç saate kadar sürebilir; çünkü DNS çözümleyicileri eski adı, kayıtlı kopyalarının süresi dolana kadar kullanır. Değişikliği yaptıysanız CelikPanel’de başka bir şey yapmanız gerekmez.',
     'setup.finishingTitle': 'Kurulum tamamlanıyor',
     'setup.finishing': 'Bütün kontroller geçti. Panel kurulumu şimdi tamamlıyor; sizin bir şey yapmanız gerekmiyor. İş bitince bu sayfa kendiliğinden güncellenir.',
-    'setup.finishingSlow': 'Bütün kontroller yaklaşık bir dakika önce geçti, ama sunucu kurulumun tamamlandığını henüz doğrulamadı. Bu, kurulumun başarısız olduğu anlamına gelmez; sonuç henüz bilinmiyor. Güncel durumu görmek için bu sayfayı yeniden yükleyin. Yine aynı mesaj görünüyorsa sunucudaki kurulum çalışması durmuş olabilir. Paneli yeniden başlatmak aynı kurulumu, biten adımları tekrarlamadan son kontrolünden sürdürür: sunucuda sudo systemctl restart celikpanel-panel komutunu çalıştırın. Barındırılan siteler ve hizmetler çalışmaya devam eder.',
+    'setup.finishingSlow': 'Bütün kontroller bir süre önce geçti, ama sunucu kurulumun tamamlandığını henüz doğrulamadı. Bu, kurulumun başarısız olduğu anlamına gelmez; sonuç henüz bilinmiyor. Güncel durumu görmek için bu sayfayı yeniden yükleyin. Yine aynı mesaj görünüyorsa sunucudaki kurulum çalışması durmuş olabilir. Paneli yeniden başlatmak aynı kurulumu, biten adımları tekrarlamadan son kontrolünden sürdürür: sunucuda sudo systemctl restart celikpanel-panel komutunu çalıştırın. Barındırılan siteler ve hizmetler çalışmaya devam eder.',
     'setup.reloadPage': 'Bu sayfayı yeniden yükle',
     // Yeniden bağlanma sınırlıdır: bir dakika yanıt gelmezse (2026-10-14).
     'setup.reconnectSlow': 'Panel bu sayfaya bir dakikadan uzun süredir yanıt vermiyor; bu yüzden bu kurulumun sonucu henüz bilinmiyor. Bu, kurulumun başarısız olduğu anlamına gelmez. Bu sayfa kendiliğinden sormaya devam eder; başka bir kurulum başlatmayın. Yine yanıt gelmezse panelin çalışıp çalışmadığını sunucuda denetleyin: sudo systemctl status celikpanel-panel. Durmuşsa sudo systemctl start celikpanel-panel ile başlatın, sonra bu sayfayı yeniden yükleyin.',

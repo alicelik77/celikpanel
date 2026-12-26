@@ -704,7 +704,7 @@ func (p *Panel) handleServerSetup(w http.ResponseWriter, r *http.Request) {
 			s.ServerIPv6 = address.String()
 		}
 		if r.URL.Query().Get("check") == "1" {
-			ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+			ctx, cancel := context.WithTimeout(r.Context(), serverSetupCheckPassLimit)
 			defer cancel()
 			s.Checks, err = p.serverSetupCompletionChecks(ctx, s.Draft)
 			if err != nil {

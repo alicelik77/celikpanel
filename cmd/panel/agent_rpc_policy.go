@@ -344,12 +344,12 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.DovecotStats":                  agentRPCQuickReadTimeout,
 	"Agent.Fail2banConfig":                agentRPCQuickReadTimeout,
 	"Agent.Fail2banStatus":                agentRPCQuickReadTimeout,
-	"Agent.PanelRenewalReadiness":         agentRPCQuickReadTimeout,
+	"Agent.PanelRenewalReadiness":         agentRPCStandardReadTimeout,
 	"Agent.MailEnrollmentStatusV1":        agentRPCQuickReadTimeout,
 	"Agent.MailEnrollmentPreviewV1":       agentRPCQuickReadTimeout,
 	"Agent.StartMailEnrollmentV1":         agentRPCQuickReadTimeout,
 	"Agent.ContinueMailEnrollmentV1":      agentRPCQuickReadTimeout,
-	"Agent.MailHostCertificateStatus":     agentRPCQuickReadTimeout,
+	"Agent.MailHostCertificateStatus":     agentRPCStandardReadTimeout,
 	"Agent.FirewallStatus":                agentRPCQuickReadTimeout,
 	"Agent.PanelListenConfigV1":           agentRPCQuickReadTimeout,
 	"Agent.SetPanelListenPortV1":          agentRPCMutationTimeout,
@@ -1218,6 +1218,22 @@ func (p *Panel) callAgent(method string, args, reply any) error {
 	return p.callAgentContext(context.Background(), method, args, reply)
 }
 
+type agentRPCReadTimeKey struct{}
+
+// withAgentRPCReadTime lets the reads asked under ctx take up to limit where
+// their own policy gives them less: the final check of setup waits for a slow
+// server, while the same question behind an ordinary page keeps its limit.
+func withAgentRPCReadTime(ctx context.Context, limit time.Duration) context.Context {
+	return context.WithValue(ctx, agentRPCReadTimeKey{}, limit)
+}
+
+func agentRPCCallTime(ctx context.Context, own time.Duration) time.Duration {
+	if limit, ok := ctx.Value(agentRPCReadTimeKey{}).(time.Duration); ok {
+		return max(own, limit)
+	}
+	return own
+}
+
 func (p *Panel) callAgentContext(parent context.Context, method string, args, reply any) error {
 	policy, err := agentRPCPolicyForMethod(method)
 	if err != nil {
@@ -1226,7 +1242,7 @@ func (p *Panel) callAgentContext(parent context.Context, method string, args, re
 	if parent == nil {
 		parent = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(parent, policy.timeout)
+	ctx, cancel := context.WithTimeout(parent, agentRPCCallTime(parent, policy.timeout))
 	defer cancel()
 	if err := p.authorizeAgentRPCContext(ctx, method); err != nil {
 		return err

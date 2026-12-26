@@ -301,6 +301,8 @@ export const enSetupScreens = {
     "setup.verifying": "Verifying the result",
     "setup.verify": "Check requirements again",
     "setup.verifyChecking": "Checking requirements…",
+    "setup.verifySlow": "Still checking. A slow server can need a few minutes to answer every question. You do not need to do anything; the result appears here by itself.",
+    "setup.guide.verificationRunning": "Every installation step has finished. The panel is now checking that everything works; on a slow server this can take a few minutes. You do not need to do anything.",
     "setup.verifyWaiting": "Waiting for requirements",
     "setup.verifyStillWaiting": "Check finished. These requirements still need attention:",
     "setup.verifyUnknown": "Some checks could not be completed. The server is not yet confirmed ready:",
@@ -459,7 +461,7 @@ export const enSetupScreens = {
     'setup.guide.reverseDNSPropagation': 'A change made at your server provider can take from a few minutes to several hours to reach public DNS, because DNS resolvers keep the old name until their saved copy expires. Once you have made the change, you do not need to do anything more in CelikPanel.',
     'setup.finishingTitle': 'Finishing setup',
     'setup.finishing': 'Every check passed. The panel is completing setup now, and you do not need to do anything. This page updates by itself when it is done.',
-    'setup.finishingSlow': 'Every check passed about a minute ago, but the server has not yet confirmed that setup is complete. This does not mean setup failed; the result is not known yet. Reload this page to read the current state. If it still says this, the setup run on the server may have stopped. Restarting the panel resumes the same setup at its final check without repeating finished steps: on the server, run sudo systemctl restart celikpanel-panel. Hosted sites and services keep running.',
+    'setup.finishingSlow': 'Every check passed a while ago, but the server has not yet confirmed that setup is complete. This does not mean setup failed; the result is not known yet. Reload this page to read the current state. If it still says this, the setup run on the server may have stopped. Restarting the panel resumes the same setup at its final check without repeating finished steps: on the server, run sudo systemctl restart celikpanel-panel. Hosted sites and services keep running.',
     'setup.reloadPage': 'Reload this page',
     // Reconnecting is bounded: after a minute without an answer (2026-10-14).
     // Yeniden bağlanma sınırlıdır: bir dakika yanıt gelmezse.

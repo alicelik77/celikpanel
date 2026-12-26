@@ -2089,6 +2089,37 @@ test('a review that takes long says that a slow server may need minutes and that
     } finally { await cleanup(); }
 });
 
+// 26 Dec 2026: on a slow server the final check's questions need more than the 25 s the page and the panel gave them
+// together. The page waits as long as the server may need and says after a few seconds that nothing is to be done.
+test('a final check that takes long says so and shows its result when it comes', async () => {
+    init('admin', { status: 'waiting' }); const checks = [{ id: 'services', state: 'action_required', code: 'services_required' }];
+    const marker = { plan_id: 'a'.repeat(32), request_id: 'b'.repeat(32), panel_domain: 'panel.example.com' };
+    store.set('celikpanel.setup.start.admin', JSON.stringify(marker));
+    const waiting = { ...execution(marker, 'waiting'), phase: 'verification', steps: [{ id: 'verify', kind: 'verify', target: 'web', status: 'succeeded' }], checks };
+    const read = fetch; globalThis.fetch = async (url, options) => url.includes('/setup/operation') ? Response.json(waiting) : read(url, options);
+    const slow = []; const timer = globalThis.window.setTimeout;
+    globalThis.window.setTimeout = (callback, ms) => { if (ms === 8000) { slow.push(callback); return 0; } return timer(callback, ms); };
+    let answer;
+    fixture.context.reload = kind => kind === 'manual' ? new Promise(resolve => { answer = () => resolve({ ...state, checks }); }) : Promise.resolve(state);
+    const said = () => tree.root.findAll(node => typeof node.type === 'string' && node.props['data-setup-checks-slow'] === '');
+    try {
+        await mount();
+        await act(async () => { void findButton('setup.verify').props.onClick(); });
+        assert.equal(said().length, 0, 'a quick check says nothing more');
+        await act(async () => slow.at(-1)());
+        assert.equal(said().length, 1);
+        assert.equal(said()[0].props.children, 'setup.verifySlow');
+        await act(async () => { answer(); await new Promise(resolve => setTimeout(resolve, 0)); });
+        assert.equal(said().length, 0, 'the line ends with the answer');
+        assert.equal(findButton('setup.verify').props.disabled, false);
+    } finally { await cleanup(); }
+});
+test('the page waits longer for the final check than the server may take', () => {
+    const web = Number(/const setupChecksRequestLimit = ([0-9_]+);/.exec(readFileSync(new URL('../src/components/ServerSetupGate.tsx', import.meta.url), 'utf8'))[1].replaceAll('_', ''));
+    const server = Number(/serverSetupCheckPassLimit = (\d+) \* time\.Minute/.exec(readFileSync(new URL('../../cmd/panel/server_setup_readiness.go', import.meta.url), 'utf8'))[1]) * 60_000;
+    assert.ok(web > server, `${web} > ${server}`);
+});
+
 // After a lost start answer the page says what the server knows: still preparing the start (nothing to do), no setup
 // for the start (press Resume), or no answer (the page keeps asking).
 test('after a lost start answer the page says what the server knows about the start', async () => {

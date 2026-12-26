@@ -10334,6 +10334,12 @@ kurulum sayfası duraklatılmış kaldı. İlkeler 2, 3, 4 ve 6; D-024 ve D-025.
   hiçbir birim etkinleştirilmiş, maskeli, hatalı ya da çalışır değil, süreç yok,
   genel 53 numaralı bağlantı noktasını dinleyen yok. Kurulum geri alınan adımı
   gösterir ve düzeltilmiş plan sunar.
+- **Son kontrol.** Kurulumun son kontrolündeki sorular birbiri ardına, her biri
+  kendi süresiyle sorulur (yerel dinleyici 15 sn, Agent'a bir soru 45 sn, posta
+  sunucusunun kimliği 60 sn, DNS 150 sn); eskiden hepsine birlikte 18 sn vardı.
+  Yanıtsız soru bilinmiyor sayılır, asla "hazır değil" ya da karşılanmış denmez;
+  ötekilerin yanıtları kalır. Sayfanın istediği tam kontrol en geç 10 dakikada
+  biter ve sayfa bundan uzun bekler.
 - **Şema ya da sürüm geçişi.** Yok; saklanan kanıt değişmedi.
 - **Kanıt.** Yerine konmuş paket yöneticisi ve systemctl ile bileşen testleri.
 - **Açık.** Gerçek yavaş bir makinede gösterilmedi. Agent'ın kendi servisini
