@@ -113,7 +113,7 @@ func (p *Panel) webmailLink(ctx context.Context) string {
 // Roundcube's content is never served on the panel's origin, and this page
 // carries the panel's strict policy (no script at all).
 func (p *Panel) handleWebmailEntry(w http.ResponseWriter, r *http.Request) {
-	if !webmailRequestLimiter.allow(clientIP(r)) {
+	if !webmailRequestLimiter.allow(signinAddressKey(r)) {
 		w.Header().Set("Retry-After", "60")
 		http.Error(w, "Too many webmail requests.", http.StatusTooManyRequests)
 		return

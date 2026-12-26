@@ -86,3 +86,26 @@ func TestWebmailEntryRateLimitReturnsRetryHint(t *testing.T) {
 		t.Fatalf("Retry-After = %q, want 60", got)
 	}
 }
+
+// One IPv6 caller commands a whole /64, so its addresses are counted together.
+func TestWebmailEntryCountsAnIPv6NetworkAsOne(t *testing.T) {
+	previous := webmailRequestLimiter
+	webmailRequestLimiter = newRateLimiter(1, time.Minute)
+	t.Cleanup(func() { webmailRequestLimiter = previous })
+	ask := func(remote string) int {
+		request := httptest.NewRequest(http.MethodPost, "/webmail/", nil)
+		request.RemoteAddr = remote
+		recorder := httptest.NewRecorder()
+		(&Panel{}).handleWebmailEntry(recorder, request)
+		return recorder.Code
+	}
+	if code := ask("[2001:db8:7:1::1]:1234"); code == http.StatusTooManyRequests {
+		t.Fatalf("the first request was refused: %d", code)
+	}
+	if code := ask("[2001:db8:7:1::2]:1234"); code != http.StatusTooManyRequests {
+		t.Fatalf("a second address of the same network was counted alone: %d", code)
+	}
+	if code := ask("[2001:db8:7:2::1]:1234"); code == http.StatusTooManyRequests {
+		t.Fatalf("another network was refused: %d", code)
+	}
+}

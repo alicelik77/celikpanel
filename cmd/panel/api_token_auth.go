@@ -249,7 +249,7 @@ func (p *Panel) auditAPITokenSignInFailure(r *http.Request, guards *apiTokenGuar
 	if tokenID != "" {
 		label = apiTokenPrefix + tokenID
 	}
-	key := label + "|" + clientIP(r)
+	key := label + "|" + signinAddressKey(r)
 	now := apiTokenNow()
 	guards.mu.Lock()
 	if guards.failureRows == nil {
@@ -545,6 +545,10 @@ func (p *Panel) serveAPITokenRequest(w http.ResponseWriter, r *http.Request, cre
 	}
 	guards := p.apiTokenGuards()
 	address := clientIP(r)
+	// Failures are counted as the sign-in counts an address: an IPv6 address
+	// by its /64 (signinAddressKey), so a caller cannot escape the limit by
+	// changing addresses inside its own network.
+	counted := signinAddressKey(r)
 	// The presented token is verified first. Its secret is 256 bits, so a
 	// right token is never refused for its neighbours' mistakes: the
 	// per-address limit answers only requests whose token does not verify
@@ -568,12 +572,12 @@ func (p *Panel) serveAPITokenRequest(w http.ResponseWriter, r *http.Request, cre
 		verified = subtle.ConstantTimeCompare([]byte(hashAPITokenSecret(secret)), []byte(stored)) == 1 && found
 	}
 	if !verified {
-		if guards.failures.blocked(address) {
+		if guards.failures.blocked(counted) {
 			w.Header().Set("Retry-After", apiTokenRetryAfter)
 			writeCodedError(w, http.StatusTooManyRequests, errCodeAPITokenSignInLimit, apiTokenSignInLimitMessage, "")
 			return
 		}
-		guards.failures.allow(address)
+		guards.failures.allow(counted)
 		// The owner of a real token id sees the wrong secret in their
 		// record; an unknown id or a malformed token has no owner.
 		switch {
@@ -590,7 +594,7 @@ func (p *Panel) serveAPITokenRequest(w http.ResponseWriter, r *http.Request, cre
 	// The token verified: its holder learns why it does not work now. These
 	// count as failed sign-ins, but never lock the address out.
 	ended := func(reason, code, message string) {
-		guards.failures.allow(address)
+		guards.failures.allow(counted)
 		p.auditAPITokenSignInFailure(r, guards, rec.TokenID, &rec, reason)
 		writeCodedError(w, http.StatusUnauthorized, code, message, "")
 	}

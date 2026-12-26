@@ -944,6 +944,19 @@ func TestAPITokenRateLimits(t *testing.T) {
 	if recorder := send(wrong, "203.0.113.10"); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("another address: %d", recorder.Code)
 	}
+	// An IPv6 caller commands a whole /64: changing the address inside it
+	// does not escape the limit; another /64 is counted on its own.
+	for i := 0; i < apiTokenFailuresPerMinute; i++ {
+		if recorder := send(wrong, fmt.Sprintf("[2001:db8:1:2::%x]", i+1)); recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("IPv6 failure %d: %d", i+1, recorder.Code)
+		}
+	}
+	if recorder := send(wrong, "[2001:db8:1:2:ffff::1]"); recorder.Code != http.StatusTooManyRequests || apiErrorCode(t, recorder) != errCodeAPITokenSignInLimit {
+		t.Fatalf("a new address in the same IPv6 network: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if recorder := send(wrong, "[2001:db8:1:3::1]"); recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("another IPv6 network: %d", recorder.Code)
+	}
 }
 
 func TestAPITokenAudit(t *testing.T) {
