@@ -103,7 +103,7 @@ const gateURL = dataModule(`import React, { useCallback, useState, useEffect, us
  const shouldApplyUnauthorizedResponse = (request, current) => request === current;
  ${ts.transpileModule(app.slice(app.indexOf('function AuthGate()'), app.indexOf('function StandaloneRecovery(')) + '\nexport { AuthGate };', { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText}`);
 
-const { AccessHold, ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS } = await import(holdURL);
+const { AccessHold, ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS, ACCESS_HOLD_UPDATE_STUCK_MS } = await import(holdURL);
 const { AccessHold: BareAccessHold } = await import(bareHoldURL);
 const { LicenseOnboarding } = await import(onboardingURL);
 const { Login } = await import(loginURL);
@@ -126,7 +126,7 @@ globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visib
 globalThis.window = Object.assign(new EventTarget(), {
   clearTimeout, setInterval, clearInterval,
   // The quiet time, the half minute, the reload delay and the reload's next question to the panel are fired by hand.
-  setTimeout: (fn, ms) => { if ([ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS, UPDATE_RELOAD_DELAY_MS, RELOAD_CHECK_MS].includes(ms)) { const timer = { fn, ms, live: true }; timers.push(timer); return timer; } return realTimeout(fn, ms); },
+  setTimeout: (fn, ms) => { if ([ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS, ACCESS_HOLD_UPDATE_STUCK_MS, UPDATE_RELOAD_DELAY_MS, RELOAD_CHECK_MS].includes(ms)) { const timer = { fn, ms, live: true }; timers.push(timer); return timer; } return realTimeout(fn, ms); },
   location: { port: '', reload() { reloads++; }, assign() { history.push('assign'); }, replace() { history.push('replace'); } },
   history: { pushState() { history.push('pushState'); }, replaceState() { history.push('replaceState'); } },
 });
@@ -177,7 +177,7 @@ function assertPageAsLeft(message) {
 const access = (seconds = 60) => Response.json({ can_use_panel: true, valid_until: Math.floor(Date.now() / 1000) + seconds, state: 'active', observation: 'known' });
 
 test('the wording exists in both languages, in the screen half, and says reason, who acts and how the page resumes', () => {
-  const keys = ['licenseTitle', 'licenseHelp', 'availabilityTitle', 'availabilityHelp', 'authTitle', 'authHelp', 'waitingHelp', 'resume', 'prolonged', 'sessionEnded', 'updateReload', 'updateReloadTitle', 'updateTitle', 'updateHelp'].map(name => `accessHold.${name}`);
+  const keys = ['licenseTitle', 'licenseHelp', 'availabilityTitle', 'availabilityHelp', 'authTitle', 'authHelp', 'waitingHelp', 'resume', 'prolonged', 'sessionEnded', 'updateReload', 'updateReloadTitle', 'updateTitle', 'updateHelp', 'updateStuckTitle', 'updateStuckHelp', 'updateStuckNext', 'updateStuckResume'].map(name => `accessHold.${name}`);
   const value = (file, key) => source(`../src/i18n/${file}.ts`).match(new RegExp(`'${key.replace('.', '\\.')}': "([^"]+)",`))?.[1];
   for (const key of keys) {
     assert.ok(value('screens/setup/en', key) && value('screens/setup/tr', key), `${key} is missing from the screen half`);
@@ -462,6 +462,60 @@ test('the hold layer names the cause the read showed: an update restart, an unan
       await clean();
     }
   }
+});
+
+// Real-system check of 26 Dec 2026, power cut in the middle of an update: the
+// server had used up its attempts and the layer still said "you do not need to
+// do anything yet", for good. Past the time a recovery takes it says that the
+// owner acts on the server, with the one command, and how the page goes on.
+// Kurtarma vazgeçtikten sonra katman hâlâ "bir şey yapmanız gerekmiyor" diyordu.
+test('a Panel an update took away for longer than a recovery takes: the owner acts on the server, with the command; the page goes on by itself', async () => {
+  const id = 'e'.repeat(32), command = 'sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50';
+  let saved = JSON.stringify({ state_version: 1, phase: 'active', marker: { marker_version: 1, request_id: id, created_at: Date.now() } });
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: key => (key === 'celikpanel.system-update-operation.v1' ? saved : null) };
+  const render = props => React.createElement(AccessHold, { cause: 'availability', user: admin, checking: false, onRetry() {}, ...props }, React.createElement(Page));
+  try {
+    // Longer than three attempts needed on the measured server (about four minutes), and one timer per hold.
+    assert.ok(ACCESS_HOLD_UPDATE_STUCK_MS >= 5 * 60000 && ACCESS_HOLD_UPDATE_STUCK_MS <= 10 * 60000);
+    fixture(); mounts = 0;
+    await act(async () => { tree = Renderer.create(render({ active: false })); });
+    await useThePage();
+    await act(async () => tree.update(render({ active: true })));
+    await fire(ACCESS_HOLD_PROLONGED_MS);
+    assert.ok(text().includes('accessHold.updateTitle') && text().includes('accessHold.resume') && button('app.reload'), text());
+    assert.ok(!text().includes('accessHold.updateStuck') && !text().includes(command), text());
+    assert.equal(await fire(ACCESS_HOLD_UPDATE_STUCK_MS), 1);
+    for (const key of ['updateStuckTitle', 'updateStuckHelp', 'updateStuckNext', 'updateStuckResume']) assert.ok(text().includes(`accessHold.${key}`), key);
+    for (const gone of ['accessHold.updateTitle', 'accessHold.resume', 'accessHold.prolonged']) assert.ok(!text().includes(`"${gone}"`), gone);
+    assert.equal(tree.root.findByType('code').props.children, command);
+    assert.equal(button('app.reload'), undefined, 'a reload would lose this page: the Panel cannot send it');
+    // The update's own record ages out; the reason of this hold stays.
+    saved = null;
+    await act(async () => tree.update(render({ active: true })));
+    assert.ok(text().includes('accessHold.updateStuckTitle'), text());
+    assert.ok(button('recovery.retry'), 'the page can still be asked to check now');
+    // The Panel answers: the page continues where it was, and the next hold starts from the beginning.
+    await act(async () => tree.update(render({ active: false })));
+    assert.equal(layers().length, 0);
+    assertPageAsLeft('after a long wait');
+    await act(async () => tree.update(render({ active: true })));
+    assert.ok(text().includes('accessHold.availabilityTitle') && !text().includes('accessHold.updateStuck'), text());
+    // No update of this browser: only the reason changes with the time, never to an update.
+    assert.equal(await fire(ACCESS_HOLD_UPDATE_STUCK_MS), 1);
+    assert.ok(text().includes('accessHold.availabilityTitle') && !text().includes('accessHold.updateStuck'), text());
+    await act(async () => tree.update(render({ active: false })));
+    assert.equal(await fire(ACCESS_HOLD_UPDATE_STUCK_MS), 0, 'a finished hold keeps no timer');
+  } finally {
+    if (previousStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = previousStorage;
+    await clean();
+  }
+  const value = (file, key) => source(`../src/i18n/screens/setup/${file}.ts`).match(new RegExp(`'accessHold\\.${key}': "([^"]+)",`))?.[1];
+  for (const [file, ...said] of [
+    ['en', /more than six minutes.*websites, mail and DNS are not affected/s, /server's owner.*on the server.*only reads.*names? the command that tries again/s, /continues by itself as soon as the Panel answers/],
+    ['tr', /altı dakikadan uzun.*Web siteleriniz, postanız ve DNS etkilenmez/s, /Sunucunun sahibi.*sunucuya girip.*yalnız okur.*yeniden deneten komutu/s, /Panel yanıt verir vermez kendiliğinden devam eder/],
+  ]) ['updateStuckHelp', 'updateStuckNext', 'updateStuckResume'].forEach((key, index) => assert.match(value(file, key), said[index], `${file} ${key}`));
+  assert.equal(ACCESS_HOLD_UPDATE_STUCK_MS, 6 * 60000, 'the wording says six minutes');
 });
 
 test('a known negative decision removes management and requires activation exactly as before, also from a hold', async () => {
@@ -916,7 +970,7 @@ test('the wording part is fetched ahead of need and never at the moment a hold b
   }
   const hold = source('../src/components/AccessHold.tsx');
   assert.match(hold, /const guidance = useAccessGuidance\(\);/);
-  assert.match(hold, /const copy = guidance && screensReady \? guidance\.accessHoldCopy\(t, updating \? 'update' : cause, waiting\) : null;/);
+  assert.match(hold, /const copy = guidance && screensReady \? guidance\.accessHoldCopy\(t, stuck \? 'updateStuck' : updating \? 'update' : cause, waiting\) : null;/);
   // The layer is the shared dialogue, with no silent way out, above the page and outside its inert subtree.
   assert.match(hold, /createPortal\(\s*<div ref=\{layer\} className="relative z-\[120\]" data-top-layer="hold"/);
   assert.match(hold, /dismissible=\{false\}/);

@@ -54,6 +54,9 @@ export function savedRecoveryFinished(raw: string | null): boolean {
 /** How long after its start this browser's own update record may name the update as the cause (2026-10-10). */
 export const UPDATE_CAUSE_WINDOW_MS = 30 * 60 * 1000;
 
+/** Read-only: what the server's own recovery of an update says, with the retry it names. */
+export const RECOVERY_LOG_COMMAND = 'sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50';
+
 /**
  * Presentation hint only: this browser started an update within the last 30
  * minutes and has not recorded its end (the tracker's own record is still

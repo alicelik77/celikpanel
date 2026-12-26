@@ -1,4 +1,4 @@
-import { isFinishingStep, isPreflightStop, preflightStopCodes, recoveryFailureCodes, recoveryFailureGuidanceKey, retryingCauseKey, type PausedCauseCode, type RecoveryFailureCode, type RecoveryObservation } from './recoveryObservation';
+import { RECOVERY_LOG_COMMAND, isFinishingStep, isPreflightStop, preflightStopCodes, recoveryFailureCodes, recoveryFailureGuidanceKey, retryingCauseKey, type PausedCauseCode, type RecoveryFailureCode, type RecoveryObservation } from './recoveryObservation';
 import { systemUpdatePackageManagerBusy, systemUpdatePreflightStop, systemUpdateRecoveryPreparationUnconfirmed, systemUpdateStoppedUnchangedSummary, withoutInternalTokens } from './systemUpdateFailure';
 
 /** Preflight steps with reviewed owner wording; any other step uses the generic line. */
@@ -114,7 +114,7 @@ export type FailedUpdateGuidance = {
     serverMessage?: string;
 };
 
-export const RECOVERY_LOG_COMMAND = 'sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50';
+export { RECOVERY_LOG_COMMAND };
 /**
  * Read-only: says whether a recovery kit transition is left and what to do,
  * in the page's language (the tool answers in English without --lang; it has

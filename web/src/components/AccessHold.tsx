@@ -4,7 +4,7 @@ import type { CurrentUser } from '../lib/api';
 import { useI18n } from '../i18n';
 import { handoverAddress } from '../lib/panelHandover';
 import { useAccessGuidance } from '../lib/accessGuidance';
-import { savedUpdateUnfinished, UPDATE_MARKER_KEY } from '../lib/recoveryObservation';
+import { RECOVERY_LOG_COMMAND, savedUpdateUnfinished, UPDATE_MARKER_KEY } from '../lib/recoveryObservation';
 import { RecoveryStatus, usePanelHandover } from './RecoveryAccess';
 import { AddressLink } from './AddressLink';
 import { Button, Dialog } from './ui';
@@ -13,6 +13,14 @@ import { Button, Dialog } from './ui';
 export const ACCESS_HOLD_QUIET_MS = 1500;
 /** Still unknown after this long: the reload action is offered beside "check again". */
 export const ACCESS_HOLD_PROLONGED_MS = 30000;
+/**
+ * A Panel that an update took away is still away after this long: nothing on the
+ * server is bringing it back. Measured on 26 Dec 2026 with the power cut in the
+ * middle of updates: back after 2 to 3 minutes when the server's recovery
+ * worked, and about 4 minutes until its three attempts were used up.
+ * Güncelleme sırasında giden Panel bu süreden sonra kendiliğinden dönmez.
+ */
+export const ACCESS_HOLD_UPDATE_STUCK_MS = 6 * 60000;
 
 type HoldPhase = 'quiet' | 'waiting' | 'unknown';
 const guardedEvents = ['click', 'dblclick', 'mousedown', 'pointerdown', 'keydown', 'submit', 'input', 'paste', 'drop'] as const;
@@ -68,6 +76,9 @@ export function AccessHold({ active, silent = false, cause, checking, user, onRe
     const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
     const [phase, setPhase] = useState<HoldPhase>('quiet');
     const [prolonged, setProlonged] = useState(false);
+    // Counted from the moment access was lost, also while the tab is hidden.
+    const [overdue, setOverdue] = useState(false);
+    const updateSeen = useRef(false);
     // The automatic read repeats every few seconds; only a read the owner asked
     // for, or the first one still in flight, is drawn as busy.
     const [asked, setAsked] = useState(false);
@@ -97,6 +108,12 @@ export function AccessHold({ active, silent = false, cause, checking, user, onRe
         const timer = window.setTimeout(() => setProlonged(true), ACCESS_HOLD_PROLONGED_MS);
         return () => window.clearTimeout(timer);
     }, [phase]);
+
+    useEffect(() => {
+        if (!active) { setOverdue(false); updateSeen.current = false; return; }
+        const timer = window.setTimeout(() => setOverdue(true), ACCESS_HOLD_UPDATE_STUCK_MS);
+        return () => window.clearTimeout(timer);
+    }, [active]);
 
     // The inert attribute is what makes the pages unreachable. The listeners below
     // cover a browser that does not implement it: nothing aimed at the held pages
@@ -142,7 +159,10 @@ export function AccessHold({ active, silent = false, cause, checking, user, onRe
     // minutes, has not recorded its end: the update's restart is named, not the license.
     // The record only chooses the words; an older one leaves the generic sentence.
     const updating = shown && cause === 'availability' && (() => { try { return savedUpdateUnfinished(localStorage.getItem(UPDATE_MARKER_KEY)); } catch { return false; } })();
-    const copy = guidance && screensReady ? guidance.accessHoldCopy(t, updating ? 'update' : cause, waiting) : null;
+    // Once named, the update stays the reason of this hold: its record is only 30 minutes long.
+    if (updating) updateSeen.current = true;
+    const stuck = overdue && !waiting && updateSeen.current && cause === 'availability';
+    const copy = guidance && screensReady ? guidance.accessHoldCopy(t, stuck ? 'updateStuck' : updating ? 'update' : cause, waiting) : null;
     const title = handover ? t('recovery.handoverTitle') : copy?.title ?? t('recovery.checkingTitle');
     const help = handover ? t('recovery.handoverHelp', { host: handover.host }) : copy?.help ?? t('recovery.checkingHelp');
     const resume = !handover && copy?.resume;
@@ -173,13 +193,18 @@ export function AccessHold({ active, silent = false, cause, checking, user, onRe
                     title={<span ref={heading} tabIndex={-1} className="outline-none focus-visible:outline-none">{title}</span>}
                     description={<span aria-live="polite">{help}</span>}
                     actions={<>
-                        {prolonged && <Button onClick={() => window.location.reload()}>{t('app.reload')}</Button>}
+                        {/* A Panel that does not answer cannot send the page again: no reload is offered then. */}
+                        {prolonged && !stuck && <Button onClick={() => window.location.reload()}>{t('app.reload')}</Button>}
                         <Button variant="primary" loading={busy} onClick={() => { setAsked(true); onRetry(); }}>{t(busy ? 'recovery.checking' : 'recovery.retry')}</Button>
                     </>}
                 >
                     {/* Nothing more to say yet: the dialogue then has no body and no second hairline. */}
                     {(resume || address || later) && <div className="space-y-3 text-sm leading-relaxed text-fg" role="status" aria-live="polite">
                         {resume && <p>{resume}</p>}
+                        {!handover && copy?.afterCommand && <>
+                            <pre className="whitespace-pre-wrap break-words rounded border border-border bg-surface-2 px-3 py-3 text-sm"><code>{RECOVERY_LOG_COMMAND}</code></pre>
+                            <p>{copy.afterCommand}</p>
+                        </>}
                         {address && <p className="text-fg-muted">{t('recovery.handoverAddress')} <AddressLink href={`${address}/setup`} address={address} /></p>}
                         {later && <p className="text-fg-muted">{later}</p>}
                     </div>}

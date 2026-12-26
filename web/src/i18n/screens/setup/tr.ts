@@ -98,6 +98,11 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     // Güncelleme sırasında Panel yanıt vermiyor (2026-10-10, yedinci yerel kayıt, hücre 1).
     'accessHold.updateTitle': "Panel yanıt vermiyor; bir güncelleme onu yeniden başlatıyor olabilir",
     'accessHold.updateHelp': "Bu tarayıcıdan bir güncelleme başlatıldı ve bitişi burada henüz görülmedi. Güncelleme uygulanırken Panel yeniden başlar; bu yüzden kısa bir süre yanıt vermeyebilir. Lisansın geçerli olup olmadığı Panel yanıt verene kadar bilinmiyor; bu konuda hiçbir karar verilmedi.",
+    // Aynı durum, sunucunun kendi kurtarmasının süresinden uzun (altı dakika, AccessHold.tsx).
+    'accessHold.updateStuckTitle': "Güncelleme kendiliğinden tamamlanmadı",
+    'accessHold.updateStuckHelp': "Panel altı dakikadan uzun süredir yanıt vermiyor. Bu, sunucunun onu yeniden başlatması ya da kendiliğinden geri getirmesi için gereken süreden uzun. Web siteleriniz, postanız ve DNS etkilenmez: sunucunun kendisi açık olduğu sürece Panel olmadan çalışırlar.",
+    'accessHold.updateStuckNext': "Sunucunun sahibi sunucuda devam eder: sunucuya girip bu komutu çalıştırın. Komut yalnız okur, hiçbir şeyi değiştirmez. Güncelleme kurtarmasının ne söylediğini gösterir; kurtarma denemeyi bıraktıysa son satırları yeniden deneten komutu yazar.",
+    'accessHold.updateStuckResume': "Başka bir güncelleme başlatmayın. Bu sayfa kontrol etmeyi sürdürür ve Panel yanıt verir vermez kendiliğinden devam eder. Sayfayı yeniden yüklemeyin: Panel şu an sayfayı gönderemez.",
     "start.updates.action": "Güncellemeleri denetle",
     "start.account.action": "Hesabını koru",
     "start.reseller.title": "Müşteri hesaplarınızı hazırlayın",

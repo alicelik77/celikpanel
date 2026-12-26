@@ -37,7 +37,7 @@ const stub = dataModule(`
   export const usePanelHandover = () => null, handoverAddress = () => '', useAccessGuidance = () => null;
   export const AddressLink = props => React.createElement('a', { href: props.href }, props.address);
   // The first-read quiet time and the update hint have their own tests (access-hold-runtime).
-  export const useQuietRead = () => false, savedUpdateUnfinished = () => false, UPDATE_MARKER_KEY = 'celikpanel.system-update-operation.v1';
+  export const useQuietRead = () => false, savedUpdateUnfinished = () => false, RECOVERY_LOG_COMMAND = 'recovery log command', UPDATE_MARKER_KEY = 'celikpanel.system-update-operation.v1';
 `);
 // The followed update's restart signal and its window are the real ones (set17 D1).
 const compileTs = path => ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {compilerOptions:{module:ts.ModuleKind.ES2022,target:ts.ScriptTarget.ES2020}}).outputText;

@@ -13,8 +13,10 @@ type Translate = ReturnType<typeof useI18n>['t'];
  * update: the Panel did not answer while an update started from this browser
  * has not recorded its end; the restart an update makes is the likely reason,
  * and the license is not named (seventh native record, cell 1, 2026-10-10).
+ * updateStuck: the same, for longer than the server's own recovery takes. The
+ * owner now acts on the server; the caller draws the command after `resume`.
  */
-export type AccessHoldCause = 'license' | 'availability' | 'starting' | 'auth' | 'update';
+export type AccessHoldCause = 'license' | 'availability' | 'starting' | 'auth' | 'update' | 'updateStuck';
 
 /**
  * What the layer over a held page says. waiting: the quiet time has passed and
@@ -22,8 +24,12 @@ export type AccessHoldCause = 'license' | 'availability' | 'starting' | 'auth' |
  * answered without confirming access: the reason that read showed, then that
  * nobody needs to act and how the page resumes.
  */
-export function accessHoldCopy(t: Translate, cause: AccessHoldCause, waiting: boolean) {
+export function accessHoldCopy(t: Translate, cause: AccessHoldCause, waiting: boolean): { title: string; help: string; resume: string; prolonged: string; afterCommand?: string } {
     if (waiting) return { title: t('recovery.checkingTitle'), help: t('accessHold.waitingHelp'), resume: '', prolonged: t('accessHold.prolonged') };
+    if (cause === 'updateStuck') return {
+        title: t('accessHold.updateStuckTitle'), help: t('accessHold.updateStuckHelp'),
+        resume: t('accessHold.updateStuckNext'), afterCommand: t('accessHold.updateStuckResume'), prolonged: '',
+    };
     return {
         title: cause === 'starting' ? t('recovery.startingTitle') : t(`accessHold.${cause}Title`),
         help: cause === 'starting' ? t('recovery.startingHelp') : t(`accessHold.${cause}Help`),

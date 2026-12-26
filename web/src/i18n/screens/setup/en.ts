@@ -107,6 +107,11 @@ export const enSetupScreens = {
     // Bu tarayicidan baslatilan guncelleme sirasinda Panel yanit vermedi.
     'accessHold.updateTitle': "The Panel is not answering; an update may be restarting it",
     'accessHold.updateHelp': "An update was started from this browser, and its end has not been seen here yet. The Panel restarts while an update is applied, so it may not answer for a short while. Whether the license is valid is not known until the Panel answers; nothing about it has been decided.",
+    // The same, past the time the server's own recovery takes (six minutes, AccessHold.tsx).
+    'accessHold.updateStuckTitle': "The update has not finished by itself",
+    'accessHold.updateStuckHelp': "The Panel has not answered for more than six minutes. That is longer than the server needs to restart it or to bring it back by itself. Your websites, mail and DNS are not affected: they run without the Panel as long as the server itself is on.",
+    'accessHold.updateStuckNext': "The server's owner continues on the server: sign in to it and run this command. It only reads; it changes nothing. It shows what the recovery of the update says; if the recovery has stopped trying, its last lines name the command that tries again.",
+    'accessHold.updateStuckResume': "Do not start another update. This page keeps checking and continues by itself as soon as the Panel answers. Do not reload it: the Panel cannot send the page now.",
     "start.updates.action": "Check for updates",
     "start.account.action": "Protect your account",
     "start.reseller.title": "Prepare your customer accounts",
