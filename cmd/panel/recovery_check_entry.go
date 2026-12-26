@@ -38,6 +38,7 @@ func runRecoveryPanelCheck(args []string) error {
 	walNormal := flags.Bool("check-service-operations-idle-wal-aware", false, "")
 	completed := flags.Bool("check-completed-update-database-wal-aware", false, "")
 	walPreLedger := flags.Bool("check-pre-ledger-service-operations-idle-wal-aware", false, "")
+	settle := flags.Bool("settle-interrupted-database-write", false, "")
 	databasePrepare := flags.String("prepare-update-database", "", "")
 	databasePublish := flags.String("publish-update-database", "", "")
 	databaseRestore := flags.String("restore-update-database", "", "")
@@ -77,7 +78,7 @@ func runRecoveryPanelCheck(args []string) error {
 		return fmt.Errorf("positional arguments are not accepted")
 	}
 	modes := 0
-	for _, enabled := range []bool{*normal, *preLedger, *walNormal, *walPreLedger, *completed, *restore != "", *create != "", *rescue != "", *databasePrepare != "", *databasePublish != "", *databaseRestore != "", *databaseVerify != ""} {
+	for _, enabled := range []bool{*normal, *preLedger, *walNormal, *walPreLedger, *completed, *settle, *restore != "", *create != "", *rescue != "", *databasePrepare != "", *databasePublish != "", *databaseRestore != "", *databaseVerify != ""} {
 		if enabled {
 			modes++
 		}
@@ -107,7 +108,7 @@ func runRecoveryPanelCheck(args []string) error {
 	}
 	if *restore == "" && *create == "" && *rescue == "" {
 		if len(seen) != 1 {
-			return fmt.Errorf("read-only checks do not accept restoration arguments")
+			return fmt.Errorf("read-only checks and the interrupted-write step do not accept restoration arguments")
 		}
 		switch {
 		case *normal:
@@ -116,6 +117,8 @@ func runRecoveryPanelCheck(args []string) error {
 			return checkPreLedgerServiceOperationsIdle(databaseFile())
 		case *walNormal:
 			return checkWALAwareServiceOperationsIdle(databaseFile())
+		case *settle:
+			return settleInterruptedPanelDatabaseWrite(os.Stdout)
 		case *completed:
 			return checkCompletedUpdateDatabaseWALAware(databaseFile())
 		default:

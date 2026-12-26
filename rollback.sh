@@ -1618,6 +1618,21 @@ stop_new_agent_and_hold_mutation_lock() {
         "$PREFLIGHT_AGENT" "$held_checker" \
         || die "agent/package state changed before the locked restore; rollback refused"
 }
+# Power that goes in the middle of a panel database write leaves a rollback
+# journal, or a WAL whose last record is not whole. The idle check refuses both,
+# and while this transaction keeps the panel stopped nothing else would ever put
+# them back. Recovery does it here, once panel and Agent are proven stopped and
+# the mutation lock is held: the checker proves the stop again, opens the
+# database through SQLite as the panel's own account, checks it and says so in
+# this log. Without a leftover it does nothing. The idle check follows unchanged.
+# Veritabanı yazılırken kesilen elektriğin kalıntısını, panel ve Agent durmuşken
+# SQLite panelin kendi hesabıyla geri alır; boşta denetimi sonra aynen çalışır.
+settle_interrupted_panel_database_write() {
+    [[ -n $RECOVERY_RUNTIME_ROOT ]] || return 0
+    CELIKPANEL_DATA_DIR=$(dirname "$PANEL_DB") \
+        "$PREFLIGHT_PANEL" --settle-interrupted-database-write
+}
+
 # Stop every database tool instance and socket and confirm none is left
 # running. The units systemd holds are listed first and judged as the Agent
 # judges a stop (cmd/agent/dbmanager_units.go, dbManagerStopVerdict): a unit
@@ -2753,6 +2768,11 @@ if [[ "$firewall_state" == present ]]; then
         || die "restored firewall unit differs from snapshot"
 elif [[ -e "$UNIT_DIR/celikpanel-firewall-restore.service" || -L "$UNIT_DIR/celikpanel-firewall-restore.service" ]]; then
     die "firewall unit exists although snapshot marks it absent"
+fi
+
+if [[ $rollback_pending_resume -eq 1 ]]; then
+    settle_interrupted_panel_database_write \
+        || die "the leftover of an interrupted panel database write could not be put back; recovery stopped"
 fi
 
 # A pending rollback may resume after its controlled panel start was killed

@@ -171,6 +171,11 @@ func explainTornLiveSQLiteRead(pinned *pinnedPanelDatabase, readErr error) error
 	return readErr
 }
 
+// errSQLiteWALUnfinishedWrite marks the refusals a power cut in the middle of a
+// WAL write explains: the header is absent or whole, and the records after the
+// last complete one are not. With the panel stopped nothing finishes them.
+var errSQLiteWALUnfinishedWrite = errors.New("unfinished SQLite WAL write")
+
 // recoverPinnedLiveSQLiteWAL reproduces SQLite's WAL recovery scan without
 // opening the source database. It returns the byte length through the last
 // valid commit frame. Frames after that commit are intentionally excluded from
@@ -186,7 +191,7 @@ func recoverPinnedLiveSQLiteWAL(wal *pinnedSQLiteSidecar) (int64, error) {
 		return 0, fmt.Errorf("pinned SQLite WAL is not a regular file")
 	}
 	if wal.info.Size() < headerSize {
-		return 0, fmt.Errorf("SQLite WAL is shorter than its 32-byte header")
+		return 0, fmt.Errorf("%w: SQLite WAL is shorter than its 32-byte header", errSQLiteWALUnfinishedWrite)
 	}
 	header := make([]byte, headerSize)
 	if _, err := io.ReadFull(io.NewSectionReader(wal.file, 0, headerSize), header); err != nil {
@@ -245,7 +250,7 @@ func recoverPinnedLiveSQLiteWAL(wal *pinnedSQLiteSidecar) (int64, error) {
 			break
 		}
 		if pageNumber := binary.BigEndian.Uint32(frame[0:4]); pageNumber == 0 {
-			return 0, fmt.Errorf("SQLite WAL frame %d has page number zero", frameIndex+1)
+			return 0, fmt.Errorf("%w: SQLite WAL frame %d has page number zero", errSQLiteWALUnfinishedWrite, frameIndex+1)
 		}
 		calculated := sqliteWALChecksum(checksumOrder, frame[:8], checksum)
 		calculated = sqliteWALChecksum(checksumOrder, frame[24:], calculated)
@@ -255,7 +260,8 @@ func recoverPinnedLiveSQLiteWAL(wal *pinnedSQLiteSidecar) (int64, error) {
 		}
 		if calculated != stored {
 			return 0, fmt.Errorf(
-				"SQLite WAL frame %d checksum is %08x/%08x, expected %08x/%08x",
+				"%w: SQLite WAL frame %d checksum is %08x/%08x, expected %08x/%08x",
+				errSQLiteWALUnfinishedWrite,
 				frameIndex+1,
 				stored[0],
 				stored[1],
@@ -270,7 +276,8 @@ func recoverPinnedLiveSQLiteWAL(wal *pinnedSQLiteSidecar) (int64, error) {
 	}
 	if trailingBytes != 0 && !stoppedAtOldSalt {
 		return 0, fmt.Errorf(
-			"SQLite WAL has an incomplete %d-byte tail",
+			"%w: SQLite WAL has an incomplete %d-byte tail",
+			errSQLiteWALUnfinishedWrite,
 			trailingBytes,
 		)
 	}

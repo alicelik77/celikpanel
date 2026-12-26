@@ -211,6 +211,21 @@ run_update_live_panel_probe() {
     run_update_idle_probe "$@"
 }
 
+# Power that goes in the middle of a panel database write leaves a rollback
+# journal, or a WAL whose last record is not whole. The idle check refuses both,
+# and while this transaction keeps the panel stopped nothing else would ever put
+# them back. Recovery does it here, once panel and Agent are proven stopped and
+# the mutation lock is held: the checker proves the stop again, opens the
+# database through SQLite as the panel's own account, checks it and says so in
+# this log. Without a leftover it does nothing. The idle check follows unchanged.
+# Veritabanı yazılırken kesilen elektriğin kalıntısını, panel ve Agent durmuşken
+# SQLite panelin kendi hesabıyla geri alır; boşta denetimi sonra aynen çalışır.
+settle_interrupted_panel_database_write() {
+    [[ $RECOVER_EXISTING_TRANSACTION == 1 && -n $RECOVERY_RUNTIME_ROOT ]] || return 0
+    CELIKPANEL_DATA_DIR=$(dirname "$PANEL_DB") \
+        run_update_idle_probe "$PREFLIGHT_PANEL" --settle-interrupted-database-write
+}
+
 # The checker's diagnostic line from captured output: the first line naming a
 # failure (the Go log timestamp removed), else the last non-empty line; printable
 # ASCII only, at most 240 bytes. Product-authored messages, never file contents.
@@ -3537,6 +3552,8 @@ if [[ -e "$RELEASE_TRANSACTION_ROOT/completion.pending" || -L "$RELEASE_TRANSACT
         "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
         || die "pending update agent ledger is not idle under the rebuilt lock"
 
+    settle_interrupted_panel_database_write \
+        || die "the leftover of an interrupted panel database write could not be put back; recovery stopped"
     if [[ "$pending_snapshot_transition" == normal ]]; then
         CELIKPANEL_DATA_DIR=$(dirname "$PANEL_DB") \
             run_update_idle_probe "$PREFLIGHT_PANEL" --check-service-operations-idle-wal-aware \
@@ -4306,6 +4323,8 @@ else
         || die "agent/package mutations changed while stopping"
 fi
 acquire_release_mutation_lock
+settle_interrupted_panel_database_write \
+    || die "the leftover of an interrupted panel database write could not be put back; recovery stopped"
 if [[ $BOOTSTRAP_PRE_LEDGER -eq 1 ]]; then
     if [[ $BOOTSTRAP_SCHEMA17 -eq 1 ]]; then
         "$SCHEMA17_BRIDGE" check --db "$PANEL_DB" \

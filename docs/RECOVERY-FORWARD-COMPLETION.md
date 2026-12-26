@@ -55,6 +55,15 @@ migrations. Before controlled service starts, the independent
 migration history, whole schema and idle queue on the same private WAL-aware
 copy. Queue idleness alone does not prove database readiness.
 
+Power lost during a panel database write can leave a rollback journal or an
+unfinished last WAL record. Both checks refuse them, and nothing else opens the
+database while the transaction keeps the panel stopped. So recovery first runs
+`--settle-interrupted-database-write`: with Panel and Agent proven stopped it lets
+SQLite, under the panel's own account, put the unfinished write back, after a trial
+on a private copy, and checks the database. It deletes no file itself and does
+nothing without such a leftover. The checks then run unchanged. A leftover that
+cannot be put back still stops recovery, with the files as they were.
+
 A completion marker can precede database migration. It is **not** proof that the
 database is ready. If the independent reader cannot verify it, the same operation
 and its evidence remain available; this slice does not invent migration state.

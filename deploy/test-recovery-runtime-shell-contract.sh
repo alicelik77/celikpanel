@@ -62,6 +62,70 @@ status=0
 [[ $status == 41 ]] || fail 'rejected completion proof did not stop recovery'
 printf 'PASS: normal preflights retained; independent completion never runs candidate migration\n'
 
+# The leftover of a cut database write is put back before the unchanged idle
+# check, at every place where recovery checks a stopped panel's database. The
+# stand-in refuses the idle check while the leftover is there, as the real one.
+cat > "$TEST_ROOT/checkers/leftover" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$LEFTOVER_CALLS"
+case "$*" in
+    --settle-interrupted-database-write)
+        [[ ! -e $LEFTOVER.damaged ]] || { echo 'could not be put back' >&2; exit 1; }
+        rm -f -- "$LEFTOVER" ;;
+    --check-*service-operations-idle-wal-aware)
+        [[ ! -e $LEFTOVER ]] || { echo 'SQLite rollback journal is present' >&2; exit 1; } ;;
+    *) ;;
+esac
+SH
+chmod 0755 "$TEST_ROOT/checkers/leftover"
+# From the step's own call through the check that follows it.
+block_from_step() { # script, regex of the step's line, lines to include before it, the last line
+    local start
+    start=$(grep -nE -- "$2" "$ROOT/$1" | tail -n1 | cut -d: -f1) && [[ -n $start ]] || return 1
+    awk -v from="$((start - $3))" -v last="$4" 'NR >= from && !done { print; if ($0 == last) done=1 }' "$ROOT/$1"
+}
+run_leftover_case() ( # name, script, block, "damaged" or ""
+    set -euo pipefail
+    die() { printf 'die: %s\n' "$*"; exit 41; }
+    export LEFTOVER=$TEST_ROOT/$1.journal LEFTOVER_CALLS=$TEST_ROOT/$1.calls
+    : > "$LEFTOVER"; : > "$LEFTOVER_CALLS"
+    [[ -z ${4:-} ]] || : > "$LEFTOVER.damaged"
+    eval "$(awk '$0 == "settle_interrupted_panel_database_write() {" { on=1 } on; on && $0 == "}" { exit }' "$ROOT/$2")"
+    PREFLIGHT_PANEL=$TEST_ROOT/checkers/leftover PREFLIGHT_AGENT=/usr/bin/true SCHEMA17_BRIDGE=/usr/bin/false
+    PREFLIGHT_SCHEMA17_BRIDGE=/usr/bin/false PANEL_DB=$TEST_ROOT/celikpanel.db AGENT_STATE_DIR=$TEST_ROOT
+    MUTATION_LOCK=$TEST_ROOT/mutation.lock MUTATION_LOCK_FD=8 AGENT_LEDGER=$TEST_ROOT/ledger.json snap=$TEST_ROOT/leftover-snap
+    mkdir -p "$snap/agent-state"; : > "$AGENT_LEDGER"; : > "$snap/agent-state/service-mutations.json"
+    pending_snapshot_transition=normal transition_state=normal rollback_pending_resume=1
+    BOOTSTRAP_PRE_LEDGER=0 BOOTSTRAP_SCHEMA17=0
+    acquire_release_mutation_lock() { :; }
+    eval "$3"
+    [[ ! -e $LEFTOVER ]] || die 'leftover remains'
+)
+completion_block=$(block_from_step update.sh '^    settle_interrupted_panel_database_write \\$' 0 '    fi')
+resume_block=$(block_from_step update.sh '^settle_interrupted_panel_database_write \\$' 0 'fi')
+return_block=$(block_from_step rollback.sh '^    settle_interrupted_panel_database_write \\$' 1 'esac')
+for place in "completion update.sh completion_block" "resume update.sh resume_block" "return rollback.sh return_block"; do
+    read -r name script block <<< "$place"
+    [[ ${!block} == *settle_interrupted_panel_database_write* && ${!block} == *'idle'* ]] || fail "$name: recovery block is missing"
+    RECOVER_EXISTING_TRANSACTION=1 RECOVERY_RUNTIME_ROOT=$TEST_ROOT/kit \
+        run_leftover_case "$name" "$script" "${!block}" > "$TEST_ROOT/$name.log" 2>&1 \
+        || { cat "$TEST_ROOT/$name.log" >&2; fail "$name: recovery did not go on after a cut database write"; }
+    [[ $(head -n1 "$TEST_ROOT/$name.calls") == --settle-interrupted-database-write &&
+       $(sed -n 2p "$TEST_ROOT/$name.calls") == --check-service-operations-idle-wal-aware ]] \
+        || fail "$name: the idle check does not follow the step unchanged"
+    status=0
+    RECOVER_EXISTING_TRANSACTION=1 RECOVERY_RUNTIME_ROOT=$TEST_ROOT/kit \
+        run_leftover_case "$name-damaged" "$script" "${!block}" damaged > "$TEST_ROOT/$name.log" 2>&1 || status=$?
+    [[ $status == 41 ]] && grep -Fq 'die: the leftover of an interrupted panel database write could not be put back; recovery stopped' "$TEST_ROOT/$name.log" \
+        || fail "$name: a leftover that cannot be put back did not stop recovery"
+    status=0
+    RECOVER_EXISTING_TRANSACTION=0 RECOVERY_RUNTIME_ROOT= \
+        run_leftover_case "$name-ordinary" "$script" "${!block}" > /dev/null 2>&1 || status=$?
+    [[ $status == 41 && $(cat "$TEST_ROOT/$name-ordinary.calls") != *settle* ]] \
+        || fail "$name: the step ran outside the independent recovery"
+done
+printf 'PASS: recovery puts a cut database write back before the unchanged idle check; damage still stops it\n'
+
 run_handoff_case() (
     set -euo pipefail
     local_case=$1

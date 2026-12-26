@@ -54,6 +54,15 @@ Kontrollü servis başlangıcından önce bağımsız okuyucu
 bütün şemayı ve boş işlem kuyruğunu aynı özel WAL kopyasında doğrulamalıdır.
 Yalnız kuyruğun boş olması veritabanının hazır olduğunu kanıtlamaz.
 
+Panel veritabanı yazılırken kesilen elektrik bir geri alma günlüğü ya da yarım bir
+son WAL kaydı bırakabilir. İki denetim de bunları reddeder ve işlem paneli kapalı
+tuttukça veritabanını başka hiçbir şey açmaz. Kurtarma bu yüzden önce
+`--settle-interrupted-database-write` adımını çalıştırır: Panel ve Agent'ın durduğu
+kanıtlandıktan sonra, önce özel bir kopyada deneyerek, yarım yazmayı panelin kendi
+hesabıyla SQLite'a geri aldırır ve veritabanını denetler. Dosyayı kendisi silmez;
+böyle bir kalıntı yoksa hiçbir şey yapmaz. Denetimler sonra değişmeden çalışır. Geri
+alınamayan kalıntı kurtarmayı yine durdurur; dosyalar olduğu gibi kalır.
+
 Tamamlama işareti veritabanı dönüşümünden önce bulunabilir; **veritabanının hazır
 olduğunu kanıtlamaz**. Bağımsız okuyucu bunu doğrulayamazsa aynı işlem ve kanıtlar
 korunur. Bu dilim dönüşüm durumunu tahmin etmez. Günlükteki

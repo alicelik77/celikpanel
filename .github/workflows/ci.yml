@@ -174,7 +174,7 @@ jobs:
         run: |
           findmnt -no TARGET,FSTYPE,OPTIONS /run
           sudo env PATH="$PATH" GOTOOLCHAIN=local go test ./internal/recoveryruntime ./internal/recoverycheckpoint ./internal/recoverypublication ./cmd/recovery -count=1
-          sudo env PATH="$PATH" GOTOOLCHAIN=local go test ./cmd/agent ./cmd/panel -run 'TestRecovery(CheckStandalone|AgentCheckerStandalone)|TestPendingRollback' -count=1
+          sudo env PATH="$PATH" GOTOOLCHAIN=local go test ./cmd/agent ./cmd/panel -run 'TestRecovery(CheckStandalone|AgentCheckerStandalone)|TestPendingRollback|InterruptedWrite|TestUnfinishedWALWrite|TestEmptyRollbackJournal' -count=1
           sudo env PATH="$PATH" GOTOOLCHAIN=local go test ./cmd/panel -run '^TestRecoveryDatabaseMigration' -count=1
 
       # The host lock probe confirms "nobody holds it" from every process's
