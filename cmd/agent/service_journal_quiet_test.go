@@ -1,27 +1,21 @@
 package main
 
 import (
-	"context"
 	"os"
+	"path/filepath"
 	"regexp"
-	"slices"
 	"testing"
 )
 
 // An empty log is shown as empty: journalctl is asked quietly, so its own
 // English "-- No entries --" never stands on the screen as a log line.
 func TestAnEmptyJournalHasNoLines(t *testing.T) {
-	previous := serviceAppRun
-	t.Cleanup(func() { serviceAppRun = previous })
-	serviceAppRun = func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if name != "journalctl" || !slices.Contains(args, "redis-server.service") {
-			t.Fatalf("%s %q", name, args)
-		}
-		if !slices.Contains(args, "-q") {
-			return []byte("-- No entries --\n"), nil
-		}
-		return nil, nil
+	dir := t.TempDir()
+	standIn := "#!/bin/sh\ncase \" $* \" in *\" -q \"*) ;; *) echo '-- No entries --' ;; esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte(standIn), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	t.Setenv("PATH", dir)
 	var resp ServiceJournalResponse
 	if err := (&Agent{}).ServiceJournal(&ServiceJournalRequest{Unit: "redis-server.service"}, &resp); err != nil || resp.Error != "" || len(resp.Lines) != 0 {
 		t.Fatalf("resp=%+v err=%v", resp, err)

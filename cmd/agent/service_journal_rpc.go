@@ -1,8 +1,8 @@
 package main
 
 import (
-	"context"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -48,8 +48,8 @@ func (a *Agent) ServiceJournal(req *ServiceJournalRequest, resp *ServiceJournalR
 
 	// -q: without it an empty log is journalctl's own English line ("-- No
 	// entries --") instead of no line, and the screen could not say it is empty.
-	out, err := serviceAppRun(context.Background(), "journalctl", "-u", unit, "-n", fmt.Sprint(lines),
-		"-q", "--no-pager", "--output=short-iso")
+	out, err := exec.Command("journalctl", "-u", unit, "-n", fmt.Sprint(lines),
+		"-q", "--no-pager", "--output=short-iso").CombinedOutput()
 	text := strings.TrimRight(string(out), "\n")
 	if err != nil && text == "" {
 		resp.Error = fmt.Sprintf("journalctl: %v", err)
