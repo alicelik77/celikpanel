@@ -177,6 +177,48 @@ run_staged_installer() {
     rm -f -- "$errors"
 }
 
+# A step between the published snapshot and the installer runs a command whose
+# own words name the cause; its die says only which step stopped (real-system
+# check, 25 December 2026: such an update reached the panel without a cause).
+# Between begin_update_step and end_update_step the step's error output goes to
+# a file; it reaches the worker log unchanged when the step has ended, and
+# fail_update_step keeps the command's own last error line as the detail.
+# Adımın kendi son hata satırı ayrıntı olur; çıktı işçi günlüğünde kalır.
+update_step_errors=
+begin_update_step() {
+    update_step_errors=$(mktemp -t celikpanel-update-step.XXXXXX) \
+        || die "an update step's error output could not be kept before running it"
+}
+end_update_step() {
+    cat -- "$update_step_errors" >&2 || true
+    rm -f -- "$update_step_errors"
+    update_step_errors=
+}
+fail_update_step() {
+    local status=$1 reason=$2 line
+    line=$(update_step_error_line "$update_step_errors")
+    end_update_step
+    update_failure_detail="the step (exit status $status) reported: ${line:-no reason; the update worker log has its output}"
+    die "$reason"
+}
+
+# One line for the owner: the database checker's own reason when there is one,
+# otherwise the last line that is not a die of this updater. The recovery
+# program's advice before its cause is dropped, or the cause would be cut off.
+# Anything that looks like a password or a token is not repeated.
+update_step_error_line() {
+    local lines line
+    lines=$(sed -e 's/\x1b\[[0-9;]*m//g' -- "$1" 2>/dev/null | tr -d '\000-\010\013-\037\177' \
+        | sed -E -e 's/^[0-9]{4}\/[0-9]{2}\/[0-9]{2} [0-9:.]+ //' \
+            -e 's/^The database transition could not be verified\. .*recovery recover\. //' \
+            -e '/^[[:space:]]*$/d' -e '/^!! /d' || true)
+    line=$(grep -E '^Recovery database check: ' <<< "$lines" | tail -n 1 || true)
+    line=${line#Recovery database check: }
+    [[ -n $line ]] || line=$(tail -n 1 <<< "$lines")
+    sed -E -e 's/(password|passwd|secret|token|key)([=:] *)[^ ]+/\1\2[hidden]/Ig' \
+        -e 's/[A-Za-z0-9+_=-]{32,}/[hidden]/g' <<< "${line:0:300}"
+}
+
 run_update_idle_probe() {
     local output status=0
     update_failure_detail=
@@ -4853,20 +4895,26 @@ recovery_snapshot_manifest_sha=${recovery_snapshot_manifest_sha%% *}
 recovery_candidate_manifest_sha=$(sha256sum -- "$TRUSTED_RELEASE_ROOT/SHA256SUMS") \
     || die "candidate identity could not be read before recovery material capture"
 recovery_candidate_manifest_sha=${recovery_candidate_manifest_sha%% *}
+begin_update_step
 /usr/libexec/celikpanel/recovery prepare-recovery-material \
     --snapshot "$snapshot_name" \
     --snapshot-manifest "$recovery_snapshot_manifest_sha" \
     --candidate-root "$TRUSTED_RELEASE_ROOT" \
     --candidate-manifest "$recovery_candidate_manifest_sha" \
-    9<&"$RELEASE_TRANSACTION_FD" \
-    || die "recovery material could not be committed before candidate apply; preserve the exact snapshot"
-isolated_database_policy=$(read_database_migration_policy "$snapshot_name") \
-    || die "database transition policy is unverified before apply"
+    9<&"$RELEASE_TRANSACTION_FD" 2>"$update_step_errors" \
+    || fail_update_step "$?" "recovery material could not be committed before candidate apply; preserve the exact snapshot"
+end_update_step
+begin_update_step
+{ isolated_database_policy=$(read_database_migration_policy "$snapshot_name"); } 2>"$update_step_errors" \
+    || fail_update_step "$?" "database transition policy is unverified before apply"
+end_update_step
 if [[ $isolated_database_policy == required ]]; then
-    isolated_database_work=$(run_database_recovery_command prepare-update-database --snapshot "$snapshot_name") \
-        || die "isolated database preparation was not confirmed; preserve the exact snapshot and work evidence"
+    begin_update_step
+    { isolated_database_work=$(run_database_recovery_command prepare-update-database --snapshot "$snapshot_name"); } 2>"$update_step_errors" \
+        || fail_update_step "$?" "isolated database preparation was not confirmed; preserve the exact snapshot and work evidence"
     [[ $isolated_database_work =~ ^/var/lib/celikpanel/\.release-db-migrations/[0-9a-f]{64}/work$ ]] \
-        || die "isolated database preparation returned an invalid workspace"
+        || fail_update_step 0 "isolated database preparation returned an invalid workspace"
+    end_update_step
 fi
 if [[ $BOOTSTRAP_PRE_LEDGER -eq 1 ]]; then
     # Release the outer flock only for the trusted one-shot initializer. Prove

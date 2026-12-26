@@ -666,6 +666,13 @@ func validateServiceOperationSnapshot(
 	}
 }
 
+// snapshotSchemaCheckLimit bounds the read-only check of one copied database.
+// It reads the whole file twice (quick_check, foreign_key_check). With a
+// quarter of a processor the 10 s it had could end the step that prepares the
+// database of an update (25 December 2026, probable cause). The step around it
+// has three minutes (cmd/recovery: databaseActionLimit).
+const snapshotSchemaCheckLimit = time.Minute
+
 func validateServiceOperationSnapshotSchema(
 	databasePath string,
 	requiredVersion int,
@@ -679,7 +686,7 @@ func validateServiceOperationSnapshotSchema(
 	database.SetMaxOpenConns(1)
 	database.SetMaxIdleConns(1)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), snapshotSchemaCheckLimit)
 	defer cancel()
 	if err := database.PingContext(ctx); err != nil {
 		return fmt.Errorf("read snapshot schema: %w", err)

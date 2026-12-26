@@ -41,6 +41,7 @@ func TestDatabaseCommandRejectsNewAuthorityAndInvalidResults(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
+			said := ""
 			var output bytes.Buffer
 			got := dispatchDatabaseAction(tc.args, tc.uid, func(command, actual string) (string, error) {
 				calls++
@@ -48,7 +49,10 @@ func TestDatabaseCommandRejectsNewAuthorityAndInvalidResults(t *testing.T) {
 					t.Fatal("command identity changed")
 				}
 				return tc.result, tc.failure
-			}, &output, func(string) {})
+			}, &output, func(line string) { said = line })
+			if tc.calls == 1 && (got == exitOK) != (said == "") {
+				t.Fatalf("a step that ran and failed gave no reason, or a good one complained: %q", said)
+			}
 			if got != tc.want || calls != tc.calls {
 				t.Fatalf("exit=%d calls=%d want=%d/%d", got, calls, tc.want, tc.calls)
 			}
