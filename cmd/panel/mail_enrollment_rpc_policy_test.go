@@ -3,12 +3,13 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestMailEnrollmentRPCPoliciesSeparateObservationAndMutation(t *testing.T) {
-	for _, method := range []string{"Agent.MailEnrollmentStatusV1", "Agent.MailEnrollmentPreviewV1"} {
+	for method, limit := range map[string]time.Duration{"Agent.MailEnrollmentStatusV1": agentRPCQuickReadTimeout, "Agent.MailEnrollmentPreviewV1": agentRPCMailEnrollmentPreviewTimeout} {
 		read, err := agentRPCPolicyForMethod(method)
-		if err != nil || read.effect != agentRPCEffectRead || read.capability != "" || read.timeout != agentRPCQuickReadTimeout {
+		if err != nil || read.effect != agentRPCEffectRead || read.capability != "" || read.timeout != limit {
 			t.Fatalf("read policy: %+v %v", read, err)
 		}
 	}

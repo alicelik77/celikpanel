@@ -1279,9 +1279,10 @@ func serverSetupPackageUpdatesCovered(reviewed, fresh serverSetupPlan) bool {
 // the start (web: setupStartRequestLimit), so a start the page stopped
 // waiting for still ends here, with its operation or its refusal. The fresh
 // plan simulates the installs again, in one or two requests for an ordinary
-// plan: the limit leaves both their full time and two minutes for the rest,
-// so a slow simulation cannot use up the time the first write needs.
-const serverSetupStartLimit = 2*serverSetupPackageUpdateBound + 2*time.Minute
+// plan: the limit leaves both their full time, the mail renewal check's own
+// two tries and two minutes for the rest, so a slow simulation cannot use up
+// the time the first write needs.
+const serverSetupStartLimit = 2*serverSetupPackageUpdateBound + agentRPCMailEnrollmentPreviewTimeout + 2*time.Minute
 
 // serverSetupStartKey names one start the panel has received and not yet
 // answered: the panel and the start's request identity.
