@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,5 +171,24 @@ func TestBeginServiceMutationReturnsStructuredBusyDuringManagerInitialization(t 
 	// Who holds the lock is not known here, so no reason is invented.
 	if response.Reason != "" {
 		t.Fatalf("host-lock refusal named a reason it cannot know: %q", response.Reason)
+	}
+}
+
+// Only package activity may be waited for by the release scripts; it alone has
+// a status of its own.
+func TestIdleCheckRefusalStatusNamesOnlyPackageActivity(t *testing.T) {
+	for name, test := range map[string]struct {
+		err  error
+		want int
+	}{
+		"package activity":   {fmt.Errorf("check: %w", serviceMutationPackageManagerBusyError()), 75},
+		"host lock held":     {serviceMutationLockProbeError(errServiceMutationHostBusy), 1},
+		"active operation":   {serviceMutationActiveError("privileged mutation %s is active", "abc"), 1},
+		"unreadable ledger":  {errors.New("ledger is unreadable"), 1},
+		"only the same text": {errors.New("service mutation state is not idle: the host package manager is active"), 1},
+	} {
+		if got := serviceMutationIdleRefusalExit(test.err); got != test.want {
+			t.Fatalf("%s: status %d, want %d", name, got, test.want)
+		}
 	}
 }
