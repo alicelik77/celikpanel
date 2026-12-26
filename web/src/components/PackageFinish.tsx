@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { packageFinishTranslation } from '../i18n/packageFinish';
-import { finishPackages, readUnfinishedPackages, type FinishNext } from '../lib/packageFinish';
+import { finishPackages, readUnfinishedPackages, rereadPrograms, type FinishNext } from '../lib/packageFinish';
+import { usePackageFinishSignal } from '../lib/packageFinishSignal';
 import { CopyCommand } from './CopyCommand';
 import { Button } from './ui';
 
 export interface PackageRepairProps {
     command: string;
     next: FinishNext;
-    /** True while the question and the progress window stand over the page. */
-    onAsking?: (asking: boolean) => void;
     onFinished?: () => void;
 }
 
@@ -21,14 +20,20 @@ export interface PackageRepairProps {
 //
 // Yarıda kesilen paket kurulumundan çıkış: önce "Tamamla", ikinci yol olarak
 // komut. Düğmenin sunulup sunulmadığını Agent'ın yanıtı belirler.
-export default function PackageFinish({ command, next, onAsking, onFinished }: PackageRepairProps) {
+export default function PackageFinish({ command, next, onFinished }: PackageRepairProps) {
     const { t, locale } = useI18n();
     const [offer, setOffer] = useState<'reading' | 'yes' | 'no' | 'none'>('reading');
     const [asking, setAsking] = useState(false);
     const alive = useRef(true);
+    const offered = useRef(offer);
     const look = async () => {
         const { state } = await readUnfinishedPackages();
-        if (alive.current) setOffer(state === 'unsupported' ? 'no' : state === 'none' ? 'none' : 'yes');
+        if (!alive.current) return;
+        const now = state === 'unsupported' ? 'no' : state === 'none' ? 'none' : 'yes';
+        // Finished meanwhile without this button: the lists are older than that.
+        if (now === 'none' && offered.current === 'yes') void rereadPrograms();
+        offered.current = now;
+        setOffer(now);
     };
     useEffect(() => {
         alive.current = true;
@@ -37,15 +42,22 @@ export default function PackageFinish({ command, next, onAsking, onFinished }: P
     }, []);
     const press = async () => {
         setAsking(true);
-        onAsking?.(true);
         const finished = await finishPackages({ locale, t, next });
-        onAsking?.(false);
         if (finished) onFinished?.();
         if (!alive.current) return;
         setAsking(false);
-        if (finished) setOffer('none');
+        if (finished) setNone();
         else void look();
     };
+    const setNone = () => { offered.current = 'none'; setOffer('none'); };
+    // The same work, done from another place on this page.
+    const { finished: done } = usePackageFinishSignal();
+    const known = useRef(done);
+    useEffect(() => {
+        if (known.current === done) return;
+        known.current = done;
+        if (offered.current === 'yes') setNone();
+    }, [done]);
     if (offer === 'none') {
         return (
             <p role="status" className="mt-2 text-sm font-medium text-success" data-package-finish="none">

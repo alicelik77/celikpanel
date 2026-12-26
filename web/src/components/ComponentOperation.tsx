@@ -821,6 +821,15 @@ function operationDisplayLabel(operation: ComponentOperation): string {
     return serviceID || target || 'service';
 }
 
+// The title of an operation found on the server. A mail bundle is recorded by
+// its id ("webmail", "core-mail"): as a title it is written as words.
+// Posta paketinin kimliği başlıkta sözcük olarak yazılır.
+function operationTitle(operation: ComponentOperation): string {
+    const label = operationDisplayLabel(operation);
+    if (operation.kind !== 'mail_profile_install') return label;
+    return label.charAt(0).toUpperCase() + label.slice(1).replace(/-/g, ' ');
+}
+
 function responseReferenceTime(response: Response): number {
     const serverDate = Date.parse(response.headers.get('Date') || '');
     return Number.isFinite(serverDate) ? serverDate : Date.now();
@@ -1193,7 +1202,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
         // açılmadan önce sunucu genelindeki etkin işlem yeniden bulunur.
         storeRecoveryMarker(marker);
         recoveryMarkerRef.current = marker;
-        return adoptOperation(next, operationDisplayLabel(next), marker)
+        return adoptOperation(next, operationTitle(next), marker)
             ? 'adopted'
             : 'retry';
     };
@@ -1320,7 +1329,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                     recoveryMarkerRef.current = activeMarker;
                     return adoptOperation(
                         activeOperation,
-                        operationDisplayLabel(activeOperation),
+                        operationTitle(activeOperation),
                         activeMarker,
                     );
                 }
@@ -1488,7 +1497,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                 if (cancelled) return;
                 storeRecoveryMarker(marker);
                 recoveryMarkerRef.current = marker;
-                adopted = adoptOperation(next, operationDisplayLabel(next), marker);
+                adopted = adoptOperation(next, operationTitle(next), marker);
                 if (!adopted) {
                     setConnectionInterrupted(true);
                     shouldRetry = true;

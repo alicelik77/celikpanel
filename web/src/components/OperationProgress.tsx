@@ -57,8 +57,10 @@ export default function OperationProgress({ title, tone, steps, startedAt, end: 
     }, [end]);
 
     // Where the server reports no steps, one honest step: the request is with
-    // the server, with the time it has taken so far.
-    const shown: OperationStep[] = steps ?? [{ id: 'server', label: t('operation.working'), state: end ? (end.state === 'done' ? 'done' : 'failed') : 'running', since: startedAt }];
+    // the server, with the time it has taken so far. Once it ended, that line
+    // would still say "Working on the server…" beside "Completed": it goes.
+    // İş bitince "Sunucuda çalışılıyor…" satırı kalmaz.
+    const shown: OperationStep[] = steps ?? (end ? [] : [{ id: 'server', label: t('operation.working'), state: 'running', since: startedAt }]);
     const current = shown.find((step) => step.state === 'running' || step.state === 'waiting');
     // The line under the title (lib/confirmAction.ts operationEndLine): the
     // state's word, the ending's own when that word would not be true, or the
@@ -108,7 +110,7 @@ export default function OperationProgress({ title, tone, steps, startedAt, end: 
                 : <Button type="button" variant="primary" loading data-operation-running="">{t('operation.working')}</Button>}
         >
             <p className="sr-only" role="status" aria-live="polite" data-operation-announce="">{announcement}</p>
-            <ol className="space-y-3 text-left" data-operation-steps="">
+            {shown.length > 0 && <ol className="space-y-3 text-left" data-operation-steps="">
                 {shown.map((step) => {
                     const active = step.state === 'running' || step.state === 'waiting';
                     return (
@@ -131,7 +133,7 @@ export default function OperationProgress({ title, tone, steps, startedAt, end: 
                         </li>
                     );
                 })}
-            </ol>
+            </ol>}
             {end && end.state !== 'done' && (
                 <p
                     role={end.state === 'failed' ? 'alert' : 'status'}

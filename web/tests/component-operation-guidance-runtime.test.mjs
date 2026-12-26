@@ -35,6 +35,7 @@ export const Button = props => React.createElement('button', props);
 export const KeepWords = props => props.text;
 export const CopyCommand = props => React.createElement('copy-command', props);
 export const PackageRepair = props => React.createElement('package-repair', props, CopyCommand(props));
+export const usePackageFinishSignal = () => ({ open: false, finished: 0 });
 export const ErrorBanner = props => React.createElement('error-banner', props);
 export const AlertTriangle=()=>React.createElement('warning-icon');
 export const Loader2=()=>React.createElement('spinner-icon');
@@ -300,20 +301,15 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
 // 26 December 2026: "Finish" stands beside the reason in the message that
 // stays after the window; the message steps aside while the question is open
 // and goes away once nothing is unfinished.
-test('the message of a refused install offers the repair, steps aside for its question and closes when it is done', async () => {
+// That it steps aside for the question of "Finish" and goes when the work is
+// done is in package-finish.test.mjs, with the real signal.
+test('the message of a refused install offers the repair', async () => {
     globalThis.operationGuidanceCatalog = tr;
     const command = 'sudo apt-get install --reinstall redis-server';
-    let dismissed = 0, tree;
-    await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure: { message: 'x', reason: 'package_reinstall_required', vars: { command } }, dismissLabel: 'Kapat', onDismiss: () => { dismissed += 1; } })); });
+    let tree;
+    await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure: { message: 'x', reason: 'package_reinstall_required', vars: { command } }, dismissLabel: 'Kapat', onDismiss: () => {} })); });
     const repair = tree.root.findByType('package-repair').props;
     assert.equal(repair.command, command);
     assert.equal(repair.next, 'same');
-    const hidden = () => / hidden$/.test(tree.root.findAll(node => node.props.role === 'alert')[0].props.className);
-    assert.equal(hidden(), false);
-    await act(async () => { repair.onAsking(true); });
-    assert.equal(hidden(), true);
-    await act(async () => { repair.onAsking(false); repair.onFinished(); });
-    assert.equal(hidden(), false);
-    assert.equal(dismissed, 1);
     await act(async () => { tree.unmount(); });
 });

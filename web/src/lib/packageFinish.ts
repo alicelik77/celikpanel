@@ -17,6 +17,7 @@ import { componentName } from './componentName';
 import { confirmAction, followOperation, type OperationEnd, type OperationReport, type OperationStep } from './confirmAction';
 import { decodePackageManagerHolder, type PackageManagerHolder } from './panelUpdateAdmission';
 import { invalidate, readQuietly } from './remote';
+import { packageFinishClosed, packageFinishOpened } from './packageFinishSignal';
 import { newRequestId } from './requestIdentity';
 
 export const PACKAGE_FINISH_URL = '/api/v1/service/packages/finish';
@@ -222,6 +223,31 @@ async function start(report: OperationReport, words: FinishWords): Promise<Opera
  * unfinished any more, as far as this press found out.
  */
 export async function finishPackages(words: FinishWords): Promise<boolean> {
+    let settled = false;
+    packageFinishOpened();
+    try {
+        settled = await askAndFinish(words);
+    } finally {
+        packageFinishClosed(settled);
+    }
+    return settled;
+}
+
+/**
+ * The packages were finished by something else (the server's owner, the operating
+ * system): the stored list of programs is older than that. The server looks once
+ * more, which only reads, and every open list follows.
+ */
+export async function rereadPrograms(): Promise<void> {
+    try {
+        await fetch('/api/v1/managed-services/scan', { method: 'POST', cache: 'no-store' });
+    } catch (error) {
+        console.error(error); // The lists below still read what is stored.
+    }
+    invalidate('components', 'dns', 'mail');
+}
+
+async function askAndFinish(words: FinishWords): Promise<boolean> {
     const say = sayIn(words.locale);
     let found: UnfinishedPackages | null = null;
     let settled = false;
@@ -236,7 +262,9 @@ export async function finishPackages(words: FinishWords): Promise<boolean> {
             if (running && (running.status === 'queued' || running.status === 'running')) return keep(await followToEnd(running, report, words));
             const stopped = (end: OperationEnd, state: OperationStep['state']) => { report.steps([{ id: 'read', label: say('pkgfin.reading'), state, since }]); return keep(end); };
             switch (read.state) {
-            case 'none': return stopped({ state: 'done', title: say('pkgfin.nothing.title'), message: `${say('pkgfin.nothing')} ${say(`pkgfin.next.${words.next}`)}` }, 'done');
+            case 'none':
+                void rereadPrograms();
+                return stopped({ state: 'done', title: say('pkgfin.nothing.title'), message: `${say('pkgfin.nothing')} ${say(`pkgfin.next.${words.next}`)}` }, 'done');
             case 'busy': return stopped(busyEnd(say, read.holder), 'waiting');
             case 'unsupported': return stopped({ state: 'blocked', reason: say('pkgfin.unsupported') }, 'done');
             case 'unknown': return stopped({ state: 'unknown', reason: say('pkgfin.unread') }, 'waiting');
@@ -263,5 +291,15 @@ export async function finishPackages(words: FinishWords): Promise<boolean> {
 export async function followPackageFinish(raw: unknown, words: FinishWords): Promise<void> {
     const operation = decodeFinishOperation(raw);
     if (!operation || following) return;
-    await followOperation({ progressTitle: sayIn(words.locale)('pkgfin.progress'), action: (report) => followToEnd(operation, report, words) });
+    let settled = false;
+    packageFinishOpened();
+    try {
+        await followOperation({ progressTitle: sayIn(words.locale)('pkgfin.progress'), action: async (report) => {
+            const end = await followToEnd(operation, report, words);
+            settled = end.state === 'done';
+            return end;
+        } });
+    } finally {
+        packageFinishClosed(settled);
+    }
 }

@@ -71,7 +71,7 @@ func buildBindFailure(ctx context.Context, appID int) (class, reason, detail str
 		p := parseShow(string(out))
 		state = strings.TrimSpace(p["ActiveState"] + " " + p["Result"])
 	}
-	args := []string{"-u", bind, "-n", "30", "--no-pager", "-o", "cat"}
+	args := []string{"-u", bind, "-n", "30", "-q", "--no-pager", "-o", "cat"}
 	if systemdUserMode {
 		args = append([]string{"--user"}, args...)
 	}

@@ -45,6 +45,7 @@ export const KeepWords = (props) => props.text;
 export const ErrorBanner = (props) => React.createElement('error-banner', props);
 export const CopyCommand = (props) => React.createElement('copy-command', props);
 export const PackageRepair = CopyCommand;
+export const usePackageFinishSignal = () => ({ open: false, finished: 0 });
 export const AlertTriangle = () => null, Loader2 = () => null, WifiOff = () => null, X = () => null;
 `);
 const overlaySource = compile(read('../src/components/OperationOverlay.tsx')).replace(/from ['"]([^'"]+)['"]/g, (_, name) => {

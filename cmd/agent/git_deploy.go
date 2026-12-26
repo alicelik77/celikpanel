@@ -42,7 +42,7 @@ var (
 		return props, props["LoadState"] != "" && props["LoadState"] != "not-found", nil
 	}
 	gitDeployJournal = func(ctx context.Context, siteID int, since time.Time) []string {
-		args := []string{"-u", nodesite.GitUnitName(siteID), "-n", "200", "--no-pager", "-o", "cat"}
+		args := []string{"-u", nodesite.GitUnitName(siteID), "-n", "200", "-q", "--no-pager", "-o", "cat"}
 		if !since.IsZero() {
 			args = append(args, "--since=@"+strconv.FormatInt(since.Unix(), 10))
 		}

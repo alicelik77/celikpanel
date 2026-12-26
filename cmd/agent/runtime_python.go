@@ -485,9 +485,9 @@ func (a *Agent) RuntimeAppBuildV1(req *transport.RuntimeAppBuildRequest, resp *t
 
 // buildJournal reads the build's own output (its last invocation).
 func buildJournal(ctx context.Context, appID int, invocation string) []string {
-	args := []string{"-u", siteruntime.BuildUnitName(appID), "-n", "200", "--no-pager", "-o", "cat"}
+	args := []string{"-u", siteruntime.BuildUnitName(appID), "-n", "200", "-q", "--no-pager", "-o", "cat"}
 	if invocation != "" && runtimeInvocationPattern(invocation) {
-		args = []string{"_SYSTEMD_INVOCATION_ID=" + invocation, "-n", "200", "--no-pager", "-o", "cat"}
+		args = []string{"_SYSTEMD_INVOCATION_ID=" + invocation, "-n", "200", "-q", "--no-pager", "-o", "cat"}
 	}
 	if systemdUserMode {
 		args = append([]string{"--user"}, args...)

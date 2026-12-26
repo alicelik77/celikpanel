@@ -137,6 +137,25 @@ test('a confirmed action shows its steps, locked, and ends with Completed or the
   });
 });
 
+// Real-system re-try, 26 December 2026: a removed VPN device said "Completed"
+// and, under it, still "Working on the server…".
+test('an action without steps says it works only while it works', async () => {
+  await mounted(async (tree) => {
+    let finish;
+    await act(async () => {
+      void confirmAction({ title: 'Remove phone?', progressTitle: 'Removing phone', action: () => new Promise((resolve) => { finish = resolve; }) });
+      await settled();
+    });
+    await press(button(tree, 'confirm-action-confirm'));
+    await act(async () => { await settled(); await settled(); });
+    assert.equal(tree.root.findAll((node) => node.props['data-operation-step'] === 'server').length, 1);
+    await act(async () => { finish({ state: 'done', message: 'The device was removed.' }); await settled(); await settled(); });
+    const text = JSON.stringify(tree.toJSON());
+    assert.ok(text.includes('operation.completed') && text.includes('The device was removed.'));
+    assert.ok(!text.includes('operation.working'), 'the ended work still says it is going on');
+  });
+});
+
 test('an action that only toasts its failure ends in the window with that reason, and no toast', async () => {
   globalThis.shownToasts = [];
   await mounted(async (tree) => {

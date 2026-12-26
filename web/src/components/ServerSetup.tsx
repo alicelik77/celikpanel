@@ -1093,8 +1093,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const resultUnknown = execution?.status === 'failed' && !!guidance && execution.error?.step === setupResultUnknownStep;
     // A refusal the guidance box already says in full is not said a second time below it.
     // The waiting step's reason and "Finish" say it; the longer line about the status command stays under Technical details.
-    const repairSaid = execution?.status !== 'failed' && !!execution?.error?.repair_command && !!guidance;
-    const failureAlreadySaid = repairSaid || !!execution?.error && !!guidance && guidance.messages.some(message => say(message) === failureText(execution.error!.code, execution.error!.message, execution.error!.reason)) || resultUnknown;
+    const failureAlreadySaid = !!execution?.error && !!guidance && guidance.messages.some(message => say(message) === failureText(execution.error!.code, execution.error!.message, execution.error!.reason)) || (execution?.status !== 'failed' && !!execution?.error?.repair_command && !!guidance) || resultUnknown;
     // A server that was busy is a typed wait, not a failure: its reason leads the
     // screen, with the action beside it, and the generic paragraphs stay out.
     const hostBusy = execution?.status === 'failed' && !reconnecting ? setupHostBusyGuidance(execution.error) : null;

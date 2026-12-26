@@ -104,7 +104,7 @@ var nodeInstallUnitShow = func(siteID int) (map[string]string, bool, error) {
 
 // nodeInstallJournal is the step's own output since it started (a seam).
 var nodeInstallJournal = func(ctx context.Context, siteID int, since time.Time) []string {
-	args := []string{"-u", nodesite.InstallUnitName(siteID), "-n", "200", "--no-pager", "-o", "cat"}
+	args := []string{"-u", nodesite.InstallUnitName(siteID), "-n", "200", "-q", "--no-pager", "-o", "cat"}
 	if !since.IsZero() {
 		args = append(args, "--since=@"+strconv.FormatInt(since.Unix(), 10))
 	}

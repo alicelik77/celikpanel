@@ -45,6 +45,7 @@ const stub = dataModule(`import React from '${reactURL}';
  export const ErrorBanner = props => React.createElement('error-banner', props);
  export const CopyCommand = props => React.createElement('copy-command', props);
  export const PackageRepair = CopyCommand;
+ export const usePackageFinishSignal = () => ({ open: false, finished: 0 });
  export const KeepWords = props => props.text;
  export const AlertTriangle = () => React.createElement('warning-icon');
  export const Loader2 = props => React.createElement('spinner-icon', props);
@@ -194,4 +195,20 @@ test('the reconnect wording says who acts and how it resumes in both languages',
   assert.match(tr['services.operation.reconnectingAuto'], /kendiliğinden yeniden sorar; hiçbir düğmeye basmanız gerekmez/);
   assert.match(en['services.operation.reconnectSlow'], /not known yet\. This does not mean it failed: the server keeps the operation's record/);
   assert.match(tr['services.operation.reconnectSlow'], /henüz bilinmiyor\. Bu, işlemin başarısız olduğu anlamına gelmez: sunucu işlemin kaydını tutar/);
+});
+
+// Real-system re-try, 26 December 2026: the window of a mail bundle found on
+// the server was titled "webmail".
+test('an operation found on the server is titled in words, not by its id', async () => {
+  globalThis.reconnectCatalog = en;
+  timers = []; calls = []; reloads = 0; root.attributes.clear();
+  storage = new Map();
+  const found = { id: ID, request_id: REQUEST, kind: 'mail_profile_install', service_id: 'webmail', status: 'running', phase: 'installing', started_at: '2026-10-14T10:00:00Z' };
+  globalThis.fetch = async (url, init = {}) => { calls.push({ key: `${init.method || 'GET'} ${url}` }); return Response.json({ operation: found }); };
+  try {
+    await act(async () => { tree = Renderer.create(React.createElement(ComponentOperationProvider, null, null)); });
+    await settle();
+    assert.match(textOf(dialog()), /Webmail/);
+    assert.doesNotMatch(textOf(dialog()), /webmail/);
+  } finally { await close(); }
 });

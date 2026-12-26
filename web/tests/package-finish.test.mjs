@@ -19,7 +19,8 @@ const trURL = compileSource('i18n/packageFinish/tr.ts', () => enURL);
 const wordsURL = compileSource('i18n/packageFinish.ts', (specifier) => (specifier.endsWith('/en') ? enURL : trURL));
 const componentNameURL = compileSource('lib/componentName.ts', nothing);
 const admissionURL = compileSource('lib/panelUpdateAdmission.ts', nothing);
-const table = { '/packageFinish': wordsURL, '/apiError': apiErrorURL, '/componentName': componentNameURL, '/confirmAction': confirmActionURL,
+const signalURL = compileSource('lib/packageFinishSignal.ts', () => reactURL);
+const table = { '/packageFinishSignal': signalURL, '/packageFinish': wordsURL, '/apiError': apiErrorURL, '/componentName': componentNameURL, '/confirmAction': confirmActionURL,
   '/panelUpdateAdmission': admissionURL, '/remote': remoteURL, '/requestIdentity': requestIdentityURL };
 const flowURL = compileSource('lib/packageFinish.ts', (specifier) => {
   const found = Object.entries(table).find(([suffix]) => specifier.endsWith(suffix));
@@ -30,6 +31,7 @@ const { finishPackages, followPackageFinish } = await import(flowURL);
 const { registerConfirmHost } = await import(confirmActionURL);
 
 const PATH = '/api/v1/service/packages/finish';
+const SCAN = '/api/v1/managed-services/scan';
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const t = (key) => (key === 'err.service_operation_busy' ? 'Another operation is running.' : key);
 const words = { locale: 'en', t, next: 'same' };
@@ -48,6 +50,7 @@ async function press({ state, post, reads = [], confirm = true, run = () => fini
     seen.requests.push({ url, method: init.method ?? 'GET', body: init.body, headers: init.headers });
     if (url === PATH && (init.method ?? 'GET') === 'GET') { if (state instanceof Error) throw state; return answer(state); }
     if (url === PATH) return post();
+    if (url === SCAN) return answer({});
     const next = reads.length > 1 ? reads.shift() : reads[0];
     if (next instanceof Error) throw next;
     return next === undefined ? answer({ operation: null }, 404) : answer({ operation: next });
@@ -67,7 +70,8 @@ async function press({ state, post, reads = [], confirm = true, run = () => fini
     console.error = said;
     globalThis.setTimeout = real;
   }
-  seen.posts = seen.requests.filter((request) => request.method === 'POST');
+  seen.posts = seen.requests.filter((request) => request.method === 'POST' && request.url !== SCAN);
+  seen.scans = seen.requests.filter((request) => request.url === SCAN).length;
   seen.end = seen.windows.at(-1)?.end;
   return seen;
 }
@@ -121,6 +125,8 @@ test('nothing unfinished, another package task, an unread state and another pack
     assert.match(seen.end.message ?? seen.end.reason, text);
     assert.equal(seen.posts.length, 0);
     assert.equal(seen.finished, state.state === 'none');
+    // Finished by something else: the stored list of programs is older than that, so the server looks once more.
+    assert.equal(seen.scans, state.state === 'none' ? 1 : 0);
   }
 });
 
@@ -178,12 +184,13 @@ const screen = dataModule(`import React from '${reactURL}';
 export const useI18n = () => ({ locale: globalThis.finishLocale, t: (key) => key });
 export const Button = (props) => React.createElement('button', props);
 export const CopyCommand = (props) => React.createElement('copy-command', props);
+export const rereadPrograms = async () => { globalThis.finishReread += 1; };
 export const readUnfinishedPackages = async () => ({ state: globalThis.finishState });
 export const finishPackages = async (words) => { globalThis.finishPressed.push(words.next); return globalThis.finishAnswer; };`);
-const { default: PackageFinish } = await import(compileSource('components/PackageFinish.tsx', (specifier) => (specifier.endsWith('/i18n/packageFinish') ? wordsURL : screen)));
+const { default: PackageFinish } = await import(compileSource('components/PackageFinish.tsx', (specifier) => (specifier.endsWith('/i18n/packageFinish') ? wordsURL : specifier.endsWith('/packageFinishSignal') ? signalURL : screen)));
 const command = 'sudo dpkg --configure -a';
 async function mount(state, props = {}) {
-  Object.assign(globalThis, { finishState: state, finishPressed: [], finishAnswer: true, finishLocale: 'tr' });
+  Object.assign(globalThis, { finishState: state, finishPressed: [], finishAnswer: true, finishLocale: 'tr', finishReread: 0 });
   let tree;
   await act(async () => { tree = Renderer.create(React.createElement(PackageFinish, { command, next: 'setup', ...props })); });
   return tree;
@@ -208,15 +215,62 @@ test('the button stands before the command, only where the server can do it', as
 
 test('a finished press clears the reason; one that did not finish keeps the button', async () => {
   const calls = [];
-  const tree = await mount('unfinished', { onAsking: (asking) => calls.push(asking), onFinished: () => calls.push('finished') });
+  const tree = await mount('unfinished', { onFinished: () => calls.push('finished') });
   await act(async () => { await button(tree).props.onClick(); });
   assert.deepEqual(globalThis.finishPressed, ['setup']);
-  assert.deepEqual(calls, [true, false, 'finished']);
+  assert.deepEqual(calls, ['finished']);
   assert.equal(button(tree), undefined);
   const again = await mount('unfinished', { onFinished: () => assert.fail('it did not finish') });
   globalThis.finishAnswer = false;
   await act(async () => { await button(again).props.onClick(); });
   assert.equal(button(again).props.children, 'Tamamla');
+});
+
+// 26 December 2026, real-system re-try: another package task was running, then
+// everything was finished without this button; the list still said "stopped".
+test('packages finished without this button bring the lists up to date', async () => {
+  const tree = await mount('busy');
+  globalThis.finishAnswer = false;
+  globalThis.finishState = 'none';
+  await act(async () => { await button(tree).props.onClick(); });
+  assert.equal(button(tree), undefined);
+  assert.equal(globalThis.finishReread, 1);
+  await mount('none');
+  assert.equal(globalThis.finishReread, 0, 'a page that opens with nothing unfinished asks for nothing');
+});
+
+// The window can be opened by another button of the page. A failure message
+// over it covered it on a phone and stayed beside "no package is unfinished".
+test('the failure message steps aside for the window whoever opened it, and goes when the packages are finished', async () => {
+  const { packageFinishOpened, packageFinishClosed } = await import(signalURL);
+  const plain = dataModule(`import React from '${reactURL}';
+export const useI18n = () => ({ locale: 'en', t: (key) => key });
+export const ErrorBanner = (props) => React.createElement('error-banner', props);
+export const PackageRepair = (props) => React.createElement('package-repair', props);
+export const X = () => null, Loader2 = X, AlertTriangle = X, WifiOff = X, CopyCommand = X, Button = X, KeepWords = X;
+export const decodeDbmState = () => null, dbManagerTranslation = (l, k) => k, dbmWordsIn = () => '', operationError = () => null, componentOperationGuidance = () => ({}),
+  componentOperationPhaseKey = () => '', installedStepLeft = () => false, removalOperationPhase = () => ({}), INSTALL_TOGETHER_KIND = 'a', REMOVE_TOGETHER_KIND = 'b';
+export const operationFailureCommand = (failure) => failure.vars?.command, operationFailureSentence = () => undefined;`);
+  const overlayURL = compileSource('components/OperationOverlay.tsx', (specifier) => (specifier.endsWith('/packageFinishSignal') ? signalURL : plain));
+  const { default: Overlay } = await import(overlayURL);
+  let dismissed = 0;
+  let tree;
+  const failure = { message: 'x', reason: 'package_manager_interrupted', vars: { command } };
+  await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure, dismissLabel: 'Close', onDismiss: () => { dismissed += 1; } }), { createNodeMock: () => ({ focus() {} }) }); });
+  const hidden = () => /\bhidden\b/.test(tree.root.findByProps({ role: 'alert' }).props.className.replace('overflow-hidden', ''));
+  assert.equal(hidden(), false);
+  await act(async () => { packageFinishOpened(); });
+  assert.equal(hidden(), true, 'the window is not covered');
+  await act(async () => { packageFinishClosed(false); });
+  assert.equal(hidden(), false, 'not finished: the message is still true');
+  assert.equal(dismissed, 0);
+  await act(async () => { packageFinishOpened(); packageFinishClosed(true); });
+  assert.equal(dismissed, 1);
+  // A failure that is not about packages stays.
+  let other = 0;
+  await act(async () => { Renderer.create(React.createElement(Overlay, { failure: { message: 'y' }, dismissLabel: 'Close', onDismiss: () => { other += 1; } }), { createNodeMock: () => ({ focus() {} }) }); });
+  await act(async () => { packageFinishClosed(true); });
+  assert.equal(other, 0);
 });
 
 test('a message or a window end gets the same button, only for a command that repairs packages', async () => {
