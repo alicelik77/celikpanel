@@ -99,6 +99,10 @@ interface OperationGuardState {
     };
 }
 
+// One toast for this card's changes: what the last change came to takes the
+// place of what an earlier one said, so a failure never stays beside "completed".
+const operationToast = { key: 'dns-engine-operation', replaces: true };
+
 interface DNSOperationRecoveryMarker {
     version: 1;
     requestID: string;
@@ -275,6 +279,14 @@ async function submitDNSEngineSwitch(
     } finally {
         clearTimeout(requestTimeout);
     }
+}
+
+// The server stores one general line for every change that did not finish
+// (cmd/panel dns_engine.go safeFailure); it is said in the reader's language.
+// Any other line is shown as it came.
+// Sunucunun sakladığı genel satır okurun dilinde söylenir.
+function operationErrorText(lastError: string | undefined, text: (key: DNSEngineCopyKey) => string): string | undefined {
+    return lastError === 'DNS engine switch did not complete' ? text('dnsEngine.operation.notCompleted') : lastError;
 }
 
 function engineName(id: DNSEngineID): string {
@@ -518,7 +530,7 @@ export function DNSEngineCard({
                         reconciling: false,
                         operation: decoded.operation,
                         trackingMessage: recoveryRequired
-                            ? decoded.operation.last_error
+                            ? operationErrorText(decoded.operation.last_error, et)
                                 || et('dnsEngine.operation.status.recovery_required')
                             : undefined,
                     });
@@ -603,7 +615,7 @@ export function DNSEngineCard({
                 ...guard,
                 mode: 'recovery_required',
                 operation: exactOperation,
-                trackingMessage: exactOperation.last_error
+                trackingMessage: operationErrorText(exactOperation.last_error, et)
                     || et('dnsEngine.operation.status.recovery_required'),
             });
             return true;
@@ -632,13 +644,13 @@ export function DNSEngineCard({
         invalidate('dns', 'components');
         setPackageRepair(null);
         if (operationSucceeded) {
-            showToast('success', et('dnsEngine.switchCompleted'));
+            showToast('success', et('dnsEngine.switchCompleted'), operationToast);
         } else if (guard.completionToast?.command) {
             setPackageRepair({ message: guard.completionToast.message, command: guard.completionToast.command });
         } else if (guard.completionToast) {
-            showToast(guard.completionToast.type, guard.completionToast.message);
+            showToast(guard.completionToast.type, guard.completionToast.message, operationToast);
         } else {
-            showToast('error', decoded.operation?.last_error || et('dnsEngine.switchFailed'));
+            showToast('error', operationErrorText(decoded.operation?.last_error, et) || et('dnsEngine.switchFailed'), operationToast);
         }
         return true;
     }, [holdOperationGuard, locale, onSnapshotChange]);
@@ -982,7 +994,7 @@ export function DNSEngineCard({
                     setOperationGuard(null);
                     operationLeaseRef.current?.release();
                     operationLeaseRef.current = null;
-                    showToast('error', completionToast.message);
+                    showToast('error', completionToast.message, operationToast);
                     void refresh();
                     return;
                 }
@@ -1442,7 +1454,7 @@ function DNSEngineOperationProgress({
                     {operation.last_error && (
                         <div className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs leading-relaxed text-danger" role="alert">
                             <strong>{et('dnsEngine.operation.lastError')}</strong>
-                            <span className="ml-1 break-words">{operation.last_error}</span>
+                            <span className="ml-1 break-words">{operationErrorText(operation.last_error, et)}</span>
                         </div>
                     )}
                     {trackingError && active && (

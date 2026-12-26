@@ -14,6 +14,9 @@ export interface ToastExtra {
         a key, the same kind and sentence) while the first is on screen shows
         nothing new (owner report 6 Nov 2026: two identical toasts stacked). */
     key?: string;
+    /** With a key: this toast takes the place of the one on screen with the
+        same key, so an earlier failure never stands beside "completed". */
+    replaces?: boolean;
     action?: { label: string; run: () => void };
     details?: { label: string; text: string };
 }
@@ -78,9 +81,9 @@ export function ToastContainer() {
         // varsa kalir.
         const listener = (toast: Toast) => {
             const id = toastKey(toast);
-            if (onScreen.has(id)) return;
+            if (onScreen.has(id) && !toast.replaces) return;
             onScreen.add(id);
-            setToasts(prev => [...prev, toast].slice(-toastLimit));
+            setToasts(prev => [...(toast.replaces ? prev.filter(item => toastKey(item) !== id) : prev), toast].slice(-toastLimit));
             if (toastStays(toast.type) || toast.action) return;
             setTimeout(() => removeToast(toast.id), 5000);
         };

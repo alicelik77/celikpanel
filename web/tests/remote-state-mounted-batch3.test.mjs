@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dnsEngineEn, dnsEngineTr } from '../src/i18n/dnsEngine.ts';
+import { en as enWords } from '../src/i18n/en.ts';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
@@ -43,7 +45,7 @@ const icons = new Set(['AlertTriangle']);
 // component read are not moved), so it is not one of `screenFiles`.
 // The ready bundles strip and the component icon map (alpha.94) are drawn by
 // the Components page and import their own icons.
-for (const name of [...screenFiles, 'Dashboard', 'DNSEngineCard', 'ServiceList', 'FirewallPanel', 'ReadyBundleStrip', 'LifeLine', '../lib/componentIcons']) {
+for (const name of [...screenFiles, 'Dashboard', 'DNSEngineCard', 'ServiceList', 'FirewallPanel', 'ReadyBundleStrip', 'LifeLine', 'Toast', '../lib/componentIcons']) {
   for (const match of source(`components/${name}.tsx`).matchAll(/import\s*\{([^}]+)\}\s*from 'lucide-react'/g)) {
     for (const item of match[1].split(',')) {
       const icon = item.replace(/\btype\b/, '').trim().split(/\s+as\s+/)[0];
@@ -877,6 +879,7 @@ const dnsDone = () => ({
   revision: 6, topology: 'standalone', dnssec_zone_count: 0, zone_count: 2, pending_zone_count: 0, engine_epoch: 2, active_engine: 'pdns', state: 'ready', engines: dnsEngines('pdns'),
   operation: { id: OPERATION, request_id: REQUEST, target_engine: 'pdns', phase: 'committed', status: 'succeeded', started_at: ago(5), updated_at: ago(0) },
 });
+const operationToast = { key: 'dns-engine-operation', replaces: true };
 const RECONCILE = 'POST /api/v1/dns/engine/reconcile';
 const sent = (line) => requests.filter((item) => item === line).length;
 const changes = () => requests.filter((line) => !line.startsWith('GET '));
@@ -925,9 +928,88 @@ test('DNS engine card, a change stalled for four minutes: the poll sends nothing
     await settle();
     assert.equal(sent(RECONCILE), 1);
     assert.equal(lock.held, false, 'the finished change is still locked');
-    assert.deepEqual(globalThis.currentTest.toasts, [['success', 'dnsEngine.switchCompleted']]);
+    assert.deepEqual(globalThis.currentTest.toasts, [['success', 'dnsEngine.switchCompleted', operationToast]]);
     void server;
   } finally { await unmount(); }
+});
+
+// 26 December 2026: the Turkish page said "DNS engine switch did not complete",
+// and that red message stayed beside "completed" after the next change.
+const dnsRolledBack = () => ({
+  ...dnsDone(), active_engine: 'bind', engines: dnsEngines('bind'),
+  operation: { id: OPERATION, request_id: REQUEST, target_engine: 'pdns', phase: 'rolled_back', status: 'rolled_back', started_at: ago(5), updated_at: ago(0), last_error: 'DNS engine switch did not complete' },
+});
+test('DNS engine card, a change that did not finish is said in the page\'s words, never in the server\'s English', async () => {
+  const server = serveDNS(dnsChange(5, 4), 'unchanged');
+  await mount(React.createElement(RealDNSEngineCard));
+  try {
+    server.snapshot = dnsRolledBack();
+    await afterFirstPoll();
+    assert.ok(text().includes('dnsEngine.operation.notCompleted'), text());
+    assert.ok(!text().includes('did not complete'), text());
+    assert.deepEqual(globalThis.currentTest.toasts, [['error', 'dnsEngine.operation.notCompleted', operationToast]]);
+  } finally { await unmount(); }
+  assert.equal(dnsEngineTr['dnsEngine.operation.notCompleted'], 'DNS sunucusu değişikliği tamamlanmadı.');
+  assert.equal(dnsEngineEn['dnsEngine.operation.notCompleted'], 'The DNS server change did not finish.');
+});
+
+test('DNS engine card, a change dpkg refuses: the card names the one command with its copy box until the next change', async () => {
+  const ready = { ...dnsDone(), revision: 5, active_engine: 'bind', engines: dnsEngines('bind'), operation: undefined, operation_id: undefined };
+  const command = 'sudo apt-get install --reinstall redis-server libssl3:amd64';
+  const state = { snapshot: ready };
+  globalThis.batch3Dialogs = true;
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible', activeElement: null });
+  const kept = new Map(), storage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); }, removeItem: (key) => { kept.delete(key); } } });
+  globalThis.batch3Words = { 'services.operation.packageReinstall': enWords['services.operation.packageReinstall'] };
+  serve({
+    '/api/v1/dns/engine': () => answer(state.snapshot),
+    '/api/v1/dns/engine/switch/preview': () => answer({
+      preview_token: 'c'.repeat(32), source_engine: 'bind', target_engine: 'pdns', expected_revision: 5, action: 'switch', topology: 'standalone',
+      zone_count: 2, pending_zone_count: 0, dnssec_zone_count: 0, estimated_downtime_seconds: 15,
+      requires_downtime_acknowledgement: true, requires_adoption_acknowledgement: false, blockers: [], impacts: ['service_interruption'],
+    }),
+    '/api/v1/dns/engine/switch': (init) => {
+      const rolledBack = dnsRolledBack();
+      state.snapshot = { ...rolledBack, operation: { ...rolledBack.operation, request_id: JSON.parse(init.body).request_id } };
+      return answer({ error: 'refused', code: 'DNS_ENGINE_CHANGE_NOT_COMMITTED', reason: 'package_reinstall_required', details: ['English'], vars: { command } }, 409);
+    },
+  });
+  await mount(React.createElement(RealDNSEngineCard));
+  try {
+    const review = buttons().find((node) => !node.props.disabled && /dnsEngine\.(review|reinstall|install|switch)/.test(label(node)));
+    assert.ok(review, buttons().map(label).join(' | '));
+    await act(async () => { await review.props.onClick(); });
+    await settle();
+    const tick = tree.root.findAll((node) => node.type === 'input' && node.props.type === 'checkbox')[0];
+    await act(async () => { tick.props.onChange({ target: { checked: true }, currentTarget: { checked: true } }); });
+    await press('dnsEngine.confirm');
+    await afterFirstPoll();
+    const box = tree.root.findAll((node) => node.type === 'div' && node.props['data-copy-command'] !== undefined)[0];
+    assert.equal(label(box.findByType('code')), command);
+    assert.ok(label(box).includes('common.copy'));
+    const notice = tree.root.findAll((node) => node.type === 'div' && node.props['data-dns-package-repair'] !== undefined)[0];
+    assert.match(label(notice), /installed again\..*run this command on the server.*start the same operation again\./);
+    assert.ok(!text().includes('English'));
+    assert.deepEqual(globalThis.currentTest.toasts, [], 'the same refusal is said twice');
+  } finally { await unmount(); delete globalThis.batch3Dialogs; delete globalThis.batch3Words; delete globalThis.document; if (storage) Object.defineProperty(globalThis, 'sessionStorage', storage); else delete globalThis.sessionStorage; }
+});
+
+// The toasts themselves: what the card's next change came to takes the place
+// of the earlier red message.
+test('a completed DNS change replaces the red message of the earlier one', async () => {
+  const toast = await import(lib('components/Toast.tsx'));
+  let shown;
+  await act(async () => { shown = Renderer.create(React.createElement(toast.ToastContainer)); });
+  const sentences = () => JSON.stringify(shown.toJSON());
+  try {
+    await act(async () => { toast.showToast('error', 'another failure'); toast.showToast('error', 'it did not finish', operationToast); });
+    assert.match(sentences(), /it did not finish/);
+    await act(async () => { toast.showToast('success', 'completed and verified', operationToast); });
+    assert.match(sentences(), /completed and verified/);
+    assert.doesNotMatch(sentences(), /it did not finish/);
+    assert.match(sentences(), /another failure/, 'another message was cleared too');
+  } finally { await act(async () => shown.unmount()); }
 });
 
 test('DNS engine card, a check the server refuses: its refusal is said in the lock and the offer stays', async () => {
@@ -984,7 +1066,7 @@ test('DNS engine card, past the safety limit: the lock is released, nothing is s
     await press('dnsEngine.guard.checkNow');
     assert.equal(sent(RECONCILE), 1);
     assert.equal(notice().length, 0, 'the finished change still shows the notice');
-    assert.deepEqual(globalThis.currentTest.toasts, [['success', 'dnsEngine.switchCompleted']]);
+    assert.deepEqual(globalThis.currentTest.toasts, [['success', 'dnsEngine.switchCompleted', operationToast]]);
   } finally { await unmount(); }
 });
 
