@@ -319,3 +319,19 @@ test('a refusal with the server’s words is read in the language the screen is 
     assert.equal(await said('es', { error: 'rule not found', code: 'X' }), 'rule not found', 'an older server');
     assert.equal(await said('es', { error: 'rule not found', code: 'X', words: { es: 7 } }), 'rule not found');
 });
+
+// dpkg refuses a change until the owner has run one command: every refusal
+// that carries it says its own sentence, then what happened, then the command.
+test('a refusal of dpkg names the state and the one command in both languages', () => {
+  const command = 'sudo apt-get install --reinstall redis-server libssl3:amd64';
+  const translate = (words) => (key) => words[key] ?? key;
+  for (const words of [en, tr]) {
+    for (const [reason, key] of [['package_manager_interrupted', 'packageInterrupted'], ['package_reinstall_required', 'packageReinstall']]) {
+      for (const code of ['SERVICE_UNINSTALL_PARTIAL', 'SERVICE_UNINSTALL_REFUSED', 'DNS_ENGINE_CHANGE_NOT_COMMITTED']) {
+        const text = apiErrorText({ code, reason, message: 'server words', vars: { command } }, translate(words));
+        assert.equal(text, `${words['err.' + code]} ${words['services.operation.' + key]} ${command}`);
+        assert.doesNotMatch(text, /undefined|server words/);
+      }
+    }
+  }
+});

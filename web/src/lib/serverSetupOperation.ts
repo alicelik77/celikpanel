@@ -72,7 +72,7 @@ export function setupDatabaseToolOutcome(execution: ServerSetupExecution | null 
 }
 // component/step/detail are optional install-failure guidance; detail is one
 // bounded, redacted host line. reason is the typed cause of HOST_MUTATION_BUSY.
-export interface SetupExecutionError { code: string; message: string; component?: string; step?: string; detail?: string; reason?: string }
+export interface SetupExecutionError { code: string; message: string; component?: string; step?: string; detail?: string; reason?: string; repair_command?: string }
 export interface SetupExecutionContext {
     dns_mode: 'local' | 'external' | 'existing'; dns_role: 'primary' | 'secondary' | '';
     dns_engine: string; local_nameserver: string; local_ip: string; peer_nameserver: string; peer_ip: string;
@@ -165,8 +165,8 @@ export function decodeSetupExecution(value: unknown, marker?: SetupStartMarker |
     if (isRecord(value.error)) {
         const error = value.error;
         const optional = (key: string, limit: number) => error[key] === undefined || (typeof error[key] === 'string' && (error[key] as string).length <= limit);
-        if (!optional('component', 64) || !optional('step', 32) || !optional('detail', 400) || !optional('reason', 64)) {
-            const { component: _component, step: _step, detail: _detail, reason: _reason, ...kept } = error;
+        if (!optional('component', 64) || !optional('step', 32) || !optional('detail', 400) || !optional('reason', 64) || !optional('repair_command', 4096)) {
+            const { component: _component, step: _step, detail: _detail, reason: _reason, repair_command: _repair, ...kept } = error;
             value = { ...value, error: kept };
         }
     }

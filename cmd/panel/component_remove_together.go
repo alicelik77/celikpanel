@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -276,6 +277,19 @@ func (p *Panel) removeComponentInOperation(ctx context.Context, id string) *serv
 		}
 		return nil
 	})
+	var refused *serviceOperationFailure
+	if repair := hostcmd.ReadPackageRepair(resp.Error); repair.Needed() {
+		// dpkg takes no change until the owner has run one command: the
+		// window names it. What was stopped for the removal is still wired
+		// again below.
+		refused = operationFailure("removal_failed", name+" could not be removed, so nothing more was removed. "+repair.Sentence(), errors.New(resp.Error))
+		refused.Component, refused.Step = id, serviceFailureStepPackageRemove
+		refused.Detail = serviceFailureDetail(serviceFailureStepPackageInstall, refused.Cause)
+		refused.RepairCommand = repair.Command()
+		if err != nil {
+			return refused
+		}
+	}
 	if err != nil {
 		code := "removal_failed"
 		if refusal, _, ok := uninstallRefusalCode(resp); ok {
@@ -315,5 +329,5 @@ func (p *Panel) removeComponentInOperation(ctx context.Context, id string) *serv
 			log.Printf("db tools configure after %s removal: %v", id, err)
 		}
 	}
-	return nil
+	return refused
 }

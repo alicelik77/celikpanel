@@ -163,6 +163,16 @@ function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
     return vars;
 }
 
+// dpkg refuses every package change until the server's owner has run one
+// command (cmd/panel package_repair.go sends the state as `reason` and the
+// command as `vars.command`). The same two sentences serve every place that
+// can meet it; they end with the command.
+// dpkg'nin beklediği tek komut: iki cümle, rastlanabilecek her yerde aynıdır.
+const PACKAGE_REPAIR: Record<string, TranslationKey> = {
+    package_manager_interrupted: 'services.operation.packageInterrupted',
+    package_reinstall_required: 'services.operation.packageReinstall',
+};
+
 const UNFILLED = /\{\w+\}/;
 
 // apiErrorText prefers the localized text of a coded refusal and falls back
@@ -170,6 +180,11 @@ const UNFILLED = /\{\w+\}/;
 // apiErrorText, kodlu reddin yerelleştirilmiş metnini tercih eder; sunucu
 // mesajına, o da yoksa genel hataya düşer.
 export function apiErrorText(e: ApiError, t: T, fallbackKey: TranslationKey = 'common.error'): string {
+    const repair = PACKAGE_REPAIR[e.reason ?? ''];
+    if (e.code && repair && e.vars?.command !== undefined) {
+        const what = t(('err.' + e.code) as TranslationKey);
+        return [what === 'err.' + e.code ? '' : what, t(repair), e.vars.command].filter(Boolean).join(' ');
+    }
     if (e.code) {
         const vars = refusalVars(e, t);
         // The refined sentence first: a refusal that named which of several

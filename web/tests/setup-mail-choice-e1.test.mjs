@@ -328,6 +328,22 @@ test('after the removal changed the server, a later step\'s failure says so in i
   for (const [code, key] of cases.map(([code, key]) => [code, key])) assert.ok(trPart[key] && trPart[key] !== enPart[key], `${code}: no Turkish sentence`);
 });
 
+// dpkg refuses the removal until the owner has run one command: the window
+// names it in the reader's language in place of the general sentence.
+test('a removal dpkg refuses names the one command the owner runs', async () => {
+  const code = 'SERVICE_UNINSTALL_PARTIAL', command = 'sudo dpkg --configure -a';
+  for (const [catalogue, pattern] of [[words, /package removal did not finish.*cut off before it ended.*run this command on the server.*sudo dpkg --configure -a$/], [trWords, /paket kaldırma tamamlanmadı.*yarıda kesilmiş.*bu komutu sunucuda çalıştırın.*sudo dpkg --configure -a$/]]) {
+    await mount({ uninstall: () => answer({ error: 'English', code, reason: 'package_manager_interrupted', vars: { command }, mutation_applied: true }, 502, { 'X-CelikPanel-Operation-Step': 'remove' }) }, { catalogue });
+    try {
+      await confirmNow();
+      const end = globalThis.operationEnds.at(-1);
+      assert.equal(end.state, 'failed');
+      assert.equal(end.actor, 'administrator');
+      assert.match(end.reason, pattern);
+    } finally { await unmount(); }
+  }
+});
+
 test('a late or failed answer after the check is not known: Remove stays closed, the request is followed, and nothing is sent again', async () => {
   for (const status of [500, 502, 503, 504]) {
     await mount({ uninstall: () => answer({ error: 'agent: context deadline exceeded', code: 'AGENT_UNAVAILABLE' }, status, { 'X-CelikPanel-Operation-Step': 'remove' }),

@@ -183,6 +183,19 @@ func parseDpkgInventory(output string) []dpkgInventoryRow {
 	return rows
 }
 
+// dpkgReinstall names the packages dpkg marks as cut off while unpacking: only
+// installing them again repairs them (dpkg's "reinstreq" flag). The binary
+// name carries the architecture where dpkg needs it.
+func (p packageInventory) dpkgReinstall() []string {
+	var names []string
+	for _, row := range p.dpkg {
+		if _, flag, _, ok := dpkgStatusFields(row.status); ok && flag == "reinstreq" {
+			names = append(names, row.binary)
+		}
+	}
+	return names
+}
+
 // The historic views. Each consumer keeps its own parser and therefore its
 // own rule for what counts as installed; only the query is shared.
 

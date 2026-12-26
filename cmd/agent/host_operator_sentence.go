@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostcmd"
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 )
 
 // A privileged operation that fails for a reason the server owner can act on
@@ -55,44 +58,50 @@ func (refusal *hostOperatorRefusal) Unwrap() error { return refusal.cause }
 func (refusal *hostOperatorRefusal) OperatorSentence() string { return refusal.sentence }
 
 // packageManagerCommandError is a failed package manager transaction. Error()
-// is unchanged from the text every caller logged before ("<exit>: <output>");
+// is the text every caller logged before ("<exit>: <output>"), followed by the
+// repair's sentence when dpkg needs one;
 // the operator sentence names the packages and ends with the package
 // manager's own reason, bounded and sanitized.
 type packageManagerCommandError struct {
-	detail      string
-	packages    []string
-	exit        string
-	reason      string
-	interrupted bool
-	cause       error
+	detail   string
+	packages []string
+	exit     string
+	reason   string
+	// repair is set when dpkg refuses every change until the server's owner
+	// has run one command; its sentence then takes the place of the package
+	// manager's line, for an install and for a removal alike.
+	repair hostcmd.PackageRepair
+	cause  error
 }
 
-// packageManagerInterruptedSentence: an earlier package run was cut off (the
-// machine lost power, or its process was killed), so apt refuses every install
-// before it changes a package. The panel says so and never runs the repair.
-// Wire contract with cmd/panel (dnsEnginePackageManagerInterruptedSentence):
-// change the two together. The setup page recognises the command in it
-// (web/src/lib/serverSetupGuidance.ts).
-//
-// Önceki paket işlemi yarıda kesilmiş; apt her kurulumu baştan reddeder.
-// Panel bunu söyler, onarımı kendisi çalıştırmaz.
-const packageManagerInterruptedSentence = "An earlier package installation on this server was cut off before it ended, " +
-	"so the server's package manager refuses every new one until that one is finished. " +
-	"This installation was refused before it changed a package. " +
-	"The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, " +
-	"then starts the same change again."
-
-// packageManagerInterrupted reads apt's own refusal ("E: dpkg was
-// interrupted, you must manually run 'dpkg --configure -a' to correct the
-// problem."). The command stays as it is in every language of apt.
-func packageManagerInterrupted(out []byte) bool {
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "E: ") && strings.Contains(line, "dpkg --configure -a") {
-			return true
-		}
+// packagesToReinstall names the packages dpkg's own list marks as cut off
+// while unpacking (the "reinstreq" flag). apt's output names only the ones it
+// met before it stopped, and the owner's command has to name them all. A
+// variable so a test can answer in place of dpkg.
+var packagesToReinstall = func(ctx context.Context, profile hostplatform.Profile) []string {
+	inventory, err := readPackageInventory(ctx, profile)
+	if err != nil {
+		log.Printf("the packages dpkg wants reinstalled could not be listed: %v", err)
+		return nil
 	}
-	return false
+	return inventory.dpkgReinstall()
+}
+
+// packageManagerFailure is newPackageManagerCommandError for a transaction on
+// this host. dpkg's list is read only when the output shows that dpkg needs a
+// repair at all: another failure (a lost download) keeps its own reason.
+func packageManagerFailure(
+	ctx context.Context,
+	profile hostplatform.Profile,
+	packages []string,
+	out []byte,
+	cause error,
+) error {
+	repair := hostcmd.ReadPackageRepair(string(out))
+	if repair.Needed() && profile.PackageManager == hostplatform.PackageManagerAPT {
+		repair = repair.With(packagesToReinstall(ctx, profile))
+	}
+	return packageManagerCommandFailure(packages, out, cause, repair)
 }
 
 func newPackageManagerCommandError(
@@ -100,13 +109,28 @@ func newPackageManagerCommandError(
 	out []byte,
 	cause error,
 ) error {
+	return packageManagerCommandFailure(packages, out, cause, hostcmd.ReadPackageRepair(string(out)))
+}
+
+func packageManagerCommandFailure(
+	packages []string,
+	out []byte,
+	cause error,
+	repair hostcmd.PackageRepair,
+) error {
+	detail := fmt.Sprintf("%v: %s", cause, strings.TrimSpace(string(out)))
+	if repair.Needed() {
+		// The Panel reads the command out of this sentence, with every
+		// package's name in it (hostcmd.ReadPackageRepair).
+		detail += "\n" + repair.Sentence()
+	}
 	return &packageManagerCommandError{
-		detail:      fmt.Sprintf("%v: %s", cause, strings.TrimSpace(string(out))),
-		packages:    append([]string(nil), packages...),
-		exit:        hostcmd.Bounded(causeLine(cause), 60),
-		reason:      hostcmd.PackageManagerReason(out, hostcmd.PackageManagerReasonLimit),
-		interrupted: packageManagerInterrupted(out),
-		cause:       cause,
+		detail:   detail,
+		packages: append([]string(nil), packages...),
+		exit:     hostcmd.Bounded(causeLine(cause), 60),
+		reason:   hostcmd.PackageManagerReason(out, hostcmd.PackageManagerReasonLimit),
+		repair:   repair,
+		cause:    cause,
 	}
 }
 
@@ -122,8 +146,8 @@ func (failure *packageManagerCommandError) Error() string { return failure.detai
 func (failure *packageManagerCommandError) Unwrap() error { return failure.cause }
 
 func (failure *packageManagerCommandError) OperatorSentence() string {
-	if failure.interrupted {
-		return packageManagerInterruptedSentence
+	if failure.repair.Needed() {
+		return failure.repair.Sentence()
 	}
 	reason := failure.reason
 	if reason == "" {
@@ -149,7 +173,9 @@ const (
 	// dnsEngineSwitchIncompleteNamedPrefix precedes an operator sentence the
 	// Panel records in the ledger job and shows. Wire contract with cmd/panel.
 	dnsEngineSwitchIncompleteNamedPrefix = "DNS engine switch did not complete: "
-	dnsEngineSwitchOperatorSentenceLimit = 600
+	// Long enough for a repair command that names many packages: cut in the
+	// middle, the command would be lost.
+	dnsEngineSwitchOperatorSentenceLimit = 1200
 )
 
 // dnsEngineSwitchIncompleteText is the response text for a switch whose

@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -161,10 +164,28 @@ func TestDNSEngineEarlierSettingsSideFileRefusalsCarryTheirReasons(t *testing.T)
 // A DNS server install refused because an earlier package run was cut off: the
 // screen has the words in both languages, so the refusal carries its reason.
 // The Agent's test (cmd/agent package_manager_run_test.go) pins the same text.
+// A package left half unpacked has its own reason and the command that works,
+// whole also when it names more packages than the recorded sentence holds.
 func TestDNSEngineInterruptedPackageRunCarriesItsReason(t *testing.T) {
-	const wire = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new one until that one is finished. This installation was refused before it changed a package. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
+	const wire = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
 	classified := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + wire)
-	if classified.hostSentence != wire || classified.reason != dnsEngineReasonPackageManagerInterrupted {
+	if classified.hostSentence != wire || classified.reason != "package_manager_interrupted" {
 		t.Fatalf("interrupted package run classified as %+v", classified)
+	}
+	many := []string{"redis-server", "libssl3:amd64"}
+	for i := range 30 {
+		many = append(many, fmt.Sprintf("a-package-with-a-long-name-%d", i))
+	}
+	for _, names := range [][]string{{"redis-server"}, many[:2], many} {
+		repair := hostcmd.PackageRepair{Reinstall: names}
+		recorder := httptest.NewRecorder()
+		writeDNSEngineChangeNotCommitted(recorder, dnsEngineAgentRejection(dnsEngineSwitchIncompleteNamedPrefix+repair.Sentence()))
+		var body apiErrorBody
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Reason != "package_reinstall_required" || body.Vars["command"] != "sudo apt-get install --reinstall "+strings.Join(names, " ") {
+			t.Fatalf("%d packages: %+v", len(names), body)
+		}
 	}
 }

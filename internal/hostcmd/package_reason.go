@@ -17,7 +17,7 @@ const PackageManagerReasonLimit = 180
 // "exit status 100" is apt-get's answer to every failure. The reason that
 // names the fault is somewhere in its combined output: dpkg's own fatal
 // message (the line after "dpkg: unrecoverable fatal error, aborting:"), the
-// continuation of "dpkg: error processing ...", an apt "E:" line, or pacman's
+// whole continuation of "dpkg: error processing ...", an apt "E:" line, or pacman's
 // "error:" line. The generic "E: Sub-process /usr/bin/dpkg returned an error
 // code" is taken only when nothing more specific exists. Repository URLs can
 // carry tokens in their user part, path or query, so only scheme and host are
@@ -51,7 +51,13 @@ func PackageManagerReason(out []byte, limit int) string {
 		last = line
 		if strings.HasPrefix(line, "dpkg: ") && strings.HasSuffix(line, ":") &&
 			(strings.Contains(line, "fatal error") || strings.HasPrefix(line, "dpkg: error")) {
-			if continuation := next(i); continuation != "" {
+			// dpkg writes the rest of one message on indented lines: all of
+			// them, or the sentence ends in the middle ("... you should").
+			continuation := continuedLines(lines, i)
+			if continuation == "" {
+				continuation = next(i)
+			}
+			if continuation != "" {
 				if strings.Contains(line, "fatal error") {
 					pick = "dpkg: " + continuation
 				} else {

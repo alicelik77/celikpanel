@@ -917,9 +917,17 @@ export function operationError(value: unknown, fallback: string): ApiError {
         if (raw.step === 'systemd_no_answer') {
             return { message: (typeof raw.detail === 'string' && raw.detail) || fallback, reason: 'systemd_no_answer' };
         }
-        // An earlier package run was cut off: the sentence names the one
-        // command that finishes it; the package manager's line is under Details.
-        // Yarıda kalan paket işlemi: cümle tek komutu söyler.
+        // An earlier package run was cut off (an install or a removal met it):
+        // the server names the one command that repairs it (cmd/panel
+        // package_repair.go), shown with its copy button under the sentence;
+        // the package manager's line is under Details.
+        // Yarıda kalan paket işlemi: sunucu tek komutu adlandırır.
+        if (typeof raw.repair_command === 'string' && raw.repair_command && typeof raw.reason === 'string') {
+            return {
+                message: (typeof raw.detail === 'string' && raw.detail) || (typeof raw.message === 'string' && raw.message) || fallback,
+                reason: raw.reason, vars: { command: raw.repair_command },
+            };
+        }
         if (raw.step === 'package_install' && typeof raw.detail === 'string' && raw.detail.includes('dpkg --configure -a')) {
             return { message: raw.detail, reason: 'package_manager_interrupted' };
         }

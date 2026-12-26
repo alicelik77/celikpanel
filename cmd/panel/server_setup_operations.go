@@ -2101,7 +2101,7 @@ func (p *Panel) runServerSetupStep(ctx context.Context, plan serverSetupPlan, st
 			if op.Error != nil {
 				return false, &serverSetupChildFailure{Code: op.Error.Code, Message: op.Error.Message,
 					Component: op.Error.Component, Step: op.Error.Step, Detail: op.Error.Detail,
-					Reason: op.Error.Reason}
+					Reason: op.Error.Reason, RepairCommand: op.Error.RepairCommand}
 			}
 			return false, errors.New("setup child failed")
 		default:
@@ -2440,16 +2440,21 @@ func validateServerSetupExecution(plan serverSetupPlan, execution serverSetupExe
 // install failure, the component, install step and bounded host line that the
 // wizard shows as the cause and next action (D-024). Reason is the typed
 // cause of a HOST_MUTATION_BUSY refusal, when known.
-type serverSetupChildFailure struct{ Code, Message, Component, Step, Detail, Reason string }
+// RepairCommand is the owner's command when dpkg needs one.
+type serverSetupChildFailure struct{ Code, Message, Component, Step, Detail, Reason, RepairCommand string }
 
 func (e *serverSetupChildFailure) Error() string { return e.Code + ": " + e.Message }
 
 func serverSetupFailureForStep(step serverSetupExecutionStep, cause error) *serviceOperationError {
+	return withPackageRepair(serverSetupStepFailure(step, cause), cause)
+}
+
+func serverSetupStepFailure(step serverSetupExecutionStep, cause error) *serviceOperationError {
 	var child *serverSetupChildFailure
 	if errors.As(cause, &child) {
 		return &serviceOperationError{Code: child.Code, Message: child.Message,
 			Component: child.Component, Step: child.Step, Detail: child.Detail,
-			Reason: child.Reason}
+			Reason: child.Reason, RepairCommand: child.RepairCommand}
 	}
 	switch {
 	case errors.Is(cause, errServerSetupPDNSUntestedSystem):

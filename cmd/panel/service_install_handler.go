@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -987,6 +988,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		code, details, ok := uninstallRefusalCode(resp)
+		if repair := hostcmd.ReadPackageRepair(resp.Error); repair.Needed() && !ok && len(movedTools) == 0 {
+			writeServiceUninstallRefused(w, repair)
+			return
+		}
 		if len(movedTools) > 0 {
 			if !ok {
 				code = "REMOVAL_REFUSED"
@@ -1131,7 +1136,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		if firewallErr != nil {
 			p.audit(r, "service.uninstall.firewall.failed:"+req.ServiceID+" — "+auditReason(firewallErr.Error()), "service", 0)
 		}
-		writeServiceUninstallPartial(w)
+		writeServiceUninstallPartial(w, hostcmd.ReadPackageRepair(resp.Error))
 		return
 	}
 	if mailFilterSyncErr != nil {

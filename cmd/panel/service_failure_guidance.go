@@ -44,6 +44,8 @@ const (
 	// anything was installed. Named so that the screen does not blame the
 	// package manager for it.
 	serviceFailureStepSystemdNoAnswer = "systemd_no_answer"
+	// serviceFailureStepPackageRemove is a removal the package manager refused.
+	serviceFailureStepPackageRemove = "package_remove"
 
 	serviceFailureDetailLimit = 180
 	serviceFailureResultKey   = "failure"
@@ -92,6 +94,8 @@ type serviceOperationFailureGuidance struct {
 	Component string `json:"component"`
 	Step      string `json:"step"`
 	Detail    string `json:"detail,omitempty"`
+	// RepairCommand is the one line that lets dpkg go on (package_repair.go).
+	RepairCommand string `json:"repair_command,omitempty"`
 }
 
 // serviceFailureComponentAndStep names the component and the install step
@@ -126,6 +130,11 @@ func serviceFailureDetail(step string, cause error) string {
 	text := strings.TrimSpace(cause.Error())
 	line := ""
 	if step == serviceFailureStepPackageInstall {
+		// The repair's own sentence is shown beside this line, whole; here the
+		// package manager's words are wanted.
+		if sentence := packageRepairOf(cause).Sentence(); sentence != "" {
+			text = strings.TrimSpace(strings.Replace(text, sentence, "", 1))
+		}
 		line = hostcmd.PackageManagerReason([]byte(text), 0)
 	}
 	if line == "" {
@@ -199,6 +208,9 @@ func annotateServiceOperationFailure(serviceID, phase string, failure *serviceOp
 	if failure.Detail == "" {
 		failure.Detail = serviceFailureDetail(failure.Step, failure.Cause)
 	}
+	if failure.Step == serviceFailureStepPackageInstall && failure.RepairCommand == "" {
+		failure.RepairCommand = packageRepairOf(failure.Cause).Command()
+	}
 }
 
 // withServiceFailureGuidance records the guidance in the failed row's result.
@@ -213,6 +225,8 @@ func withServiceFailureGuidance(result serviceOperationResult, failure *serviceO
 		Component: failure.Component,
 		Step:      failure.Step,
 		Detail:    failure.Detail,
+
+		RepairCommand: failure.RepairCommand,
 	}
 	return result
 }
@@ -233,10 +247,11 @@ func serviceFailureGuidanceFromResult(raw string) (serviceOperationFailureGuidan
 	switch guidance.Step {
 	case serviceFailureStepPreflight, serviceFailureStepPackageInstall, serviceFailureStepConfigure,
 		serviceFailureStepUnitStart, serviceFailureStepVerify, serviceFailureStepResultUnknown,
-		serviceFailureStepSystemdNoAnswer:
+		serviceFailureStepSystemdNoAnswer, serviceFailureStepPackageRemove:
 	default:
 		return serviceOperationFailureGuidance{}, false
 	}
 	guidance.Detail = boundedServiceFailureDetail(guidance.Detail)
+	guidance.RepairCommand = packageRepairFromCommand(guidance.RepairCommand).Command()
 	return guidance, true
 }

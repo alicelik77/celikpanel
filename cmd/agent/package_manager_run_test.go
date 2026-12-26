@@ -8,9 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/hostcmd"
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 )
 
 // heldPackageManager is an apt-get that says it started, then works until the
@@ -253,25 +257,117 @@ func TestChangesPackages(t *testing.T) {
 	}
 }
 
-// apt refuses every install after a run that was cut off: the owner reads
+// apt refuses every change after a run that was cut off: the owner reads
 // what happened and the one command, in place of the package manager's line.
 func TestInterruptedPackageRunNamesTheOneCommand(t *testing.T) {
+	const want = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
 	for _, line := range []string{
 		"E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem. ",
 		"E: dpkg kesildi, sorunu düzeltmek için 'dpkg --configure -a' komutunu elle çalıştırmalısınız. ",
 	} {
 		err := newPackageManagerCommandError([]string{"bind9"}, []byte("Reading package lists...\n"+line+"\n"), errors.New("exit status 100"))
-		if got := operatorSentenceOf(err); got != packageManagerInterruptedSentence {
+		if got := operatorSentenceOf(err); got != want {
 			t.Fatalf("sentence=%q", got)
 		}
-	}
-	// The Panel's test (cmd/panel dns_engine_named_rejection_test.go) pins the
-	// same text, and the Panel cuts a sentence at 400 characters.
-	if wire := "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new one until that one is finished. This installation was refused before it changed a package. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."; packageManagerInterruptedSentence != wire || len([]rune(wire)) > 400 {
-		t.Fatal("the sentence is no longer the one the Panel knows, or the Panel cuts it")
 	}
 	other := newPackageManagerCommandError([]string{"bind9"}, []byte("E: Unable to locate package bind9\n"), errors.New("exit status 100"))
 	if got := operatorSentenceOf(other); strings.Contains(got, "dpkg --configure") || !strings.Contains(got, "Unable to locate package") {
 		t.Fatalf("another failure lost its reason: %q", got)
+	}
+}
+
+// withPackagesToReinstall answers in place of dpkg's own list and counts how
+// often it was asked.
+func withPackagesToReinstall(t *testing.T, names ...string) *int {
+	t.Helper()
+	asked := 0
+	previous := packagesToReinstall
+	packagesToReinstall = func(context.Context, hostplatform.Profile) []string { asked++; return names }
+	t.Cleanup(func() { packagesToReinstall = previous })
+	return &asked
+}
+
+const dpkgReinstallOutput = `Setting up nginx (1.28.0-6ubuntu1) ...
+dpkg: error processing package redis-server (--configure):
+ package is in a very bad inconsistent state; you should
+ reinstall it before attempting configuration
+Errors were encountered while processing:
+ redis-server
+E: Sub-process /usr/bin/dpkg returned an error code (1)
+`
+
+// A package cut off while it was unpacking (dpkg's reinstreq): the command
+// that works is the reinstall, and it names every package dpkg marks, also
+// those the output did not reach.
+func TestAHalfUnpackedPackageNamesTheReinstall(t *testing.T) {
+	apt := hostplatform.Profile{PackageManager: hostplatform.PackageManagerAPT}
+	asked := withPackagesToReinstall(t, "redis-server", "libssl3:amd64")
+	err := packageManagerFailure(context.Background(), apt, []string{"nginx"}, []byte(dpkgReinstallOutput), errors.New("exit status 100"))
+	sentence := operatorSentenceOf(err)
+	if !strings.Contains(sentence, "`sudo apt-get install --reinstall redis-server libssl3:amd64`") || strings.Contains(sentence, "--configure") {
+		t.Fatalf("sentence=%q", sentence)
+	}
+	// The Panel reads the same command out of what crosses to it.
+	for _, text := range []string{err.Error(), dnsEngineSwitchIncompleteText(err)} {
+		if got := hostcmd.ReadPackageRepair(text); got.Command() != "sudo apt-get install --reinstall redis-server libssl3:amd64" {
+			t.Fatalf("command=%q from %q", got.Command(), text)
+		}
+	}
+	// An interrupted run whose list marks a package: both, in the order that works.
+	err = packageManagerFailure(context.Background(), apt, []string{"nginx"},
+		[]byte("E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.\n"), errors.New("exit status 100"))
+	if got := hostcmd.ReadPackageRepair(err.Error()).Command(); got != "sudo dpkg --configure -a; sudo apt-get install --reinstall redis-server libssl3:amd64" {
+		t.Fatalf("command=%q", got)
+	}
+	// Another failure is not explained with a mark that did not cause it.
+	*asked = 0
+	err = packageManagerFailure(context.Background(), apt, []string{"nginx"}, []byte("E: Unable to locate package nginx\n"), errors.New("exit status 100"))
+	if *asked != 0 || strings.Contains(err.Error(), "reinstall") {
+		t.Fatalf("asked=%d err=%v", *asked, err)
+	}
+}
+
+// A removal meets the same refusal and says the same sentence.
+func TestARemovalThatMeetsAnInterruptedRunNamesTheCommand(t *testing.T) {
+	for _, test := range []struct {
+		name, out, command string
+		marked             []string
+	}{
+		{"interrupted", "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.\n", "sudo dpkg --configure -a", nil},
+		{"half unpacked", strings.ReplaceAll(strings.ReplaceAll(dpkgReinstallOutput, "--configure", "--purge"), "configuration", "a removal"),
+			"sudo apt-get install --reinstall redis-server", []string{"redis-server"}},
+	} {
+		executor := packageRemovalExecutor{family: "apt", tool: "/usr/bin/apt-get",
+			mutate: func(context.Context, []string, string, ...string) ([]byte, error) {
+				return []byte(test.out), errors.New("exit status 100")
+			},
+			reinstall: func(context.Context) []string { return test.marked }}
+		_, err := executor.remove(context.Background(), packageRemovalPlan{Remove: []string{"nginx"}})
+		if err == nil || !strings.Contains(operatorSentenceOf(err), "`"+test.command+"`") {
+			t.Fatalf("%s: err=%v", test.name, err)
+		}
+		var resp UninstallServiceResponse
+		failUninstallRemoval(&resp, err, true)
+		if got := hostcmd.ReadPackageRepair(resp.Error).Command(); got != test.command {
+			t.Fatalf("%s: the panel reads %q out of %q", test.name, got, resp.Error)
+		}
+	}
+	// Any other refusal keeps its own words.
+	executor := packageRemovalExecutor{family: "apt", tool: "/usr/bin/apt-get",
+		mutate: func(context.Context, []string, string, ...string) ([]byte, error) {
+			return []byte("E: Held packages\n"), errors.New("exit status 100")
+		}}
+	if _, err := executor.remove(context.Background(), packageRemovalPlan{Remove: []string{"nginx"}}); err == nil || err.Error() != "exit status 100: E: Held packages" {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestDpkgsListNamesThePackagesToReinstall(t *testing.T) {
+	rows := parseDpkgInventory("nginx\tnginx\tii \t1.0\tinstall ok installed\n" +
+		"redis-server\tredis-server\tiHR\t2.0\tinstall reinstreq half-installed\n" +
+		"libssl3:amd64\tlibssl3\tiUR\t3.0\tinstall reinstreq unpacked\n" +
+		"postfix\tpostfix\tiF \t4.0\tinstall ok half-configured\n")
+	if got := (packageInventory{family: "apt", dpkg: rows}).dpkgReinstall(); !slices.Equal(got, []string{"redis-server", "libssl3:amd64"}) {
+		t.Fatalf("got %v", got)
 	}
 }

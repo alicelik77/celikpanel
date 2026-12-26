@@ -11590,10 +11590,15 @@ adresleri de aynı yoldan geçiyordu.
   kendisi biter, o işlemin başka komutu başlamaz, işlem kaydedilmiş nedeniyle
   sona erer; panel bu sonucu bulup oradan sürdürür. Salt-okur çağrılar
   (benzetim, sorgu) sınırlarını korur. Önceki işlem yarıda kaldığı için
-  reddedilen kurulum ("dpkg was interrupted") bunu kurulum sayfasında,
-  Bileşenler penceresinde ve DNS sunucusu değişikliğinde, sunucunun sahibinin
-  çalıştıracağı tek komutla söyler: `sudo dpkg --configure -a`. Panel onu asla
-  kendisi çalıştırmaz. Agent'ın kendi servisini durdurmak, çalıştırdığını yine
+  reddedilen kurulum ya da kaldırma bunu kurulum sayfasında, Bileşenler
+  penceresinde ve DNS sunucusu değişikliğinde, sunucunun sahibinin
+  çalıştıracağı tek komutla söyler. İki durum vardır; her birinin cümlesi ve
+  komutu ayrıdır: "dpkg was interrupted" `sudo dpkg --configure -a` ile
+  tamamlanır; dosyaları açılırken yarıda kesilen paket (dpkg'nin `reinstreq`
+  işareti) o komutta hata verir ve `sudo apt-get install --reinstall
+  <paketler>` ile onarılır; komut dpkg'nin işaretlediği bütün paketleri
+  adlandırır. İkisi birden geçerliyse komut ikisini bu sırayla yapar. Panel
+  bunları asla kendisi çalıştırmaz. Agent'ın kendi servisini durdurmak, çalıştırdığını yine
   sona erdirir.
 - Başlangıçta, sunucunun meşgul diye (iki dakika) reddetmeyi sürdürdüğü bir
   yeniden çalıştırma satırı bitirir, çünkü başka adım yoktur: "sunucu meşgul

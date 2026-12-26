@@ -11718,10 +11718,16 @@ steps and webmail addresses.
   pacman, dnf). It finishes by itself, no further command of that operation
   starts, and the operation then ends with its recorded reason; the panel
   finds that result and goes on from it. Read-only calls (a simulation, a
-  query) keep their limits. An install refused because an earlier run was
-  cut off ("dpkg was interrupted") says so on the setup page, in the
-  Components window and for a DNS server change, with the one command the
-  server's owner runs: `sudo dpkg --configure -a`. The panel never runs it.
+  query) keep their limits. An install or a removal refused because an
+  earlier run was cut off says so on the setup page, in the Components
+  window and for a DNS server change, with the one command the server's
+  owner runs. There are two states, each with its own sentence and command:
+  "dpkg was interrupted" is finished with `sudo dpkg --configure -a`; a
+  package that was cut off while its files were being unpacked (dpkg's
+  `reinstreq` mark), on which that command fails, is repaired with
+  `sudo apt-get install --reinstall <packages>`, and the command names every
+  package dpkg marks. When both are true the command does both, in that
+  order. The panel never runs them.
   Stopping the Agent's own service still ends what it runs.
 - At startup a run again the host keeps refusing as busy (two minutes)
   ends the row, since there is no further step: "could not be run again

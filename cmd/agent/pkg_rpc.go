@@ -374,7 +374,7 @@ func installPackagesGuardedContext(ctx context.Context, family string, packages 
 			out, err = run()
 		}
 		if err != nil {
-			return "", newPackageManagerCommandError(packages, []byte(out), err)
+			return "", packageManagerFailure(ctx, profile, packages, []byte(out), err)
 		}
 		return out, nil
 	case "pacman":
@@ -813,7 +813,7 @@ func installPackagesAtVersionContext(ctx context.Context, packages []string, ver
 	env := append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	out, err := runServiceMutationCombinedOutputEnv(ctx, env, aptGet, args...)
 	if err != nil {
-		return "", newPackageManagerCommandError(packages, out, err)
+		return "", packageManagerFailure(ctx, profile, packages, out, err)
 	}
 	return string(out), nil
 }

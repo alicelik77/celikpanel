@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -3892,6 +3893,9 @@ type dnsEngineAgentRejectedError struct {
 	// languages (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>); empty for
 	// every other sentence, which the screen shows as it came.
 	reason string
+	// repair is set when dpkg refused the change until the owner has run one
+	// command (package_repair.go); its reason is then the one above.
+	repair hostcmd.PackageRepair
 }
 
 // dnsEngineSwitchIncompleteNamedPrefix is the Agent's wire prefix for such a
@@ -3957,21 +3961,6 @@ const (
 	dnsEngineReasonPDNSOutsideManifest = "pdns_authority_outside_manifest"
 )
 
-// dnsEnginePackageManagerInterruptedSentence is the Agent's sentence for a
-// package manager that refuses every install because an earlier one was cut
-// off (cmd/agent packageManagerInterruptedSentence). Wire contract: the two
-// constants change together.
-//
-// Önceki paket işlemi yarıda kaldığı için kurulumu reddeden paket yöneticisi.
-const (
-	dnsEnginePackageManagerInterruptedSentence = "An earlier package installation on this server was cut off before it ended, " +
-		"so the server's package manager refuses every new one until that one is finished. " +
-		"This installation was refused before it changed a package. " +
-		"The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, " +
-		"then starts the same change again."
-	dnsEngineReasonPackageManagerInterrupted = "package_manager_interrupted"
-)
-
 // dnsEngineHostSentenceReasons maps each Agent sentence the screen has words
 // for to its reason (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>).
 var dnsEngineHostSentenceReasons = map[string]string{
@@ -3979,7 +3968,6 @@ var dnsEngineHostSentenceReasons = map[string]string{
 	dnsEnginePDNSEarlierSettingsRepairSentence:   dnsEngineReasonPDNSEarlierSettingsRepair,
 	dnsEnginePDNSEarlierSettingsNoRepairSentence: dnsEngineReasonPDNSEarlierSettingsNoRepair,
 	dnsEnginePDNSOutsideManifestSentence:         dnsEngineReasonPDNSOutsideManifest,
-	dnsEnginePackageManagerInterruptedSentence:   dnsEngineReasonPackageManagerInterrupted,
 }
 
 func (err *dnsEngineAgentRejectedError) Error() string {
@@ -4011,10 +3999,16 @@ func newDNSEngineAgentRejectedError(detail string) *dnsEngineAgentRejectedError 
 		rejected.diagnosticCode = "backend_switch_failed"
 	default:
 		if sentence, ok := strings.CutPrefix(detail, dnsEngineSwitchIncompleteNamedPrefix); ok {
+			// Read before the sentence is shortened, so that a command which
+			// names many packages stays whole.
+			rejected.repair = hostcmd.ReadPackageRepair(sentence)
 			if sentence = boundedOperatorSentence(sentence); sentence != "" {
 				rejected.diagnosticCode = "backend_switch_failed_named"
 				rejected.hostSentence = sentence
 				rejected.reason = dnsEngineHostSentenceReasons[sentence]
+				if rejected.repair.Needed() {
+					rejected.reason = rejected.repair.Reason()
+				}
 			}
 		}
 	case "DNS engine switch did not return the exact verified target receipt":
@@ -4047,6 +4041,7 @@ func writeDNSEngineChangeNotCommitted(w http.ResponseWriter, switchErr error) {
 			Code:    errCodeDNSEngineChangeNotCommitted,
 			Reason:  rejected.reason,
 			Details: []string{rejected.hostSentence},
+			Vars:    packageRepairVars(rejected.repair),
 		})
 		return
 	}

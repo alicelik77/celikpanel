@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -66,12 +66,13 @@ func TestServerSetupWaitsForTheRollbackProofOfASlowServer(t *testing.T) {
 // stopped run carries the one command, which the page turns into its sentence.
 func TestServerSetupDNSRollbackNamesTheInterruptedPackageRun(t *testing.T) {
 	agent := newDNSEngineTestAgent()
-	agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + dnsEnginePackageManagerInterruptedSentence
+	agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + hostcmd.PackageRepair{Interrupted: true, Reinstall: []string{"redis-server"}}.Sentence()
 	agent.rollbackEvidenceOutcome = transport.DNSEngineRollbackSafe
 	x := newSetupDNSOutcomeFixture(t, setupDNSTestDraft(), agent)
 	x.poll(t)
 	if x.execution.Status != "failed" || x.execution.Error == nil || x.execution.Error.Code != "server_setup_dns_rolled_back" ||
-		!strings.Contains(x.execution.Error.Message, "sudo dpkg --configure -a") {
+		x.execution.Error.Reason != "package_reinstall_required" ||
+		x.execution.Error.RepairCommand != "sudo dpkg --configure -a; sudo apt-get install --reinstall redis-server" {
 		t.Fatalf("the stopped run does not name the command: %+v %+v", x.execution, x.execution.Error)
 	}
 }

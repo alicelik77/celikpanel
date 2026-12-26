@@ -31,6 +31,7 @@ import {
 } from '../lib/dnsEngineContract';
 import { invalidate } from '../lib/remote';
 import { Button, Dialog } from './ui';
+import { CopyCommand } from './CopyCommand';
 import { showToast } from './Toast';
 import {
     useComponentOperation,
@@ -92,6 +93,9 @@ interface OperationGuardState {
     completionToast?: {
         type: 'error' | 'warning';
         message: string;
+        /** The one command the server's owner runs first (dpkg refuses every
+            change until then); shown in the card with its copy button. */
+        command?: string;
     };
 }
 
@@ -326,6 +330,8 @@ export function DNSEngineCard({
     const [snapshot, setSnapshot] = useState<DNSEngineSnapshot | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
+    // The last change was refused until the owner has run one command.
+    const [packageRepair, setPackageRepair] = useState<{ message: string; command: string } | null>(null);
     const [trackingError, setTrackingErrorState] = useState('');
     // What the last reconcile request came back with, readable right after the
     // await that sent it ('' when the server accepted it).
@@ -624,8 +630,11 @@ export function DNSEngineCard({
         // Motor geçişi bitti: bölgeler, DNS özeti, pano ve bileşen kayıtları
         // yeniden okunur. Yalnız okur.
         invalidate('dns', 'components');
+        setPackageRepair(null);
         if (operationSucceeded) {
             showToast('success', et('dnsEngine.switchCompleted'));
+        } else if (guard.completionToast?.command) {
+            setPackageRepair({ message: guard.completionToast.message, command: guard.completionToast.command });
         } else if (guard.completionToast) {
             showToast(guard.completionToast.type, guard.completionToast.message);
         } else {
@@ -908,6 +917,7 @@ export function DNSEngineCard({
             operation: null,
         });
         setReview({ ...current, committing: true, error: '' });
+        setPackageRepair(null);
         try {
             const result = await submitDNSEngineSwitch(requestBody);
             // The read-only status loop can prove a terminal result while the
@@ -946,6 +956,13 @@ export function DNSEngineCard({
                         message: `${et('dnsEngine.followUp.refused')} ${et(apiError.reason === 'host_busy'
                             ? 'dnsEngine.followUp.waits'
                             : 'dnsEngine.followUp.pending')}`,
+                    };
+                } else if (apiError.vars?.command) {
+                    // The sentence ends where the command box begins.
+                    completionToast = {
+                        type: 'error',
+                        message: apiErrorText({ ...apiError, vars: { ...apiError.vars, command: '' } }, t),
+                        command: apiError.vars.command,
                     };
                 } else {
                     completionToast = {
@@ -1077,6 +1094,12 @@ export function DNSEngineCard({
                     <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
                         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>{loadError}</span>
+                    </div>
+                )}
+                {packageRepair && (
+                    <div className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert" data-dns-package-repair="">
+                        <p>{packageRepair.message}</p>
+                        <CopyCommand command={packageRepair.command} />
                     </div>
                 )}
 

@@ -245,10 +245,32 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             const banner=tree.root.findByType('error-banner').props;
             assert.equal(banner.sentence,'services.operation.packageInterrupted');
             assert.equal(banner.error.message,interruptedLine);
+            assert.equal(tree.root.findByType('copy-command').props.command,'sudo dpkg --configure -a');
         });
         assert.match(catalog['services.operation.packageInterrupted'],locale==='en'
-            ?/cut off before it ended.*does not repair it by itself.*run sudo dpkg --configure -a on the server.*start the same installation again/
-            :/yarıda kesilmiş.*kendiliğinden onarmaz.*sudo dpkg --configure -a komutunu çalıştırın.*aynı kurulumu yeniden başlatın/);
+            ?/cut off before it ended.*does not repair it by itself.*run this command on the server.*start the same operation again/
+            :/yarıda kesilmiş.*kendiliğinden onarmaz.*bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
+    });
+    // dpkg has to unpack a package again (its "reinstreq" state): the command
+    // above fails there. The server names the one that works, with every
+    // package in it; a removal that meets dpkg's refusal says it too.
+    test(`${locale}: an install or a removal dpkg refuses names the command the server sent`,async()=>{
+        const line='dpkg: error processing package redis-server (--configure): package is in a very bad inconsistent state; you should reinstall it before attempting configuration';
+        globalThis.operationGuidanceCatalog=catalog;
+        for (const [reason,command,key] of [
+            ['package_reinstall_required','sudo apt-get install --reinstall redis-server libssl3:amd64','services.operation.packageReinstall'],
+            ['package_manager_interrupted','sudo dpkg --configure -a','services.operation.packageInterrupted'],
+        ]) for (const [code,step] of [['service_install_failed','package_install'],['removal_failed','package_remove']]) {
+            const error={code,message:'x',component:'redis',step,detail:line,reason,repair_command:command};
+            assert.deepEqual(operationError(error,'failed'),{message:line,reason,vars:{command}});
+            await withOverlay({operation:operation('failed',{error})},tree=>{
+                assert.equal(tree.root.findByType('error-banner').props.sentence,key);
+                assert.equal(tree.root.findByType('copy-command').props.command,command);
+            });
+        }
+        assert.match(catalog['services.operation.packageReinstall'],locale==='en'
+            ?/cut off while it was unpacking.*installed again.*does not repair it by itself.*run this command on the server.*start the same operation again/
+            :/dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*kendiliğinden onarmaz.*bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
     });
 }
 

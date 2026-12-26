@@ -107,6 +107,8 @@ type serviceOperationFailure struct {
 	Component string
 	Step      string
 	Detail    string
+	// RepairCommand: what the owner runs before dpkg goes on (package_repair.go).
+	RepairCommand string
 }
 
 func operationFailure(code, message string, cause error) *serviceOperationFailure {
@@ -122,8 +124,12 @@ type serviceOperationError struct {
 	Step      string `json:"step,omitempty"`
 	Detail    string `json:"detail,omitempty"`
 	// Reason refines HOST_MUTATION_BUSY with a transport.HostMutationReason*
-	// code when the cause is known; empty otherwise and for every other code.
+	// code when the cause is known, and a failure that needs RepairCommand with
+	// a hostcmd.PackageRepairReason*; empty otherwise.
 	Reason string `json:"reason,omitempty"`
+	// RepairCommand is the one line the server's owner runs before the package
+	// manager accepts a change again (package_repair.go).
+	RepairCommand string `json:"repair_command,omitempty"`
 }
 
 type serviceOperation struct {
@@ -1506,6 +1512,9 @@ func scanServiceOperation(scanner serviceOperationScanner) (serviceOperation, er
 		if op.Status == serviceOperationFailed && op.Result != nil {
 			if guidance, ok := serviceFailureGuidanceFromResult(string(op.Result)); ok {
 				op.Error.Component, op.Error.Step, op.Error.Detail = guidance.Component, guidance.Step, guidance.Detail
+				if repair := packageRepairFromCommand(guidance.RepairCommand); repair.Needed() {
+					op.Error.Reason, op.Error.RepairCommand = repair.Reason(), repair.Command()
+				}
 			}
 		}
 	}

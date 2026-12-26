@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/alicelik/celikpanel/internal/auth"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/languages"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -336,6 +337,10 @@ const (
 	// değişikliğinin makineye ulaştığını ancak paket kaldırmanın başarısız
 	// olduğunu belirtir. Taze tarama zaten kullanılabilir.
 	errCodeServiceUninstallPartial = "SERVICE_UNINSTALL_PARTIAL"
+	// SERVICE_UNINSTALL_REFUSED means the package manager refused the removal
+	// before anything changed, until the owner has run the command the answer
+	// carries (package_repair.go; Reason says which state it is).
+	errCodeServiceUninstallRefused = "SERVICE_UNINSTALL_REFUSED"
 	errCodeWebmailUninstallPartial = "WEBMAIL_UNINSTALL_PARTIAL"
 	// SERVICE_STATE_REFRESH_FAILED means the mandatory follow-up probe failed
 	// after a service action. The response flags and message say whether the
@@ -783,15 +788,33 @@ func writeServiceMailFilterSyncFailed(w http.ResponseWriter) {
 // purge did not finish. It never exposes package-manager output to the browser.
 // writeServiceUninstallPartial, paket kaldırması tamamlanmayan doğrulanmış
 // makine değişikliğini bildirir. Paket yöneticisi çıktısını tarayıcıya açmaz.
-func writeServiceUninstallPartial(w http.ResponseWriter) {
+//
+// When dpkg refused it until the owner has run one command, the answer
+// carries that reason and command (package_repair.go).
+func writeServiceUninstallPartial(w http.ResponseWriter, repair hostcmd.PackageRepair) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadGateway)
 	_ = json.NewEncoder(w).Encode(apiErrorBody{
 		Error:           "the service was stopped or disabled, but its packages could not be fully removed",
 		Code:            errCodeServiceUninstallPartial,
+		Reason:          repair.Reason(),
+		Vars:            packageRepairVars(repair),
 		Action:          "/components",
 		PartialSuccess:  true,
 		MutationApplied: true,
+	})
+}
+
+// writeServiceUninstallRefused reports a removal dpkg refused before anything
+// on the server changed.
+func writeServiceUninstallRefused(w http.ResponseWriter, repair hostcmd.PackageRepair) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{
+		Error:  "Nothing was removed. " + repair.Sentence(),
+		Code:   errCodeServiceUninstallRefused,
+		Reason: repair.Reason(),
+		Vars:   packageRepairVars(repair),
 	})
 }
 

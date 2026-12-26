@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -961,6 +962,9 @@ type packageRemovalExecutor struct {
 	tool   string // verified apt-get or pacman path
 	run    packageSimulationRunner
 	mutate packageSimulationRunner
+	// reinstall lists the packages dpkg marks as cut off while unpacking; it
+	// is asked only when dpkg refused the removal.
+	reinstall func(context.Context) []string
 }
 
 func (e packageRemovalExecutor) plan(ctx context.Context, request packageRemovalRequest) (packageRemovalPlan, error) {
@@ -1006,6 +1010,14 @@ func (e packageRemovalExecutor) remove(ctx context.Context, plan packageRemovalP
 		}
 		out, err := e.mutate(ctx, packageCommandEnv(), e.tool, aptFinalRemovalArgsFor(plan.Remove, plan.KeepData)...)
 		if err != nil {
+			// dpkg refuses a removal for the same two states as an install;
+			// the owner reads the same sentence and command.
+			if repair := hostcmd.ReadPackageRepair(string(out)); repair.Needed() {
+				if e.reinstall != nil {
+					repair = repair.With(e.reinstall(ctx))
+				}
+				return "", packageManagerCommandFailure(plan.Remove, out, err, repair)
+			}
 			return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 		}
 		return string(out), nil
@@ -1033,6 +1045,7 @@ func packageRemovalExecutorFor(profile hostplatform.Profile, family string) (pac
 	executor := packageRemovalExecutor{family: family, run: runPackageSimulationCommand, mutate: runServiceMutationCombinedOutputEnv}
 	switch family {
 	case "apt":
+		executor.reinstall = func(ctx context.Context) []string { return packagesToReinstall(ctx, profile) }
 		executor.tool, err = executableForProfile(profile, family, "apt-get")
 	case "pacman":
 		executor.tool, err = executableForProfile(profile, family, "pacman")

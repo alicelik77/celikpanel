@@ -164,6 +164,24 @@ test('an interrupted package run names its one command and how setup goes on', (
     assert.ok(!keys(other).includes('setup.guide.packageInterrupted'));
 });
 
+// 26 December 2026: `dpkg --configure -a` failed on a package that was cut off
+// while unpacking. The server names the command that works, for a component's
+// step and for the DNS step, with every package in it.
+test('a half unpacked package names the reinstall the server sent', () => {
+    const repair = { reason: 'package_reinstall_required', repair_command: 'sudo apt-get install --reinstall redis-server libssl3:amd64' };
+    for (const run of [
+        failed({ component: 'redis', step: 'package_install', detail: 'dpkg: error processing package redis-server', ...repair }),
+        { ...failed({ code: 'server_setup_dns_rolled_back', message: 'DNS', ...repair }),
+            phase: '01-dns', steps: [{ id: '01-dns', kind: 'dns', target: 'bind', status: 'failed' }] },
+    ]) {
+        const guide = setupExecutionGuidance(run);
+        assert.deepEqual(keys(guide), ['setup.guide.packageReinstall', 'setup.guide.packageInterruptedNext']);
+        assert.deepEqual(guide.messages.map(message => message.command), [repair.repair_command, undefined]);
+    }
+    assert.match(enScreens['setup.guide.packageReinstall'], /cut off while it was unpacking.*installed again.*does not repair it by itself.*owner, run this one command/);
+    assert.match(trScreens['setup.guide.packageReinstall'], /dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*kendiliğinden onarmaz.*bu tek komutu/);
+});
+
 // 25 December 2026: systemd gave no answer in 3 s, the spam filter was not
 // installed and the page blamed the package manager.
 test('a component stopped by a systemd without an answer names systemd and its one question', () => {

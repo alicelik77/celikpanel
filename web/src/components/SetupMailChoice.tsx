@@ -143,6 +143,8 @@ export async function endOf(res: Response, t: T, step: string, locale: string): 
     }
     const problem = await readApiError(res);
     if (problem.mutationApplied) {
+        // dpkg refuses every change until the owner has run one command: that sentence names it.
+        if (problem.vars?.command) return { outcome: 'removed', end: { state: 'failed', reason: apiErrorText(problem, t), actor: 'administrator' } };
         const after = AFTER[problem.code ?? ''] ?? { key: 'setup.mailChoice.after.other', state: 'failed' };
         return { outcome: 'removed', end: { state: after.state, reason: t(after.key), ...(after.state === 'failed' ? { actor: 'administrator' as const } : {}) } };
     }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -508,6 +509,9 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 		if resp.ErrorCode == errCodeRemovalToolsBound {
 			return "", &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s; move the PHP tools to another version in the PHP-FPM drawer, then continue this removal", resp.Error)}
 		}
+		if repair := hostcmd.ReadPackageRepair(resp.Error); repair.Needed() {
+			return "", verifiedFailure("%s", repair.Sentence())
+		}
 		return "", verifiedFailure("%s", resp.Error)
 	}
 	if err != nil && resp.Error == "" {
@@ -524,6 +528,9 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 	}
 	if _, err := p.scanManagedServices(ctx); err != nil {
 		log.Printf("[emergency] rescan after removal: %v", err)
+	}
+	if repair := hostcmd.ReadPackageRepair(resp.Error); repair.Needed() {
+		return "", verifiedFailure("The service was stopped, but its package is still installed. %s", repair.Sentence())
 	}
 	detail := "package removed; customer files, databases and mailboxes are kept"
 	if resp.Error != "" {
