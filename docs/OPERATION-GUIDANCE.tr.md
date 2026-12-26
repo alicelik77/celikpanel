@@ -11605,7 +11605,19 @@ adresleri de aynı yoldan geçiyordu.
   kaldırmadan önceki soru ve ilk kurulumun özeti de bunu söyler ve **Tamamla**'yı
   sunar. Panel
   bu metni asla çalıştırmaz ve göndermez. Agent'ın kendi servisini durdurmak, çalıştırdığını yine
-  sona erdirir.
+  sona erdirir. Hangi durum olduğu, bir paket işi başarısız olduktan sonra bir
+  kez okunan dpkg'nin kendi listesinden gelir; çıktı hiçbirini adlandırmasa da.
+  Paket yöneticisinin kendi nedeni o zaman yanında durur.
+- **İlk kurulumun DNS adımı**, paketleri yarımken başarısız olmaz, bekler. Önce
+  bu nedeni söyler ve **Tamamla**'yı sunar; neyin yarım olduğu her bakışta Agent'a
+  sorulur (yalnız okur), böylece yarım kalan yoksa düğme gider ve adım
+  kendiliğinden sürer. Tam kurulu paket isteyen her denetim reddetmeyi sürdürür.
+- **Elektrik kesintisinden sonraki başlangıç**, Agent kesilen değişikliğe henüz
+  karar vermemişken üç saniyede bir, en çok yedi dakika yeniden sorar. O zamana
+  kadar yeni değişiklikler bu nedenle reddedilir ve bekleyiş gösterilir; kim
+  yapar: hiç kimse. Süre dolunca sonuç "bilinmiyor" kalır ve Şu anki sorunlar
+  yöneticinin ne yapacağını söyler. Yeniden sormak, başlangıçtan sonra başlamış
+  bir değişikliği asla iptal etmez.
 - **Tamamla** (26 Aralık 2026, yalnız yönetici, dpkg kullanan sistemler).
   Basılınca önce Agent'a neyin yarım kaldığı sorulur (`GET
   /api/v1/service/packages/finish`, yalnız okur). Panelin kendi penceresi
@@ -11617,7 +11629,10 @@ adresleri de aynı yoldan geçiyordu.
   taşımaz. Agent yeniden okur, `dpkg --configure -a` çalıştırır; hâlâ yarım
   kalan varsa tek bir `apt-get install --fix-broken` ile dpkg'nin `reinstreq`
   diye işaretlediklerini yeniden kurar ve yarım kalanların gerektirip sunucuda
-  olmayanları kurar. Sonunda dpkg'ye sorar. Sonuçlar ayrı kalır: tamamlandı,
+  olmayanları kurar. İkisinden sonra dpkg'nin hâlâ `reinstreq` diye işaretlediği
+  paket adıyla yeniden kurulur; ancak bir benzetim hiçbir şeyin kaldırılmayacağını
+  ve başka hiçbir paketin değişmeyeceğini gösterirse. Paket kaynakları onu
+  sunmuyorsa yanıt bunu söyler. Sonunda dpkg'ye sorar. Sonuçlar ayrı kalır: tamamlandı,
   eklenenlerin adlarıyla (ya da yarım kalan yoktu); hâlâ yarım, adlarıyla ve
   paket yöneticisinin kendi satırıyla; bir paket kaldırılacağı ya da kurulu
   başka bir paket değişeceği için durdu, adlarıyla; başka bir paket işi sürüyor,

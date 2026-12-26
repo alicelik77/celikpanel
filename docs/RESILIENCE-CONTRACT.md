@@ -11156,3 +11156,26 @@ second way. Invariants 2, 4 and 6; D-022, D-024, D-025 and D-056.
   would change an installed package. A FTP or Exim package held closed is opened by installing the
   component again, which setup does not do for a component it already sees as
   installed. **No P0 item is closed.**
+
+### Branch fix/recheck-setup (a start after a power cut waits for the Agent's decision; held mail programs are opened by their own step; unfinished packages are a state of their own; no schema change; invariants 2, 3 and 4; P0.2; D-024; 2026-12-26)
+
+- **The defects (real-system re-try, 26 December 2026).** The panel's start read
+  an interrupted change once, before the Agent had decided it, and then stayed
+  on "installing". Setup could not go on after **Finish** held Dovecot closed.
+  The setup's DNS step did not name packages that were cut off. A changed
+  settings file stopped an install.
+- **Now.** The Agent answers "not decided yet" as an answer of its own, and the
+  panel asks again within seven minutes without holding its start. The mail step
+  opens a held program only after the program's own check accepted the panel's
+  settings, and proves that it runs. Every apt install and its simulation keep a
+  settings file the owner changed.
+- **Kept.** An unfinished package still fails every proof that needs it whole. An
+  unknown result is never read as success, and a retry only reads until the
+  Agent has decided.
+- **Recovery.** A cut during the wait starts the same wait again. A cut between
+  opening a program and starting it leaves settings that were already accepted.
+- **Schema or version transition.** None.
+- **Evidence.** Component tests in `cmd/agent`, `cmd/panel` and `web/tests`.
+- **Open.** Not shown on a real server yet. Certificate clean-up and rewriting
+  the site files of an interrupted start run at the next start only. **No P0
+  item is closed.**

@@ -10391,3 +10391,27 @@ Tamamla düğmesi aynı işi Agent üzerinden yapar; komut ikinci yol olarak kal
   kurulması kurulu bir paketi değiştirecekse, sahip yine sunucuda işlem yapar. Kapalı tutulan bir FTP ya da Exim paketi bileşen yeniden kurulunca
   açılır; ilk kurulum, kurulu gördüğü bileşen için bunu yapmaz. **Hiçbir P0 işi
   kapanmaz.**
+
+### Dal fix/recheck-setup (elektrik kesintisinden sonraki başlangıç Agent'ın kararını bekler; kapalı tutulan posta programlarını kendi adımları açar; yarım paket ayrı bir durumdur; şema değişmez; ilke 2, 3 ve 4; P0.2; D-024; 2026-12-26)
+
+- **Kusurlar (gerçek sistemde yeniden deneme, 26 Aralık 2026).** Panelin
+  başlangıcı kesilen değişikliği Agent karar vermeden bir kez okuyor, sonra
+  "kuruluyor"da kalıyordu. **Tamamla** Dovecot'u kapalı tuttuktan sonra kurulum
+  süremiyordu. Kurulumun DNS adımı yarım paketleri adlandırmıyordu. Değiştirilmiş
+  bir ayar dosyası kurulumu durduruyordu.
+- **Şimdi.** Agent "henüz karar verilmedi"yi ayrı bir yanıt olarak verir; panel
+  başlangıcını bekletmeden yedi dakika içinde yeniden sorar. Posta adımı kapalı
+  tutulan programı ancak programın kendi denetimi panelin ayarlarını kabul
+  ettikten sonra açar ve çalıştığını kanıtlar. Her apt kurulumu ve benzetimi,
+  sahibin değiştirdiği ayar dosyasını korur.
+- **Korunan.** Yarım paket, onu tam isteyen her kanıtta reddedilmeyi sürdürür.
+  Bilinmeyen sonuç asla başarı sayılmaz; yeniden sormak, Agent karar verene
+  kadar yalnız okur.
+- **Kurtarma.** Bekleyiş sırasındaki kesinti aynı bekleyişi yeniden başlatır.
+  Programı açmakla başlatmak arasındaki kesinti, zaten kabul edilmiş ayarları
+  bırakır.
+- **Şema ya da sürüm geçişi.** Yok.
+- **Kanıt.** `cmd/agent`, `cmd/panel` ve `web/tests` içindeki bileşen testleri.
+- **Açık.** Henüz gerçek sunucuda gösterilmedi. Kesilen bir başlangıcın sertifika
+  temizliği ve site dosyalarının yeniden yazılması yalnız sonraki başlangıçta
+  çalışır. **Hiçbir P0 işi kapanmadı.**

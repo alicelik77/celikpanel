@@ -11733,7 +11733,20 @@ steps and webmail addresses.
   interrupted, the command finishes that first, then does the other. apt
   refuses even to simulate in the third state, so the question before an
   install or a removal and the setup review say it and offer **Finish** too.
-  The panel never runs or sends that text.
+  The panel never runs or sends that text. Which state it is comes from dpkg's
+  own list, read once after a package run failed, also when the output named
+  none; the package manager's own reason then stands beside it.
+- **The first setup's DNS step** waits instead of failing while its packages are
+  unfinished. It says that reason first and offers **Finish**; the Agent is asked
+  what is unfinished at each look (a read), so the button goes when nothing is
+  unfinished. The step goes on by itself then. Every check that needs a wholly
+  installed package still refuses.
+- **A start after a power cut** asks the Agent again every three seconds, for at
+  most seven minutes, while the Agent has not decided the change the cut
+  interrupted. Until then new changes are refused with that reason and the wait
+  is shown; who acts: nobody. After the bound the result stays "not known" and
+  Problems now names what the administrator does. A retry never cancels a
+  change that began after the start.
 - **Finish** (26 December 2026, administrator only, dpkg systems). Pressing it
   first asks the Agent what is unfinished (`GET
   /api/v1/service/packages/finish`, a read). The panel's own window names the
@@ -11745,8 +11758,10 @@ steps and webmail addresses.
   carries only its id, no command and no package name. The Agent reads again,
   runs `dpkg --configure -a`, and when packages are still unfinished one `apt-get
   install --fix-broken`: it installs again what dpkg marks `reinstreq` and
-  installs what the unfinished packages depend on and is not there. Then it
-  asks dpkg. Its ends stay apart: finished, with the names of what was added
+  installs what the unfinished packages depend on and is not there. A package
+  dpkg still marks `reinstreq` after both is installed again by name, only when
+  a simulation shows that nothing is removed and no other package changes; when
+  the package sources do not offer it, the answer says so. Then it asks dpkg. Its ends stay apart: finished, with the names of what was added
   (or nothing was unfinished); still unfinished, with the names and the package
   manager's own line; stopped because a package would be removed or another
   installed one changed, with their names; another package task runs, named; did not begin, with the reason;
