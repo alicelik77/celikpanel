@@ -195,12 +195,22 @@ func (a *Agent) ConfigureMailStack(req *ConfigureMailStackRequest, resp *Configu
 		// unit's on Ubuntu (mail_service_verify.go, 10 Oct 2026).
 		// "Yapılandırıldı", yalnız yazılanla çalıştığı doğrulanan bir Postfix
 		// için söylenir.
+		// One whose installation was cut off is opened here, not restarted
+		// against its own guard (mail_stack_held.go).
+		if err := openHeldMailProgramOnHost(ctx, heldPostfix); err != nil {
+			resp.Error = fmt.Sprintf("postfix start: %v", err)
+			return nil
+		}
 		if _, err := applyPostfixVerified(mailServiceLeaseRunner(ctx), mailServiceReloadOrStart); err != nil {
 			resp.Error = fmt.Sprintf("postfix reload: %v", err)
 			return nil
 		}
 	}
 	if hasDovecot {
+		if err := openHeldMailProgramOnHost(ctx, heldDovecot); err != nil {
+			resp.Error = fmt.Sprintf("dovecot start: %v", err)
+			return nil
+		}
 		if _, err := applyDovecotVerified(mailServiceLeaseRunner(ctx), mailServiceRestart); err != nil {
 			resp.Error = fmt.Sprintf("dovecot restart: %v", err)
 			return nil
