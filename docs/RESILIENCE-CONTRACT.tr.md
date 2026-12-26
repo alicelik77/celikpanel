@@ -10352,6 +10352,30 @@ kurulum sayfası duraklatılmış kaldı. İlkeler 2, 3, 4 ve 6; D-024 ve D-025.
   durdurmak (`KillMode=control-group`, 30 saniye) paket işlemini yine sona
   erdirir. **Hiçbir P0 işi kapanmaz.**
 
+### Dal fix/recheck-update (temiz duran güncelleme bunu söyler; Agent'ın kısa işini bekler; yavaş sunucuya DNS'ini kanıtlaması için süre verilir; duraklayan kurtarma nedenini korur; şema değişmez; ilke 1, 3 ve 4; P0.3; D-024; 2026-12-26)
+
+- **Kusurlar (gerçek sistemde yeniden deneme, 26 Aralık 2026).** Temiz bir durma
+  `recovery_required` diye bildiriliyor, güncelleme sayfası kilitli kalıyordu.
+  Agent'ın kısa bir komutu güncellemeyi reddettiriyordu. Yavaş sunucuda yeni DNS
+  kayıtlarının kanıtı 45 saniyesine sığmıyor, zamanlı işler meşgul veritabanında
+  vazgeçiyor, başarısız veritabanı adımı neden bırakmıyordu. Kurtarmanın duraklama
+  satırları nedeni sahibin okuduğu satırların dışına itiyordu.
+- **Şimdi.** Güncelleyici işaretini durmadan sonra yeniden okur: `unchanged` yalnız
+  işaret, hizmetler ve temizlik kanıtlanınca, yoksa `recovery_required`.
+  `nothing_open`, bu isteğin işleminin, çalışanının ve kurtarmasının kalmadığını
+  sayfaya bildirir; o olmadan sayfa kilitli kalır. Kurulum DNS kayıtlarını
+  kendiliğinden ancak Agent geri almayı kanıtlayınca, en çok iki kez yeniden yayımlar.
+- **Korunan.** Donmuş tek süreç, defter ve kilit kanıtları; kurtarmanın koruması,
+  üç denemesi ve komutları. Bilinmeyen sonuç asla başarı sayılmaz.
+- **Kurtarma.** Agent beklenirken gelen kesinti, var olan kurtarmanın çözdüğü
+  hazırlık işaretini bırakır. DNS denemelerinin sayısı kurulumla birlikte saklanır
+  ve yeniden başlatmada kaybolmaz.
+- **Şema ya da sürüm geçişi.** Yok: `nothing_open` ek bir yanıt alanıdır.
+- **Kanıt.** `cmd/agent`, `cmd/panel`, `cmd/recovery` ve `web/tests` bileşen testleri
+  ile `deploy/` içindeki güncelleme ve kurtarma betik testleri.
+- **Açık.** Henüz gerçek sunucuda gösterilmedi. Boş nedenin kendi sebebi
+  bilinmiyor. **Hiçbir P0 işi kapanmadı.**
+
 ### Yarıda kesilen paket kurulumu panelden tamamlanır (26 Aralık 2026)
 
 Şimdiye kadar panel tek komutu adlandırıyor, sunucunun sahibi çalıştırıyordu.

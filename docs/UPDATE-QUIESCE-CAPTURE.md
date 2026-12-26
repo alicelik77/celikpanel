@@ -90,6 +90,15 @@ still running under the panel's Agent, that nothing was changed, and to wait and
 again or restart the server first. An older panel shows the same in the updater's own
 English line.
 
+**The Agent's own short task (December 26, 2026).** A child of the Agent is not left
+behind; it is a short command that ends by itself. The update now gives it up to 30
+seconds in all. When it is met while the services are being frozen, both are resumed,
+since a frozen child cannot end; after the wait every proof under the lock is made again
+from the first, at most five times. Nothing is killed and the lock is held throughout.
+When it does not end, the refusal is step `agent_busy`, `state=unchanged`: the Agent was
+busy, and starting again is safe. `deploy/test-update-quiesce-exit-contract.sh` runs a
+helper that ends and one that does not.
+
 **Elsewhere.** The other places that ask for an empty group (`update.sh` after the
 stop, `rollback.sh`, `deploy/abort-pre-mutation-active-update.sh`,
 `bootstrap-prebuilt-update.sh`) ask after systemd stopped the unit, which ends every

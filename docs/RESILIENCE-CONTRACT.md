@@ -11119,6 +11119,30 @@ clean rollback. Invariants 2, 3, 4 and 6; D-024 and D-025.
   (`KillMode=control-group`, 30 seconds) still ends a package run. **No P0
   item is closed.**
 
+### Branch fix/recheck-update (an update that stopped cleanly says so; it waits for the Agent's short task; a slow server gets time to prove its DNS; a paused recovery keeps its cause; no schema change; invariants 1, 3 and 4; P0.3; D-024; 2026-12-26)
+
+- **The defects (real-system re-try, 26 December 2026).** A clean stop was
+  reported as `recovery_required`, so the update page stayed locked. A short
+  command of the Agent refused the update. On a slow server the proof of the new
+  DNS records ran out of its 45 seconds, timed jobs gave up on a busy database,
+  and a failed database step left no reason. The pause of the recovery pushed its
+  cause out of the lines the owner reads.
+- **Now.** The updater reads its marker again after the stop: `unchanged` only
+  when marker, services and clean-up are all proven, else `recovery_required`.
+  `nothing_open` tells the page that no transaction, worker or recovery of this
+  request is left; without it the page stays locked. Setup publishes its DNS
+  records again by itself only after the Agent proved the undo, at most twice.
+- **Kept.** The frozen one-process, ledger and lock proofs, the recovery's guard,
+  its three tries and its commands. An unknown result is never read as success.
+- **Recovery.** A cut during the wait for the Agent leaves the quiesce marker,
+  which the existing recovery resolves. The count of DNS tries is stored with the
+  setup and survives a restart.
+- **Schema or version transition.** None: `nothing_open` is an additive answer.
+- **Evidence.** Component tests in `cmd/agent`, `cmd/panel`, `cmd/recovery`,
+  `web/tests` and the update and recovery script tests in `deploy/`.
+- **Open.** Not shown on a real server yet. The cause of the empty reason itself
+  is not known. **No P0 item is closed.**
+
 ### An interrupted package installation is finished from the panel (2026-12-26)
 
 Until now the panel named the one command and the server's owner ran it. The

@@ -88,6 +88,15 @@ bir programın çalıştığını, hiçbir şeyin değiştirilmediğini ve bekle
 başlatmayı ya da önce sunucuyu yeniden başlatmayı söyler. Eski bir panel aynısını
 güncelleyicinin İngilizce satırıyla gösterir.
 
+**Agent'ın kendi kısa işi (26 Aralık 2026).** Agent'ın alt süreci geride kalmış bir
+program değildir; kendiliğinden biten kısa bir komuttur. Güncelleme ona artık toplam 30
+saniyeye kadar süre tanır. Hizmetler dondurulurken karşılaşılırsa ikisi de sürdürülür,
+çünkü donmuş alt süreç bitemez; bekleyişten sonra kilit altındaki bütün kanıtlar ilkinden
+başlayarak yeniden yapılır, en çok beş kez. Hiçbir süreç öldürülmez, kilit hep tutulur.
+Bitmezse ret `agent_busy` adımıdır, `state=unchanged`: Agent meşguldü ve yeniden başlatmak
+güvenlidir. `deploy/test-update-quiesce-exit-contract.sh` biten ve bitmeyen bir yardımcı
+süreci sınar.
+
 **Başka yerler.** Boş grup isteyen öteki yerler (durdurmadan sonra `update.sh`,
 `rollback.sh`, `deploy/abort-pre-mutation-active-update.sh`,
 `bootstrap-prebuilt-update.sh`) bunu systemd birimi durdurduktan sonra sorar; durdurma
