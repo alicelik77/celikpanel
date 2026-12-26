@@ -113,6 +113,9 @@ const phaseKeys: Record<string, TranslationKey> = {
     settling_contact: 'services.operation.phase.settling_contact',
     settling_recording: 'services.operation.phase.settling_recording',
     unsettled: 'services.operation.phase.unsettled',
+    // 26 Dec 2026: the server restarted during the change and its agent has
+    // not decided yet what became of it; the panel asks again by itself.
+    startup_deciding: 'services.operation.phase.startup_deciding',
     finalizing: 'services.operation.phase.finalizing',
     'mail-stack': 'services.operation.phase.configuring',
     submission: 'services.operation.phase.configuring',
@@ -139,6 +142,7 @@ export function settlePhaseKey(phase: string | undefined | null): TranslationKey
         case 'settling_contact':
         case 'settling_recording':
         case 'unsettled':
+        case 'startup_deciding':
         case 'package_manager_waiting':
             return phaseKeys[phase];
         default:

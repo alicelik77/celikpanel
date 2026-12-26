@@ -131,6 +131,8 @@ func serviceMutationResponseError(response agentMutationResponse) error {
 	switch response.ErrorCode {
 	case transport.HostMutationBusy:
 		return &hostMutationBusyError{reason: response.Reason}
+	case transport.ServiceMutationUndecided:
+		return undecidedAgentMutation(response.Job)
 	case "":
 		if response.Error != "" {
 			return errors.New(response.Error)
@@ -677,6 +679,9 @@ func (p *Panel) cancelAgentMutation(
 		Reason: "panel_restart_reconcile", FailureCode: code, FailureMessage: message,
 	}, &response); err != nil {
 		return err
+	}
+	if response.ErrorCode == transport.ServiceMutationUndecided {
+		return undecidedAgentMutation(job)
 	}
 	if response.Error != "" {
 		return errors.New(response.Error)

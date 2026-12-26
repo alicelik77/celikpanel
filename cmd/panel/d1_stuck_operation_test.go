@@ -231,7 +231,7 @@ func (a *heldStepAgent) jobStatus(requestID string) string {
 
 // attachHeldStepAgent connects p to agent; the returned function makes every
 // connection of p fail from then on (its process has gone).
-func attachHeldStepAgent(t *testing.T, p *Panel, agent *heldStepAgent) func() {
+func attachHeldStepAgent(t *testing.T, p *Panel, agent any) func() {
 	t.Helper()
 	server := rpc.NewServer()
 	if err := server.RegisterName("Agent", agent); err != nil {

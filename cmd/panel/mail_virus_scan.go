@@ -136,6 +136,9 @@ func (p *Panel) connectMailVirusScan(ctx context.Context) bool {
 	if !webmailAutoLicensed(p, ctx) {
 		return true
 	}
+	if p.serviceOperationsWaitForAgent() {
+		return false
+	}
 	if _, degraded := p.subsystemDegraded(degradedSubsystemServiceOperations); degraded {
 		return true
 	}

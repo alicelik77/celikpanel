@@ -154,6 +154,7 @@ export function useWebmailAddressOperation({ lastOperation, onChanged, onNotRead
                 // that could not be, says so and who acts.
                 const key: TranslationKey = code === 'service_operation_busy' && body.reason === 'unsettled'
                     ? 'err.service_operation_busy.unsettled'
+                    : code === 'service_operation_busy' && body.reason === 'startup_deciding' ? 'err.service_operation_busy.startup_deciding'
                     : code === 'service_operation_busy' && body.reason === 'settling' ? 'err.service_operation_busy.settling' : 'life.addr.busy';
                 setNotice({ tone: key === 'err.service_operation_busy.unsettled' ? 'warn' : 'info', key });
                 return;

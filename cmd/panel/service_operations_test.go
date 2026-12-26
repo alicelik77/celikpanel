@@ -108,6 +108,7 @@ type ServiceOperationMutationResponse struct {
 	Error        string
 	Reason       string
 	MutationHold string
+	Undecided    bool
 }
 
 type ServiceOperationNodeResponse struct {

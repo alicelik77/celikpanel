@@ -443,6 +443,8 @@ func writeServiceOperationBusyReason(w http.ResponseWriter, reason string) {
 		message = "the server agent holds every change, because it could not prove what an unfinished change left on this server; websites, mail and DNS keep running; the server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes the check at its start), then presses the same button again"
 	case serviceOperationBusyReasonAgentHeldProvider:
 		message = "nothing was changed: this server holds every change until its administrator has checked one that did not finish; websites, mail and DNS keep running; ask your administrator or provider to look at it, then press the same button again"
+	case serviceOperationBusyReasonStartupDeciding:
+		message = "the server restarted while a change was running; the panel waits until the server has finished starting and has checked what was done, which ends by itself within a few minutes, then press the same button again"
 	case serviceOperationBusyReasonSettling:
 		message = "the panel could not yet record the end of the previous server change and is reading what the server did (an interrupted install is first run once more); this ends by itself, then press the same button again"
 	case serviceOperationBusyReasonUnsettled:
@@ -1853,11 +1855,28 @@ func (p *Panel) waitIndependentPanelCertificateActivations(
 func (p *Panel) refreshStartupGlobalMutation(
 	ctx context.Context,
 ) (*agentMutationJob, error) {
-	job, err := p.statusAgentMutation(ctx, "")
+	var response agentMutationResponse
+	err := p.callAgentContext(ctx, "Agent.ServiceMutationStatus", &transport.ServiceMutationStatusRequest{}, &response)
+	if err == nil {
+		err = serviceMutationResponseError(response)
+	}
+	job := response.Job
 	if err != nil {
 		return job, fmt.Errorf("read privileged mutation ledger during startup: %w", err)
 	}
-	return p.waitIndependentPanelCertificateActivations(ctx, job)
+	// The Agent has still to decide the job a restart interrupted: nothing
+	// about it can be cancelled, repeated or settled yet (startup_undecided.go).
+	if response.Undecided && job != nil && agentMutationActive(job.Status) {
+		return job, undecidedAgentMutation(job)
+	}
+	job, err = p.waitIndependentPanelCertificateActivations(ctx, job)
+	if err != nil {
+		return job, err
+	}
+	if err := undecidedRetryAdmitsJob(ctx, job); err != nil {
+		return job, err
+	}
+	return job, nil
 }
 
 func (p *Panel) requireStartupAgentMutationSlot(ctx context.Context) error {

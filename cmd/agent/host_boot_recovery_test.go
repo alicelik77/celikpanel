@@ -422,3 +422,46 @@ func TestReleasedUndecidedReasonSurvivesTheNextBoot(t *testing.T) {
 		t.Fatalf("the reconciled journal is still on the host: %v", err)
 	}
 }
+
+// Real-system check of 26 December 2026, finding 1: the panel's cancellation
+// of the interrupted job, asked while the Agent still waits for the host, was
+// answered like an identity that had changed. It is its own answer now, and
+// the status says the same; a changed identity keeps the old one.
+func TestAJobTheAgentHasNotDecidedYetIsAnsweredAsUndecided(t *testing.T) {
+	root, request := stageInterruptedDNSEngineSwitchAfterPowerLoss(t)
+	backend := &fakeDNSEngineBackend{
+		recovery:     dnsEngineSwitchRecoveryCommitted,
+		finalizeHook: removeDNSEngineSwitchJournal,
+	}
+	useFakeDNSEngineBackend(t, backend)
+	useFastHostBootRecoverySchedule(t, 20*time.Second, 5*time.Millisecond)
+	probe := useScriptedHostRecoveryProbe(t, nil, hostRecoveryNotYet)
+	manager, err := reloadHostBootRecoveryManager(t, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, undecided := manager.statusAndDecision("")
+	if job == nil || !undecided || job.Status != serviceMutationStatusRunning {
+		t.Fatalf("status while waiting: job=%+v undecided=%t", job, undecided)
+	}
+	cancel := &ServiceMutationCancelRequest{
+		RequestID: request.MutationRequestID, ExpectedOwner: job.OwnerID, Reason: "panel_restart_reconcile",
+	}
+	if _, err := manager.cancelJob(cancel); !errors.Is(err, errServiceMutationUndecided) {
+		t.Fatalf("cancellation while waiting = %v, want the undecided answer", err)
+	}
+	other := *cancel
+	other.ExpectedOwner = "ffffffffffffffffffffffffffffffff"
+	if _, err := manager.cancelJob(&other); err == nil || errors.Is(err, errServiceMutationUndecided) {
+		t.Fatalf("another owner's cancellation = %v, want the changed identity", err)
+	}
+
+	probe.hold(hostRecoveryDecideNow)
+	awaitHostBootRecoveryWaiter(t, manager)
+	if job, undecided := manager.statusAndDecision(request.MutationRequestID); job == nil || undecided {
+		t.Fatalf("status once decided: job=%+v undecided=%t", job, undecided)
+	}
+	if job, err := manager.cancelJob(cancel); err != nil || job == nil || serviceMutationStatusActive(job.Status) {
+		t.Fatalf("cancellation of a decided job = %+v, %v", job, err)
+	}
+}

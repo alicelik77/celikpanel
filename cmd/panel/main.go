@@ -1481,7 +1481,13 @@ func main() {
 	// Başarısız bir uzlaştırma alt sistemini kısıtlar, süreci bitirmez. Kalıcı
 	// işaretler sonraki denemeye kalır, dinleyici ayakta kalır ve operatör
 	// çırpınan bir port yerine kodlu bir ret alır (A17).
-	if recovered, err := panel.recoverInterruptedServiceOperations(context.Background()); err != nil {
+	// One state is not a failure: after a power cut the Agent may still wait
+	// for the server to finish starting before it decides the interrupted
+	// change. The component changes stay closed and the Panel asks again by
+	// itself once management is open (startup_undecided.go).
+	if recovered, err := panel.recoverInterruptedServiceOperations(context.Background()); panel.holdServiceOperationsForAgentDecision(err) {
+		// Said in one line there.
+	} else if err != nil {
 		panel.markSubsystemDegraded(
 			degradedSubsystemServiceOperations,
 			errCodeStartupRecoveryFailed,
@@ -1625,7 +1631,13 @@ func main() {
 		context.Background(),
 		panelMutationRecoveryTimeout,
 	)
-	if err := panel.requireStartupAgentMutationSlot(activationCtx); err != nil {
+	// The certificate, VPN and mail filter steps ask the same question and are
+	// refused for the same undecided job; each is repeated by the worker that
+	// already repeats it.
+	if err := panel.requireStartupAgentMutationSlot(activationCtx); startupStepWaitsForAgent(degradedSubsystemCertificates, err) {
+		activationCancel()
+		certificateDeferral = panel.undecidedStartupCertificateDeferral(context.Background())
+	} else if err != nil {
 		activationCancel()
 		panel.markSubsystemDegraded(
 			degradedSubsystemCertificates,
@@ -1655,7 +1667,11 @@ func main() {
 	// servisidir, ölü bir panel yarım kalmış bir peer'i aynı ölçüde erişilebilir
 	// bırakır ve onu görebilecek ya da iptal edebilecek tek yüzeyi ortadan
 	// kaldırır. Kısıtlamak o yüzeyi ayakta tutar ve durumu çözülmemiş olarak adlandırır.
-	if err := panel.requireStartupAgentMutationSlot(activationCtx); err != nil {
+	if err := panel.requireStartupAgentMutationSlot(activationCtx); startupStepWaitsForAgent(degradedSubsystemVPN, err) {
+		// startVPNEntitlementReconciler looks every minute and revokes a peer
+		// whose private configuration was never delivered.
+		activationCancel()
+	} else if err != nil {
 		activationCancel()
 		panel.markSubsystemDegraded(
 			degradedSubsystemVPN,
@@ -1686,7 +1702,10 @@ func main() {
 		context.Background(),
 		panelMutationRecoveryTimeout,
 	)
-	if err := panel.requireStartupAgentMutationSlot(activationCtx); err != nil {
+	if err := panel.requireStartupAgentMutationSlot(activationCtx); startupStepWaitsForAgent(degradedSubsystemMailFilters, err) {
+		activationCancel()
+		milterWiringDeferred = true
+	} else if err != nil {
 		activationCancel()
 		panel.markSubsystemDegraded(
 			degradedSubsystemMailFilters,
@@ -2196,6 +2215,7 @@ func main() {
 	startupGate.Open()
 	// Audit rows a stopped panel could not save are written first.
 	panel.resumePendingAudit()
+	panel.startUndecidedStartupRecovery(discoveryCtx)
 	panel.resumeServerSetupExecutions()
 	// Immediate background host mutators are started only after recovery,
 	// route registration, and admission of normal application traffic.

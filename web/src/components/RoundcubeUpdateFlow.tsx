@@ -140,9 +140,10 @@ export function useRoundcubeUpdate({ current, latest, lastUpdate, onChanged }: {
             if (res.status === 409 && (code === 'service_operation_busy' || code === 'server_setup_busy')) {
                 // alpha.145 lab, D1: an earlier change being recorded, or one
                 // that could not be, says so and who acts.
-                const settle = code === 'service_operation_busy' && (body.reason === 'settling' || body.reason === 'unsettled') ? body.reason : '';
+                const settle = code === 'service_operation_busy' && (body.reason === 'settling' || body.reason === 'startup_deciding' || body.reason === 'unsettled') ? body.reason : '';
                 const text = settle === 'unsettled'
                     ? t('err.service_operation_busy.unsettled')
+                    : settle === 'startup_deciding' ? t('err.service_operation_busy.startup_deciding')
                     : settle === 'settling' ? t('err.service_operation_busy.settling') : t('life.webmail.busy');
                 setNotice({ tone: settle === 'unsettled' ? 'warn' : 'info', text });
                 return;

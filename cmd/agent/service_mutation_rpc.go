@@ -1431,13 +1431,39 @@ func (m *serviceMutationManager) heartbeat(
 }
 
 func (m *serviceMutationManager) status(requestID string) *ServiceMutationJob {
+	job, _ := m.statusAndDecision(requestID)
+	return job
+}
+
+// statusAndDecision is status, and says whether that job is one a restart
+// interrupted and this Agent has not decided yet.
+func (m *serviceMutationManager) statusAndDecision(requestID string) (*ServiceMutationJob, bool) {
 	_ = m.tryResolvePersistedOrphan()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if requestID == "" {
 		requestID = m.ledger.ActiveRequestID
 	}
-	return m.jobLocked(requestID)
+	return m.jobLocked(requestID), m.undecidedLocked(requestID)
+}
+
+// errServiceMutationUndecided: the job a restart interrupted still waits for
+// the Agent's own decision (host_boot_recovery.go, or an orphan whose end is
+// not provable yet). Nothing about its identity changed.
+var errServiceMutationUndecided = errors.New(
+	"the agent has not decided the interrupted service mutation yet; ask again",
+)
+
+// undecidedLocked: requestID holds the ledger, no worker of this process owns
+// it, and the Agent's own recovery has still to decide it.
+func (m *serviceMutationManager) undecidedLocked(requestID string) bool {
+	if requestID == "" || m.poisoned != nil || m.active != nil ||
+		m.ledger.ActiveRequestID != requestID {
+		return false
+	}
+	job := m.ledger.Jobs[requestID]
+	return job != nil && serviceMutationStatusActive(job.Status) &&
+		(m.hostBootWait != nil || job.Status == serviceMutationStatusOrphaned)
 }
 
 func (m *serviceMutationManager) jobLocked(requestID string) *ServiceMutationJob {
@@ -1472,10 +1498,14 @@ func (m *serviceMutationManager) cancelJob(
 	if runtime == nil || runtime.job.RequestID != request.RequestID ||
 		runtime.job.OwnerID != request.ExpectedOwner {
 		job := m.jobLocked(request.RequestID)
+		undecided := m.undecidedLocked(request.RequestID)
 		m.mu.Unlock()
 		if job != nil && job.OwnerID == request.ExpectedOwner &&
 			!serviceMutationStatusActive(job.Status) {
 			return job, nil
+		}
+		if job != nil && job.OwnerID == request.ExpectedOwner && undecided {
+			return job, errServiceMutationUndecided
 		}
 		return job, errors.New("active service mutation identity changed")
 	}
@@ -2233,9 +2263,9 @@ func (a *Agent) ServiceMutationStatus(
 	if manager != nil {
 		// A released DNS switch whose journal is gone is reported as
 		// reconciled; the stored job is unchanged.
-		response.Job = manager.presentReleasedDNSSwitchJob(
-			manager.status(strings.TrimSpace(request.RequestID)),
-		)
+		job, undecided := manager.statusAndDecision(strings.TrimSpace(request.RequestID))
+		response.Job = manager.presentReleasedDNSSwitchJob(job)
+		response.Undecided = undecided
 	}
 	// Report the hold with the job. status() deliberately does not fail on a
 	// held manager — a caller still deserves to see the job — but it must not
@@ -2257,6 +2287,9 @@ func (a *Agent) CancelServiceMutation(
 	}
 	job, err := manager.cancelJob(request)
 	response.Job = job
+	if errors.Is(err, errServiceMutationUndecided) {
+		response.ErrorCode = transport.ServiceMutationUndecided
+	}
 	if err != nil {
 		response.Error = err.Error()
 	}

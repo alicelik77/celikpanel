@@ -58,6 +58,10 @@ export const enRefusalsScreens = {
     // alpha.145 lab, D1: a change refused while the previous one's end is
     // being recorded, or could not be (reason of service_operation_busy).
     "err.service_operation_busy.settling": "Nothing was started: the panel could not yet record the end of the previous server change and is reading what the server did (an interrupted install is first run once more). Nobody needs to act: this ends by itself once that change has finished. Then press the same button again.",
+    // 26 Dec 2026: the start after a power cut; it ends by itself. And the
+    // closed state a start leaves when it could not finish the check.
+    "err.service_operation_busy.startup_deciding": "Nothing was started: the server restarted while a change was running. The panel waits until the server has finished starting and has checked what was done. Nothing is needed from you: this ends by itself within a few minutes. Then press the same button again.",
+    "err.SUBSYSTEM_DEGRADED": "Nothing was started: when the panel started it could not finish a server change that had been interrupted, so further changes of this kind wait. Websites, mail and DNS keep running. You, the server owner: first check the server agent (sudo systemctl status celikpanel-agent; start it if it is stopped), then run sudo systemctl restart celikpanel-panel (only the panel’s web process restarts). At its start the panel checks the interrupted change again. Then press the same button again.",
     // After a restart, the run again of an interrupted change that the server
     // kept refusing as busy: what is known, who checks, and that other
     // changes can be made again.

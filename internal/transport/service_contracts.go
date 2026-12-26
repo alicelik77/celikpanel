@@ -141,9 +141,20 @@ type ServiceMutationResponse struct {
 	// yoklayanın kendi zaman aşımıdır; beş saniyelik bir arızanın otuz dakikalık
 	// bir sessizliğe dönüşmesinin sebebi tam da budur.
 	MutationHold string `json:"mutation_hold,omitempty"`
+
+	// Undecided (26 December 2026, additive) says that Job was interrupted by
+	// a restart and that the Agent has not decided it yet: it waits for the
+	// server to finish starting, or for something that still runs. The job
+	// cannot be cancelled or repeated until it is decided; ask again.
+	Undecided bool `json:"undecided,omitempty"`
 }
 
 const (
+	// ServiceMutationUndecided answers a cancellation of a job the Agent has
+	// not decided yet after a restart (see Undecided). It is not an identity
+	// that changed: the same request is answered once the job is decided.
+	ServiceMutationUndecided = "SERVICE_MUTATION_UNDECIDED"
+
 	HostMutationBusy        = "HOST_MUTATION_BUSY"
 	HostMutationUnavailable = "HOST_MUTATION_UNAVAILABLE"
 

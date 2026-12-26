@@ -1623,7 +1623,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                     // The server's own start-up work holds it (alpha.121): not
                     // this request, so it is said, not recovered. So is an
                     // agent that holds every change until its next start.
-                    if (error.code === ERROR_CODE_OPERATION_BUSY && error.reason !== 'agent_startup' && error.reason !== 'agent_held') {
+                    if (error.code === ERROR_CODE_OPERATION_BUSY && error.reason !== 'agent_startup' && error.reason !== 'startup_deciding' && error.reason !== 'agent_held') {
                         return await recoverCurrentOperation(
                             request,
                             'busy',

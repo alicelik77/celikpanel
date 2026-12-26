@@ -2169,6 +2169,10 @@ func (p *Panel) ensureServerSetupChild(ctx context.Context, plan serverSetupPlan
 			return serviceOperation{}, wait
 		}
 	}
+	if p.serviceOperationsWaitForAgent() {
+		// The step waits and is asked again; nothing is started meanwhile.
+		return serviceOperation{}, errServiceOperationBusy
+	}
 	if _, degraded := p.subsystemDegraded(degradedSubsystemServiceOperations); degraded {
 		return serviceOperation{}, errors.New("service operation recovery is required")
 	}

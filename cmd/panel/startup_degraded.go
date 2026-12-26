@@ -44,6 +44,10 @@ type degradedSubsystem struct {
 	Code      string    `json:"code"`
 	Detail    string    `json:"detail"`
 	At        time.Time `json:"at"`
+
+	// requestID is the undecided job this start waits for
+	// (startup_undecided.go); internal, never sent anywhere.
+	requestID string
 }
 
 // markSubsystemDegraded records a failed startup repair. It never blocks the
@@ -74,6 +78,25 @@ func (p *Panel) markSubsystemDegraded(subsystem, code string, cause error) {
 		Detail:    detail,
 		At:        time.Now().UTC(),
 	}
+}
+
+// replaceSubsystemDegraded puts what is true now in place of an entry: a wait
+// that began, or the failure a wait ended with.
+// replaceSubsystemDegraded, bir kaydın yerine şimdi doğru olanı yazar.
+func (p *Panel) replaceSubsystemDegraded(subsystem, code string, cause error) {
+	entry := degradedSubsystem{Subsystem: subsystem, Code: code, At: time.Now().UTC()}
+	if cause != nil {
+		entry.Detail = cause.Error()
+	}
+	if undecided, ok := agentMutationUndecided(cause); ok {
+		entry.requestID = undecided.requestID
+	}
+	p.degradedMu.Lock()
+	defer p.degradedMu.Unlock()
+	if p.degraded == nil {
+		p.degraded = make(map[string]degradedSubsystem)
+	}
+	p.degraded[subsystem] = entry
 }
 
 // clearSubsystemDegraded is how a subsystem recovers without a restart: a later
@@ -139,6 +162,12 @@ func (p *Panel) requireSubsystemOperational(
 	entry, degraded := p.subsystemDegraded(subsystem)
 	if !degraded {
 		return true
+	}
+	if entry.Code == errCodeStartupRecoveryWaiting {
+		// Closed only until the Agent has decided the interrupted change:
+		// it ends by itself and says so (startup_undecided.go).
+		writeServiceOperationBusyReason(w, serviceOperationBusyReasonStartupDeciding)
+		return false
 	}
 	// The cause stays server-side. httperr.go's contract is explicit — handlers
 	// never hand internal error text to the client — and a startup recovery

@@ -163,6 +163,10 @@ func serviceOperationSettleBusyReason() string {
 			reason = serviceOperationBusyReasonUnsettled
 			return false
 		}
+		if value.(serviceOperationSettle).Phase == serviceOperationStartupDecidingPhase {
+			reason = serviceOperationBusyReasonStartupDeciding
+			return true
+		}
 		reason = serviceOperationBusyReasonSettling
 		return true
 	})
