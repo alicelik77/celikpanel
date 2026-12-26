@@ -483,12 +483,14 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
             'write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'older', 'no_header', 'off_waits', 'off_failed',
             'still_carries', 'not_read_now', 'older_off', 'unknown', 'unknown_run'];
         const reason = known.includes(problem.reason ?? '') ? problem.reason : (problem.subject ? 'unknown' : 'unknown_run');
-        return `pnow.site_address_block.body_${reason}` as TranslationKey;
+        // A reason of the whole check names no unit: its sentence has no name after a colon.
+        return `pnow.site_address_block.body_${reason === 'busy' && !problem.subject ? 'busy_run' : reason}` as TranslationKey;
     }
     // R4b: the site view's line by its group; a group this page does not know reads as not given now.
     if (problem.kind === 'site_view') {
         const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'mount_table', ...ACCOUNT_FILES, 'unknown'];
-        return `pnow.site_view.body_${known.includes(problem.reason ?? '') ? problem.reason : 'unknown'}` as TranslationKey;
+        const group = known.includes(problem.reason ?? '') ? problem.reason ?? '' : 'unknown';
+        return `pnow.site_view.body_${group}${!problem.subject && ['waits', 'failed', 'unknown'].includes(group) ? '_run' : ''}` as TranslationKey;
     }
     // 19 Dec 2026: a value Postfix refuses as a number is the server owner's to correct.
     if (problem.kind === 'mail_virus_scan') return `pnow.mail_virus_scan.body_${problem.name}` as TranslationKey;

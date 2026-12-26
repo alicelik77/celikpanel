@@ -27,7 +27,7 @@ const problemsStub = dataModule(`
   export const ServiceActionNotice = () => null, isServiceActionOutcome = () => false, showToast = () => {};
   export const useNavigate = () => () => true, X = () => null, Info = () => null, RotateCw = () => null;
 `);
-const { problemTitleKey } = await import(sharedLayer(problemsStub).compile('components/ProblemsNow.tsx'));
+const { problemBodyKey, problemTitleKey } = await import(sharedLayer(problemsStub).compile('components/ProblemsNow.tsx'));
 
 const notLooked = ['busy', 'in_move', 'move_running', 'update_running', 'update_unknown', 'not_read_now',
     'folder_unreadable', 'journal_unreadable'];
@@ -77,4 +77,23 @@ test('the not-looked titles exist in both languages and claim no lack', () => {
     assert.match(svEn['pnow.site_view.title_waits'], /has not checked/);
     assert.match(abTr['pnow.site_address_block.title_not_checked'], /henüz denetlemedi/);
     assert.match(svTr['pnow.site_view.title_waits'], /henüz denetlemedi/);
+});
+
+// Real-system check of 27 Dec 2026: right after an update the line ended "did not change them now: ."
+// A reason of the whole check (the panel's update, a move, a folder that could not be read) names no
+// unit, so its sentence must not end in a colon with nothing behind it.
+test('a line without a name has a sentence of its own, without a colon before nothing', () => {
+    const bodies = [
+        ['site_address_block', 'busy'], ['site_address_block', 'a_newer_code'],
+        ['site_view', 'waits'], ['site_view', 'failed'], ['site_view', 'unknown'], ['site_view', 'a_newer_code'],
+    ];
+    for (const [kind, reason] of bodies) {
+        const without = problemBodyKey({ kind, reason });
+        const named = problemBodyKey({ kind, reason, subject: 'celikpanel-node-1.service' });
+        for (const [lang, words] of [['en', { ...abEn, ...svEn }], ['tr', { ...abTr, ...svTr }]]) {
+            assert.ok(words[without], `${lang}: ${without} is missing`);
+            assert.doesNotMatch(words[without], /\{domain\}|:\s*\./, `${lang}: ${without}`);
+            assert.match(words[named], /\{domain\}/, `${lang}: ${named} no longer names the units`);
+        }
+    }
 });
