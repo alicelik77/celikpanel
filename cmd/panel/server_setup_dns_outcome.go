@@ -234,7 +234,12 @@ func (p *Panel) withUnfinishedPackagesNow(ctx context.Context, failure *serviceO
 	if err != nil || answer.State != transport.UnfinishedPackagesFound {
 		return withPackageRepair(failure, cause)
 	}
-	repair := hostcmd.PackageRepair{Interrupted: len(answer.Packages) != len(answer.Reinstall) || len(answer.Reinstall) == 0}.With(answer.Reinstall)
+	repair := unfinishedPackagesRepair(answer)
 	failure.Reason, failure.RepairCommand = repair.Reason(), repair.Command()
 	return failure
+}
+
+// unfinishedPackagesRepair is the owner's one command for what the Agent names.
+func unfinishedPackagesRepair(answer transport.UnfinishedPackagesResponse) hostcmd.PackageRepair {
+	return hostcmd.PackageRepair{Interrupted: len(answer.Packages) != len(answer.Reinstall) || len(answer.Reinstall) == 0}.With(answer.Reinstall)
 }

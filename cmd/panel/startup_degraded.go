@@ -52,6 +52,9 @@ type degradedSubsystem struct {
 	// afterSync: the recovery failed after a privileged step and is never
 	// run again by this process (recoveryAfterSyncError); internal.
 	afterSync bool
+	// repairCommand is the owner's command for the unfinished packages this
+	// state waits for (startup_packages.go); a screen puts "Finish" before it.
+	repairCommand string
 }
 
 // markSubsystemDegraded records a failed startup repair. It never blocks the
@@ -199,6 +202,9 @@ func (p *Panel) requireSubsystemOperational(
 		// not help before that, and is not needed after it.
 		body.Error = "a package installation on this server is unfinished, so the interrupted change cannot be checked yet and changes are held"
 		body.Reason, body.Action = subsystemReasonUnfinishedPackages, "/components"
+		if entry.repairCommand != "" {
+			body.Vars = map[string]string{"command": entry.repairCommand}
+		}
 	}
 	writeCodedBody(w, http.StatusConflict, body)
 	return false

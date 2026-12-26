@@ -21,6 +21,8 @@ export function operationFailureSentence(failure: ApiError): TranslationKey | un
 // "Finish" stands before it (components/PackageFinish.tsx).
 // Cümlenin söylediği tek komut; yarım kalan paketlerde Tamamla’dan sonraki ikinci yoldur.
 export function operationFailureCommand(failure: ApiError): string | undefined {
+    // Changes held until an unfinished installation is finished (cmd/panel startup_packages.go).
+    if (failure.code === 'SUBSYSTEM_DEGRADED' && failure.reason === 'unfinished_packages') return failure.vars?.command;
     if (failure.code) return undefined;
     if (failure.reason === 'systemd_no_answer') return 'systemctl is-system-running';
     if (failure.reason === 'package_manager_interrupted') return failure.vars?.command ?? 'sudo dpkg --configure -a';

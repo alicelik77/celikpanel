@@ -197,7 +197,7 @@ func (p *Panel) runStartupPackages(ctx context.Context, wake <-chan struct{}, ro
 		case answer.State == transport.UnfinishedPackagesFound:
 			failed = 0
 			p.startupPackagesSeen(true)
-			if p.relabelStartupRecovery(errCodeStartupRecoveryFailed, errCodeStartupRecoveryPackages) {
+			if p.relabelStartupRecovery(errCodeStartupRecoveryPackages, unfinishedPackagesRepair(answer).Command()) {
 				log.Printf("startup: the interrupted change cannot be checked while a package installation on this server is unfinished; " +
 					"the server owner presses Finish in the panel or runs the shown command; the panel then checks the change by itself, without a restart")
 			}
@@ -232,7 +232,7 @@ func (p *Panel) runStartupPackages(ctx context.Context, wake <-chan struct{}, ro
 			}
 		}
 		if !time.Now().Before(deadline) {
-			if p.relabelStartupRecovery(errCodeStartupRecoveryPackages, errCodeStartupRecoveryFailed) {
+			if p.relabelStartupRecovery(errCodeStartupRecoveryFailed, "") {
 				log.Printf("startup: packages stayed unfinished for %s; the panel stops asking by itself; Finish asks again", startupPackagesBound.get())
 			}
 			return
@@ -257,18 +257,19 @@ func (p *Panel) closeStartupRecovery(cause error) {
 		degradedSubsystemServiceOperations, cause)
 }
 
-// relabelStartupRecovery says what the closed state waits for; the diagnosis
-// and its time stay.
-func (p *Panel) relabelStartupRecovery(from, to string) bool {
+// relabelStartupRecovery says what the closed state waits for, and the owner's
+// command for it; the diagnosis and its time stay. True when the code changed.
+func (p *Panel) relabelStartupRecovery(code, repairCommand string) bool {
 	p.degradedMu.Lock()
 	defer p.degradedMu.Unlock()
 	entry, held := p.degraded[degradedSubsystemServiceOperations]
-	if !held || entry.Code != from {
+	if !held || (entry.Code != errCodeStartupRecoveryFailed && entry.Code != errCodeStartupRecoveryPackages) {
 		return false
 	}
-	entry.Code = to
+	changed := entry.Code != code
+	entry.Code, entry.repairCommand = code, repairCommand
 	p.degraded[degradedSubsystemServiceOperations] = entry
-	return true
+	return changed
 }
 
 // dnsEngineSwitchUnsettled reports whether an interrupted DNS server change

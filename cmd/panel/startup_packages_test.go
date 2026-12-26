@@ -109,7 +109,8 @@ func TestFinishPassesAStartThatWaitsForThePackages(t *testing.T) {
 	waitFor(t, "the packages to be named", func() bool { return closedCode(c.f.panel) == errCodeStartupRecoveryPackages })
 
 	// Every other change stays closed, with a reason that sends nobody to a restart.
-	if code, body := refusedInstall(t, c.f); code != http.StatusConflict || !strings.Contains(body, `"reason":"unfinished_packages"`) || !strings.Contains(body, errCodeSubsystemDegraded) {
+	if code, body := refusedInstall(t, c.f); code != http.StatusConflict || !strings.Contains(body, `"reason":"unfinished_packages"`) || !strings.Contains(body, errCodeSubsystemDegraded) ||
+		!strings.Contains(body, `"vars":{"command":"sudo `) {
 		t.Fatalf("an install meanwhile = %d %s", code, body)
 	}
 	if got := postSetupStartForTest(t, c.f, c.plan.ID, strings.Repeat("b", 32)); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), `"reason":"unfinished_packages"`) {
@@ -144,7 +145,7 @@ func TestFinishPassesAStartThatWaitsForThePackages(t *testing.T) {
 func TestAStartNoticesPackagesFinishedOnTheServer(t *testing.T) {
 	c := newCutDNSPackage(t, neverFinish(t))
 	c.start(t)
-	c.f.panel.relabelStartupRecovery(errCodeStartupRecoveryFailed, errCodeStartupRecoveryPackages)
+	c.f.panel.relabelStartupRecovery(errCodeStartupRecoveryPackages, "")
 	c.f.panel.startupPackagesSeen(true)
 	c.finishPackages()
 	for range 3 {
@@ -232,7 +233,7 @@ func TestARepeatedRecoveryThatFailsIsBounded(t *testing.T) {
 	c.start(t)
 	c.unfinished.Store(false) // the DNS server still cannot be asked
 	c.f.panel.startupPackagesSeen(true)
-	c.f.panel.relabelStartupRecovery(errCodeStartupRecoveryFailed, errCodeStartupRecoveryPackages)
+	c.f.panel.relabelStartupRecovery(errCodeStartupRecoveryPackages, "")
 	c.f.panel.startStartupPackages(context.Background())
 	waitFor(t, "the bound", func() bool { return closedCode(c.f.panel) == errCodeStartupRecoveryFailed })
 	if c.switchPhase(t) == "rolled_back" {

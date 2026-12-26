@@ -313,3 +313,15 @@ test('the message of a refused install offers the repair', async () => {
     assert.equal(repair.next, 'same');
     await act(async () => { tree.unmount(); });
 });
+
+// Real-system re-try of 26 December 2026: after a power cut inside a package
+// every component change is held; the refusal offers Finish where it stands.
+test('a change held back by an unfinished package offers Finish beside its reason', async () => {
+    const command = 'sudo dpkg --configure -a';
+    const failure = { message: 'changes are held', code: 'SUBSYSTEM_DEGRADED', reason: 'unfinished_packages', vars: { command } };
+    let tree;
+    await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure, dismissLabel: 'Close', onDismiss() {} }), { createNodeMock: () => ({ focus() {} }) }); });
+    assert.equal(tree.root.findByType('package-repair').props.command, command);
+    await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure: { ...failure, reason: undefined }, dismissLabel: 'Close', onDismiss() {} }), { createNodeMock: () => ({ focus() {} }) }); });
+    assert.equal(tree.root.findAllByType('package-repair').length, 0);
+});
