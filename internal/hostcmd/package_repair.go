@@ -162,7 +162,7 @@ func (repair PackageRepair) Sentence() string {
 			"The server owner runs `" + repair.Command() + "` on the server, waits until it ends, " +
 			"then starts the same change again."
 	case repair.Interrupted:
-		return "An earlier package installation on this server was cut off before it ended, " +
+		return "A package installation on this server stopped before it was finished, " +
 			"so the server's package manager refuses every new change until that one is finished. " +
 			"The server owner runs `" + repair.Command() + "` on the server, waits until it ends, " +
 			"then starts the same change again."

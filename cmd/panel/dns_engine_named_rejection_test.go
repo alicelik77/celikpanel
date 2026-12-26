@@ -167,7 +167,7 @@ func TestDNSEngineEarlierSettingsSideFileRefusalsCarryTheirReasons(t *testing.T)
 // A package left half unpacked has its own reason and the command that works,
 // whole also when it names more packages than the recorded sentence holds.
 func TestDNSEngineInterruptedPackageRunCarriesItsReason(t *testing.T) {
-	const wire = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
+	const wire = "A package installation on this server stopped before it was finished, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
 	classified := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + wire)
 	if classified.hostSentence != wire || classified.reason != "package_manager_interrupted" {
 		t.Fatalf("interrupted package run classified as %+v", classified)

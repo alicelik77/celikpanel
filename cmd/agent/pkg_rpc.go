@@ -806,7 +806,7 @@ func installPackagesAtVersionContext(ctx context.Context, packages []string, ver
 			return "", fmt.Errorf("APT would install %s %q, not the required version %s; nothing was installed", p, candidate, version)
 		}
 	}
-	args := append([]string{"install", "-y", "--no-install-recommends"}, pinned...)
+	args := aptInstallArgs(pinned)
 	if err := refuseInstallThatRemoves(ctx, runPackageSimulationCommand, aptGet, packages, args); err != nil {
 		return "", err
 	}

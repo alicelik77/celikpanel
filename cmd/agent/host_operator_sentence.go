@@ -71,25 +71,46 @@ type packageManagerCommandError struct {
 	// has run one command; its sentence then takes the place of the package
 	// manager's line, for an install and for a removal alike.
 	repair hostcmd.PackageRepair
-	cause  error
+	// onlyListed: the repair stands in dpkg's list and not in the output, so
+	// the output's reason is a second fact and is said too.
+	onlyListed bool
+	cause      error
 }
 
-// packagesToReinstall names the packages dpkg's own list marks as cut off
-// while unpacking (the "reinstreq" flag). apt's output names only the ones it
-// met before it stopped, and the owner's command has to name them all. A
-// variable so a test can answer in place of dpkg.
-var packagesToReinstall = func(ctx context.Context, profile hostplatform.Profile) []string {
-	inventory, err := readPackageInventory(ctx, profile)
+// unfinishedAfterFailedRun reads, once and only reading, what dpkg's own list
+// and journal say is unfinished after a package run that failed. apt's output
+// names only what it met before it stopped, and says nothing at all when dpkg
+// itself was ended. A variable so a test can answer in place of dpkg.
+var unfinishedAfterFailedRun = func(ctx context.Context, profile hostplatform.Profile) unfinishedPackages {
+	// The answer is also wanted when the run's own lease has ended.
+	state, err := readUnfinishedPackages(context.WithoutCancel(ctx), profile)
 	if err != nil {
-		log.Printf("the packages dpkg wants reinstalled could not be listed: %v", err)
-		return nil
+		log.Printf("what the failed package run left unfinished could not be read: %v", err)
+		return unfinishedPackages{}
 	}
-	return inventory.dpkgReinstall()
+	return state
+}
+
+// repairAfterFailedRun is what the server's owner has to finish after a
+// package run that failed: what the output names, completed from dpkg's own
+// list, or what that list alone shows. onlyListed is true for the second one:
+// the package manager's own reason then stays beside the repair.
+func repairAfterFailedRun(out []byte, state unfinishedPackages) (repair hostcmd.PackageRepair, onlyListed bool) {
+	repair = hostcmd.ReadPackageRepair(string(out))
+	onlyListed = !repair.Needed()
+	if onlyListed {
+		// Everything that only waits for its setting up is finished by
+		// `dpkg --configure -a`; what is marked is installed again by name.
+		repair.Interrupted = state.interrupted || len(state.names) > len(state.reinstall)
+	}
+	repair = repair.With(state.reinstall)
+	return repair, onlyListed && repair.Needed()
 }
 
 // packageManagerFailure is newPackageManagerCommandError for a transaction on
-// this host. dpkg's list is read only when the output shows that dpkg needs a
-// repair at all: another failure (a lost download) keeps its own reason.
+// this host. dpkg's own state is read once after every failed run of APT, so
+// that "Finish" is offered whenever something is unfinished, whatever the
+// output said; the output's own reason stays in the error.
 func packageManagerFailure(
 	ctx context.Context,
 	profile hostplatform.Profile,
@@ -97,11 +118,13 @@ func packageManagerFailure(
 	out []byte,
 	cause error,
 ) error {
-	repair := hostcmd.ReadPackageRepair(string(out))
-	if repair.Needed() && profile.PackageManager == hostplatform.PackageManagerAPT {
-		repair = repair.With(packagesToReinstall(ctx, profile))
+	if profile.PackageManager != hostplatform.PackageManagerAPT {
+		return newPackageManagerCommandError(packages, out, cause)
 	}
-	return packageManagerCommandFailure(packages, out, cause, repair)
+	repair, onlyListed := repairAfterFailedRun(out, unfinishedAfterFailedRun(ctx, profile))
+	failure := packageManagerCommandFailure(packages, out, cause, repair)
+	failure.onlyListed = onlyListed
+	return failure
 }
 
 func newPackageManagerCommandError(
@@ -117,7 +140,7 @@ func packageManagerCommandFailure(
 	out []byte,
 	cause error,
 	repair hostcmd.PackageRepair,
-) error {
+) *packageManagerCommandError {
 	detail := fmt.Sprintf("%v: %s", cause, strings.TrimSpace(string(out)))
 	if repair.Needed() {
 		// The Panel reads the command out of this sentence, with every
@@ -147,6 +170,9 @@ func (failure *packageManagerCommandError) Unwrap() error { return failure.cause
 
 func (failure *packageManagerCommandError) OperatorSentence() string {
 	if failure.repair.Needed() {
+		if failure.onlyListed && failure.reason != "" {
+			return failure.repair.Sentence() + " Package manager: " + failure.reason
+		}
 		return failure.repair.Sentence()
 	}
 	reason := failure.reason

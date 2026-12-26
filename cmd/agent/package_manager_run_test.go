@@ -260,7 +260,7 @@ func TestChangesPackages(t *testing.T) {
 // apt refuses every change after a run that was cut off: the owner reads
 // what happened and the one command, in place of the package manager's line.
 func TestInterruptedPackageRunNamesTheOneCommand(t *testing.T) {
-	const want = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
+	const want = "A package installation on this server stopped before it was finished, so the server's package manager refuses every new change until that one is finished. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
 	for _, line := range []string{
 		"E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem. ",
 		"E: dpkg kesildi, sorunu düzeltmek için 'dpkg --configure -a' komutunu elle çalıştırmalısınız. ",
@@ -276,15 +276,19 @@ func TestInterruptedPackageRunNamesTheOneCommand(t *testing.T) {
 	}
 }
 
-// withPackagesToReinstall answers in place of dpkg's own list and counts how
+// withUnfinishedPackages answers in place of dpkg's own list and counts how
 // often it was asked.
-func withPackagesToReinstall(t *testing.T, names ...string) *int {
+func withUnfinishedPackages(t *testing.T, state unfinishedPackages) *int {
 	t.Helper()
 	asked := 0
-	previous := packagesToReinstall
-	packagesToReinstall = func(context.Context, hostplatform.Profile) []string { asked++; return names }
-	t.Cleanup(func() { packagesToReinstall = previous })
+	previous := unfinishedAfterFailedRun
+	unfinishedAfterFailedRun = func(context.Context, hostplatform.Profile) unfinishedPackages { asked++; return state }
+	t.Cleanup(func() { unfinishedAfterFailedRun = previous })
 	return &asked
+}
+
+func markedPackages(names ...string) unfinishedPackages {
+	return unfinishedPackages{names: names, reinstall: names}
 }
 
 const dpkgReinstallOutput = `Setting up nginx (1.28.0-6ubuntu1) ...
@@ -301,7 +305,7 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
 // those the output did not reach.
 func TestAHalfUnpackedPackageNamesTheReinstall(t *testing.T) {
 	apt := hostplatform.Profile{PackageManager: hostplatform.PackageManagerAPT}
-	asked := withPackagesToReinstall(t, "redis-server", "libssl3:amd64")
+	asked := withUnfinishedPackages(t, markedPackages("redis-server", "libssl3:amd64"))
 	err := packageManagerFailure(context.Background(), apt, []string{"nginx"}, []byte(dpkgReinstallOutput), errors.New("exit status 100"))
 	sentence := operatorSentenceOf(err)
 	if !strings.Contains(sentence, "`sudo apt-get install --reinstall redis-server libssl3:amd64`") || strings.Contains(sentence, "--configure") {
@@ -319,10 +323,52 @@ func TestAHalfUnpackedPackageNamesTheReinstall(t *testing.T) {
 	if got := hostcmd.ReadPackageRepair(err.Error()).Command(); got != "sudo dpkg --configure -a; sudo apt-get install --reinstall redis-server libssl3:amd64" {
 		t.Fatalf("command=%q", got)
 	}
-	// Another failure is not explained with a mark that did not cause it.
-	*asked = 0
-	err = packageManagerFailure(context.Background(), apt, []string{"nginx"}, []byte("E: Unable to locate package nginx\n"), errors.New("exit status 100"))
-	if *asked != 0 || strings.Contains(err.Error(), "reinstall") {
+	if *asked != 2 {
+		t.Fatalf("dpkg's list was read %d times for two failed runs", *asked)
+	}
+}
+
+// The run's output need not say it: when dpkg itself was ended ("exited
+// unexpectedly", the first setup with PowerDNS), or a package's own script
+// failed, only dpkg's list shows that something is unfinished. The repair is
+// offered, and the package manager's own reason stays beside it.
+func TestAFailedRunReadsWhatDpkgItselfLists(t *testing.T) {
+	apt := hostplatform.Profile{PackageManager: hostplatform.PackageManagerAPT}
+	const ended = "Unpacking pdns-server (5.0.2-1build1) ...\nE: Sub-process /usr/bin/dpkg exited unexpectedly\n"
+	for _, test := range []struct {
+		name, command string
+		state         unfinishedPackages
+	}{
+		{"unpacked, not set up", "sudo dpkg --configure -a", unfinishedPackages{names: []string{"pdns-server"}}},
+		{"cut off while unpacking", "sudo apt-get install --reinstall pdns-server", markedPackages("pdns-server")},
+		{"both", "sudo dpkg --configure -a; sudo apt-get install --reinstall pdns-server",
+			unfinishedPackages{names: []string{"libluajit-5.1-2:amd64", "pdns-server"}, reinstall: []string{"pdns-server"}}},
+		{"only the journal", "sudo dpkg --configure -a", unfinishedPackages{interrupted: true}},
+	} {
+		asked := withUnfinishedPackages(t, test.state)
+		err := packageManagerFailure(context.Background(), apt, []string{"pdns-server"}, []byte(ended), errors.New("exit status 100"))
+		for _, text := range []string{err.Error(), dnsEngineSwitchIncompleteText(err)} {
+			if got := hostcmd.ReadPackageRepair(text).Command(); got != test.command {
+				t.Errorf("%s: command=%q from %q", test.name, got, text)
+			}
+			if !strings.Contains(text, "dpkg exited unexpectedly") {
+				t.Errorf("%s: the reason is lost in %q", test.name, text)
+			}
+		}
+		if *asked != 1 {
+			t.Errorf("%s: dpkg's list was read %d times", test.name, *asked)
+		}
+	}
+	// Nothing unfinished: another failure keeps only its own reason.
+	withUnfinishedPackages(t, unfinishedPackages{})
+	err := packageManagerFailure(context.Background(), apt, []string{"nginx"}, []byte("E: Unable to locate package nginx\n"), errors.New("exit status 100"))
+	if hostcmd.ReadPackageRepair(err.Error()).Needed() || !strings.Contains(operatorSentenceOf(err), "Unable to locate package nginx") {
+		t.Fatalf("err=%v", err)
+	}
+	// Another family's packages are not dpkg's.
+	asked := withUnfinishedPackages(t, markedPackages("nginx"))
+	pacman := hostplatform.Profile{PackageManager: hostplatform.PackageManagerPacman}
+	if err := packageManagerFailure(context.Background(), pacman, []string{"nginx"}, []byte("error: failed\n"), errors.New("exit status 1")); *asked != 0 || strings.Contains(err.Error(), "--reinstall") {
 		t.Fatalf("asked=%d err=%v", *asked, err)
 	}
 }
@@ -336,12 +382,13 @@ func TestARemovalThatMeetsAnInterruptedRunNamesTheCommand(t *testing.T) {
 		{"interrupted", "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.\n", "sudo dpkg --configure -a", nil},
 		{"half unpacked", strings.ReplaceAll(strings.ReplaceAll(dpkgReinstallOutput, "--configure", "--purge"), "configuration", "a removal"),
 			"sudo apt-get install --reinstall redis-server", []string{"redis-server"}},
+		{"dpkg was ended", "E: Sub-process /usr/bin/dpkg exited unexpectedly\n", "sudo apt-get install --reinstall redis-server", []string{"redis-server"}},
 	} {
 		executor := packageRemovalExecutor{family: "apt", tool: "/usr/bin/apt-get",
 			mutate: func(context.Context, []string, string, ...string) ([]byte, error) {
 				return []byte(test.out), errors.New("exit status 100")
 			},
-			reinstall: func(context.Context) []string { return test.marked }}
+			unfinished: func(context.Context) unfinishedPackages { return markedPackages(test.marked...) }}
 		_, err := executor.remove(context.Background(), packageRemovalPlan{Remove: []string{"nginx"}})
 		if err == nil || !strings.Contains(operatorSentenceOf(err), "`"+test.command+"`") {
 			t.Fatalf("%s: err=%v", test.name, err)

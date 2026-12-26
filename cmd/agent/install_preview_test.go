@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -312,5 +314,40 @@ func TestOnlyAToolNotOnTheHostBeforeIsAFirstInstall(t *testing.T) {
 	phpToolInstalledCheck = func(string) bool { return false }
 	if firstPHPToolInstall(phpToolPHPMyAdmin, false) {
 		t.Fatal("a tool that is not on the host after the install is no first install")
+	}
+}
+
+// Every real install and every simulation use the one argument list, which
+// keeps a settings file the server's owner changed and asks nothing. A second
+// list would let the two differ, so the source may hold no other.
+func TestEveryAptInstallUsesTheOneArgumentList(t *testing.T) {
+	args := aptInstallArgs([]string{"nginx=1.28.0-6ubuntu1"})
+	want := []string{"install", "-y", "--no-install-recommends",
+		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "nginx=1.28.0-6ubuntu1"}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("args %q", args)
+	}
+	if !changesPackages("/usr/bin/apt-get", args) || changesPackages("/usr/bin/apt-get", aptSimulateArgs(args)) {
+		t.Fatal("the runner does not tell the install from its simulation")
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lists []string
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(source), `"--no-install-recommends"`) || strings.Contains(string(source), `"install", "-y"`) {
+			lists = append(lists, file)
+		}
+	}
+	if !reflect.DeepEqual(lists, []string{"install_preview.go"}) {
+		t.Fatalf("apt install arguments are built in %q", lists)
 	}
 }

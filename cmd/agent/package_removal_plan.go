@@ -975,9 +975,9 @@ type packageRemovalExecutor struct {
 	tool   string // verified apt-get or pacman path
 	run    packageSimulationRunner
 	mutate packageSimulationRunner
-	// reinstall lists the packages dpkg marks as cut off while unpacking; it
-	// is asked only when dpkg refused the removal.
-	reinstall func(context.Context) []string
+	// unfinished reads what dpkg itself lists as unfinished; it is asked once,
+	// after a removal that failed.
+	unfinished func(context.Context) unfinishedPackages
 }
 
 func (e packageRemovalExecutor) plan(ctx context.Context, request packageRemovalRequest) (packageRemovalPlan, error) {
@@ -1023,13 +1023,17 @@ func (e packageRemovalExecutor) remove(ctx context.Context, plan packageRemovalP
 		}
 		out, err := e.mutate(ctx, packageCommandEnv(), e.tool, aptFinalRemovalArgsFor(plan.Remove, plan.KeepData)...)
 		if err != nil {
-			// dpkg refuses a removal for the same two states as an install;
-			// the owner reads the same sentence and command.
-			if repair := hostcmd.ReadPackageRepair(string(out)); repair.Needed() {
-				if e.reinstall != nil {
-					repair = repair.With(e.reinstall(ctx))
-				}
-				return "", packageManagerCommandFailure(plan.Remove, out, err, repair)
+			// dpkg refuses a removal for the same states as an install, and a
+			// removal that was cut off leaves them too; the owner reads the
+			// same sentence and command.
+			var state unfinishedPackages
+			if e.unfinished != nil {
+				state = e.unfinished(ctx)
+			}
+			if repair, onlyListed := repairAfterFailedRun(out, state); repair.Needed() {
+				failure := packageManagerCommandFailure(plan.Remove, out, err, repair)
+				failure.onlyListed = onlyListed
+				return "", failure
 			}
 			return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 		}
@@ -1058,7 +1062,7 @@ func packageRemovalExecutorFor(profile hostplatform.Profile, family string) (pac
 	executor := packageRemovalExecutor{family: family, run: runPackageSimulationCommand, mutate: runServiceMutationCombinedOutputEnv}
 	switch family {
 	case "apt":
-		executor.reinstall = func(ctx context.Context) []string { return packagesToReinstall(ctx, profile) }
+		executor.unfinished = func(ctx context.Context) unfinishedPackages { return unfinishedAfterFailedRun(ctx, profile) }
 		executor.tool, err = executableForProfile(profile, family, "apt-get")
 	case "pacman":
 		executor.tool, err = executableForProfile(profile, family, "pacman")

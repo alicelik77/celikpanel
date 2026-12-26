@@ -249,8 +249,8 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             assert.equal(tree.root.findByType('copy-command').props.command,'sudo dpkg --configure -a');
         });
         assert.match(catalog['services.operation.packageInterrupted'],locale==='en'
-            ?/cut off before it ended.*press Finish where this page shows it, or run this command on the server.*start the same operation again/
-            :/yarıda kesilmiş.*Tamamla düğmesi varsa ona basın ya da bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
+            ?/stopped before it was finished.*press Finish where this page shows it, or run this command on the server.*start the same operation again/
+            :/bitmeden durmuş.*Tamamla düğmesi varsa ona basın ya da bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
     });
     // dpkg has to unpack a package again (its "reinstreq" state): the command
     // above fails there. The server names the one that works, with every

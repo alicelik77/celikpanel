@@ -30,6 +30,8 @@ import (
 //     on and the cut-off run had not reached. A simulation comes first: a
 //     removal, or a change of any other installed package, stops the work
 //     before apt starts.
+//   - What dpkg still marks "reinstreq" after that is installed again by name,
+//     under the same rules, and only from what the server's sources offer.
 //   - Existing settings files are kept, nothing is asked on a terminal, and
 //     the run is the ordinary tracked one (package_manager_run.go): it is not
 //     stopped by a clock.
@@ -43,7 +45,7 @@ import (
 //
 // Yarıda kesilen paket kurulumunu tamamlama. Neyin yarım olduğu burada okunur;
 // önce dpkg --configure -a, sonra yarım kalanlar yeniden kurulur ve onların
-// eksik bağımlılıkları kurulur; bir paket kaldırılacak ya da kurulu başka bir
+// eksik bağımlılıkları kurulur, hâlâ yeniden kurulması gereken adıyla kurulur; bir paket kaldırılacak ya da kurulu başka bir
 // paket değişecekse apt başlamadan durulur. Sonuç dpkg'ye yeniden sorulur.
 
 // unfinishedPackages is one reading of what dpkg left undone.
@@ -148,8 +150,15 @@ func unfinishedInDpkgAudit(out string) []string {
 // long as another package's dependency is missing ("Try 'apt --fix-broken
 // install' with no packages"). The simulation is the same list behind "-s".
 func aptFixBrokenArgs() []string {
-	return []string{"install", "-y", "--no-install-recommends", "--no-remove", "--fix-broken",
-		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
+	return aptInstallArgs([]string{"--no-remove", "--fix-broken"})
+}
+
+// aptReinstallArgs installs the named packages again. It is for what
+// "--fix-broken" leaves: apt does not see a package as broken when its files
+// were unpacked and only dpkg's "reinstreq" flag is left, and dpkg refuses to
+// set it up ("you should reinstall it before attempting configuration").
+func aptReinstallArgs(names []string) []string {
+	return aptInstallArgs(append([]string{"--no-remove", "--reinstall"}, names...))
 }
 
 // aptRemovalReadingArgs is only ever simulated: with "--no-remove" apt refuses
@@ -178,6 +187,7 @@ type aptPackageFinisher struct {
 	simulate  func(context.Context, []string) (aptSimulation, error)
 	// fixBroken gets the names only for its environment (aptInstallEnv).
 	fixBroken func(context.Context, []string) ([]byte, error)
+	reinstall func(context.Context, []string) ([]byte, error)
 }
 
 func hostAptPackageFinisher(profile hostplatform.Profile) (aptPackageFinisher, error) {
@@ -227,6 +237,9 @@ func hostAptPackageFinisher(profile hostplatform.Profile) (aptPackageFinisher, e
 		},
 		fixBroken: func(ctx context.Context, names []string) ([]byte, error) {
 			return runServiceMutationCombinedOutputEnv(ctx, aptInstallEnv(os.Environ(), names), aptGet, aptFixBrokenArgs()...)
+		},
+		reinstall: func(ctx context.Context, names []string) ([]byte, error) {
+			return runServiceMutationCombinedOutputEnv(ctx, aptInstallEnv(os.Environ(), names), aptGet, aptReinstallArgs(names)...)
 		},
 	}, nil
 }
@@ -398,9 +411,9 @@ func (f aptPackageFinisher) work(ctx context.Context, before unfinishedPackages,
 			return ""
 		}
 		if len(sim.Installed) == 0 {
-			// apt has nothing to bring: what is left refused its own setting up,
-			// and dpkg's reason above is the answer.
-			return reason
+			// apt has nothing to bring: what is left is marked "reinstreq", or
+			// refused its own setting up, and dpkg's reason above is the answer.
+			return f.reinstallMarked(ctx, reason, resp)
 		}
 		if err := f.holdAdded(ctx, hold, added, before); err != nil {
 			log.Printf("finish packages: a program could not be held stopped, apt was not started: %v", err)
@@ -409,12 +422,62 @@ func (f aptPackageFinisher) work(ctx context.Context, before unfinishedPackages,
 		resp.Added = added
 		out, err := f.fixBroken(ctx, append(slices.Clone(state.names), added...))
 		if err == nil {
-			return ""
+			return f.reinstallMarked(ctx, "", resp)
 		}
 		log.Printf("finish packages: apt-get install --fix-broken: %v: %s", err, lastLines(string(out), 12))
 		if attempt > 0 || !strings.Contains(string(out), "404") {
 			return packageFinishReason(out, err)
 		}
+		f.refresh(ctx)
+	}
+}
+
+// reinstallMarked installs again, by name, the packages dpkg still marks after
+// both steps of work, and returns the reason of what is left. Only names out of dpkg's own
+// list go to apt, and apt starts only when its simulation would install exactly
+// them: no removal, no other package, and every one offered by the server's
+// configured sources.
+func (f aptPackageFinisher) reinstallMarked(ctx context.Context, reason string, resp *transport.FinishPackagesResponse) string {
+	state, err := f.read(ctx)
+	if err != nil {
+		log.Printf("finish packages: the package database could not be read before a reinstall: %v", err)
+		return packageFinishReason(nil, err)
+	}
+	if len(state.reinstall) == 0 {
+		return reason
+	}
+	for attempt := 0; ; attempt++ {
+		sim, err := f.simulate(ctx, aptReinstallArgs(state.reinstall))
+		if err == nil {
+			added, changes := fixBrokenPlan(sim, state)
+			if resp.Removes, resp.Changes = sim.Removed, changes; len(resp.Removes) > 0 || len(resp.Changes) > 0 {
+				return ""
+			}
+			if len(added) > 0 {
+				return "Installing " + strings.Join(state.reinstall, ", ") + " again would also install " + strings.Join(added, ", ") + ", so it was not started."
+			}
+			missing := slices.DeleteFunc(slices.Clone(state.reinstall), func(name string) bool {
+				return slices.ContainsFunc(sim.Installed, func(offered string) bool { return aptPackageName(offered) == aptPackageName(name) })
+			})
+			if len(missing) == 0 {
+				out, runErr := f.reinstall(ctx, state.reinstall)
+				if runErr == nil {
+					return ""
+				}
+				log.Printf("finish packages: apt-get install --reinstall %s: %v: %s", strings.Join(state.reinstall, " "), runErr, lastLines(string(out), 12))
+				if attempt > 0 || !strings.Contains(string(out), "404") {
+					return packageFinishReason(out, runErr)
+				}
+			} else if attempt > 0 {
+				return "This server's package sources do not offer " + strings.Join(missing, ", ") + " for installing again."
+			}
+		} else {
+			log.Printf("finish packages: %v", err)
+			if attempt > 0 {
+				return packageFinishReason([]byte(err.Error()), nil)
+			}
+		}
+		// The lists are read again once, as in work.
 		f.refresh(ctx)
 	}
 }

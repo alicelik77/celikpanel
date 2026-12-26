@@ -33,6 +33,9 @@ type fakeFinishHost struct {
 	fixOut       []string        // one output per failing try, then success
 	missing      []string        // what apt adds, because an unfinished package needs it
 	needsRemoval []string        // apt refuses with --no-remove and names them without
+	againOut     []string        // one output per failing reinstall, then success
+	unseen       []string        // marked in dpkg's list, but nothing apt calls broken
+	offered      *aptSimulation  // what --reinstall would do; nil: exactly the names
 	calls        []string
 	hold         packageFinishHold
 	holdErr      error
@@ -95,6 +98,16 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 		},
 		refresh: func(context.Context) { call("refresh now", nil) },
 		simulate: func(_ context.Context, args []string) (aptSimulation, error) {
+			if at := slices.Index(args, "--reinstall"); at >= 0 {
+				if !slices.Contains(args, "--no-remove") {
+					return aptSimulation{}, errors.New("a reinstall was asked for without --no-remove")
+				}
+				call("simulate again", args[at+1:])
+				if h.offered != nil {
+					return *h.offered, nil
+				}
+				return aptSimulation{Installed: args[at+1:]}, nil
+			}
 			if !slices.Contains(args, "--no-remove") {
 				call("read removals", nil)
 				return aptSimulation{Removed: h.needsRemoval}, nil
@@ -104,7 +117,8 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 				return aptSimulation{}, errors.New("APT simulation failed: exit status 100: E: Packages need to be removed but remove is disabled.")
 			}
 			inventory, sim := h.inventory(), h.sim
-			sim.Installed = slices.Concat(sim.Installed, inventory.dpkgReinstall(), h.missing)
+			marked := slices.DeleteFunc(inventory.dpkgReinstall(), func(name string) bool { return slices.Contains(h.unseen, name) })
+			sim.Installed = slices.Concat(sim.Installed, marked, h.missing)
 			return sim, h.simErr
 		},
 		fixBroken: func(_ context.Context, names []string) ([]byte, error) {
@@ -115,9 +129,24 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 				return []byte(out), errors.New("exit status 100")
 			}
 			for _, name := range names {
+				if slices.Contains(h.unseen, name) {
+					continue
+				}
 				if _, known := h.status[name]; !known {
 					h.order = append(h.order, name)
 				}
+				h.status[name] = "install ok installed"
+			}
+			return nil, nil
+		},
+		reinstall: func(_ context.Context, names []string) ([]byte, error) {
+			call("install again", names)
+			if len(h.againOut) > 0 {
+				out := h.againOut[0]
+				h.againOut = h.againOut[1:]
+				return []byte(out), errors.New("exit status 100")
+			}
+			for _, name := range names {
 				h.status[name] = "install ok installed"
 			}
 			return nil, nil
@@ -215,6 +244,57 @@ func TestFinishPackages(t *testing.T) {
 			return host
 		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"nginx"}, remaining: []string{"nginx"},
 			reason: "can't find an archive", calls: []string{"hold nginx", configured, "simulate", "read removals", "refresh now", "simulate", "read removals"}},
+		{name: "the sources do not offer the marked package", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked")
+			host.unseen, host.offered = []string{"pdns-server"}, &aptSimulation{}
+			return host
+		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"pdns-server"}, remaining: []string{"pdns-server"},
+			reason: "do not offer pdns-server", calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server", "refresh now", "simulate again pdns-server"}},
+		{name: "the second step failed: no third one starts", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("nginx", finishReinstreq)
+			host.fixOut = []string{"E: You don't have enough free space in /var/cache/apt/archives/.\n"}
+			return host
+		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"nginx"}, remaining: []string{"nginx"},
+			reason: "enough free space", calls: []string{"hold nginx", configured, "simulate", "hold added", "fix nginx"}},
+		{name: "unpacked and still marked: apt sees nothing broken, it is installed again by name", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked", "nginx", finishInstalled)
+			host.unseen, host.configureErr = []string{"pdns-server"}, errors.New("exit status 1")
+			host.configureOut = dpkgReinstallOutput
+			return host
+		}(), outcome: transport.FinishPackagesFinished, packages: []string{"pdns-server"},
+			calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server", "install again pdns-server"}},
+		{name: "one apt brings and one only the name brings", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked", "redis-server", finishReinstreq)
+			host.unseen = []string{"pdns-server"}
+			return host
+		}(), outcome: transport.FinishPackagesFinished, packages: []string{"pdns-server", "redis-server"},
+			calls: []string{"hold pdns-server redis-server", configured, "simulate", "hold added", "fix pdns-server redis-server",
+				"simulate again pdns-server", "install again pdns-server"}},
+		{name: "installing it again would remove a package", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked")
+			host.unseen, host.offered = []string{"pdns-server"}, &aptSimulation{Installed: []string{"pdns-server"}, Removed: []string{"bind9"}}
+			return host
+		}(), outcome: transport.FinishPackagesNeedsMore, packages: []string{"pdns-server"}, remaining: []string{"pdns-server"}, removes: []string{"bind9"},
+			calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server"}},
+		{name: "installing it again would change another package", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked", "openssl", finishInstalled)
+			host.unseen, host.offered = []string{"pdns-server"}, &aptSimulation{Installed: []string{"pdns-server", "openssl"}}
+			return host
+		}(), outcome: transport.FinishPackagesNeedsMore, packages: []string{"pdns-server"}, remaining: []string{"pdns-server"}, more: []string{"openssl"},
+			calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server"}},
+		{name: "installing it again would bring a package dpkg does not name", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked")
+			host.unseen, host.offered = []string{"pdns-server"}, &aptSimulation{Installed: []string{"pdns-server", "liblua5.4-0"}}
+			return host
+		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"pdns-server"}, remaining: []string{"pdns-server"},
+			reason: "would also install liblua5.4-0", calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server"}},
+		{name: "the mirror moved on for the reinstall", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("pdns-server", "install reinstreq unpacked")
+			host.unseen, host.againOut = []string{"pdns-server"}, []string{"E: Failed to fetch http://mirror.example.test/pdns.deb  404  Not Found"}
+			return host
+		}(), outcome: transport.FinishPackagesFinished, packages: []string{"pdns-server"},
+			calls: []string{"hold pdns-server", configured, "simulate", "simulate again pdns-server", "install again pdns-server", "refresh now",
+				"simulate again pdns-server", "install again pdns-server"}},
 		{name: "still unfinished afterwards", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishHalf)
 			host.refused["nginx"] = true
@@ -314,8 +394,14 @@ func TestFinishPackagesCommandLines(t *testing.T) {
 			t.Errorf("apt-get %q misses %s", fix, want)
 		}
 	}
-	// A package named beside a missing dependency makes apt refuse.
-	if !slices.Contains(configure, "--force-confold") || !strings.HasPrefix(fix[len(fix)-1], "Dpkg::") {
+	again := aptReinstallArgs([]string{"pdns-server"})
+	if !changesPackages("/usr/bin/apt-get", again) || changesPackages("/usr/bin/apt-get", aptSimulateArgs(again)) ||
+		!slices.Contains(again, "--no-remove") || !slices.Contains(again, "--reinstall") || again[len(again)-1] != "pdns-server" {
+		t.Fatalf("%q", again)
+	}
+	// "--fix-broken" names no package: one named beside a missing dependency
+	// makes apt refuse.
+	if !slices.Contains(configure, "--force-confold") || !strings.HasPrefix(fix[len(fix)-1], "--") {
 		t.Fatalf("%q %q", configure, fix)
 	}
 	if reading := aptRemovalReadingArgs(); slices.Contains(reading, "--no-remove") || len(reading) != len(fix)-1 {

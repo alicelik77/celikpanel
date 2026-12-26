@@ -332,7 +332,7 @@ test('after the removal changed the server, a later step\'s failure says so in i
 // names it in the reader's language in place of the general sentence.
 test('a removal dpkg refuses names the one command the owner runs', async () => {
   const code = 'SERVICE_UNINSTALL_PARTIAL', command = 'sudo dpkg --configure -a';
-  for (const [catalogue, pattern] of [[words, /package removal did not finish.*cut off before it ended.*run this command on the server.*sudo dpkg --configure -a$/], [trWords, /paket kaldırma tamamlanmadı.*yarıda kesilmiş.*bu komutu sunucuda çalıştırın.*sudo dpkg --configure -a$/]]) {
+  for (const [catalogue, pattern] of [[words, /package removal did not finish.*stopped before it was finished.*run this command on the server.*sudo dpkg --configure -a$/], [trWords, /paket kaldırma tamamlanmadı.*bitmeden durmuş.*bu komutu sunucuda çalıştırın.*sudo dpkg --configure -a$/]]) {
     await mount({ uninstall: () => answer({ error: 'English', code, reason: 'package_manager_interrupted', vars: { command }, mutation_applied: true }, 502, { 'X-CelikPanel-Operation-Step': 'remove' }) }, { catalogue });
     try {
       await confirmNow();

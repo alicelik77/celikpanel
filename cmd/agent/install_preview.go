@@ -895,10 +895,17 @@ func simulatePreviewInstall(ctx context.Context, run packageSimulationRunner, ap
 	return runAptSimulation(simCtx, run, aptGet, aptInstallArgs(packages))
 }
 
-// aptInstallArgs is the one argument list of a real install; its
-// simulation is the same list behind "-s".
+// aptInstallArgs is the one argument list of every real install; its
+// simulation is the same list behind "-s". A settings file the server's owner
+// changed is kept byte for byte and nothing is asked on a terminal: dpkg puts
+// the package's new version beside it (".dpkg-dist"). Without these options
+// dpkg stops the whole install at its question.
+//
+// Her gerçek kurulumun tek bağımsız değişken listesi. Sahibin değiştirdiği
+// ayar dosyası olduğu gibi kalır; yenisi yanına ".dpkg-dist" olarak konur.
 func aptInstallArgs(packages []string) []string {
-	return append([]string{"install", "-y", "--no-install-recommends"}, packages...)
+	return append([]string{"install", "-y", "--no-install-recommends",
+		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}, packages...)
 }
 
 // ---- proof of a PHP tool just installed ----
