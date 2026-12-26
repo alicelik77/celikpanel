@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.11",
-  "published": "",
+  "published": "2026-12-26",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.11.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:7",
     "says": "**This is a release of corrections, with some improvements.**"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Alan adları listesi her alt alan adını kendi alan adının altında ve alan adının eklendiği günü gösterir; başlıkları listeyi sıralar. Sertifikası 14 gün içinde bitecek ya da süresi dolmuş bir adın yanında işaret görünür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:43",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:45",
         "says": "**A subdomain stands under its domain,**"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Panelin girişinde yanlış denemeler, nereden gelirse gelsin, hesap başına sayılır. On denemeden sonra hesabın tanımadığı bir tarayıcı 15 dakika bekler; daha önce giriş yapmış tarayıcının kendi sayacı vardır. Sayfa ne zaman yeniden deneneceğini söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:63",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:65",
         "says": "**Wrong tries are counted for each user name, wherever they come from.**"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "“Servis planları”nın yeni adı “Müşteri planları”dır ve her plan sekmesi kimin için olduğunu söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:57",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:59",
         "says": "**\"Service plans\" are now called \"Customer plans\",**"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Lisans metni artık lisansların ücretsiz olduğunu açıkça söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:110",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:112",
         "says": "**The licence text now says plainly that licences are free of charge.**"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "WireGuard ile VPN isteğe bağlıdır; Ubuntu 26.04’te artık kurulabilir ve kullanıcıları değiştirilebilir. VPN’e dokunmadan başarısız olan bir değişiklik sunucudaki öteki değişiklikleri artık engellemez; Bileşenler’den başlatmak, sunucu yeniden başlayınca da VPN’i geri getirir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:83",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:85",
         "says": "**WireGuard works on Ubuntu 26.04.**"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Yavaş bir sunucuda alan adı eklemek ya da silmek, DNS denetimi on saniyeden uzun sürdü diye artık “iç hata” ile bitmez. Bir bileşenin sayfası daha hızlı açılır; panelin kendisi paket listesini okuyor diye bir kurulum da artık reddedilmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:96",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:98",
         "says": "**Adding or deleting a domain on a slow server** no longer ends with"
       }
     },
@@ -80,7 +80,7 @@
         "tr": "Önceki bir sürümle isteğe bağlı VPN’i (WireGuard) kurduktan sonra her değişikliği reddeden bir sunucuda güncelleme de reddedilir. Önce sunucuda çalıştırılacak iki komut sürüm notlarındadır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:33",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:35",
         "says": "They turn the VPN off and restart only the panel's agent."
       }
     },
@@ -91,7 +91,7 @@
         "tr": "Biri bir hesabın parolasını tahmin etmeyi sürdürdükçe yeni bir tarayıcının defalarca beklemesi gerekebilir. Daha önce kullanılan tarayıcı ya da postayla parola sıfırlama, hesabın sahibini içeri alır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:146",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:148",
         "says": "**While somebody keeps guessing at your account,**"
       }
     }

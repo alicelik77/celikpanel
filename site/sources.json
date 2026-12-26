@@ -901,7 +901,7 @@
     ],
     "spec.systems.v_html": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:171",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:213",
         "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {
@@ -1159,7 +1159,7 @@
     ],
     "systems.table.note": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:171",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:213",
         "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {
@@ -1739,7 +1739,7 @@
     ],
     "front.install.systems": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.10.md:171",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.11.md:213",
         "says": "- Ubuntu 26.04 only; this release was not tried on Debian."
       },
       {

@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.11.tr.md)
 
+> **Published** on 2026-12-26 (UTC): release commit `7c80264e4`, GitHub pre-release at 00:15:38Z, download portal at about 00:20Z (public check 27/27).
+
 **This is a release of corrections, with some improvements.** WireGuard can be
 installed on Ubuntu 26.04 and its users can be changed. Many wrong sign-in
 tries for one account are slowed, wherever they come from, and the browser you
@@ -166,6 +168,10 @@ server taken before the update.
 - **An account created under a user name that somebody had just been guessing
   at** starts with that wait: its first new browser waits up to 15 minutes.
   Setting its password once more ends the wait.
+- **The Security section of a domain with an uploaded certificate may not
+  open** and say "This section could not be loaded". The certificate keeps
+  serving the site. Found after this release was built; it is in the panel
+  since the alpha releases and is corrected in the next release.
 - **On a server with a slow disk the panel itself can be away for a few minutes
   during the update,** longer than the update screen says. Websites, mail and
   DNS keep running meanwhile.
