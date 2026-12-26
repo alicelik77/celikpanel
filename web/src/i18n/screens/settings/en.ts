@@ -88,7 +88,7 @@ export const enSettingsScreens = {
     // the server screen catalogue is at its size ceiling; its check's reasons
     // (panelUpdate.discoveryReason.) are in "updateRefusals" since the beta bag.
     'panelUpdate.before.title': 'Before you update',
-    'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {seconds} seconds.',
+    'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {duration}.',
     'panelUpdate.before.services': 'Hosted websites, mail, DNS and databases keep running during the update.',
     'panelUpdate.before.backup': 'This is a beta release: a current backup of important data is recommended before you update.',
     'panelUpdate.before.manual': 'Nothing starts by itself: the update begins only when you press the button below.',

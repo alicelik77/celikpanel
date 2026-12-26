@@ -29,6 +29,7 @@ import {
     admittedSystemUpdatePlan,
     decodeSystemUpdatePlan,
     systemUpdateCurrentStep,
+    systemUpdateDurationWords,
     systemUpdateRestartProgress,
     systemUpdateStepsView,
 } from '../src/lib/systemUpdateSteps.ts';
@@ -97,6 +98,7 @@ const { PanelUpdateCard } = await import(compileURL('../src/components/PanelUpda
     [/from ['"]\.\.\/lib\/apiError['"]/g, `from '${apiErrorURL}'`],
     [/from ['"]\.\.\/lib\/panelUpdateAdmission['"]/g, `from '${admissionURL}'`],
     [/from ['"]\.\/SystemUpdateOperation['"]/g, `from '${operationURL}'`],
+    [/from ['"]\.\.\/lib\/systemUpdateSteps['"]/g, `from '${compileURL('../src/lib/systemUpdateSteps.ts')}'`],
     [/from ['"]\.\/SystemUpdateSteps['"]/g, `from '${stepsComponentURL}'`],
     [/from ['"]\.\/BuildCommit['"]/g, `from '${compileURL('../src/components/BuildCommit.tsx', [[/from ['"]react\/jsx-runtime['"]/g, `from '${jsxRuntimeURL}'`], [/from ['"]\.\.\/i18n['"]/g, `from '${i18nURL}'`]])}'`],
 ]));
@@ -206,6 +208,30 @@ test('a lost Panel after the update was active is the restart step, with time-ba
     assert.equal(systemUpdateCurrentStep(coldSteps).id, 'restart');
 });
 
+test('a panel lost during the download or its check keeps both unfinished and claims no restart', () => {
+    const cut = plan => view({ plan: decodeSystemUpdatePlan(plan), phase: 'restarting', lostSince: at(30), now: at(75) });
+    const downloading = cut(serverPlan(['running', 'pending', 'pending', 'pending', 'pending'], { download: { progress: 0.42 } }));
+    assert.deepEqual(states(downloading), ['download=running', 'verify=pending', 'prepare=pending', 'restart=pending', 'confirm=pending']);
+    assert.equal(systemUpdateCurrentStep(downloading).unanswered, true);
+    assert.equal(systemUpdateCurrentStep(downloading).restarting, false);
+    const checking = cut(serverPlan(['done', 'running', 'pending', 'pending', 'pending']));
+    assert.deepEqual(states(checking), ['download=done', 'verify=running', 'prepare=pending', 'restart=pending', 'confirm=pending']);
+    // Past the window the overdue wording speaks, not this note.
+    const late = view({ plan: decodeSystemUpdatePlan(serverPlan(['running', 'pending', 'pending', 'pending', 'pending'])), phase: 'unknown', overdue: true, lostSince: at(30), now: at(361) });
+    assert.equal(systemUpdateCurrentStep(late).still, true);
+    // Without the server's plan nothing before the restart is called done.
+    const cold = view({ plan: null, phase: 'restarting', lostSince: at(30), now: at(75) });
+    assert.deepEqual(states(cold), ['download=pending', 'verify=pending', 'prepare=pending', 'restart=running', 'confirm=pending']);
+});
+
+test('the length of a restart is said in minutes and seconds, in words', () => {
+    assert.equal(systemUpdateDurationWords(297, 'en'), '4 minutes 57 seconds');
+    assert.equal(systemUpdateDurationWords(297, 'tr'), '4 dakika 57 saniye');
+    assert.equal(systemUpdateDurationWords(120, 'en'), '2 minutes');
+    assert.equal(systemUpdateDurationWords(61, 'en'), '1 minute 1 second');
+    assert.equal(systemUpdateDurationWords(45, 'tr'), '45 saniye');
+});
+
 test('past the window the restart bar stops and the overdue wording takes over; never before', () => {
     const plan = decodeSystemUpdatePlan(serverPlan(['done', 'done', 'running', 'pending', 'pending']));
     const memory = systemUpdateFollowRead(SYSTEM_UPDATE_READ_MEMORY, { operation: { status: 'running' }, disconnected: false, at: at(20) }, START).memory;
@@ -300,6 +326,13 @@ for (const locale of ['en', 'tr']) {
         assert.equal(bar.props['aria-valuenow'], 50);
         assert.equal(bar.props['data-step-progress'], 'measured');
         assert.ok(textOf(renderer.toJSON()).includes(locale === 'tr' ? '%50' : '50%'));
+        await act(async () => renderer.unmount());
+
+        const cut = view({ plan: decodeSystemUpdatePlan(serverPlan(['running', 'pending', 'pending', 'pending', 'pending'], { download: { progress: 0.5 } })), phase: 'restarting', lostSince: at(30), now: at(75) });
+        await act(async () => { renderer = TestRenderer.create(React.createElement(SystemUpdateSteps, { view: cut })); });
+        const cutText = textOf(renderer.toJSON());
+        assert.ok(cutText.includes(c['panelUpdate.steps.unanswered']) && !cutText.includes(c['panelUpdate.steps.restarting']), cutText);
+        assert.ok(!cutText.includes(c['panelUpdate.steps.state.done']), 'nothing is called done');
         await act(async () => renderer.unmount());
 
         const restarting = view({ plan: null, phase: 'restarting', lostSince: at(30), now: at(75) });
@@ -449,8 +482,9 @@ for (const locale of ['en', 'tr']) {
 test('every step string exists in English and Turkish, and the Turkish is not the English', () => {
     const keys = Object.keys(en).filter(key => key.startsWith('panelUpdate.steps.'));
     // 13 + retrying state, its two notes and the repeated-step line (2026-10-16)
-    // + the server check's wait note (alpha.125).
-    assert.equal(keys.length, 18);
+    // + the server check's wait note (alpha.125)
+    // + a panel that does not answer during the download or its check.
+    assert.equal(keys.length, 19);
     for (const key of keys) {
         assert.equal(typeof tr[key], 'string', key);
         assert.notEqual(tr[key], en[key], key);

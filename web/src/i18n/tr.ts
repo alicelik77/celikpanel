@@ -360,6 +360,7 @@ export const tr: Record<ShellKey, string> = {
     'panelUpdate.steps.confirm': 'Yeni sürümü doğrulama',
     'panelUpdate.steps.prepareWaits': 'Başka bir sunucu değişikliği ya da sunucunun paket yöneticisi (örneğin otomatik güncellemeler) hâlâ çalışıyorsa güncelleme onu bekler (her denetimde en çok bir dakika), sonra kendiliğinden sürer ya da hiçbir şeyi değiştirmeden durur. Bir şey yapmanız gerekmiyor.',
     'panelUpdate.steps.restarting': 'Panel yeniden başlıyor; bu adım birkaç dakika sürebilir. Bu sayfa kendiliğinden yeniden bağlanır.',
+    'panelUpdate.steps.unanswered': 'Panel şu anda yanıt vermiyor. Burada sunucunun en son bildirdiği görünüyor; bu sayfa kendiliğinden yeniden sorar.',
     'panelUpdate.steps.locked': 'Güncelleme sürerken diğer sayfalar kilitli kalır.',
     'panelUpdate.steps.updated': '{version} sürümüne güncellendi',
     'panelUpdate.steps.state.done': 'tamamlandı',
