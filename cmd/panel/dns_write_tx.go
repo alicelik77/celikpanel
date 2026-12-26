@@ -62,6 +62,13 @@ func beginWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
 		if err == nil || !sqliteBusy(err) || ctx.Err() != nil || time.Since(asked) >= timedWriteWait {
 			return tx, err
 		}
+		// SQLite waits by itself, but not for every kind of busy: without a
+		// pause such an answer would be asked for again at full speed.
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 

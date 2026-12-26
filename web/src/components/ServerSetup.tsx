@@ -150,6 +150,7 @@ const codeKey: Record<string, TranslationKey> = {
     server_setup_panel_busy: 'setup.v5.wait.server_setup_panel_busy',
     server_setup_panel_stayed_busy: 'setup.v5.wait.server_setup_panel_stayed_busy',
     server_setup_pdns_untested_system: 'setup.v5.wait.server_setup_pdns_untested_system',
+    server_setup_dns_records_again: 'setup.v5.wait.server_setup_dns_records_again',
     server_setup_host_busy: 'setup.v5.wait.server_setup_host_busy',
     server_setup_host_stayed_busy: 'setup.v5.wait.server_setup_host_stayed_busy',
     // D1 review, finding 5: a setup step ended at the panel's start because
