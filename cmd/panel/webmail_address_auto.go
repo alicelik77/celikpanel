@@ -245,7 +245,8 @@ func (p *Panel) saveWebmailAutoRecord(ctx context.Context, record webmailAutoRec
 	if err != nil {
 		return err
 	}
-	return p.setSetting(ctx, settingWebmailAddressAuto, string(raw))
+	_, err = writeWaiting(ctx, p.db.GetDB(), setSettingStatement, settingWebmailAddressAuto, string(raw))
+	return err
 }
 
 // webmailAutoSnapshot is what the automatic way acts on, read with reads that

@@ -406,7 +406,7 @@ func (p *Panel) syncVPNPeersGenerationLocked(ctx context.Context, retries int) e
 	if err != nil {
 		return errors.New("could not reserve VPN synchronization")
 	}
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return err
 	}
@@ -1416,7 +1416,7 @@ func (p *Panel) reconcileVPNEntitlements(ctx context.Context) error {
 	vpnMutationMu.Lock()
 	defer vpnMutationMu.Unlock()
 
-	expired, err := p.db.GetDB().ExecContext(ctx, `
+	expired, err := writeWaiting(ctx, p.db.GetDB(), `
 		UPDATE vpn_peers
 		SET desired_state = 'revoked', sync_state = 'pending',
 		    sync_error = NULL, delivery_token_hash = NULL,
@@ -1427,7 +1427,7 @@ func (p *Panel) reconcileVPNEntitlements(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	result, err := p.db.GetDB().ExecContext(ctx, `
+	result, err := writeWaiting(ctx, p.db.GetDB(), `
 		UPDATE vpn_peers
 		SET desired_state = 'revoked', sync_state = 'pending',
 		    sync_error = NULL, updated_at = datetime('now')

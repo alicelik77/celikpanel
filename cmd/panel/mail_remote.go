@@ -1282,7 +1282,7 @@ func mailRemoteFailureOf(err error) *remoteFailure {
 // recordMailRemoteCopies writes down what the store holds; own says of a copy
 // whether this server sent it.
 func (p *Panel) recordMailRemoteCopies(ctx context.Context, store int64, copies []transport.MailEngineCopy, own func(transport.MailEngineCopy) bool) bool {
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		log.Printf("[mail-remote] copies of store #%d: %v", store, err)
 		return false

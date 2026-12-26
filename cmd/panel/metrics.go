@@ -284,7 +284,7 @@ func nullableFloat(v *float64) any {
 }
 
 func insertMetricsSample(ctx context.Context, db *sql.DB, row metricsRow) error {
-	_, err := db.ExecContext(ctx, `
+	_, err := writeWaiting(ctx, db, `
 		INSERT INTO metrics_samples (ts, cpu, cpu_peak, mem_used, mem_total, disk_used, disk_total, load1,
 			net_rx, net_tx, disk_read, disk_write)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -323,7 +323,7 @@ func rollUpMetrics(ctx context.Context, db *sql.DB, now time.Time) error {
 		}
 		until := metricsTime(floorTime(now, resolution))
 		bucket := fmt.Sprintf(`strftime('%%Y-%%m-%%dT%%H:%%M:%%SZ', (CAST(strftime('%%s', ts) AS INTEGER) / %d) * %d, 'unixepoch')`, resolution, resolution)
-		if _, err := db.ExecContext(ctx, `
+		if _, err := writeWaiting(ctx, db, `
 			INSERT OR REPLACE INTO metrics_rollups (
 				resolution, bucket, samples, cpu_avg, cpu_max, cpu_peak,
 				mem_used_avg, mem_used_max, mem_total, disk_used, disk_total, load1_avg, load1_max)
@@ -342,24 +342,24 @@ func rollUpMetrics(ctx context.Context, db *sql.DB, now time.Time) error {
 // pruneMetrics removes what is older than each kind's retention, comparing
 // the same text the rows were written in.
 func pruneMetrics(ctx context.Context, db *sql.DB, now time.Time) error {
-	if _, err := db.ExecContext(ctx, `DELETE FROM metrics_samples WHERE ts < ?`,
+	if _, err := writeWaiting(ctx, db, `DELETE FROM metrics_samples WHERE ts < ?`,
 		metricsTime(now.Add(-metricsRawRetention))); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM metrics_rollups WHERE resolution = ? AND bucket < ?`,
+	if _, err := writeWaiting(ctx, db, `DELETE FROM metrics_rollups WHERE resolution = ? AND bucket < ?`,
 		metricsFiveMinute, metricsTime(now.Add(-metricsFiveMinuteRetention))); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM metrics_rollups WHERE resolution = ? AND bucket < ?`,
+	if _, err := writeWaiting(ctx, db, `DELETE FROM metrics_rollups WHERE resolution = ? AND bucket < ?`,
 		metricsHour, metricsTime(now.Add(-metricsHourRetention))); err != nil {
 		return err
 	}
 	// alpha.127: spike snapshots and resolved alerts are kept 30 days too.
-	if _, err := db.ExecContext(ctx, `DELETE FROM metrics_process_snapshots WHERE ts < ?`,
+	if _, err := writeWaiting(ctx, db, `DELETE FROM metrics_process_snapshots WHERE ts < ?`,
 		metricsTime(now.Add(-snapshotRetained))); err != nil {
 		return err
 	}
-	_, err := db.ExecContext(ctx, `DELETE FROM monitoring_alerts WHERE state = 'resolved' AND resolved_at < ?`,
+	_, err := writeWaiting(ctx, db, `DELETE FROM monitoring_alerts WHERE state = 'resolved' AND resolved_at < ?`,
 		metricsTime(now.Add(-snapshotRetained)))
 	return err
 }
