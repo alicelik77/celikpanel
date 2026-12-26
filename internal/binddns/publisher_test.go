@@ -517,7 +517,7 @@ func TestPublisherSwitchRestoresPriorPointerAndReappliesIt(t *testing.T) {
 		t.Fatal("empty recovery ran despite a prior generation")
 		return nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "previous BIND generation restored") {
+	if err == nil || !errors.Is(err, ErrPreviousGenerationRestored) {
 		t.Fatalf("Switch error = %v", err)
 	}
 	if applyCalls != 2 {
@@ -1084,7 +1084,7 @@ func TestPublisherSwitchKeepsBINDRunningWhenTheRestoredCheckCannotFinish(t *test
 		t.Fatal("empty recovery (stop BIND) ran for an unfinished check")
 		return nil
 	})
-	if err == nil || !checkresult.Is(err) || !strings.Contains(err.Error(), "BIND keeps running") {
+	if err == nil || !checkresult.Is(err) || !strings.Contains(err.Error(), "BIND keeps running") || errors.Is(err, ErrPreviousGenerationRestored) {
 		t.Fatalf("Switch error = %v", err)
 	}
 	if applyCalls != 2 {

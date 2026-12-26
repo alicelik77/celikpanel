@@ -689,6 +689,57 @@ for attempt in 4 5; do
     grep -Fx "observation_identity=$pause_identity" "$pause_hint" >/dev/null || fail 'pause guidance not bound to current status'
     (exec 9<>"$TRANSACTION_ROOT/transaction.lock"; flock -xn 9) || fail 'paused budget retained lock'
 done
+# Real-system check, 25 December 2026: the pause named no cause and was said
+# every 30 seconds, so after three minutes the 50 lines the owner is told to
+# read no longer held one. The journal is a stand-in; the runner is the real one.
+[[ ! -e $TEST_ROOT/run ]] || fail 'the pause test needs a fresh /run'
+install -d -m 0755 "$TEST_ROOT/run" "$TEST_ROOT/usr/bin"
+cat >"$TEST_ROOT/usr/bin/journalctl" <<'JOURNAL'
+#!/usr/bin/env bash
+[[ $* == '-u celikpanel-release-recovery.service --no-pager -o cat -n 2000' ]] || exit 9
+printf 'asked\n' >>"${BASH_SOURCE[0]%/usr/bin/*}/journal-asked"
+printf '%s\n' 'Recovery dispatch admitted: attempt=2 snapshot=x' 'Recovery database check: an older attempt' \
+    'Recovery dispatch admitted: attempt=3 snapshot=x' \
+    'Recovery database check: celikpanel.db-journal was left beside the panel database' \
+    '!! the leftover of an interrupted panel database write could not be put back; recovery stopped' \
+    '!! release recovery child failed with status 1' 'celikpanel-release-recovery.service: Failed with result exit-code.'
+JOURNAL
+chmod 0755 "$TEST_ROOT/usr/bin/journalctl"
+pause_stamp=$TEST_ROOT/run/celikpanel-release-recovery/pause-said
+pause_cause='celikpanel.db-journal was left beside the panel database'
+journal50=()
+for tick in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    # The timer's next run about 32 seconds later.
+    if [[ -f $pause_stamp ]]; then
+        read -r said_boot said_at said_for <"$pause_stamp"
+        printf '%s %s %s\n' "$said_boot" "$((said_at - 32))" "$said_for" >"$pause_stamp"
+    fi
+    run_recovery >"$TEST_ROOT/pause-tick.log" 2>&1 || fail 'a paused run failed'
+    mapfile -t said <"$TEST_ROOT/pause-tick.log"
+    [[ $tick != 1 || ${#said[@]} -gt 0 ]] || fail 'the pause was not said at once'
+    journal50+=('systemd: Starting' "${said[@]}" 'systemd: Deactivated' 'systemd: Finished' 'systemd: Consumed')
+    shown=$(printf '%s\n' "${journal50[@]}" | tail -n 50)
+    for wanted in "stopped at: $pause_cause" "durduğu yer: $pause_cause" \
+        "sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $SNAPSHOT"; do
+        grep -F -- "$wanted" <<<"$shown" >/dev/null || fail "run $tick: the 50 shown lines lost: $wanted"
+    done
+done
+[[ $(printf '%s\n' "${journal50[@]}" | grep -c 'Automatic recovery paused') == 3 ]] || fail 'the pause is said too often or too rarely'
+[[ $(wc -l <"$TEST_ROOT/journal-asked") == 1 ]] || fail 'the journal is read more than once for one pause'
+[[ $(cat "$budget/last-cause") == "$pause_cause" ]] || fail 'the cause is not kept beside the receipts'
+# After a restart of the server the note under /run is gone; the cause is not.
+rm -rf -- "$TEST_ROOT/run"; install -d -m 0755 "$TEST_ROOT/run"
+run_recovery >"$TEST_ROOT/pause-reboot.log" 2>&1
+grep -F "stopped at: $pause_cause" "$TEST_ROOT/pause-reboot.log" >/dev/null || fail 'a restart lost the cause'
+# No journal: it says where to look, and stores no guess.
+rm -f -- "$budget/last-cause" "$pause_stamp" "$TEST_ROOT/usr/bin/journalctl"
+run_recovery >"$TEST_ROOT/pause-unread.log" 2>&1
+grep -F 'not found in the journal; read further back with sudo journalctl' "$TEST_ROOT/pause-unread.log" >/dev/null || fail 'an unread cause was not named as unread'
+[[ ! -e $budget/last-cause ]] || fail 'an unread cause was stored'
+[[ $(sha256sum "$TEST_ROOT/child-dispatches") == "$budget_calls" && $(sha256sum "$TRANSACTION_ROOT/active") == "$budget_marker" &&
+   $(sha256sum "$budget/1" "$budget/2" "$budget/3") == "$budget_receipts" ]] || fail 'saying the pause changed the operation'
+rm -rf -- "${TEST_ROOT:?}/run"
+printf 'PASS: the repeated pause keeps its cause and command within the 50 shown lines\n'
 # Wrong snapshot, broken receipts and metadata cannot authorize an owner retry.
 expect_failure foreign-owner-retry run_recovery --owner-retry --snapshot "${SNAPSHOT%?}e"
 chmod 0644 "$budget/2"

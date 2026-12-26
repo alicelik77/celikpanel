@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
+	"strings"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/mailrenewalkit"
@@ -23,16 +25,79 @@ type mailEnrollmentRPCPreview struct {
 	timer      mailrenewalkit.TimerState
 }
 
+// Setup's review asks this once. On a server with a quarter of a processor (25
+// December 2026) it was not answered within the 15 s it had, the review said
+// the renewal could not be checked, and the next review passed. One try reads
+// two units and two programs from the disk; it has 45 s, and what could not be
+// read is asked once more. It only reads. The Panel waits longer than both
+// tries (agentRPCMailEnrollmentPreviewTimeout).
+const (
+	mailEnrollmentPreviewTryLimit = 45 * time.Second
+	mailEnrollmentPreviewPause    = 5 * time.Second
+	// One unit question has 10 s of its own (runMailEnrollmentSystemctl); the
+	// 5 s that the wait for a busy service gives would cut it short.
+	mailEnrollmentPreviewUnitLimit = 12 * time.Second
+)
+
 func (a *Agent) MailEnrollmentPreviewV1(req *transport.MailEnrollmentSourceRequest, resp *transport.MailEnrollmentPreviewResponse) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	return previewMailEnrollmentRPC(ctx, req, resp, buildCommit, inspectRunningAgentMailHelper, func(ctx context.Context) (mailEnrollmentRPCPreview, error) {
-		p, err := recoveryruntime.InspectMailEnrollmentPreview(ctx, mailEnrollmentNativeHost{}.ObserveUnit)
-		if err != nil {
-			return mailEnrollmentRPCPreview{}, err
+	return askMailEnrollmentPreviewTwice(resp, func(ctx context.Context) (cause, err error) {
+		note := func(err error) {
+			if err != nil {
+				cause = err
+			}
 		}
-		return mailEnrollmentRPCPreview{p, p.Mode, p.Generation, p.Timer}, nil
+		err = previewMailEnrollmentRPC(ctx, req, resp, buildCommit, func() (mailEnrollmentRPCInspection, error) {
+			proof, err := inspectRunningAgentMailHelper()
+			note(err)
+			return proof, err
+		}, func(ctx context.Context) (mailEnrollmentRPCPreview, error) {
+			var asked error
+			p, err := recoveryruntime.InspectMailEnrollmentPreview(ctx, func(ctx context.Context, unit string) ([]byte, error) {
+				raw, err := observeSettledMailEnrollmentUnit(ctx, unit, mailEnrollmentPreviewUnitLimit, 100*time.Millisecond, func(ctx context.Context, unit string) ([]byte, error) {
+					return runMailEnrollmentSystemctl(ctx, "show", unit)
+				})
+				asked = err
+				return raw, err
+			})
+			if err != nil {
+				note(err)
+				note(asked) // The unit question's own error says more than the shared one.
+				return mailEnrollmentRPCPreview{}, err
+			}
+			return mailEnrollmentRPCPreview{p, p.Mode, p.Generation, p.Timer}, nil
+		})
+		return cause, err
 	})
+}
+
+// askMailEnrollmentPreviewTwice asks again, once, only while the answer is
+// unknown. A verified answer, a running renewal and a refused request (another
+// build) are answers. Each unread try leaves its reason in the Agent's log; the
+// Panel gets only the code, as before.
+func askMailEnrollmentPreviewTwice(resp *transport.MailEnrollmentPreviewResponse, ask func(context.Context) (cause, err error)) error {
+	const tries = 2
+	for try := 1; ; try++ {
+		ctx, cancel := context.WithTimeout(context.Background(), mailEnrollmentPreviewTryLimit)
+		started := time.Now()
+		cause, err := ask(ctx)
+		ended := ctx.Err()
+		cancel()
+		if resp == nil || err == nil && resp.State != "unknown" || err != nil && ended == nil {
+			return err
+		}
+		if ended != nil {
+			cause = errors.Join(ended, cause)
+		}
+		reason := "no further detail"
+		if cause != nil {
+			reason = strings.Join(strings.Fields(cause.Error()), " ")
+		}
+		log.Printf("setup review: mail certificate renewal could not be checked (try %d of %d, %s): %s: %.400s", try, tries, time.Since(started).Round(100*time.Millisecond), resp.Reason, reason)
+		if try == tries {
+			return err
+		}
+		time.Sleep(mailEnrollmentPreviewPause)
+	}
 }
 func previewMailEnrollmentRPC(ctx context.Context, req *transport.MailEnrollmentSourceRequest, resp *transport.MailEnrollmentPreviewResponse, commit string, source func() (mailEnrollmentRPCInspection, error), native func(context.Context) (mailEnrollmentRPCPreview, error)) error {
 	if resp == nil {

@@ -321,7 +321,9 @@ export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serve
             return <Choice key={id} name="setup-dns_engine" value={id} checked={draft.dns_engine === id} disabled={blocked && draft.dns_engine !== id} onChange={() => set('dns_engine', id)}
                 title={<>{id === 'bind' ? 'BIND' : 'PowerDNS'}{version(id) && <span className="font-normal text-fg-muted">{version(id)}</span>}</>} help={engineHelp(id)} />;
         })}</div>
-        {engine(draft.dns_engine) && !engine(draft.dns_engine)!.offered && <p role="alert" className="text-sm leading-6 text-danger">{engineHelp(draft.dns_engine)}</p>}
+        {engine(draft.dns_engine) && !engine(draft.dns_engine)!.offered && (engine(draft.dns_engine)!.reason === 'server_setup_inventory_unavailable'
+            ? <p role="status" className="text-sm leading-6 text-fg-muted">{engineHelp(draft.dns_engine)}</p>
+            : <p role="alert" className="text-sm leading-6 text-danger">{engineHelp(draft.dns_engine)}</p>)}
         <p className="text-sm leading-6 text-fg-muted">{t('setup.v2.dns.oneSoftware')}</p>
     </fieldset>;
     const localIP = <SetupWizardInput name="local_ip" size="md" label={t('setup.v2.dns.ipv4')} value={draft.local_ip} onChange={value => set('local_ip', value)} required help={detectedIP && draft.local_ip === detectedIP ? t('setup.v2.dns.detected') : undefined} />;

@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/binddns"
 	"github.com/alicelik/celikpanel/internal/bindrndckey"
+	"github.com/alicelik/celikpanel/internal/checkresult"
 	"github.com/alicelik/celikpanel/internal/dnsengineartifact"
 	"github.com/alicelik/celikpanel/internal/dnsenginerecovery"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
@@ -46,6 +48,11 @@ const (
 // refused such a server. 40 s keeps half as much again, and stays below the
 // Panel's wait behind a screen (45 s) and for this call (60 s).
 const dnsBackendReadinessTimeout = 40 * time.Second
+
+// dnsZoneStartRecoveryLimit bounds the check of an interrupted zone
+// publication when the Agent starts. It contains the proof that BIND alone
+// serves (bindActiveProofTimeout), so it is longer than that.
+const dnsZoneStartRecoveryLimit = 4 * time.Minute
 
 const (
 	dnsZoneSyncV3PublishedPhasePrefix = dnsZoneSyncV3CommitPhasePrefix +
@@ -267,6 +274,9 @@ func (a *Agent) SyncDNSZoneV3(request *SyncDNSZoneV3Request, response *SyncDNSZo
 		if unavailable, ok := bindrndckey.ReasonOf(err); ok {
 			response.Error = "DNS zone publication failed: named cannot be asked about zone state because rndc has no usable key"
 			response.FailureReason = unavailable.Reason()
+		} else if dnsPublicationUndoneAfterUnfinishedCheck(err) {
+			response.Error = "DNS zone publication was undone: its check did not finish in time, and the earlier records are in place and checked"
+			response.FailureReason = transport.DNSPublicationFailureUndoneInTime
 		}
 		return nil
 	}
@@ -284,6 +294,13 @@ func (a *Agent) SyncDNSZoneV3(request *SyncDNSZoneV3Request, response *SyncDNSZo
 	response.AppliedGeneration = commitment.DesiredGeneration
 	_ = generation // Generation identity is retained in the immutable host receipt.
 	return nil
+}
+
+// dnsPublicationUndoneAfterUnfinishedCheck: the change's own check ran out of
+// time, and the undo was finished and checked. Both must be proven; any other
+// failure, and an undo whose check did not finish, stays without this reason.
+func dnsPublicationUndoneAfterUnfinishedCheck(err error) bool {
+	return checkresult.Is(err) && errors.Is(err, binddns.ErrPreviousGenerationRestored)
 }
 
 // RecoverDNSZoneV3 re-drives only the immutable host receipt selected by a
@@ -663,7 +680,7 @@ func (m *serviceMutationManager) recoverPersistedDNSZoneSyncV3Locked(
 		MutationRequestID: job.RequestID,
 		MutationOwnerID:   job.OwnerID,
 	}
-	verifyCtx, cancel := context.WithTimeout(context.Background(), dnsZoneSyncFinalizeTimeout)
+	verifyCtx, cancel := context.WithTimeout(context.Background(), dnsZoneStartRecoveryLimit)
 	m.mu.Unlock()
 	exact, verifyErr := agentDNSEngineBackend.RecoverZone(
 		verifyCtx, job.Target, job.PackageName, binding,

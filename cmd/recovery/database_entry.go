@@ -39,12 +39,15 @@ func dispatchDatabaseAction(args []string, uid int, execute func(string, string)
 	}
 	if args[0] == "prepare-update-database" {
 		if !databaseWorkPath.MatchString(work) {
+			report("The database preparation ended without naming its own work folder. Nothing was handed over.")
 			return exitOutput
 		}
 		if _, err := fmt.Fprintln(out, work); err != nil {
+			report("The database preparation ended, but its work folder could not be handed over: " + err.Error())
 			return exitOutput
 		}
 	} else if work != "" {
+		report("The database step ended with an answer it does not give. Its result is not used.")
 		return exitOutput
 	}
 	return exitOK

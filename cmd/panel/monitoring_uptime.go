@@ -228,7 +228,7 @@ func runSiteChecks(ctx context.Context, sites []hostedSite) []siteCheckResult {
 // storeSiteChecks writes the round: down_since stays the first failed check
 // of the current failure; a site no longer hosted loses its row.
 func storeSiteChecks(ctx context.Context, db *sql.DB, results []siteCheckResult, now time.Time) error {
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWriteTx(ctx, db)
 	if err != nil {
 		return err
 	}

@@ -150,6 +150,7 @@ const codeKey: Record<string, TranslationKey> = {
     server_setup_panel_busy: 'setup.v5.wait.server_setup_panel_busy',
     server_setup_panel_stayed_busy: 'setup.v5.wait.server_setup_panel_stayed_busy',
     server_setup_pdns_untested_system: 'setup.v5.wait.server_setup_pdns_untested_system',
+    server_setup_dns_records_again: 'setup.v5.wait.server_setup_dns_records_again',
     server_setup_host_busy: 'setup.v5.wait.server_setup_host_busy',
     server_setup_host_stayed_busy: 'setup.v5.wait.server_setup_host_stayed_busy',
     // D1 review, finding 5: a setup step ended at the panel's start because
@@ -1062,7 +1063,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             return null;
         case 'dnshome':
             if (draft.dns_mode === 'local' && dnsNames.mismatch) return 'setup.dnsMappingMismatch';
-            if (draft.dns_mode === 'local' && setupEngineChoice(catalog, draft.dns_engine, draft.dns_role, serverCount === 1)?.offered === false) return 'setup.v2.engine.notOffered';
+            if (draft.dns_mode === 'local') {
+                const engine = setupEngineChoice(catalog, draft.dns_engine, draft.dns_role, serverCount === 1);
+                if (engine?.offered === false) return engine.reason === 'server_setup_inventory_unavailable' ? 'setup.v2.engine.unknown' : 'setup.v2.engine.notOffered';
+            }
             if (dnsSelectionError) return dnsSelectionError;
             if (draft.dns_mode === 'existing' && !remoteVerified) return 'setup.remote.proof.failed';
             return null;

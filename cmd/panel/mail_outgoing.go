@@ -585,7 +585,7 @@ func firstNonEmptyPanel(values ...string) string {
 }
 
 func storeOutgoingBuckets(ctx context.Context, db *sql.DB, buckets []transport.OutgoingMailBucket, since, now time.Time) error {
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWriteTx(ctx, db)
 	if err != nil {
 		return err
 	}

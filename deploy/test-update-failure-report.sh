@@ -367,3 +367,71 @@ installer_calls=$(grep -c '/bin/bash "$TRUSTED_RELEASE_ROOT/install.sh"$' "$cand
     fail 'an installer call in update.sh does not keep its cause'
 
 echo 'PASS: causal failure survives cleanup; legacy worker bound; busy/unsafe outcomes; typed preflight stop; initial record for a historical worker; typed scheduler finishing step; installer cause kept; unhandled step named; no retry or host mutation'
+
+# The steps between the published snapshot and the installer (real-system check,
+# 25 December 2026: an update stopped there and the panel knew no cause). The
+# real lines run here; only the recovery program and the lock are stand-ins.
+steps_root=$(mktemp -d)
+trap 'rm -rf -- "$steps_root"' EXIT
+sed -n '/^begin_update_step$/,/^if \[\[ \$BOOTSTRAP_PRE_LEDGER -eq 1 \]\]; then$/p' "$candidate" | sed -e '$d' \
+    -e "s#^/usr/libexec/celikpanel/recovery #recovery #" > "$steps_root/steps.sh"
+[[ $(grep -c '^ *|| fail_update_step ' "$steps_root/steps.sh") == 4 ]] || fail 'the steps before the installer were not found'
+for name in begin_update_step end_update_step fail_update_step update_step_error_line read_database_migration_policy; do
+    source <(extract "$name")
+done
+good_work=/var/lib/celikpanel/.release-db-migrations/$(printf 'c%.0s' {1..64})/work
+long_token=$(printf 'Ab3%.0s' {1..14})
+recovery() {
+    local advice='The database transition could not be verified. Preserve this operation and its database evidence. The server owner can inspect the recovery runtime with sudo /usr/libexec/celikpanel/recovery runtime-status, then resume this same operation with sudo /usr/libexec/celikpanel/recovery recover. '
+    case "$step:$1" in
+        material:prepare-recovery-material)
+            echo 'Recovery material could not be verified. Preserve this operation and its evidence; no alternative data was adopted.' >&2; return 4;;
+        policy:database-policy) echo 'Recovery material could not be verified. Preserve this operation and its evidence; no alternative data was adopted.' >&2; return 4;;
+        checker:prepare-update-database)
+            echo 'Recovery database check: run snapshot quick check: context deadline exceeded' >&2
+            echo "${advice}exit status 1" >&2; return 4;;
+        killed:prepare-update-database) echo "${advice}the database step did not finish within 3 minutes and was stopped: signal: killed" >&2; return 4;;
+        secret:prepare-update-database) echo "2026/12/25 10:00:00 refused: password=hunter2 for $long_token" >&2; return 4;;
+        silent:prepare-update-database) return 4;;
+        folder:prepare-update-database) echo /tmp/work;;
+        *:database-policy) echo required;;
+        *:prepare-update-database) echo "a note that is not an error" >&2; echo "$good_work";;
+    esac
+}
+run_database_recovery_command() { recovery "$@"; }
+publish_update_failure_observation() { :; }
+run_steps() (
+    set -euo pipefail
+    step=$1 TMPDIR=$steps_root/tmp
+    mkdir -p "$TMPDIR"
+    export TMPDIR
+    mutation_started=0 transaction_started=1 quiesce_abort_failed=0
+    transaction_completion_verified=0 scheduler_restore_verified=0
+    update_failure_reason= update_failure_detail= update_failure_code= update_step_errors=
+    snapshot_name=fixture recovery_snapshot_manifest_sha=a recovery_candidate_manifest_sha=b TRUSTED_RELEASE_ROOT=/release
+    exec {RELEASE_TRANSACTION_FD}</dev/null
+    trap 'report_update_failure "$?" active' EXIT
+    source "$steps_root/steps.sh"
+    printf 'WORK=%s\n' "$isolated_database_work"
+)
+while IFS='|' read -r step reason detail; do
+    status=0
+    output=$(run_steps "$step" 2>&1) || status=$?
+    [[ $status -ne 0 ]] || fail "$step: a failed step let the update go on"
+    last=${output##*$'\n'}
+    [[ $last == "!! CELIKPANEL_UPDATE_FAILURE code=update_failed state=recovery_required reason=$reason"*" detail=the step (exit status "*") reported: $detail" ]] \
+        || fail "$step: cause lost: $last"
+    [[ -z $(ls -A "$steps_root/tmp") ]] || fail "$step: its error file stayed"
+done <<'CASES'
+material|recovery material could not be committed|Recovery material could not be verified. Preserve this operation and its evidence; no alternative data was adopted.
+policy|database transition policy is unverified|Recovery material could not be verified. Preserve this operation and its evidence; no alternative data was adopted.
+checker|isolated database preparation was not confirmed|run snapshot quick check: context deadline exceeded
+killed|isolated database preparation was not confirmed|the database step did not finish within 3 minutes and was stopped: signal: killed
+secret|isolated database preparation was not confirmed|refused: password=[hidden] for [hidden]
+silent|isolated database preparation was not confirmed|no reason; the update worker log has its output
+folder|isolated database preparation returned an invalid workspace|no reason; the update worker log has its output
+CASES
+output=$(run_steps good 2>&1) || fail "good steps were refused: $output"
+[[ $output == *"WORK=$good_work"* && $output == *'a note that is not an error'* && $output != *CELIKPANEL_UPDATE_FAILURE* ]] || fail "good steps: $output"
+[[ $(run_steps secret 2>&1 || true) == *'password=hunter2'* ]] || fail "the worker log lost the step's own output"
+printf 'PASS: a step before the installer names its own cause\n'

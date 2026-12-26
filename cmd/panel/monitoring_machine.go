@@ -387,7 +387,7 @@ func insertProcessSnapshot(ctx context.Context, db *sql.DB, at time.Time, reason
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO metrics_process_snapshots (ts, reason, value, processes) VALUES (?, ?, ?, ?)`,
+	_, err = writeWaiting(ctx, db, `INSERT INTO metrics_process_snapshots (ts, reason, value, processes) VALUES (?, ?, ?, ?)`,
 		metricsTime(at), reason, round1(value), string(raw))
 	return err
 }

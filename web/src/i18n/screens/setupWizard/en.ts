@@ -130,7 +130,7 @@ export const enSetupWizardScreens = {
     "setup.v2.engine.existing": "Another DNS software already runs on this server and setup never switches it; choose that one.",
     "setup.v2.engine.paused": "PowerDNS as the main DNS server is paused in this release; use BIND.",
     "setup.v2.engine.unsupported": "Not offered on this system.",
-    "setup.v2.engine.unknown": "This server’s DNS state could not be read; reload the page.",
+    "setup.v2.engine.unknown": "Not read yet: CelikPanel is still reading which DNS software this server has. This page asks again by itself; the choice opens when the answer is there.",
     "setup.v2.engine.notOffered": "The chosen DNS software is not offered for this job on this server; choose the other one.",
     "setup.v2.blocker.mainDNS": "“Main DNS server” was chosen without this server keeping the DNS list. Go back to the DNS step and choose again.",
     "setup.v2.review.untouched": "What will not be touched",

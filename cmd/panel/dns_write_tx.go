@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // DNS write transactions take SQLite's write lock with their first statement
@@ -33,14 +34,6 @@ const dnsWriteLockStatement = `UPDATE dns_zone_sync_state SET zone_name = zone_n
 
 // beginDNSWriteTx begins a transaction that already holds the write lock.
 func beginDNSWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
-	return beginWriteTx(ctx, database)
-}
-
-// beginWriteTx is the same for any other job that reads before it writes: the
-// jobs that run on a timer beside every other writer (alerts, traffic) use it,
-// so that they wait for the lock like everyone else instead of losing their
-// round to "database is locked".
-func beginWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -50,6 +43,47 @@ func beginWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
 		return nil, fmt.Errorf("wait for the panel database's write lock: %w", err)
 	}
 	return tx, nil
+}
+
+// timedWriteWait is how long a job on a timer waits for another writer. On a
+// slow server (25 December 2026) one writer held the lock for at least 7 s:
+// the pool's own 5 s ended and three jobs lost their round.
+const timedWriteWait = 20 * time.Second
+
+// beginWriteTx is the same for the jobs that run on a timer beside every other
+// writer (alerts, traffic, load samples and the like). Nobody waits for their
+// answer, so they ask for the lock again until timedWriteWait or ctx ends
+// instead of losing their round to "database is locked". Nothing is stored
+// before the lock is held, so asking again repeats nothing.
+func beginWriteTx(ctx context.Context, database *sql.DB) (*sql.Tx, error) {
+	asked := time.Now()
+	for {
+		tx, err := beginDNSWriteTx(ctx, database)
+		if err == nil || !sqliteBusy(err) || ctx.Err() != nil || time.Since(asked) >= timedWriteWait {
+			return tx, err
+		}
+		// SQLite waits by itself, but not for every kind of busy: without a
+		// pause such an answer would be asked for again at full speed.
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// writeWaiting runs one statement of such a job under beginWriteTx.
+func writeWaiting(ctx context.Context, database *sql.DB, statement string, args ...any) (sql.Result, error) {
+	tx, err := beginWriteTx(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return nil, err
+	}
+	return result, tx.Commit()
 }
 
 // sqliteBusy reports whether err is SQLite's "database is locked" or "table

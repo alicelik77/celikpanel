@@ -130,6 +130,7 @@ const { PanelUpdateCard } = await import(lazyPart(compileURL('../src/components/
     './SystemUpdateOperation': operationURL,
     '../lib/systemUpdateOutcome': outcomeURL,
     './SystemUpdateSteps': moduleURL('export function SystemUpdateSteps() { return null; } export function systemUpdateStepsAnnouncement() { return ""; }'),
+    '../lib/systemUpdateSteps': compileURL('../src/lib/systemUpdateSteps.ts'),
     './BuildCommit': stubURL,
     '../lib/panelUpdateDiscovery': discoveryURL,
 }), './PanelUpdateAutoCheck', autoCheckURL));
@@ -351,7 +352,7 @@ for (const locale of ['en', 'tr']) {
             // The alpha note is plain text in "Before you update", not an amber box.
             const before = renderer.root.find(node => node.props && node.props['data-update-before'] !== undefined);
             assert.ok(textOf(before).includes(say('panelUpdate.before.backup', {}, locale)));
-            assert.ok(textOf(before).includes(say('panelUpdate.before.restart', { seconds: 90 }, locale)));
+            assert.ok(textOf(before).includes(say('panelUpdate.before.restart', { duration: locale === 'tr' ? '1 dakika 30 saniye' : '1 minute 30 seconds' }, locale)));
             assert.ok(textOf(before).includes(say('panelUpdate.before.manual', {}, locale)));
             assert.equal(renderer.root.findAll(node => node.type === 'div' && /warning-mark/.test(node.props.className ?? '')).length, 0, 'an amber box on a ready server');
             // Technical details are collapsed.
@@ -650,7 +651,7 @@ test('the card redraws its ages once a minute while visible, and stops while hid
 test('Turkish: the manual check is "denetle" in the busy and cleared messages, and the restart line says how long it takes', () => {
     assert.equal(tr['err.PANEL_UPDATE_BUSY'], 'Başka bir sunucu işlemi çalışıyor. Tamamlanmasını bekleyip güncellemeleri yeniden denetleyin.');
     assert.match(tr['panelUpdate.identityMismatchCleared'], /güncellemeleri yeniden denetleyin\.$/);
-    assert.equal(catalogues.tr['panelUpdate.before.restart'], 'Panel ve Agent bir kez yeniden başlar; bu yaklaşık {seconds} saniye sürer.');
+    assert.equal(catalogues.tr['panelUpdate.before.restart'], 'Panel ve Agent bir kez yeniden başlar; bu yaklaşık {duration} sürer.');
     for (const [key, text] of Object.entries(catalogues.tr)) {
         if (/^(panelUpdate\.|err\.PANEL_UPDATE|start\.updates)/.test(key)) assert.doesNotMatch(text, /kontrol et/i, key);
     }

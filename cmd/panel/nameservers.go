@@ -286,11 +286,11 @@ func (p *Panel) setting(ctx context.Context, key string) string {
 	return v
 }
 
+const setSettingStatement = `INSERT INTO panel_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
+
 func (p *Panel) setSetting(ctx context.Context, key, value string) error {
-	_, err := p.db.GetDB().ExecContext(ctx,
-		`INSERT INTO panel_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
-		key, value)
+	_, err := p.db.GetDB().ExecContext(ctx, setSettingStatement, key, value)
 	return err
 }
 

@@ -519,6 +519,13 @@ type serverSetupCatalogInputs struct {
 	MemoryMB int
 }
 
+// serverSetupCatalogLimit bounds one reading of the component list. A server
+// with a quarter of a processor needed 6 to 16 s for it (25 December 2026) and
+// the 15 s it had until then ended about every second reading. The page waits
+// a little longer (web: setupCatalogRequestLimit) and reads again by itself
+// while the list is not read.
+const serverSetupCatalogLimit = 45 * time.Second
+
 func (p *Panel) handleServerSetupComponents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -529,7 +536,7 @@ func (p *Panel) handleServerSetupComponents(w http.ResponseWriter, r *http.Reque
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), serverSetupCatalogLimit)
 	defer cancel()
 	_ = json.NewEncoder(w).Encode(buildServerSetupComponentCatalogFrom(p.readServerSetupCatalogInputs(ctx)))
 }

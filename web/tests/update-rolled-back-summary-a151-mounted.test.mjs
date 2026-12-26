@@ -201,7 +201,7 @@ async function recordOfAnAcceptedStart() {
 
 const accepted = await recordOfAnAcceptedStart();
 
-async function mountStuck(where) {
+async function mountStuck(where, answers = lab) {
     localStorage.clear();
     sessionStorage.clear();
     localStorage.setItem(MARKER_KEY, accepted.mirror);
@@ -212,8 +212,8 @@ async function mountStuck(where) {
     const server = { reads: [] };
     globalThis.fetch = async (url, options) => {
         server.reads.push([String(url), options?.method ?? 'GET']);
-        if (String(url) === `/api/v1/panel/update/status?request_id=${ID}`) return new Response(JSON.stringify(lab.status.body), { status: lab.status.status });
-        if (String(url) === `/api/v1/recovery/status?request_id=${ID}`) return new Response(JSON.stringify(lab.recovery.body), { status: lab.recovery.status });
+        if (String(url) === `/api/v1/panel/update/status?request_id=${ID}`) return new Response(JSON.stringify(answers.status.body), { status: lab.status.status });
+        if (String(url) === `/api/v1/recovery/status?request_id=${ID}`) return new Response(JSON.stringify(answers.recovery.body), { status: lab.recovery.status });
         return new Response('{}', { status: 404 });
     };
     publishSystemUpdateAuthentication(true);
@@ -275,6 +275,48 @@ for (const [where, locale] of [['IndexedDB', 'en'], ['IndexedDB', 'tr'], ['local
             await settle(300);
             assert.equal(globalThis.__context.active, false, 'nothing is locked any more');
             assert.ok(server.reads.every(([, method]) => method === 'GET'), 'only reads: nothing was started or abandoned');
+        } finally {
+            await act(async () => renderer.unmount());
+            globalThis.__refusalStrings = catalogues.en;
+        }
+    });
+}
+
+// Real-system check of 26 Dec 2026: an updater that had stopped cleanly said
+// "recovery_required", the page believed it and stayed locked although the
+// server held no transaction. The same page opens at the read that says so,
+// and only then.
+const lockedAnswers = (open) => {
+    const { previous_failure: _before, ...recovery } = lab.recovery.body;
+    const { plan: _plan, phase: _phase, ...status } = lab.status.body;
+    return {
+        status: { body: { ...status, summary: '!! CELIKPANEL_UPDATE_FAILURE code=update_failed state=recovery_required reason=agent identity changed before freeze detail=', ...(open ? {} : { nothing_open: true }) } },
+        recovery: { body: { ...recovery, phase: 'failed', reason: 'update_failed', terminal_proof: 'none' } },
+    };
+};
+for (const locale of ['en', 'tr']) {
+    test(`a page locked by such a message opens once the server says no transaction is left (${locale})`, async () => {
+        globalThis.__refusalStrings = catalogues[locale];
+        const sayHere = locale === 'en' ? say : sayTR;
+        const answers = lockedAnswers(true);
+        const { renderer, server } = await mountStuck('IndexedDB', answers);
+        const button = () => renderer.root.findAll((node) => node.type === 'button' && JSON.stringify(node.props.children ?? '').includes(sayHere('panelUpdate.dismissFailure')));
+        const words = sayHere('panelUpdate.outcome.nothingOpen', { target: 'v0.1.0-alpha.174' });
+        try {
+            await settle(6_000);
+            assert.equal(canonical.snapshot.record?.outcome, 'failed');
+            assert.equal(button().length, 0, 'locked while the server has not said it');
+            assert.ok(!JSON.stringify(renderer.toJSON()).includes(words));
+            answers.status = lockedAnswers(false).status;
+            await settle(14_000);
+            const shown = JSON.stringify(renderer.toJSON());
+            assert.ok(shown.includes(words), 'says that nothing is left open');
+            assert.ok(!shown.includes(sayHere('panelUpdate.outcome.followsRecovery')), 'no recovery follows');
+            assert.equal(button().length, 1, 'and can be closed');
+            await act(async () => { button()[0].props.onClick(); });
+            await settle(300);
+            assert.equal(globalThis.__context.active, false, 'the update can be started again');
+            assert.ok(server.reads.every(([, method]) => method === 'GET'), 'only reads');
         } finally {
             await act(async () => renderer.unmount());
             globalThis.__refusalStrings = catalogues.en;

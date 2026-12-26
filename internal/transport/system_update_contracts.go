@@ -116,4 +116,11 @@ type SystemUpdateStatusResponse struct {
 	DownloadedBytes string `json:"downloaded_bytes,omitempty"`
 	DownloadedAt    string `json:"downloaded_at,omitempty"`
 	VerifiedAt      string `json:"verified_at,omitempty"`
+	// NothingOpen is additive (26 Dec 2026), for a failed request only: its
+	// worker has ended, no release transaction exists on the server and the
+	// server's recovery never took the request over, so nothing follows it. It
+	// is said only when all three were read; absent means not known. It is
+	// guidance for the update page, never an input to admission or recovery.
+	// NothingOpen: başarısız isteği sürdürecek hiçbir işlem yok; yalnız okunduğunda söylenir.
+	NothingOpen bool `json:"nothing_open,omitempty"`
 }

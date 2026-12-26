@@ -63,6 +63,12 @@ The service journal explains the limit and prints the exact owner command:
 sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot <exact pending snapshot>
 ```
 
+The same line names where the last automatic attempt stopped. The runner reads
+that once from its own journal when the pause begins and keeps it as `last-cause`
+beside the receipts; it is guidance and decides nothing. The pause is said every
+150 seconds instead of on every timer run, so `-n 50` always shows it. A cause
+that cannot be read is said to be unread.
+
 The owner first inspects `journalctl -u celikpanel-release-recovery.service` and
 resolves the reported cause. This command authorizes **one** dispatch for that
 pending snapshot. It cannot start an update, name another transaction, bypass

@@ -22,6 +22,7 @@ import {
 } from './SystemUpdateOperation';
 import { decodePreviousUpdateAttempt, previousAttemptPackageManagerBusy, previousAttemptPreparationUnconfirmed, previousAttemptReason, previousAttemptStopped, previousAttemptSummaryStopped, recoveryRuntimeStatusCommand, type PreviousUpdateAttempt } from '../lib/systemUpdateOutcome';
 import { SystemUpdateSteps, systemUpdateStepsAnnouncement } from './SystemUpdateSteps';
+import { systemUpdateDurationWords } from '../lib/systemUpdateSteps';
 import { BuildCommit } from './BuildCommit';
 import {
     clockTime,
@@ -889,7 +890,7 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
                     <div data-update-before="">
                         <h4 className="text-sm font-semibold text-fg">{t('panelUpdate.before.title')}</h4>
                         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-muted">
-                            <li>{t('panelUpdate.before.restart', { seconds: expectedRestart })}</li>
+                            <li>{t('panelUpdate.before.restart', { duration: systemUpdateDurationWords(expectedRestart, locale) })}</li>
                             <li>{t('panelUpdate.before.services')}</li>
                             <li data-update-alpha-note="">{t('panelUpdate.before.backup')}</li>
                             <li>{t('panelUpdate.before.manual')}</li>

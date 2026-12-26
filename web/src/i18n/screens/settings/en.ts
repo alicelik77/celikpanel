@@ -88,7 +88,7 @@ export const enSettingsScreens = {
     // the server screen catalogue is at its size ceiling; its check's reasons
     // (panelUpdate.discoveryReason.) are in "updateRefusals" since the beta bag.
     'panelUpdate.before.title': 'Before you update',
-    'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {seconds} seconds.',
+    'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {duration}.',
     'panelUpdate.before.services': 'Hosted websites, mail, DNS and databases keep running during the update.',
     'panelUpdate.before.backup': 'This is a beta release: a current backup of important data is recommended before you update.',
     'panelUpdate.before.manual': 'Nothing starts by itself: the update begins only when you press the button below.',
@@ -513,6 +513,8 @@ export const enSettingsScreens = {
     'panelUpdate.outcome.preflightStep.site_layout': "Reason: this server holds the folders of an earlier version, and this version is installed only on a newly installed server. Starting it again here stops the same way.",
     // A program a package left running in the Agent's group (23 Dec 2026).
     'panelUpdate.outcome.preflightStep.agent_processes': "Reason: another program is still running under the panel's Agent. Nothing was changed. Wait a few minutes and start the update again; if it stops here again, restart the server first.",
+    'panelUpdate.outcome.preflightStep.agent_busy': "Reason: the panel's Agent was busy with a short task of its own, and 30 seconds of waiting were not enough. Nothing was changed. Nothing needs to be done on the server.",
+    'panelUpdate.outcome.nothingOpen': "The update to {target} did not complete. The server has checked that no unfinished update is left on it, and nothing more starts by itself. Close this notification; you can then start the update again.",
     'panelUpdate.outcome.preflightClass.concurrent_write': "Reason: the panel was saving data while the check read its database, and again when it was read 2 seconds later. Nothing is wrong on the server.",
     'panelUpdate.outcome.preflightClass.operation_active': "Reason: another panel operation was still queued or running. Let it finish before you start the update again.",
     'panelUpdate.checkFailed': 'The update could not be checked.',

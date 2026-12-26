@@ -30,6 +30,10 @@ func (b *databaseResultBuffer) Write(p []byte) (int, error) {
 	return b.buffer.Write(p)
 }
 
+// databaseActionLimit bounds one whole step of the checker. It is longer than
+// each check the step contains (cmd/panel: snapshotSchemaCheckLimit).
+const databaseActionLimit = 3 * time.Minute
+
 // The checker dies with this recovery command and has a bounded deadline.
 // It independently checks the inherited native flock and writer state.
 // Doğrulayıcı bu kurtarma komutuyla sonlanır ve süre sınırı taşır. Devralınan
@@ -52,7 +56,7 @@ func runDatabaseAction(command, snapshot string) (result string, returnErr error
 	}
 	lock := os.NewFile(uintptr(lockFD), "database-release-lock")
 	defer lock.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), databaseActionLimit)
 	defer cancel()
 	child := exec.CommandContext(ctx, filepath.Join(selected.Root, "bin", "panel-checker"), "--"+command+"="+snapshot)
 	child.Dir = "/"
@@ -66,6 +70,10 @@ func runDatabaseAction(command, snapshot string) (result string, returnErr error
 		return "", err
 	}
 	err = child.Run()
+	if err != nil && ctx.Err() != nil {
+		// Without this the only word left is "signal: killed".
+		err = fmt.Errorf("the database step did not finish within %d minutes and was stopped: %w", int(databaseActionLimit.Minutes()), err)
+	}
 	proofErr := selected.Revalidate()
 	if err != nil || proofErr != nil {
 		return "", errors.Join(err, proofErr)

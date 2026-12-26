@@ -258,3 +258,12 @@ test('the setup link texts name the servers by role',()=>{
     assert.ok(enScreens['setup.v5.wait.server_setup_peer_ready_refused'].includes(`"${enScreens['setup.v5.peerSetup.stop']}"`));
     assert.ok(trScreens['setup.v5.wait.server_setup_peer_ready_refused'].includes(`"${trScreens['setup.v5.peerSetup.stop']}"`));
 });
+test('DNS records put back after an unfinished check say that setup publishes them again by itself',()=>{
+    const code='server_setup_dns_records_again';
+    const step={id:'09-infrastructure_dns',kind:'infrastructure_dns',target:'example.com',status:'waiting'};
+    const guide=setupExecutionGuidance(execution({status:'waiting',phase:step.id,steps:[step],error:{code,message:'x'}}));
+    assert.ok(keys(guide).includes(`setup.v5.wait.${code}`));
+    assert.ok(keys(guide).includes('setup.guide.monitoring'));
+    assert.match(enScreens[`setup.v5.wait.${code}`],/put the earlier state back and checked it.*at most twice.*Nobody needs to act/);
+    assert.match(trScreens[`setup.v5.wait.${code}`],/önceki durumu geri koydu ve denetledi.*en çok iki kez.*Kimsenin bir şey yapması gerekmiyor/);
+});

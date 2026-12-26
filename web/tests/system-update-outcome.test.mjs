@@ -509,6 +509,36 @@ test('a program left under the Agent says what is running, that nothing changed 
     }
 });
 
+// Real-system check of 26 Dec 2026: the Agent's own short task outlasted the wait.
+test('an Agent busy with a short task says so, that nothing changed and that starting again is safe', () => {
+    const detail = "The panel's Agent was busy with a short task of its own, so the update stopped before it began. Nothing was changed, and pressing the update again is safe.";
+    const message = 'reviewed updater failed: exit status 1: ' + refusedSummary('agent_busy', 'check_failed', detail);
+    const guidance = failedUpdateGuidance(observed('failed', { failure_code: 'update_preflight_refused' }), input({ message }));
+    assert.equal(guidance.state, 'unchanged');
+    assert.ok(systemUpdateFailureClosable(guidance.tone));
+    assert.deepEqual(guidance.lines.map((value) => value.key), ['panelUpdate.outcome.stopped', 'panelUpdate.outcome.preflightStep.agent_busy', 'panelUpdate.outcome.stoppedResume']);
+    assert.match(primary(enAll, guidance).join('\n'), /busy with a short task.*Nothing was changed.*again is safe/s);
+    assert.match(primary(trAll, guidance).join('\n'), /kısa bir işiyle meşguldü.*Hiçbir şey değiştirilmedi.*güvenlidir/s);
+});
+
+// The same check: the page follows the server's proof that nothing is open,
+// and nothing else opens a notice whose updater said it had begun.
+test('a failure whose transaction the server proves gone can be closed at once', () => {
+    const message = 'reviewed updater failed: exit status 1: !! CELIKPANEL_UPDATE_FAILURE code=update_failed state=recovery_required reason=agent identity changed before freeze detail=';
+    const open = failedUpdateGuidance(observed('failed'), input({ message, withinLimit: false }));
+    assert.equal(open.tone, 'progress');
+    const gone = failedUpdateGuidance(observed('failed'), input({ message, withinLimit: true, nothingOpen: true }));
+    assert.equal(gone.tone, 'danger');
+    assert.deepEqual(gone.lines.map((line) => line.key), ['panelUpdate.outcome.nothingOpen']);
+    assert.match(primary(enAll, gone).join('\n'), /no unfinished update is left.*start the update again/s);
+    assert.match(primary(trAll, gone).join('\n'), /yarım kalmış bir güncelleme olmadığını.*yeniden başlatabilirsiniz/s);
+    // A recovery that took the request over, or a typed cause it acts on, wins.
+    for (const observation of [observed('recovering'), observed('recovery_required'), observed('failed', { failure_code: 'panel_start_unverified' })]) {
+        const guidance = failedUpdateGuidance(observation, input({ message, nothingOpen: true }));
+        assert.ok(!guidance.lines.some((line) => line.key === 'panelUpdate.outcome.nothingOpen'));
+    }
+});
+
 // D-053: this version keeps websites in a new place and is installed on a
 // newly installed server. A server that holds an earlier version's folders
 // (with or without websites: the lab's R2) is refused: nothing changed, the websites keep running on the current

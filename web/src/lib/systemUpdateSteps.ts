@@ -106,6 +106,9 @@ export type SystemUpdateStepView = {
     restarting: boolean;
     // True when the bar must stop moving (past the restart window).
     still: boolean;
+    // True for the step the server named last before the panel stopped
+    // answering, while the download or its check was not finished yet.
+    unanswered: boolean;
     // For a retrying step: the automatic attempt, when it is known.
     attempt: SystemUpdateRetryAttempt | null;
 };
@@ -142,6 +145,7 @@ function stepsFrom(states: SystemUpdateStepState[], plan: SystemUpdatePlan | nul
             progress: states[index] === 'running' && typeof progress === 'number' ? progress : null,
             restarting: false,
             still: false,
+            unanswered: false,
             attempt: states[index] === 'retrying' ? plan?.steps[index]?.attempt ?? null : null,
         };
     });
@@ -171,8 +175,21 @@ export function systemUpdateStepsView(input: SystemUpdateStepsInput): SystemUpda
         if (restartDone && planned) {
             return { steps: stepsFrom(planned, plan), completed: false };
         }
+        // The restart comes only after the archive is downloaded and checked.
+        // When the server last said that one of them was not done, the lost
+        // panel is not the restart (a power cut during the download,
+        // real-system check 25 December 2026): the steps stay as the server
+        // said them, and the current one says that nothing answers.
+        if (planned && !(planned[0] === 'done' && planned[1] === 'done')) {
+            const steps = stepsFrom(planned, plan);
+            const current = planned.findIndex((state) => state === 'running' || state === 'retrying');
+            if (current >= 0) steps[current] = { ...steps[current], unanswered: true, still: input.overdue };
+            return { steps, completed: false };
+        }
+        // Without the server's plan (a page opened while the panel is away)
+        // the earlier steps are not known to be done and get no check mark.
         const states = SYSTEM_UPDATE_STEP_IDS.map((_, index): SystemUpdateStepState =>
-            index < restartIndex ? 'done' : index === restartIndex ? 'running' : 'pending');
+            index < restartIndex && planned ? 'done' : index === restartIndex ? 'running' : 'pending');
         const steps = stepsFrom(states, null);
         const expected = plan?.expectedRestartSeconds ?? SYSTEM_UPDATE_DEFAULT_RESTART_SECONDS;
         const since = input.lostSince ?? input.now;
@@ -194,6 +211,17 @@ export function systemUpdateStepsView(input: SystemUpdateStepsInput): SystemUpda
         return { steps: stepsFrom(plan.steps.map((step) => step.state), plan), completed: false };
     }
     return null;
+}
+
+// A length in words, in the page's language: "4 minutes 57 seconds".
+export function systemUpdateDurationWords(seconds: number, locale: string): string {
+    const whole = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
+    const say = (value: number, unit: 'minute' | 'second') =>
+        new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
+    const minutes = Math.floor(whole / 60);
+    const rest = whole % 60;
+    if (minutes === 0) return say(rest, 'second');
+    return rest === 0 ? say(minutes, 'minute') : `${say(minutes, 'minute')} ${say(rest, 'second')}`;
 }
 
 // The step the page names: the running or retrying one, else none.

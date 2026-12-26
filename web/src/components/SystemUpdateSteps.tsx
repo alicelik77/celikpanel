@@ -91,7 +91,7 @@ export function SystemUpdateSteps({ view, compact = false }: { view: SystemUpdat
                             {/* Past the restart window the bar and its sentence give way
                                 to the overdue wording: a stilled bar near its end would
                                 read as almost done (batch 17). */}
-                            {(step.state === 'running' || step.state === 'retrying') && !step.still && <StepBar step={step} label={label} />}
+                            {(step.state === 'running' || step.state === 'retrying') && !step.still && !step.unanswered && <StepBar step={step} label={label} />}
                             {step.state === 'retrying' && (
                                 <p className="mt-2 text-sm text-fg-muted" data-update-retry-note="">{retryingNote(step, t)}</p>
                             )}
@@ -99,8 +99,11 @@ export function SystemUpdateSteps({ view, compact = false }: { view: SystemUpdat
                                 still finishing (the panel's start-up mail work right after a
                                 rollback, a124 lab); it is said here so the wait reads as
                                 handled, not stuck (D-024). */}
-                            {step.id === 'prepare' && step.state === 'running' && (
+                            {step.id === 'prepare' && step.state === 'running' && !step.unanswered && (
                                 <p className="mt-2 text-sm text-fg-muted" data-update-prepare-note="">{t('panelUpdate.steps.prepareWaits')}</p>
+                            )}
+                            {step.unanswered && !step.still && (
+                                <p className="mt-2 text-sm text-fg-muted" data-update-unanswered-note="">{t('panelUpdate.steps.unanswered')}</p>
                             )}
                             {step.restarting && !step.still && (
                                 <p className="mt-2 text-sm text-fg-muted" data-update-restart-note="">{t('panelUpdate.steps.restarting')}</p>
@@ -131,6 +134,7 @@ export function systemUpdateStepsAnnouncement(
     const current = view.steps.find((step) => step.state === 'running' || step.state === 'retrying');
     if (!current) return t('panelUpdate.steps.title', { version });
     if (current.state === 'retrying') return `${t(LABEL_KEYS[current.id])}. ${retryingNote(current, t)}`;
+    if (current.unanswered) return `${t(LABEL_KEYS[current.id])}. ${t('panelUpdate.steps.unanswered')}`;
     return current.restarting
         ? `${t(LABEL_KEYS[current.id])}. ${t('panelUpdate.steps.restarting')}`
         : t(LABEL_KEYS[current.id]);

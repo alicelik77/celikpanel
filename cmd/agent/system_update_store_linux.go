@@ -1328,6 +1328,29 @@ func (backend *linuxSystemUpdateBackend) interruptedUnchanged(state *systemUpdat
 		(record.Phase == "accepted" || record.Phase == "running")
 }
 
+// NothingOpen proves that nothing follows a failed request, whatever its own
+// last line said when it exited: its worker has ended, no release transaction
+// exists (release recovery works only from one) and its own record never left
+// the worker. Real-system re-check of 26 Dec 2026: a line that said recovery
+// was required after everything had been undone kept the update page locked.
+// Read only; anything unread is not proof.
+// Başarısız isteği hiçbir şeyin sürdürmediği yalnız bu üç kanıtla söylenir.
+func (backend *linuxSystemUpdateBackend) NothingOpen(ctx context.Context, state *systemUpdateState) bool {
+	if state == nil || state.Status != systemUpdateFailed || backend.unitState == nil || backend.ownRecovery == nil {
+		return false
+	}
+	if unit, err := backend.unitState(ctx, state.RequestID); err != nil || unit != systemUpdateUnitInactive {
+		return false
+	}
+	record := backend.ownRecovery(state.RequestID)
+	if record.Observation != "known" || record.RequestID != state.RequestID ||
+		record.Phase != "failed" || record.Reason != "update_failed" {
+		return false
+	}
+	present, err := systemUpdateReleaseTransactionPresent()
+	return err == nil && !present
+}
+
 func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Context, state *systemUpdateState) (*systemUpdateState, error) {
 	if systemUpdateStateIsAbandonReceipt(state) {
 		return state, nil

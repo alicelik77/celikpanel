@@ -351,7 +351,9 @@ systemctl() {
             ;;
         kill)
             unit=${!#}
-            if [[ "$*" == *SIGCONT* ]] && service_state_is_active_like "${mock_state[$unit]}"; then
+            if [[ "$*" == *SIGSTOP* ]]; then
+                mock_process_state[$unit]=T
+            elif [[ "$*" == *SIGCONT* ]] && service_state_is_active_like "${mock_state[$unit]}"; then
                 mock_process_state[$unit]=S
             elif [[ "$*" == *SIGKILL* ]]; then
                 if [[ "${mock_sigkill_fail[$unit]:-0}" -eq 1 ]] ||
@@ -490,8 +492,12 @@ release_txn_validate_scheduler_restore_token() {
        -f "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending" ]]
 }
 
+mock_cleanup_fails=0
 cleanup_incomplete() {
     printf 'cleanup\n' >> "$mock_log"
+    # As the real one: a stage that recovery still needs is kept.
+    [[ ${preserve_staging:-0} -eq 0 && $mock_cleanup_fails -eq 0 ]] || return 0
+    rm -rf -- "$stage_root"
 }
 
 restart_previous_services() {
@@ -922,5 +928,199 @@ run_failed_exit
 assert_runtime_stopped "invalid scheduler marker"
 [[ -e "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending" ]] \
     || fail "invalid scheduler marker was removed"
+
+# Real-system re-check of 26 Dec 2026: "agent identity changed before freeze"
+# stopped the update after the quiesce marker was published. The exit handler
+# undid the phase completely, yet reported the marker it had read before that
+# (state=recovery_required), and the page locked itself. The whole report is
+# read here, one case for each way this exit can end.
+# Temiz biten iptal "değişmedi" diye, şüphe kalan her iptal "kurtarma gerekli" diye bildirilir.
+stopped_exit_report() {
+    local status=0
+    mkdir -p -m 0700 "$stage_root"
+    # The cases above leave their own markers behind.
+    rm -f -- "$RELEASE_TRANSACTION_ROOT"/{active,completion.pending,scheduler-restore.pending}
+    set +e
+    exit_report=$(
+        set +e
+        mutation_started=0 transaction_completion_verified=0 scheduler_restore_verified=0
+        update_failure_code= update_failure_detail=
+        update_failure_reason='agent identity changed before freeze'
+        false
+        on_exit 2>&1
+    )
+    status=$?
+    set -e
+    [[ "$status" -ne 0 ]] || fail "a stopped update exited with success"
+    exit_report=${exit_report##*$'\n'}
+}
+expect_report() {
+    [[ "$exit_report" == "!! CELIKPANEL_UPDATE_FAILURE code=update_failed state=$1 reason=agent identity changed before freeze detail="* ]] \
+        || fail "$2: $exit_report"
+}
+
+reset_active_identities
+reset_abort_state
+stopped_exit_report
+expect_report unchanged "a proven clean stop was reported as needing recovery"
+[[ ! -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" && ! -e "$stage_root" ]] \
+    || fail "the clean stop left its marker or its stage"
+
+# The panel had stopped by itself and is running again: restored, unchanged.
+reset_active_identities
+reset_abort_state
+mock_state[celikpanel-panel.service]=inactive mock_pid[celikpanel-panel.service]=0
+mock_start[celikpanel-panel.service]=0 mock_process_state[celikpanel-panel.service]=none
+mock_cgroup[celikpanel-panel.service]=
+stopped_exit_report
+expect_report unchanged "a restored coordinator was reported as needing recovery"
+
+# A coordinator that is not the captured one: the abort fails closed.
+reset_active_identities
+reset_abort_state
+mock_start[celikpanel-panel.service]=9999
+stopped_exit_report
+expect_report recovery_required "an abort that failed closed was reported as unchanged"
+[[ -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" && -e "$stage_root" ]] \
+    || fail "the failed abort lost its recovery evidence"
+
+# A coordinator that could not be started again is not restored.
+reset_active_identities
+reset_abort_state
+mock_state[celikpanel-agent.service]=inactive mock_pid[celikpanel-agent.service]=0
+mock_start[celikpanel-agent.service]=0 mock_process_state[celikpanel-agent.service]=none
+mock_cgroup[celikpanel-agent.service]=
+mock_start_fail[celikpanel-agent.service]=1
+stopped_exit_report
+expect_report recovery_required "services that were not restored were reported as unchanged"
+
+# A marker is there again, or cannot be told, after the abort.
+for left in active foreign; do
+    reset_active_identities
+    reset_abort_state
+    original_remove=$(declare -f release_txn_remove_quiesce_marker)
+    if [[ $left == active ]]; then
+        release_txn_remove_quiesce_marker() {
+            rm -f -- "$RELEASE_TRANSACTION_ROOT/quiesce.pending"; touch "$RELEASE_TRANSACTION_ROOT/active"
+        }
+    else
+        release_txn_remove_quiesce_marker() {
+            rm -f -- "$RELEASE_TRANSACTION_ROOT/quiesce.pending"
+            touch "$RELEASE_TRANSACTION_ROOT/active" "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending"
+        }
+    fi
+    stopped_exit_report
+    expect_report recovery_required "a marker left after the abort ($left) was reported as unchanged"
+    eval "$original_remove"
+    rm -f -- "$RELEASE_TRANSACTION_ROOT/active" "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending"
+done
+
+# The staging tree could not be removed: the next update would refuse it.
+reset_active_identities
+reset_abort_state
+mock_cleanup_fails=1
+stopped_exit_report
+expect_report recovery_required "a failed cleanup was reported as unchanged"
+mock_cleanup_fails=0
+
+# A short program of the Agent runs at the instant of the freeze (real-system
+# re-check of 26 Dec 2026). The updater's own pass, from its first proof under
+# the lock to its last proof on the paused services, runs here with the real
+# freeze, wait and refusal; the helper ends only while the Agent runs.
+# Dondurma anında çalışan kısa yardımcı: gerçek geçiş burada koşulur.
+for name in unfreeze_release_services begin_agent_helper_wait wait_for_agent_helpers_to_end \
+    agent_freeze_met_helper refuse_busy_agent thaw_and_wait_for_agent_helpers \
+    freeze_release_service_cgroup quiesce_capture_identity_unchanged; do
+    declare -f "$name" >/dev/null 2>&1 || source <(extract_function "$name")
+    declare -F "$name" >/dev/null || fail "updater function $name is missing"
+done
+UPDATE_AGENT_HELPER_WAIT_SECONDS=$(sed -n 's/^UPDATE_AGENT_HELPER_WAIT_SECONDS=//p' "$candidate")
+UPDATE_AGENT_FREEZE_TRIES=$(sed -n 's/^UPDATE_AGENT_FREEZE_TRIES=//p' "$candidate")
+[[ "$UPDATE_AGENT_HELPER_WAIT_SECONDS" == 30 && "$UPDATE_AGENT_FREEZE_TRIES" == 5 ]] \
+    || fail "the wait for an Agent helper is not bounded as reviewed"
+freeze_pass=$(command awk '$0 == "agent_freeze_tries=0" { inside=1 } inside { print } inside && $0 == "done" { exit }' "$candidate")
+[[ "$freeze_pass" == *'--check-service-mutation-idle-under-external-lock'*'final frozen agent idle proof failed'* ]] \
+    || fail "the freeze pass was not found"
+run_freeze_pass() {
+    local scenario=$1 status=0
+    reset_active_identities
+    reset_abort_state
+    rm -f -- "$RELEASE_TRANSACTION_ROOT"/{active,completion.pending,scheduler-restore.pending}
+    mkdir -p -m 0700 "$stage_root"
+    mock_process_state[celikpanel-panel.service]=S
+    mock_process_state[celikpanel-agent.service]=S
+    printf '0\n' > "$tmp_root/ticks"
+    set +e
+    pass_output=$(
+        set -e
+        exec 2>&1
+        BOOTSTRAP_PRE_LEDGER=0 BOOTSTRAP_SCHEMA17=0 PREFLIGHT_AGENT=agent-probe PREFLIGHT_PANEL=panel-probe
+        AGENT_STATE_DIR=/fixture MUTATION_LOCK=/fixture/lock MUTATION_LOCK_FD=9 PANEL_DB=/fixture/celikpanel.db
+        panel_frozen=0 agent_frozen=0 mutation_started=0 transaction_completion_verified=0 scheduler_restore_verified=0
+        update_failure_code= update_failure_reason= update_failure_detail= update_idle_probe_status=0
+        agent_helper_polls_left=0 agent_helper_waited=0
+        die() { [[ -n "${update_failure_reason:-}" ]] || update_failure_reason=$*; echo "die: $*" >> "$mock_log"; exit 1; }
+        run_update_idle_probe() { printf 'proof %s\n' "$2" >> "$mock_log"; }
+        check_bind_update_compatibility() { echo 'proof bind' >> "$mock_log"; }
+        check_mail_application_compatibility() { echo 'proof mail' >> "$mock_log"; }
+        helper_starts() { mock_cgroup[celikpanel-agent.service]=$'222\n444'; printf '0\n' > "$tmp_root/ticks"; }
+        # The helper lives on the Agent's running time only.
+        sleep() {
+            local ticks
+            [[ "$1" == 0.5 && "${mock_process_state[celikpanel-agent.service]}" != T ]] || return 0
+            echo waited >> "$mock_log"
+            ticks=$(($(<"$tmp_root/ticks") + 1)); printf '%s\n' "$ticks" > "$tmp_root/ticks"
+            [[ "$scenario" != agent-replaced || "$ticks" -lt 3 ]] || mock_start[celikpanel-agent.service]=9999
+            [[ "$scenario" == never-ends || "$scenario" == agent-replaced || "$ticks" -lt 4 ]] \
+                || mock_cgroup[celikpanel-agent.service]=222
+        }
+        eval "real_$(declare -f systemctl)"
+        systemctl() {
+            real_systemctl "$@" || return 1
+            case "$scenario:$*" in
+                at-stop:*SIGSTOP*celikpanel-agent.service|every-time:*SIGSTOP*celikpanel-panel.service)
+                    [[ "$scenario" == every-time || ! -e "$tmp_root/once" ]] || return 0
+                    : > "$tmp_root/once"
+                    helper_starts ;;
+            esac
+        }
+        [[ "$scenario" != before-freeze && "$scenario" != never-ends && "$scenario" != agent-replaced ]] || helper_starts
+        begin_agent_helper_wait
+        trap on_exit EXIT
+        eval "$freeze_pass"
+        trap - EXIT
+        printf 'frozen %s %s %s\n' "${mock_process_state[celikpanel-panel.service]}" \
+            "${mock_process_state[celikpanel-agent.service]}" "${mock_cgroup[celikpanel-agent.service]}"
+    )
+    pass_status=$?
+    set -e
+    rm -f -- "$tmp_root/once"
+    ! grep -Eq 'SIGKILL|systemctl stop|systemctl start' "$mock_log" || [[ "$scenario" == agent-replaced ]] \
+        || fail "$scenario: a service or its helper was stopped by force"
+}
+whole_pass=$'proof --check-service-mutation-idle-under-external-lock\nproof bind\nproof mail\nproof --check-service-operations-idle-wal-aware\nproof --check-service-mutation-idle-under-external-lock'
+for scenario in before-freeze at-stop; do
+    run_freeze_pass "$scenario"
+    [[ "$pass_status" -eq 0 && "${pass_output##*$'\n'}" == 'frozen T T 222' ]] \
+        || fail "$scenario: a helper that ended still stopped the update: $pass_output"
+    last_thaw=$(grep -nF 'SIGCONT' "$mock_log" | tail -n1 | cut -d: -f1)
+    [[ -n "$last_thaw" ]] || fail "$scenario: the paused services were never let run"
+    [[ "$(tail -n +"$last_thaw" "$mock_log" | grep '^proof')" == "$whole_pass" ]] \
+        || fail "$scenario: a proof from before the pause was undone was used again"
+    [[ $(grep -c '^waited' "$mock_log") -eq 4 ]] || fail "$scenario: the helper was not waited for"
+done
+for scenario in never-ends every-time; do
+    run_freeze_pass "$scenario"
+    [[ "$pass_status" -ne 0 && "${pass_output##*$'\n'}" == '!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=agent_busy class=check_failed: '*"detail=The panel's Agent was busy with a short task of its own, so the update stopped before it began. Nothing was changed, and pressing the update again is safe." ]] \
+        || fail "$scenario: the refusal does not say that it was busy: ${pass_output##*$'\n'}"
+    [[ ! -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" && ! -e "$stage_root" ]] || fail "$scenario: the refusal left its marker or stage"
+    case "$scenario" in
+        never-ends) [[ $(grep -c '^waited' "$mock_log") -eq 60 ]] || fail "the wait is not 30 seconds" ;;
+        every-time) [[ $(grep -c 'SIGSTOP celikpanel-panel.service' "$mock_log") -eq 5 ]] || fail "the freeze is not tried five times" ;;
+    esac
+done
+run_freeze_pass agent-replaced
+[[ "$pass_status" -ne 0 && "${pass_output##*$'\n'}" == *'state=recovery_required'* && -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" ]] \
+    || fail "an Agent replaced during the wait was accepted: ${pass_output##*$'\n'}"
 
 echo "PASS: update quiesce/EXIT durable identity contract"

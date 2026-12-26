@@ -177,6 +177,48 @@ run_staged_installer() {
     rm -f -- "$errors"
 }
 
+# A step between the published snapshot and the installer runs a command whose
+# own words name the cause; its die says only which step stopped (real-system
+# check, 25 December 2026: such an update reached the panel without a cause).
+# Between begin_update_step and end_update_step the step's error output goes to
+# a file; it reaches the worker log unchanged when the step has ended, and
+# fail_update_step keeps the command's own last error line as the detail.
+# Adımın kendi son hata satırı ayrıntı olur; çıktı işçi günlüğünde kalır.
+update_step_errors=
+begin_update_step() {
+    update_step_errors=$(mktemp -t celikpanel-update-step.XXXXXX) \
+        || die "an update step's error output could not be kept before running it"
+}
+end_update_step() {
+    cat -- "$update_step_errors" >&2 || true
+    rm -f -- "$update_step_errors"
+    update_step_errors=
+}
+fail_update_step() {
+    local status=$1 reason=$2 line
+    line=$(update_step_error_line "$update_step_errors")
+    end_update_step
+    update_failure_detail="the step (exit status $status) reported: ${line:-no reason; the update worker log has its output}"
+    die "$reason"
+}
+
+# One line for the owner: the database checker's own reason when there is one,
+# otherwise the last line that is not a die of this updater. The recovery
+# program's advice before its cause is dropped, or the cause would be cut off.
+# Anything that looks like a password or a token is not repeated.
+update_step_error_line() {
+    local lines line
+    lines=$(sed -e 's/\x1b\[[0-9;]*m//g' -- "$1" 2>/dev/null | tr -d '\000-\010\013-\037\177' \
+        | sed -E -e 's/^[0-9]{4}\/[0-9]{2}\/[0-9]{2} [0-9:.]+ //' \
+            -e 's/^The database transition could not be verified\. .*recovery recover\. //' \
+            -e '/^[[:space:]]*$/d' -e '/^!! /d' || true)
+    line=$(grep -E '^Recovery database check: ' <<< "$lines" | tail -n 1 || true)
+    line=${line#Recovery database check: }
+    [[ -n $line ]] || line=$(tail -n 1 <<< "$lines")
+    sed -E -e 's/(password|passwd|secret|token|key)([=:] *)[^ ]+/\1\2[hidden]/Ig' \
+        -e 's/[A-Za-z0-9+_=-]{32,}/[hidden]/g' <<< "${line:0:300}"
+}
+
 run_update_idle_probe() {
     local output status=0
     update_failure_detail=
@@ -1449,6 +1491,80 @@ reject_extra_service_cgroup_processes() {
     fi
 }
 
+# The panel's Agent runs short programs of its own (reading a unit's state, a
+# listing). One that runs at the instant of a check is not a mutation, but the
+# checks below accept only the Agent's main process. It gets this long to end;
+# nothing is ever stopped by force. The budget is for one wait as a whole.
+# Agent'ın kısa ömürlü yardımcısının kendiliğinden bitmesi için tanınan süre.
+UPDATE_AGENT_HELPER_WAIT_SECONDS=30
+UPDATE_AGENT_FREEZE_TRIES=5
+agent_helper_polls_left=0
+agent_helper_waited=0
+
+begin_agent_helper_wait() {
+    agent_helper_polls_left=$((UPDATE_AGENT_HELPER_WAIT_SECONDS * 2))
+    agent_helper_waited=0
+}
+
+# Wait, bounded, until the exact given Agent process is alone in its group.
+# It must run (never frozen) the whole time: a frozen group cannot end a helper.
+# Tam verilen Agent süreci grubunda tek başına kalana dek sınırlı bekler.
+wait_for_agent_helpers_to_end() {
+    local unit=celikpanel-agent.service state=$1 main_pid=$2 start_time=$3 detail
+    while :; do
+        if coordinator_cgroup_matches_pid "$unit" "$main_pid"; then
+            quiesce_capture_identity_unchanged "$unit" "$state" "$main_pid" "$start_time" || return 1
+            update_failure_detail=
+            return 0
+        fi
+        detail=$coordinator_cgroup_detail
+        [[ "$coordinator_cgroup_readable" -eq 1 ]] || { update_failure_detail=$detail; return 1; }
+        quiesce_capture_identity_unchanged "$unit" "$state" "$main_pid" "$start_time" || return 1
+        update_failure_detail=$detail
+        (( agent_helper_polls_left > 0 )) || return 1
+        if [[ $agent_helper_waited -eq 0 ]]; then
+            agent_helper_waited=1
+            echo "==> The panel's Agent is finishing a short task; waiting up to ${UPDATE_AGENT_HELPER_WAIT_SECONDS} s for it before the update continues (nothing needs to be done)" >&2
+            echo "==> Panelin Agent'ı kısa bir işi bitiriyor; güncelleme devam etmeden önce en çok ${UPDATE_AGENT_HELPER_WAIT_SECONDS} sn bekleniyor (bir şey yapmanız gerekmiyor)" >&2
+        fi
+        agent_helper_polls_left=$((agent_helper_polls_left - 1))
+        sleep 0.5
+    done
+}
+
+# The freeze met a helper: the exact Agent of the captured identity, with
+# another process beside it a moment ago. Anything else is not a helper and
+# keeps its refusal. Kaydedilen tam Agent ve yanında başka bir süreç.
+agent_freeze_met_helper() {
+    [[ $1 == celikpanel-agent.service ]] &&
+        service_state_is_active_like "${quiesce_active_states[$1]:-}" &&
+        verify_quiesce_coordinator_identity "$1" resumable
+}
+
+refuse_busy_agent() {
+    update_failure_detail="The panel's Agent was busy with a short task of its own, so the update stopped before it began. Nothing was changed, and pressing the update again is safe."
+    fail_update_preflight agent_busy "the Agent still ran another process when the services were to be paused"
+}
+
+# A helper stopped with the Agent cannot end: let both services run again,
+# prove they are the same processes, and wait. No proof made before this counts:
+# the caller starts again with the first proof under the lock.
+# Askıdaki yardımcı bitemez: iki hizmet sürdürülür ve beklenir; çağıran
+# kilit altındaki ilk kanıttan yeniden başlar.
+thaw_and_wait_for_agent_helpers() {
+    local unit=celikpanel-agent.service
+    unfreeze_release_services
+    verify_quiesce_coordinator_identity celikpanel-panel.service resumed \
+        || die "panel identity changed after the freeze was undone"
+    verify_quiesce_coordinator_identity "$unit" resumed \
+        || die "agent identity changed after the freeze was undone"
+    if ! wait_for_agent_helpers_to_end "${quiesce_active_states[$unit]}" \
+        "${quiesce_main_pids[$unit]}" "${quiesce_start_times[$unit]}"; then
+        (( agent_helper_polls_left == 0 )) || die "agent identity changed before freeze"
+        refuse_busy_agent
+    fi
+}
+
 unfreeze_release_services() {
     if [[ $panel_frozen -eq 1 ]]; then
         systemctl kill --kill-who=all --signal=SIGCONT celikpanel-panel.service >/dev/null 2>&1 || true
@@ -1462,12 +1578,16 @@ unfreeze_release_services() {
 
 # Freeze the exact MainPID before active publication, then prove the cgroup has
 # no helper or child process that could mutate state outside the frozen leader.
+# Status 75, for the Agent only: a short helper ran beside it. The caller lets
+# both services run again and waits; the freeze itself never waits.
 # Active yayımlanmadan önce tam MainPID'yi askıya al; ardından cgroup'un, askıya
 # alınmış lider dışında durumu değiştirebilecek yardımcı veya alt süreç içermediğini kanıtla.
 freeze_release_service_cgroup() {
     local unit=$1 label=$2 flag_name=$3 state main_pid frozen_state
-    verify_quiesce_coordinator_identity "$unit" either \
-        || die "$label identity changed before freeze"
+    if ! verify_quiesce_coordinator_identity "$unit" either; then
+        ! agent_freeze_met_helper "$unit" || return 75
+        die "$label identity changed before freeze"
+    fi
     state=$(systemctl show --property=ActiveState --value "$unit") \
         || die "cannot inspect $label state"
     case "$state" in
@@ -1481,6 +1601,7 @@ freeze_release_service_cgroup() {
                 printf -v "$flag_name" '%s' 0
                 die "$label could not be frozen"
             fi
+            coordinator_cgroup_matches_pid "$unit" "$main_pid" || ! agent_freeze_met_helper "$unit" || return 75
             reject_extra_service_cgroup_processes "$unit" "$main_pid"
             for _ in $(seq 1 50); do
                 frozen_state=$(awk '/^State:/ {print $2}' "/proc/$main_pid/status" 2>/dev/null || true)
@@ -1489,6 +1610,7 @@ freeze_release_service_cgroup() {
             done
             [[ "$frozen_state" == T || "$frozen_state" == t ]] \
                 || die "$label did not enter a frozen state"
+            coordinator_cgroup_matches_pid "$unit" "$main_pid" || ! agent_freeze_met_helper "$unit" || return 75
             reject_extra_service_cgroup_processes "$unit" "$main_pid"
             ;;
         inactive|failed)
@@ -2053,7 +2175,13 @@ capture_quiesce_coordinator_identity() {
         if ! wait_for_quiesce_cgroup_capture "$unit" "$state" "$main_pid" "$start_time"; then
             [[ "$unit" == celikpanel-agent.service && "$coordinator_extra_processes_remain" -eq 1 ]] \
                 || die "coordinator cgroup changed during quiesce capture: $unit"
-            move_left_behind_processes "$unit" "$main_pid" || refuse_extra_agent_processes
+            # Not a program a package left running: the Agent's own work, which
+            # ends by itself. Nothing is paused yet, so it can.
+            # Agent'ın kendi kısa işi kendiliğinden biter; henüz askıda bir şey yok.
+            if ! move_left_behind_processes "$unit" "$main_pid"; then
+                begin_agent_helper_wait
+                wait_for_agent_helpers_to_end "$state" "$main_pid" "$start_time" || refuse_extra_agent_processes
+            fi
             # Asked once more, as strictly as before, for the same coordinator.
             # Aynı koordinatör için katı soru bir kez daha sorulur.
             if ! coordinator_cgroup_matches_pid "$unit" "$main_pid"; then
@@ -3911,6 +4039,11 @@ on_exit() {
             preserve_staging=1
             if [[ $mutation_started -eq 0 && $quiesce_abort_failed -eq 0 ]] && abort_quiesce_before_active; then
                 [[ "$final_status" -ne 0 ]] || final_status=1
+                # The abort ended this phase: the report below says what is on
+                # the server now, not what was there before. A marker that is
+                # still there or cannot be told keeps recovery_required.
+                # İptal bu aşamayı bitirdi: işaretçi yeniden okunur.
+                marker_phase=$(classify_durable_update_marker) || marker_phase=ambiguous
             else
                 final_status=1
             fi
@@ -3993,6 +4126,13 @@ on_exit() {
             ;;
     esac
     cleanup_incomplete
+    # A staging tree that should be gone and is not would refuse the next
+    # update (release_txn_cleanup_unmarked_update_snapshot_stage): not unchanged.
+    # Kaldırılamayan hazırlık klasörü "hiçbir şey değişmedi" diye bildirilmez.
+    if [[ "$marker_phase" == none && ${preserve_staging:-0} -eq 0 && -n ${stage_root:-} &&
+          ( -e "$stage_root" || -L "$stage_root" ) ]]; then
+        marker_phase=staging-left
+    fi
     report_update_failure "$final_status" "$marker_phase"
     exit "$final_status"
 }
@@ -4202,32 +4342,52 @@ else
 fi
 
 acquire_release_mutation_lock
-if [[ $BOOTSTRAP_PRE_LEDGER -eq 1 ]]; then
-    if ! CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-        run_update_idle_probe "$PREFLIGHT_AGENT" --check-pre-ledger-service-mutation-idle-under-external-lock; then
-        fail_update_preflight agent_idle "pre-ledger agent/package state changed before freeze"
+# Everything from here to the last proof on the paused services runs as one
+# pass. When a helper of the Agent made the pause impossible, both services run
+# again and the pass is made again from its first proof; nothing proven before
+# the pause was undone is used. The lock is held throughout, so the Agent can
+# begin no change meanwhile.
+# Buradan son kanıta kadar tek geçiştir; duraklatma geri alınırsa geçiş ilk
+# kanıttan yeniden yapılır ve öncekilerin hiçbiri kullanılmaz.
+begin_agent_helper_wait
+agent_freeze_tries=0
+while :; do
+    if [[ $BOOTSTRAP_PRE_LEDGER -eq 1 ]]; then
+        if ! CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
+            CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
+            run_update_idle_probe "$PREFLIGHT_AGENT" --check-pre-ledger-service-mutation-idle-under-external-lock; then
+            fail_update_preflight agent_idle "pre-ledger agent/package state changed before freeze"
+        fi
+    else
+        if ! CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
+            CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
+            run_update_idle_probe "$PREFLIGHT_AGENT" --check-service-mutation-idle-under-external-lock; then
+            fail_update_preflight agent_idle "agent/package state changed before freeze"
+        fi
     fi
-else
-    if ! CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-        run_update_idle_probe "$PREFLIGHT_AGENT" --check-service-mutation-idle-under-external-lock; then
-        fail_update_preflight agent_idle "agent/package state changed before freeze"
+
+    if ! check_bind_update_compatibility; then
+        fail_update_preflight bind_compatibility "managed BIND state changed before coordinator freeze"
     fi
-fi
+    if ! check_mail_application_compatibility; then
+        fail_update_preflight application_compatibility "application compatibility with native mail/DNS evidence changed before coordinator freeze"
+    fi
 
-if ! check_bind_update_compatibility; then
-    fail_update_preflight bind_compatibility "managed BIND state changed before coordinator freeze"
-fi
-if ! check_mail_application_compatibility; then
-    fail_update_preflight application_compatibility "application compatibility with native mail/DNS evidence changed before coordinator freeze"
-fi
-
-if [[ "$transaction_phase" == quiesce ]]; then
+    [[ "$transaction_phase" == quiesce ]] || break
     echo "==> Freezing panel and agent before the immutable final idle proof"
     echo "==> Değişmez son idle kanıtından önce panel ve agent askıya alınıyor"
+    agent_freeze_status=0
     freeze_release_service_cgroup celikpanel-panel.service panel panel_frozen
-    freeze_release_service_cgroup celikpanel-agent.service agent agent_frozen
+    freeze_release_service_cgroup celikpanel-agent.service agent agent_frozen || agent_freeze_status=$?
+    if [[ $agent_freeze_status -eq 75 ]]; then
+        agent_freeze_tries=$((agent_freeze_tries + 1))
+        thaw_and_wait_for_agent_helpers
+        [[ $agent_freeze_tries -lt $UPDATE_AGENT_FREEZE_TRIES ]] || refuse_busy_agent
+        echo "==> The Agent finished its short task; all checks are made again from the first"
+        echo "==> Agent kısa işini bitirdi; bütün denetimler baştan yapılıyor"
+        continue
+    fi
+    [[ $agent_freeze_status -eq 0 ]] || die "agent could not be frozen"
 
     # These are the final mutable-state checks: the panel cannot enqueue another
     # row while frozen, and the agent cannot cross the held common flock.
@@ -4259,7 +4419,10 @@ if [[ "$transaction_phase" == quiesce ]]; then
             fail_before_active "final frozen agent idle proof failed"
         fi
     fi
+    break
+done
 
+if [[ "$transaction_phase" == quiesce ]]; then
     # Reprove both exact identities immediately before marker promotion. The
     # helper also proves each active-like coordinator remains frozen alone.
     # Marker yükseltmesinden hemen önce iki tam kimliği yeniden kanıtla. Yardımcı,
@@ -4732,20 +4895,26 @@ recovery_snapshot_manifest_sha=${recovery_snapshot_manifest_sha%% *}
 recovery_candidate_manifest_sha=$(sha256sum -- "$TRUSTED_RELEASE_ROOT/SHA256SUMS") \
     || die "candidate identity could not be read before recovery material capture"
 recovery_candidate_manifest_sha=${recovery_candidate_manifest_sha%% *}
+begin_update_step
 /usr/libexec/celikpanel/recovery prepare-recovery-material \
     --snapshot "$snapshot_name" \
     --snapshot-manifest "$recovery_snapshot_manifest_sha" \
     --candidate-root "$TRUSTED_RELEASE_ROOT" \
     --candidate-manifest "$recovery_candidate_manifest_sha" \
-    9<&"$RELEASE_TRANSACTION_FD" \
-    || die "recovery material could not be committed before candidate apply; preserve the exact snapshot"
-isolated_database_policy=$(read_database_migration_policy "$snapshot_name") \
-    || die "database transition policy is unverified before apply"
+    9<&"$RELEASE_TRANSACTION_FD" 2>"$update_step_errors" \
+    || fail_update_step "$?" "recovery material could not be committed before candidate apply; preserve the exact snapshot"
+end_update_step
+begin_update_step
+{ isolated_database_policy=$(read_database_migration_policy "$snapshot_name"); } 2>"$update_step_errors" \
+    || fail_update_step "$?" "database transition policy is unverified before apply"
+end_update_step
 if [[ $isolated_database_policy == required ]]; then
-    isolated_database_work=$(run_database_recovery_command prepare-update-database --snapshot "$snapshot_name") \
-        || die "isolated database preparation was not confirmed; preserve the exact snapshot and work evidence"
+    begin_update_step
+    { isolated_database_work=$(run_database_recovery_command prepare-update-database --snapshot "$snapshot_name"); } 2>"$update_step_errors" \
+        || fail_update_step "$?" "isolated database preparation was not confirmed; preserve the exact snapshot and work evidence"
     [[ $isolated_database_work =~ ^/var/lib/celikpanel/\.release-db-migrations/[0-9a-f]{64}/work$ ]] \
-        || die "isolated database preparation returned an invalid workspace"
+        || fail_update_step 0 "isolated database preparation returned an invalid workspace"
+    end_update_step
 fi
 if [[ $BOOTSTRAP_PRE_LEDGER -eq 1 ]]; then
     # Release the outer flock only for the trusted one-shot initializer. Prove

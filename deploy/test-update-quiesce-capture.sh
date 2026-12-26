@@ -16,6 +16,7 @@ for fn in service_state_is_active_like coordinator_cgroup_matches_pid \
     quiesce_capture_identity_unchanged wait_for_quiesce_cgroup_capture \
     process_parent_and_start_time read_left_behind_processes process_is_in_scope \
     move_left_behind_processes refuse_extra_agent_processes \
+    begin_agent_helper_wait wait_for_agent_helpers_to_end \
     update_probe_diagnostic fail_update_preflight capture_quiesce_coordinator_identity; do
     eval "$(extract_function "$fn")"
     declare -F "$fn" >/dev/null || { echo "updater function $fn is missing" >&2; exit 1; }
@@ -23,6 +24,7 @@ done
 
 # The real parent and start-time reader, before the cases replace it.
 # Gerçek üst süreç ve başlangıç zamanı okuyucusu, vakalar yerine geçmeden önce.
+UPDATE_AGENT_HELPER_WAIT_SECONDS=30
 [[ "$(process_parent_and_start_time "$$")" =~ ^$PPID\ [0-9]+$ ]] || { echo 'parent reader differs from the shell' >&2; exit 1; }
 if process_parent_and_start_time 1 || process_parent_and_start_time 4x || process_parent_and_start_time 999999999; then
     echo 'parent reader accepted a process it cannot read' >&2; exit 1
@@ -63,7 +65,7 @@ run_case() {
             local count parent=1 start=500
             count=$(<"$result/reads")
             case "$scenario:$1" in
-                persistent:*|child:*) parent=4242 ;;
+                persistent:*|child:*|slow-helper:*|changed-while-waiting:*) parent=4242 ;;
                 grandchild:4444) parent=4343 ;;
                 grandchild:4343) parent=4242 ;;
                 daemon-with-child:4444) parent=4343 ;;
@@ -96,6 +98,8 @@ run_case() {
                     [[ "$count" -gt 3 ]] || printf '4343\n'
                     ;;
                 clean) printf '4242\n' ;;
+                # The Agent's own work: longer than the first two seconds.
+                slow-helper) printf '4242\n'; [[ "$count" -gt 40 ]] || printf '4343\n' ;;
                 new-after-move)
                     if [[ -e "$result/moved" ]]; then printf '4242\n4545\n'; else printf '4242\n4343\n'; fi
                     ;;
@@ -134,6 +138,7 @@ run_case() {
             local count
             count=$(<"$result/reads")
             if [[ "$scenario" == start-changed && "$count" -ge 2 ]]; then printf '200\n'
+            elif [[ "$scenario" == changed-while-waiting && "$count" -ge 30 ]]; then printf '200\n'
             elif [[ "$scenario" == coordinator-changed-after-move && -e "$result/moved" ]]; then printf '200\n'
             else printf '100\n'; fi
         }
@@ -178,7 +183,8 @@ run_case() {
             # Bu adım için sözü olmayan panel bu cümleyi olduğu gibi gösterir.
             grep -Fq "summary=update preflight step=agent_processes class=check_failed: coordinator cgroup changed" "$result/stderr"
             grep -Fq "detail=Another program is still running under the panel's Agent and nothing was changed. Wait a few minutes and start the update again, or restart the server first (processes in its group: 4242,4343)." "$result/stderr"
-            [[ "$(wc -l < "$result/sleeps")" == 19 ]]
+            # Two seconds, then up to thirty more; nothing is stopped by force.
+            [[ "$(grep -cx 0.1 "$result/sleeps")" == 19 && "$(grep -cx 0.5 "$result/sleeps")" == 60 ]]
             ;;
         unreadable)
             grep -Fq 'observed_pids=unavailable' "$result/stderr"
@@ -210,7 +216,9 @@ run_case() {
 }
 run_case clean 0 1
 run_case transient 0 4
-run_case persistent 41 21
+run_case persistent 41 82
+run_case slow-helper 0 42
+run_case changed-while-waiting 41 30
 run_case unreadable 41 1
 run_case empty 41 20
 run_case pid-changed 41 2
@@ -226,23 +234,23 @@ run_case left-behind 0 23
 run_case two-left-behind 0 23
 # Not left behind, or not proven: nothing is moved.
 # Geride kalmamış ya da kanıtlanmamış: hiçbir şey taşınmaz.
-run_case child 41 21
-run_case grandchild 41 21
-run_case daemon-with-child 41 21
+run_case child 41 82
+run_case grandchild 41 82
+run_case daemon-with-child 41 82
 run_case coordinator-missing 41 20
-run_case parent-unreadable 41 21
-run_case left-behind-start-changed 41 22
-run_case new-before-move 41 22
-run_case second-reading-unreadable 41 22
+run_case parent-unreadable 41 82
+run_case left-behind-start-changed 41 83
+run_case new-before-move 41 83
+run_case second-reading-unreadable 41 23
 run_case lock-busy 41 21
 run_case mutation-running 41 21
-run_case pre-ledger 41 20
+run_case pre-ledger 41 81
 run_case panel-left-behind 41 20 celikpanel-panel.service
 # A move that fails, is not seen or does not leave the coordinator alone.
 # Başarısız, görülmeyen ya da koordinatörü tek bırakmayan taşıma.
-run_case move-refused 41 22
-run_case move-not-seen 41 22
-run_case reused-during-move 41 22
+run_case move-refused 41 83
+run_case move-not-seen 41 83
+run_case reused-during-move 41 83
 run_case new-after-move 41 23
 run_case coordinator-changed-after-move 41 23
 

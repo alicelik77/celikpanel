@@ -609,3 +609,89 @@ func TestServerSetupInfrastructureDNSOwnerChangesWinOverAnExtension(t *testing.T
 		}
 	}
 }
+
+func infrastructureDNSUndoneHook(times int, reason string) func(transport.SyncDNSZoneV3Request, *transport.SyncDNSZoneV3Response) error {
+	return func(_ transport.SyncDNSZoneV3Request, response *transport.SyncDNSZoneV3Response) error {
+		if times == 0 {
+			return nil
+		}
+		times--
+		*response = transport.SyncDNSZoneV3Response{Error: "DNS zone publication failed", FailureReason: reason}
+		return nil
+	}
+}
+
+// Real-system check of 26 Dec 2026: the check of setup's own records ran out
+// of time on a slow server and the first setup ended there. A publication the
+// Agent confirmed as undone is sent again, twice at most, and said on the screen.
+func TestServerSetupInfrastructureDNSPublishesAgainAfterAConfirmedUndo(t *testing.T) {
+	ctx := context.Background()
+	for _, test := range []struct {
+		name   string
+		undone int
+		done   bool
+	}{{"the second try succeeds", 1, true}, {"the third try succeeds", 2, true}, {"never", 3, false}} {
+		t.Run(test.name, func(t *testing.T) {
+			p, agent, plan, step := infrastructureDNSRuntimeFixture(t)
+			agent.syncResponseHook = infrastructureDNSUndoneHook(test.undone, transport.DNSPublicationFailureUndoneInTime)
+			for try := 1; try <= min(test.undone, serverSetupDNSRecordsMaxAgain); try++ {
+				done, err := p.runServerSetupInfrastructureDNS(ctx, plan, step)
+				var wait *serverSetupPeerWait
+				if done || !errors.As(err, &wait) || wait.Code != serverSetupDNSRecordsAgainCode || !strings.Contains(wait.Message, "at most twice") {
+					t.Fatalf("try %d: done=%v err=%v", try, done, err)
+				}
+				if len(agent.requests) != try {
+					t.Fatalf("%d publications after try %d", len(agent.requests), try)
+				}
+			}
+			done, err := p.runServerSetupInfrastructureDNS(ctx, plan, step)
+			if done != test.done || (err == nil) != test.done {
+				t.Fatalf("last try: done=%v err=%v", done, err)
+			}
+			if test.done {
+				return
+			}
+			var wait *serverSetupPeerWait
+			if errors.As(err, &wait) || len(agent.requests) != 1+serverSetupDNSRecordsMaxAgain {
+				t.Fatalf("after the bound: %v, %d publications", err, len(agent.requests))
+			}
+			// The verified failure stays one, and nothing is sent by itself.
+			if done, err := p.runServerSetupInfrastructureDNS(ctx, plan, step); done || err == nil || len(agent.requests) != 1+serverSetupDNSRecordsMaxAgain {
+				t.Fatalf("a later pass: done=%v err=%v, %d publications", done, err, len(agent.requests))
+			}
+		})
+	}
+}
+
+func TestServerSetupInfrastructureDNSNeverRepeatsAnUnconfirmedFailure(t *testing.T) {
+	for _, reason := range []string{"", transport.DNSPublicationFailureDNSNotListening} {
+		p, agent, plan, step := infrastructureDNSRuntimeFixture(t)
+		agent.syncResponseHook = infrastructureDNSUndoneHook(1, reason)
+		for range 2 {
+			done, err := p.runServerSetupInfrastructureDNS(context.Background(), plan, step)
+			var wait *serverSetupPeerWait
+			if done || err == nil || errors.As(err, &wait) {
+				t.Fatalf("reason %q: done=%v err=%v", reason, done, err)
+			}
+		}
+		if len(agent.requests) != 1 {
+			t.Fatalf("reason %q: %d publications", reason, len(agent.requests))
+		}
+	}
+}
+
+// Only the exact publication the Agent confirmed as undone is sent again: a
+// later one that failed is a failure.
+func TestServerSetupInfrastructureDNSAgainIsForTheExactUndonePublication(t *testing.T) {
+	p, agent, plan, step := infrastructureDNSRuntimeFixture(t)
+	agent.syncResponseHook = infrastructureDNSUndoneHook(1, transport.DNSPublicationFailureUndoneInTime)
+	if _, err := p.runServerSetupInfrastructureDNS(context.Background(), plan, step); err == nil {
+		t.Fatal("no wait after the undo")
+	}
+	if _, err := p.db.GetDB().Exec(`UPDATE dns_zone_sync_state SET desired_generation=desired_generation+1, status='error', last_error='another failure' WHERE zone_name=?`, plan.InfrastructureDNS.Zone); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := p.runServerSetupInfrastructureDNS(context.Background(), plan, step); done || err == nil || len(agent.requests) != 1 {
+		t.Fatalf("done=%v err=%v, %d publications", done, err, len(agent.requests))
+	}
+}

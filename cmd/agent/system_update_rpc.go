@@ -373,6 +373,12 @@ type systemUpdateProgressReader interface {
 	Progress(*systemUpdateState) systemUpdateProgress
 }
 
+// systemUpdateOpenReader is optional: a backend that can prove that nothing
+// follows a failed request (transport.SystemUpdateStatusResponse.NothingOpen).
+type systemUpdateOpenReader interface {
+	NothingOpen(context.Context, *systemUpdateState) bool
+}
+
 func applySystemUpdateProgress(reply *transport.SystemUpdateStatusResponse, progress systemUpdateProgress) {
 	if reply == nil || !reply.Found {
 		return
@@ -501,6 +507,9 @@ func (a *Agent) SystemUpdateStatus(request *transport.SystemUpdateStatusRequest,
 			*reply = systemUpdateStatusResponse(state)
 			if reader, ok := service.backend.(systemUpdateProgressReader); ok {
 				applySystemUpdateProgress(reply, reader.Progress(state))
+			}
+			if reader, ok := service.backend.(systemUpdateOpenReader); ok {
+				reply.NothingOpen = reader.NothingOpen(ctx, state)
 			}
 		}
 	} else if err == nil {

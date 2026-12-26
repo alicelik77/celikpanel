@@ -56,3 +56,47 @@ func TestTimedJobsWaitForAnotherWriter(t *testing.T) {
 		})
 	}
 }
+
+// The slow server of 25 December 2026: a writer held the lock longer than the
+// 5 s every connection waits by itself. The load sample, the VPN rights and
+// webmail's record lost their round, and one single statement could not have
+// waited longer either. They are asked together; the holder's own end is the
+// only thing that lets them go on.
+func TestTimedJobsWaitLongerThanOneConnectionDoes(t *testing.T) {
+	f := newUsageFixture(t)
+	pool := f.panel.db.GetDB()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	holder, err := beginWriteTx(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type ended struct {
+		name string
+		err  error
+	}
+	done := make(chan ended, 3)
+	for name, job := range map[string]func() error{
+		"load sample": func() error { return insertMetricsSample(ctx, pool, metricsRow{at: time.Now()}) },
+		"VPN rights":  func() error { return f.panel.reconcileVPNEntitlements(ctx) },
+		"webmail":     func() error { return f.panel.saveWebmailAutoRecord(ctx, webmailAutoRecord{}) },
+	} {
+		go func() { done <- ended{name, job()} }()
+	}
+	select {
+	case job := <-done:
+		_ = holder.Rollback()
+		t.Fatalf("%s did not wait for the other writer: %v", job.name, job.err)
+	case <-time.After(6500 * time.Millisecond):
+	}
+	if err := holder.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		// The VPN job goes on to the Agent, which this fixture does not have;
+		// its own writes before that are what is asked here.
+		if job := <-done; sqliteBusy(job.err) || job.err != nil && job.name != "VPN rights" {
+			t.Errorf("%s failed after the other writer had ended: %v", job.name, job.err)
+		}
+	}
+}
