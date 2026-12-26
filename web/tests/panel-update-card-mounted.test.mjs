@@ -471,14 +471,56 @@ test('an earlier stop because the package manager was busy is named calmly, and 
             act(() => renderer.unmount());
             renderer = null;
         }
-        // Another cause keeps the general words.
+        // Another cause keeps the general words, with the updater's own reason
+        // as the cause line (26 Dec 2026: it said none was recorded).
         summary = 'reviewed updater failed: exit status 1: !! CELIKPANEL_UPDATE_FAILURE code=update_failed state=unchanged reason=offline panel database migration failed detail=';
         renderer = await mountCheckedCard(async () => ({ ready: true }), async () => ({ kind: 'accepted' }), { ...updateCheck, previous_attempt: attempt });
         await act(async () => { await flushMicrotasks(); await flushMicrotasks(); });
         const text = textOf(renderer.root);
         assert.match(text, /panelUpdate\.previousAttempt\.title/);
-        assert.match(text, /panelUpdate\.previousAttempt\.noCause/);
-        assert.doesNotMatch(text, /packageManager/);
+        assert.match(text, /panelUpdate\.outcome\.serverMessage .*offline panel database migration failed/);
+        assert.doesNotMatch(text, /packageManager|previousAttempt\.noCause/);
+    } finally {
+        if (renderer) act(() => renderer.unmount());
+        globalThis.fetch = originalFetch;
+        delete globalThis.__panelUpdateAttemptSummary;
+        delete globalThis.__nextPanelReadiness;
+        delete globalThis.__panelUpdateOperation;
+    }
+});
+
+// Real-system check of 26 Dec 2026, a power cut during the database's move: the
+// update's window gave the reason and this card said that none was recorded.
+// Both now read the same stored summary of the attempt.
+// Kart ile pencere aynı nedeni söyler.
+test('a server that was returned: the card gives the reason the window gives, and says "none" only when none is stored', async () => {
+    const originalFetch = globalThis.fetch;
+    const id = 'c'.repeat(32), reason = 'offline panel database migration failed; its original database and work evidence are preserved';
+    const line = (words) => `reviewed updater failed: exit status 1: !! CELIKPANEL_UPDATE_FAILURE code=update_failed state=recovery_required reason=${words} detail=`;
+    let renderer, summary, reads = [];
+    globalThis.__panelUpdateAttemptSummary = (requestID) => { reads.push(requestID); return summary; };
+    try {
+        for (const [shape, stored, attempt, said] of [
+            ['the updater named it', line(reason), {}, 'reason'],
+            ['only the general sentence', line('updater command failed; inspect the update worker log'), {}, 'none'],
+            ['nothing stored', null, {}, 'none'],
+            ['a typed cause needs no read', line(reason), { failure_code: 'candidate_panel_startup_check_failed' }, 'typed'],
+        ]) {
+            summary = stored; reads = [];
+            renderer = await mountCheckedCard(async () => ({ ready: true }), async () => ({ kind: 'accepted' }),
+                { ...updateCheck, previous_attempt: { request_id: id, phase: 'recovered', finished_at: '2026-12-26T03:53:24Z', ...attempt } });
+            await act(async () => { await flushMicrotasks(); await flushMicrotasks(); });
+            const notice = renderer.root.find((node) => node.type === 'div' && node.props.role === 'note');
+            const text = textOf(notice);
+            assert.equal(notice.props['data-previous-attempt'], 'recovered', shape);
+            assert.match(text, /previousAttempt\.rolledBackTitle.*previousAttempt\.recovered.*previousAttempt\.again/s, shape);
+            assert.equal(text.includes(reason), said === 'reason', `${shape}: ${text}`);
+            assert.equal(/previousAttempt\.noCause/.test(text), said === 'none', `${shape}: ${text}`);
+            assert.equal(/previousAttempt\.cause/.test(text), said === 'typed', `${shape}: ${text}`);
+            assert.deepEqual(reads, said === 'typed' ? [] : [id], shape);
+            act(() => renderer.unmount());
+            renderer = null;
+        }
     } finally {
         if (renderer) act(() => renderer.unmount());
         globalThis.fetch = originalFetch;

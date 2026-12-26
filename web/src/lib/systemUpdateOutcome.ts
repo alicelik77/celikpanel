@@ -496,6 +496,16 @@ export function previousAttemptSummaryStopped(summary: string): boolean {
     return systemUpdateStoppedUnchangedSummary(summary) || systemUpdateRecoveryPreparationUnconfirmed(summary);
 }
 
+/**
+ * The updater's own reason in the attempt's stored summary, as the update's
+ * window says it; '' when the summary names none. The card then shows the same
+ * reason instead of saying that none was recorded.
+ * Kart, pencerenin söylediği nedeni söyler.
+ */
+export function previousAttemptReason(summary: string): string {
+    return updaterReason(summary);
+}
+
 /** The attempt's own summary says the recovery tool could not confirm its preparation. */
 export function previousAttemptPreparationUnconfirmed(summary: string): boolean {
     return systemUpdateRecoveryPreparationUnconfirmed(summary);

@@ -185,7 +185,7 @@ test('a Stop that left the unit marked as failed is said as a note, not as a fai
 test('the update card says before Start that the offered version was already tried here and rolled back', () => {
   const card = read('../src/components/PanelUpdateCard.tsx');
   assert.match(card, /previousAttempt\.phase === 'recovered' \? 'panelUpdate\.previousAttempt\.rolledBackTitle'/);
-  assert.match(card, /\{!previousStopped && \(\s*<p className="mt-1 text-fg-muted">\s*\{previousAttempt\.failure_code\s*\? t\('panelUpdate\.previousAttempt\.cause', \{ cause: t\(`recovery\.reason\.\$\{previousAttempt\.failure_code\}`\) \}\)\s*: t\('panelUpdate\.previousAttempt\.noCause'\)\}/);
+  assert.match(card, /\{!previousStopped && \(previousAttempt\.failure_code \|\| previousSummaryRead\) && \(\s*<p className="mt-1 text-fg-muted">\s*\{previousAttempt\.failure_code\s*\? t\('panelUpdate\.previousAttempt\.cause', \{ cause: t\(`recovery\.reason\.\$\{previousAttempt\.failure_code\}`\) \}\)\s*: previousSummaryRead\?\.reason\s*\? t\('panelUpdate\.outcome\.serverMessage', \{ message: previousSummaryRead\.reason \}\)\s*: t\('panelUpdate\.previousAttempt\.noCause'\)\}/);
   assert.match(card, /\{previousAttempt\.phase === 'recovered' && \(\s*<p className="mt-1 text-fg-muted">\{t\('panelUpdate\.previousAttempt\.again', \{ version: target\.version \}\)\}<\/p>/);
   // {time} of the notice is the attempt's finished_at, the only time the API gives.
   assert.match(card, /time: new Date\(previousAttempt\.finished_at\)\.toLocaleString\(/);

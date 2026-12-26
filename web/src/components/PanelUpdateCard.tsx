@@ -20,7 +20,7 @@ import {
     type UpdateMarker,
     type UpdateTarget,
 } from './SystemUpdateOperation';
-import { decodePreviousUpdateAttempt, previousAttemptPackageManagerBusy, previousAttemptPreparationUnconfirmed, previousAttemptStopped, previousAttemptSummaryStopped, recoveryRuntimeStatusCommand, type PreviousUpdateAttempt } from '../lib/systemUpdateOutcome';
+import { decodePreviousUpdateAttempt, previousAttemptPackageManagerBusy, previousAttemptPreparationUnconfirmed, previousAttemptReason, previousAttemptStopped, previousAttemptSummaryStopped, recoveryRuntimeStatusCommand, type PreviousUpdateAttempt } from '../lib/systemUpdateOutcome';
 import { SystemUpdateSteps, systemUpdateStepsAnnouncement } from './SystemUpdateSteps';
 import { BuildCommit } from './BuildCommit';
 import {
@@ -416,7 +416,7 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
     // so; it is read once per attempt, a GET that never starts anything.
     // Nedeni kaydedilmemis onceki deneme paket yoneticisi mesgul oldugu icin
     // durmus olabilir; kendi ozeti deneme basina bir kez okunur.
-    const [previousSummary, setPreviousSummary] = useState<{ requestID: string; busy: boolean; stopped: boolean; preparationUnconfirmed: boolean } | null>(null);
+    const [previousSummary, setPreviousSummary] = useState<{ requestID: string; busy: boolean; stopped: boolean; preparationUnconfirmed: boolean; reason: string } | null>(null);
     // Read for an attempt with no recorded cause and for a preflight stop: the
     // updater records a busy package manager that its recovery tool's check
     // reported as a recovery runtime preflight stop (Frankfurt's case).
@@ -437,22 +437,31 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
     const uncausedAttempt = target && previousAttempt?.phase === 'failed'
         && (!previousAttempt.failure_code || previousAttemptStopped(previousAttempt))
         ? previousAttempt.request_id : '';
+    // A server that was returned with no typed cause: its summary is read for
+    // the reason alone, the one the update's window gives (26 Dec 2026: the
+    // card said none was recorded while the window named it).
+    // Geri donen denemenin nedeni, pencerenin soyledigi yerden okunur.
+    const returnedAttempt = target && previousAttempt?.phase === 'recovered' && !previousAttempt.failure_code
+        ? previousAttempt.request_id : '';
     useEffect(() => {
-        if (!uncausedAttempt) return;
+        const requestID = uncausedAttempt || returnedAttempt;
+        if (!requestID) return;
         const controller = new AbortController();
-        void readPanelUpdateAttemptSummary(uncausedAttempt, controller.signal).then((result) => {
+        void readPanelUpdateAttemptSummary(requestID, controller.signal).then((result) => {
+            if (controller.signal.aborted) return;
             // Unread: the notice keeps its general words.
-            if (controller.signal.aborted || !result.read) return;
-            const summary = result.summary;
+            const recorded = result.read ? result.summary : null;
+            const summary = uncausedAttempt ? recorded : null;
             setPreviousSummary({
-                requestID: uncausedAttempt,
+                requestID,
+                reason: recorded === null ? '' : previousAttemptReason(recorded),
                 busy: summary !== null && previousAttemptPackageManagerBusy(summary),
                 stopped: summary !== null && previousAttemptSummaryStopped(summary),
                 preparationUnconfirmed: summary !== null && previousAttemptPreparationUnconfirmed(summary),
             });
         });
         return () => controller.abort();
-    }, [uncausedAttempt]);
+    }, [uncausedAttempt, returnedAttempt]);
 
     async function retryHostMutationReadiness() {
         if (actionInFlight.current || inFlight) return;
@@ -834,11 +843,14 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
                                             time: new Date(previousAttempt.finished_at).toLocaleString(locale),
                                         })}
                                     </p>
-                                    {!previousStopped && (
+                                    {/* Without a typed cause, nothing is said about it until its own summary was read. */}
+                                    {!previousStopped && (previousAttempt.failure_code || previousSummaryRead) && (
                                         <p className="mt-1 text-fg-muted">
                                             {previousAttempt.failure_code
                                                 ? t('panelUpdate.previousAttempt.cause', { cause: t(`recovery.reason.${previousAttempt.failure_code}`) })
-                                                : t('panelUpdate.previousAttempt.noCause')}
+                                                : previousSummaryRead?.reason
+                                                    ? t('panelUpdate.outcome.serverMessage', { message: previousSummaryRead.reason })
+                                                    : t('panelUpdate.previousAttempt.noCause')}
                                         </p>
                                     )}
                                     {previousAttempt.phase === 'recovered' && (
