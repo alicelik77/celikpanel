@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4197",
+        "cite": "docs/DECISIONS.md:4200",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -119,11 +119,11 @@
         "says": "🌐 BIND | Service | `bind9`"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:860",
+        "cite": "cmd/panel/server_setup_components.go:867",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:840",
+        "cite": "cmd/panel/server_setup_components.go:847",
         "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -235,7 +235,7 @@
     ],
     "install.step.run": [
       {
-        "cite": "download-portal/get.sh:550",
+        "cite": "download-portal/get.sh:578",
         "says": "openssl pkeyutl -verify"
       },
       {
@@ -377,7 +377,7 @@
     ],
     "releases.check.note": [
       {
-        "cite": "download-portal/get.sh:598",
+        "cite": "download-portal/get.sh:626",
         "says": "= \"archive_sha256=$signed_manifest_archive_sha256\" ]"
       }
     ],
@@ -401,7 +401,7 @@
     ],
     "releases.check.step4": [
       {
-        "cite": "download-portal/get.sh:598",
+        "cite": "download-portal/get.sh:626",
         "says": "= \"archive_sha256=$signed_manifest_archive_sha256\" ]"
       }
     ],
@@ -413,7 +413,7 @@
     ],
     "releases.files.checksum": [
       {
-        "cite": "download-portal/get.sh:1415",
+        "cite": "download-portal/get.sh:1445",
         "says": "sha256sum -c \"$archive.sha256\")"
       }
     ],
@@ -849,7 +849,7 @@
     ],
     "spec.dns.v_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:860",
+        "cite": "cmd/panel/server_setup_components.go:867",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -921,7 +921,7 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:502",
+        "cite": "docs/DECISIONS.md:505",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
@@ -991,13 +991,13 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4416",
+        "cite": "docs/DECISIONS.md:4419",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
     "systems.arch.notoffered.5": [
       {
-        "cite": "install.sh:2692",
+        "cite": "install.sh:2700",
         "says": "warn \"Arch has no security-only updates"
       }
     ],
@@ -1025,7 +1025,7 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:860",
+        "cite": "cmd/panel/server_setup_components.go:867",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1079,7 +1079,7 @@
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:860",
+        "cite": "cmd/panel/server_setup_components.go:867",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1171,11 +1171,11 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:502",
+        "cite": "docs/DECISIONS.md:505",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
-        "cite": "docs/DECISIONS.md:503",
+        "cite": "docs/DECISIONS.md:506",
         "says": "Release candidates are tried on Debian and Ubuntu only."
       },
       {
@@ -1597,7 +1597,7 @@
     ],
     "front.data.text": [
       {
-        "cite": "docs/DECISIONS.md:524",
+        "cite": "docs/DECISIONS.md:527",
         "says": "owner's separate Go program CelikDBManager"
       },
       {
@@ -1727,7 +1727,7 @@
     ],
     "front.install.2.text": [
       {
-        "cite": "download-portal/get.sh:550",
+        "cite": "download-portal/get.sh:578",
         "says": "openssl pkeyutl -verify"
       }
     ],
@@ -1759,7 +1759,7 @@
         "says": "\"level\": \"development\""
       },
       {
-        "cite": "docs/DECISIONS.md:502",
+        "cite": "docs/DECISIONS.md:505",
         "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
@@ -1813,27 +1813,27 @@
     ],
     "home.description": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       }
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:768",
+        "cite": "docs/DECISIONS.md:771",
         "says": "1. One flat price per server"
       }
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
@@ -1849,31 +1849,31 @@
     ],
     "licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1697",
+        "cite": "docs/DECISIONS.md:1700",
         "says": "D-039 · One successful license check"
       }
     ],
     "licence.ends.text": [
       {
-        "cite": "docs/DECISIONS.md:883",
+        "cite": "docs/DECISIONS.md:886",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:886",
+        "cite": "docs/DECISIONS.md:889",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "docs/DECISIONS.md:887",
+        "cite": "docs/DECISIONS.md:890",
         "says": "The server keeps working"
       }
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1883,27 +1883,27 @@
     ],
     "pricing.h1": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.title": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:769",
+        "cite": "docs/DECISIONS.md:772",
         "says": "unlimited. One edition with every feature"
       },
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1913,11 +1913,11 @@
     ],
     "pricing.def": [
       {
-        "cite": "docs/DECISIONS.md:769",
+        "cite": "docs/DECISIONS.md:772",
         "says": "unlimited. One edition with every feature"
       },
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       },
       {
@@ -1927,7 +1927,7 @@
     ],
     "pricing.get.features.text": [
       {
-        "cite": "docs/DECISIONS.md:769",
+        "cite": "docs/DECISIONS.md:772",
         "says": "unlimited. One edition with every feature"
       }
     ],
@@ -1949,7 +1949,7 @@
     ],
     "pricing.get.start.text": [
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       }
     ],
@@ -1971,67 +1971,67 @@
     ],
     "pricing.licence.check.text": [
       {
-        "cite": "docs/DECISIONS.md:1697",
+        "cite": "docs/DECISIONS.md:1700",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1697",
+        "cite": "docs/DECISIONS.md:1700",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.ends.sites": [
       {
-        "cite": "docs/DECISIONS.md:887",
+        "cite": "docs/DECISIONS.md:890",
         "says": "The server keeps working"
       },
       {
-        "cite": "docs/DECISIONS.md:833",
+        "cite": "docs/DECISIONS.md:836",
         "says": "What stays unchanged.** D-022: hosted services"
       }
     ],
     "pricing.ends.panel": [
       {
-        "cite": "docs/DECISIONS.md:883",
+        "cite": "docs/DECISIONS.md:886",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:886",
+        "cite": "docs/DECISIONS.md:889",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "cmd/panel/license.go:190",
+        "cite": "cmd/panel/license.go:191",
         "says": "activation and administrator-only signed updates remain available while locked"
       }
     ],
     "front.free.button": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.title": [
       {
-        "cite": "docs/DECISIONS.md:1001",
+        "cite": "docs/DECISIONS.md:1004",
         "says": "CelikPanel is free, without tying it to the beta"
       }
     ],
     "front.free.all": [
       {
-        "cite": "docs/DECISIONS.md:769",
+        "cite": "docs/DECISIONS.md:772",
         "says": "unlimited. One edition with every feature"
       }
     ],
     "front.free.all.text": [
       {
-        "cite": "docs/DECISIONS.md:769",
+        "cite": "docs/DECISIONS.md:772",
         "says": "unlimited. One edition with every feature"
       }
     ],
     "front.free.card": [
       {
-        "cite": "docs/DECISIONS.md:764",
+        "cite": "docs/DECISIONS.md:767",
         "says": "payment, invoice or reminder exists"
       }
     ],

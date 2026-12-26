@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.12 release notes · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.12 release notes: what this version brings, what it does not change, its known limits and what was tried.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon-v2.svg">
+<link rel="preload" href="../assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/public.css">
+<link rel="stylesheet" href="../assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.12.html">
+<script src="../assets/boot.js"></script>
+<script src="../assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="../guide/en/">Guide</a></li>
+</ul><ul class="side">
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Language: </span>English</summary><ul>
+<li><a href="../surum-notlari-v0.1.0-beta.12.html" hreflang="tr" lang="tr" dir="ltr" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="release-notes-v0.1.0-beta.12.html" hreflang="en" lang="en" dir="ltr" aria-current="true" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="download.html">Install</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.12 release notes</h1>
+<div class="actions">
+<a class="btn plain" href="changelog.html#v0.1.0-beta.12">Changelog</a>
+<a class="btn plain" href="problems.html">Known problems</a>
+</div>
+<div class="notes">
+<p><strong>This release makes the panel hold up better when something is cut off or
+slow.</strong> A power loss in the first moments of a new version no longer keeps the
+panel away, and a package installation that was cut off is completed with one
+button. The VPN is one page: name a device, add it, connect it. The first setup
+no longer gives up on a slow server because an answer took long. The panel is
+offered in Turkish and English. Its database layout does not change (schema
+91). <strong>Only the owner updates installed panels, from the panel&#39;s own update
+screen.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="installed-like-beta11">
+<header><h2 id="installed-like-beta11">Installed like beta.11</h2></header>
+<div class="notes">
+<ul>
+<li><strong>This version is installed on a newly installed server</strong> with the
+installation command, or by the owner from the update screen of a server
+that runs beta.11.</li>
+<li><strong>A server set up by a version before alpha.169 is still not updated to
+this one</strong> once websites were made on it; the update is refused before
+anything starts, as with beta.11.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-gives">
+<header><h2 id="what-this-release-gives">What this release gives</h2></header>
+<div class="notes">
+<h3 id="an-update-cut-off-by-a-power-loss">An update cut off by a power loss</h3>
+<ul>
+<li><strong>A power loss in the first moments of the new version</strong> could leave the
+panel stopped for good, even with the command that tries again. The server
+now puts the unfinished write in order by itself and then completes the update
+or brings the earlier version back.
+Websites, mail and DNS do not wait for this: they start with the server.</li>
+<li><strong>An update cut off while it was still downloading or checking</strong> says so:
+nothing was changed, the earlier version runs as before, and you can press
+update again. It used to say that the owner must read the log.</li>
+<li><strong>If the panel does not answer for more than six minutes,</strong> the window no
+longer says that there is nothing to do. It says that the server&#39;s owner
+continues on the server, and shows the command that reads what happened.</li>
+<li><strong>When the server has stopped trying,</strong> its log says &#34;paused&#34;, why the last
+try stopped, and the command that tries once more, together in one line.</li>
+<li><strong>An update that did not start does not lock its page any more.</strong> When the
+server has checked that no unfinished update is left, the page says so and the
+update can be started again.</li>
+<li><strong>The update waits up to 30 seconds</strong> for a short task of the panel&#39;s own
+instead of refusing at once.</li>
+<li><strong>What an interrupted download left on the disk</strong> (more than 80 MB) is removed
+by the next update that starts from this version.</li>
+</ul>
+<h3 id="finish-for-a-package-installation-that-was-cut-off">&#34;Finish&#34; for a package installation that was cut off</h3>
+<ul>
+<li><strong>After a power loss or a stopped installation,</strong> the server&#39;s package manager
+refuses every change until the unfinished one is completed. The panel now
+shows a <strong>Finish</strong> button beside that reason: in the first setup, in
+Components, on the DNS server card and in the questions before an installation
+or a removal. The command for the server stands beside it as the second way.</li>
+<li><strong>It asks once, and names what is unfinished.</strong> It then completes these
+packages, installs again those whose files were cut off, and brings the
+missing packages they need, from the server&#39;s own sources. A program among
+them may restart. At the end it says what was completed and how to go on.</li>
+<li><strong>It never removes a package, never updates another installed package and
+keeps your changed settings files.</strong> If more than that would be needed, it
+stops, names the packages and leaves the decision to you.</li>
+<li><strong>A mail or FTP program whose first installation was cut off stays closed</strong>
+until CelikPanel has set it up.</li>
+<li><strong>After a power loss during an installation,</strong> the panel no longer stays on
+&#34;installing&#34; until somebody restarts it. It waits until the server has checked
+what was done, a few minutes at most, and then goes on by itself.</li>
+</ul>
+<h3 id="the-vpn-is-one-page">The VPN is one page</h3>
+<p>The VPN is optional; it runs on WireGuard.</p>
+<ul>
+<li><strong>Type a name and press &#34;Add the device&#34;.</strong> A window with three steps opens:
+a code to scan for a phone, a file for a computer. When the device connects,
+the window says &#34;Connected&#34;.</li>
+<li><strong>You no longer have to give VPN access first.</strong> When the administrator adds a
+device for a subscription without it, the access is given with the same press,
+and the page says so beside the button. Access that was stopped or has ended is
+given again only after a question.</li>
+<li><strong>The list says for each device</strong> whether it is connected, when it last
+connected and how much it used. If one could not be added or removed, that
+stands at the device, with a button that tries again.</li>
+<li><strong>If the VPN is not installed or not running,</strong> that comes first, with the one
+button it needs. What only an administrator needs is under &#34;Technical details&#34;.</li>
+<li><strong>On a server that holds every change,</strong> the page now says why, who acts and
+what to do next.</li>
+</ul>
+<h3 id="slow-servers">Slow servers</h3>
+<ul>
+<li><strong>The first setup waits for a slow server.</strong> Its plan, its DNS records and its
+last check have more time, and the page says that this can take some minutes
+and that you do not have to do anything.</li>
+<li><strong>The server&#39;s own DNS records:</strong> if they could not be checked in time, the
+earlier state is put back, and setup publishes them again by itself, at most
+twice.</li>
+<li><strong>A list that was not read yet is no longer called &#34;not offered&#34;.</strong> The page
+says that the server is still reading and opens the choices when the answer is
+there.</li>
+<li><strong>A busy server is no longer called unsupported,</strong> and its package manager is
+no longer blamed for it. The panel asks again; if no answer comes, it says that
+the server is busy and what to do.</li>
+<li><strong>A running package installation is never stopped by the panel&#39;s own time
+limit.</strong> It finishes, and the panel reads its result afterwards.</li>
+<li><strong>The panel&#39;s timed jobs wait for a busy database,</strong> for example the load
+figures, the alerts and the traffic count, instead of losing a round after a
+few seconds.</li>
+</ul>
+<h3 id="celikdbmanager">CelikDBManager</h3>
+<ul>
+<li><strong>This release brings CelikDBManager DBM-VERSION-HERE.</strong> It opens light or
+dark, as the panel looks at that moment. After you change the panel&#39;s look,
+open the database again. If you once chose light or dark in the tool&#39;s own
+settings, it keeps your choice.</li>
+<li><strong>PostgreSQL schemas</strong> are made, renamed and, when empty, dropped on its
+screens. So are sequences, in PostgreSQL and MariaDB. Comments of tables can be
+written, and rows you typed and did not save are not lost without a question.</li>
+</ul>
+<h3 id="screens">Screens</h3>
+<ul>
+<li><strong>In the styles Sky, Forest and Amber the buttons are darker,</strong> so that the
+text on them can be read, in light and in dark.</li>
+<li><strong>On a phone</strong> My account, Users, the program catalogue, two steps of the
+first setup, PowerDNS and the VPN page no longer scroll sideways or squeeze
+their text.</li>
+<li><strong>Refusals that appeared in English on Turkish screens</strong> now appear in
+Turkish: 68 sentences, most of them about certificates, database addresses,
+DNS and sessions.</li>
+</ul>
+<h3 id="corrections">Corrections</h3>
+<ul>
+<li><strong>The Security section of a domain with an uploaded certificate opens
+again.</strong> It could say &#34;This section could not be loaded&#34;.</li>
+<li><strong>An installation keeps a settings file you changed.</strong> Such a file could stop
+the installation in the middle. Your file stays as it is; the package&#39;s new
+one is put beside it.</li>
+<li><strong>While the DNS program takes in a change,</strong> the list of domains no longer
+says that it is not running. When it did stop and runs again, &#34;Add domain&#34;
+opens by itself.</li>
+<li><strong>The links that set a new password, wrong API tokens and webmail&#39;s address</strong>
+now count an IPv6 network as one address in their limits, as the sign-in does.
+Many password links used at once no longer wear the server out: the page then
+says that the server is busy, and the link still works a few seconds later.</li>
+</ul>
+<h3 id="turkish-and-english">Turkish and English</h3>
+<ul>
+<li><strong>The panel is offered in Turkish and English.</strong> An account or a browser set to
+Spanish or German now sees English, also in the letters the panel sends and in
+the guide. The stored choice is not deleted; choose Turkish or English in the
+language menu at any time.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-the-update-does-by-itself">
+<header><h2 id="what-the-update-does-by-itself">What the update does by itself</h2></header>
+<div class="notes">
+<ul>
+<li><strong>It changes no website, message, DNS record, plan, account or password.</strong></li>
+<li><strong>It removes private temporary files of the VPN</strong> that versions up to beta.10
+could leave in <code>/tmp</code>.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="what-this-release-does-not-change">
+<header><h2 id="what-this-release-does-not-change">What this release does not change</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hosted workloads, DNS, mail, databases, scheduled jobs and certificate
+renewal run without the panel, as before.</strong></li>
+<li><strong>Existing data stays,</strong> and the panel&#39;s database layout stays as it is.</li>
+<li><strong>VPN devices you already added</strong> stay connected and need no new settings.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="going-back-to-beta11">
+<header><h2 id="going-back-to-beta11">Going back to beta.11</h2></header>
+<div class="notes">
+<p><strong>A completed update is not taken back.</strong> The panel offers no way back, and the
+release&#39;s <code>rollback.sh</code> refuses a completed update before it stops anything. A
+server returns to beta.11 only by restoring a snapshot or backup of the whole
+server taken before the update.</p>
+<p><strong>If an update fails, the server brings the earlier version back by itself.</strong>
+Reload every page of the panel that was open meanwhile. A page that still belongs
+to the newer version may not work with the earlier one; opening a database, for
+example, is refused until the page is reloaded.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="known-limits">
+<header><h2 id="known-limits">Known limits</h2></header>
+<div class="notes">
+<ul>
+<li><strong>The known limits of the earlier betas remain,</strong> except three of beta.11&#39;s
+that are corrected here: the Security section of a domain with an uploaded
+certificate, &#34;BIND is not running&#34; while it takes in a domain, and the VPN
+page&#39;s general words on a held server. They are listed in the notes of <a href="release-notes-v0.1.0-beta.1.html#known-limits">beta.1</a>,
+<a href="release-notes-v0.1.0-beta.3.html#known-limits">beta.3</a>,
+<a href="release-notes-v0.1.0-beta.4.html#known-limits">beta.4</a>,
+<a href="release-notes-v0.1.0-beta.5.html#known-limits">beta.5</a>,
+<a href="release-notes-v0.1.0-beta.6.html#known-limits">beta.6</a>,
+<a href="release-notes-v0.1.0-beta.7.html#known-limits">beta.7</a>,
+<a href="release-notes-v0.1.0-beta.8.html#known-limits">beta.8</a>,
+<a href="release-notes-v0.1.0-beta.9.html#known-limits">beta.9</a>,
+<a href="release-notes-v0.1.0-beta.10.html#known-limits">beta.10</a> and
+<a href="release-notes-v0.1.0-beta.11.html#known-limits">beta.11</a>.</li>
+<li><strong>Not every interrupted update ends by itself.</strong> The server tries three times
+and then waits for its owner, for example when a file is damaged or the disk
+is full. The panel stays closed until then; websites, mail and DNS keep
+running.</li>
+<li><strong>During the update to this version the open page is still beta.11&#39;s.</strong> After a
+power loss it can go on saying that there is nothing to do. If the panel is
+away for more than six minutes, run
+<code>sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50</code>
+on the server and read what happened.</li>
+<li><strong>&#34;Finish&#34; does not complete a removal that was cut off.</strong> That stays with the
+server&#39;s owner, on the server.</li>
+<li><strong>&#34;Finish&#34; stops when a missing package would change an installed one.</strong> The
+window names both and the command, which lists the changes and asks before it
+makes them.</li>
+<li><strong>A VPN device belongs to a subscription.</strong> An administrator who has no domain
+yet has none and cannot add a device for himself; the page says so.</li>
+<li><strong>The settings of a VPN device are shown only once.</strong> If you miss them, remove
+the device and add it again.</li>
+<li><strong>On a very slow server a change of DNS records can still run out of time.</strong>
+The earlier records then answer as before; try again when the server is less
+busy.</li>
+<li><strong>On a very slow server the plan of the first setup can take longer than the
+page waits.</strong> Ask for it again; nothing is installed before you start it.</li>
+<li><strong>In the styles Sky, Forest and Amber,</strong> CelikDBManager shows the colours of
+Celik.</li>
+<li><strong>An open window of CelikDBManager keeps its look</strong> when the panel&#39;s look is
+changed.</li>
+<li><strong>A few rare refusals still appear in English,</strong> above all text that comes from
+another program on the server.</li>
+<li><strong>The first page of a new, still empty website</strong> that beta.9 to beta.11 wrote
+keeps its Spanish and German text; it is a file of the website.</li>
+<li><strong>Arch Linux is experimental:</strong> this release was not tried on it.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-by-tests">
+<header><h2 id="checked-by-tests">Checked by tests</h2></header>
+<div class="notes">
+<p>Automated tests end a program in the middle of a write to a real database file
+and let the recovery put it in order; they also stop the recovery after three
+tries and read what its log says. For &#34;Finish&#34; they use the answers of real
+package managers after installations cut off at different places, a removal or an
+update that would be needed, and a second package manager at work. They add,
+remove and retry VPN devices with and without access, let the server&#39;s answers
+come late or not at all, send the database tool looks and styles it does not
+know, open an account set to Spanish or German, and check that every text exists
+in Turkish and English.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="checked-on-real-systems">
+<header><h2 id="checked-on-real-systems">Checked on real systems</h2></header>
+<div class="notes">
+<p>CHECK-SENTENCES-HERE</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+<li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
+<li><a href="download.html">Install</a></li>
+<li><a href="pricing.html">Free</a></li>
+<li><a href="releases.html">Releases</a></li>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="../guide/en/">User guide</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Account</h2><ul>
+<li><a href="../account/?action=login&amp;lang=en">Sign in</a></li>
+<li><a href="../account/?action=register&amp;lang=en">Create an account</a></li>
+<li><a href="../account/?action=terms&amp;lang=en">Terms and data notice</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">Contact</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Private security report</a></li>
+<li><a href="problems.html">Known problems</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_en.yml">Suggest a feature</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

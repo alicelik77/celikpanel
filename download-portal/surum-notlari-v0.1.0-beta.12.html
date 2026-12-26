@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="tr" data-page="notes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.1.0-beta.12 sürüm notları · CelikPanel</title>
+<meta name="description" content="v0.1.0-beta.12 sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-v2.svg">
+<link rel="preload" href="assets/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/public.css">
+<link rel="stylesheet" href="assets/pages.css">
+<link rel="canonical" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="tr" href="https://celikpanel.net/surum-notlari-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="en" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.12.html">
+<link rel="alternate" hreflang="x-default" href="https://celikpanel.net/en/release-notes-v0.1.0-beta.12.html">
+<script src="assets/boot.js"></script>
+<script src="assets/public.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="guide/tr/">Kılavuz</a></li>
+</ul><ul class="side">
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul></nav>
+<details class="lang" data-lang><summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="sr-only">Dil: </span>Türkçe</summary><ul>
+<li><a href="surum-notlari-v0.1.0-beta.12.html" hreflang="tr" lang="tr" dir="ltr" aria-current="true" data-set-lang="tr" data-offer="Bu sayfanın Türkçesi de var" data-close="Kapat">Türkçe</a></li>
+<li><a href="en/release-notes-v0.1.0-beta.12.html" hreflang="en" lang="en" dir="ltr" data-set-lang="en" data-offer="This page is also in English" data-close="Close">English</a></li>
+</ul></details>
+<a class="btn primary go" href="indir.html">Kurulum</a>
+</div>
+</header>
+<main id="main">
+<div class="lead">
+<div class="wrap">
+<h1>v0.1.0-beta.12 sürüm notları</h1>
+<div class="actions">
+<a class="btn plain" href="degisiklikler.html#v0.1.0-beta.12">Değişiklikler</a>
+<a class="btn plain" href="sorunlar.html">Bilinen sorunlar</a>
+</div>
+<div class="notes">
+<p><strong>Bu sürümle panel, bir iş yarıda kesildiğinde ya da sunucu yavaş olduğunda daha
+dayanıklıdır.</strong> Yeni sürümün ilk anlarındaki bir elektrik kesintisi paneli artık
+kapalı bırakmaz; yarıda kesilen bir paket kurulumu tek düğmeyle tamamlanır. VPN
+tek sayfadır: cihaza ad verin, ekleyin, bağlayın. İlk kurulum, yavaş bir sunucuda
+bir yanıt uzun sürdü diye artık vazgeçmez. Panel Türkçe ve İngilizce sunulur.
+Veritabanı düzeni değişmez (şema 91). <strong>Kurulu panelleri yalnız sahibi, panelin
+kendi güncelleme ekranından günceller.</strong></p>
+</div>
+</div>
+</div>
+<div class="wrap">
+<section class="part" aria-labelledby="beta11-gibi-kurulur">
+<header><h2 id="beta11-gibi-kurulur">beta.11 gibi kurulur</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Bu sürüm yeni kurulmuş bir sunucuya</strong> kurulum komutuyla ya da beta.11
+çalıştıran bir sunucunun güncelleme ekranından sahibi tarafından kurulur.</li>
+<li><strong>alpha.169&#39;dan önceki bir sürümle kurulmuş bir sunucu,</strong> üzerinde web
+siteleri oluşturulmuşsa bu sürüme de güncellenmez; güncelleme, beta.11&#39;de
+olduğu gibi hiçbir şey başlamadan reddedilir.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-ne-getiriyor">
+<header><h2 id="bu-sürüm-ne-getiriyor">Bu sürüm ne getiriyor</h2></header>
+<div class="notes">
+<h3 id="elektrik-kesintisiyle-yarıda-kalan-güncelleme">Elektrik kesintisiyle yarıda kalan güncelleme</h3>
+<ul>
+<li><strong>Yeni sürümün ilk anlarındaki bir elektrik kesintisi,</strong> paneli yeniden deneten
+komuta rağmen kalıcı olarak kapalı bırakabiliyordu. Sunucu artık yarım kalan
+yazmayı kendisi düzene sokar; sonra güncellemeyi tamamlar ya da önceki sürüme
+döner. Siteler, posta ve DNS bunu beklemez; sunucuyla birlikte açılır.</li>
+<li><strong>İndirme ya da denetim sırasında kesilen güncelleme</strong> bunu açıkça söyler:
+hiçbir şey değişmedi, önceki sürüm eskisi gibi çalışıyor, güncellemeye yeniden
+basabilirsiniz. Önceden sahibin günlüğü okuması gerektiğini yazıyordu.</li>
+<li><strong>Panel altı dakikadan uzun süre yanıt vermezse</strong> pencere artık yapılacak bir
+şey olmadığını söylemez. Sunucunun sahibinin sunucuda devam edeceğini yazar ve
+ne olduğunu okutan komutu gösterir.</li>
+<li><strong>Sunucu denemeyi bıraktıysa</strong> günlüğü durduğunu, son denemenin neden
+durduğunu ve bir kez daha deneten komutu aynı satırda söyler.</li>
+<li><strong>Başlamayan bir güncelleme artık kendi sayfasını kilitlemez.</strong> Sunucu yarım
+kalmış bir güncelleme olmadığını denetleyince sayfa bunu söyler ve güncelleme
+yeniden başlatılabilir.</li>
+<li><strong>Güncelleme, panelin kendi kısa bir işini</strong> hemen reddetmek yerine en çok 30
+saniye bekler.</li>
+<li><strong>Yarıda kesilen bir indirmenin diskte bıraktığı</strong> 80 MB&#39;tan fazla yer, bu
+sürümden başlatılan ilk güncellemede temizlenir.</li>
+</ul>
+<h3 id="yarıda-kesilen-paket-kurulumu-için-tamamla">Yarıda kesilen paket kurulumu için &#34;Tamamla&#34;</h3>
+<ul>
+<li><strong>Elektrik kesintisinden ya da durdurulan bir kurulumdan sonra</strong> sunucunun
+paket yöneticisi, yarım kalan iş tamamlanana kadar her değişikliği reddeder.
+Panel artık bu nedenin yanında <strong>Tamamla</strong> düğmesini gösterir: ilk kurulumda,
+Bileşenler&#39;de, DNS sunucusu kartında ve kurmadan ya da kaldırmadan önceki
+sorularda. Sunucuda çalıştırılacak komut ikinci yol olarak yanında durur.</li>
+<li><strong>Bir kez sorar ve neyin yarım kaldığını adıyla söyler.</strong> Sonra bu paketleri
+tamamlar, dosyaları yarıda kesilenleri yeniden kurar, onların gerektirdiği
+eksik paketleri sunucunun kendi kaynaklarından getirir. Bu sırada içlerinden
+bir program yeniden başlayabilir. Sonunda neyin tamamlandığını ve nasıl devam
+edeceğinizi yazar.</li>
+<li><strong>Hiçbir paketi kaldırmaz, kurulu başka bir paketi güncellemez, değiştirdiğiniz
+ayar dosyalarını korur.</strong> Bundan fazlası gerekiyorsa durur, paketleri adıyla
+yazar ve kararı size bırakır.</li>
+<li><strong>İlk kurulumu yarıda kesilen bir posta ya da FTP programı,</strong> CelikPanel onu
+ayarlayana kadar kapalı kalır.</li>
+<li><strong>Kurulum sırasındaki bir elektrik kesintisinden sonra</strong> panel, biri onu
+yeniden başlatana kadar &#34;kuruluyor&#34; yazısında kalmaz. Sunucunun yapılanı
+denetlemesini en çok birkaç dakika bekler, sonra kendiliğinden sürdürür.</li>
+</ul>
+<h3 id="vpn-tek-sayfada">VPN tek sayfada</h3>
+<p>VPN isteğe bağlıdır; WireGuard ile çalışır.</p>
+<ul>
+<li><strong>Bir ad yazıp &#34;Cihazı ekle&#34;ye basın.</strong> Üç adımlı bir pencere açılır: telefon
+için okutulacak kod, bilgisayar için dosya. Cihaz bağlanınca pencerede
+&#34;Bağlandı&#34; yazar.</li>
+<li><strong>Önce VPN hakkı vermeniz artık gerekmez.</strong> Yönetici, hakkı olmayan bir abonelik
+için cihaz eklerse hak aynı basışla verilir ve sayfa bunu düğmenin yanında
+söyler. Durdurulmuş ya da süresi bitmiş bir hak ancak size sorulduktan sonra
+yeniden verilir.</li>
+<li><strong>Liste her cihaz için</strong> bağlı olup olmadığını, son bağlantısını ve ne kadar
+kullandığını gösterir. Eklenemeyen ya da kaldırılamayan cihazda bu yazar,
+yanında yeniden deneten düğme durur.</li>
+<li><strong>VPN kurulu değilse ya da çalışmıyorsa</strong> önce bu görünür, yanında gereken tek
+düğmeyle. Yalnız yöneticiye gerekenler &#34;Teknik ayrıntılar&#34; altındadır.</li>
+<li><strong>Her değişikliği tutan bir sunucuda</strong> sayfa artık nedenini, kimin ne
+yapacağını ve sonraki adımı söyler.</li>
+</ul>
+<h3 id="yavaş-sunucular">Yavaş sunucular</h3>
+<ul>
+<li><strong>İlk kurulum yavaş sunucuyu bekler.</strong> Planın, DNS kayıtlarının ve son
+denetimin artık daha çok süresi var; sayfa bunun birkaç dakika sürebileceğini
+ve bir şey yapmanız gerekmediğini söyler.</li>
+<li><strong>Sunucunun kendi DNS kayıtları</strong> zamanında denetlenemezse önceki durum geri
+konur ve kurulum onları en çok iki kez kendiliğinden yeniden yayımlar.</li>
+<li><strong>Henüz okunmamış bir listeye artık &#34;sunulmuyor&#34; denmez.</strong> Sayfa sunucunun hâlâ
+okuduğunu söyler, yanıt gelince seçenekleri açar.</li>
+<li><strong>Meşgul bir sunucuya artık desteklenmiyor denmez,</strong> suç da paket yöneticisine
+atılmaz. Panel yeniden sorar; yanıt gelmezse sunucunun meşgul olduğunu ve ne
+yapılacağını yazar.</li>
+<li><strong>Süren bir paket kurulumunu panelin kendi süre sınırı artık durdurmaz.</strong>
+Kurulum biter, panel sonucunu sonra okur.</li>
+<li><strong>Panelin zamanlı işleri</strong> (örneğin yük ölçümleri, uyarılar ve trafik sayımı)
+birkaç saniye sonra vazgeçip o turu kaybetmek yerine meşgul veritabanını
+bekler.</li>
+</ul>
+<h3 id="celikdbmanager">CelikDBManager</h3>
+<ul>
+<li><strong>Bu sürümle CelikDBManager DBM-VERSION-HERE gelir.</strong> Panel o anda nasıl
+görünüyorsa öyle, açık ya da koyu renkte açılır. Panelin görünümünü
+değiştirdikten sonra veritabanını yeniden açın. Aracın kendi ayarlarında bir
+kez açık ya da koyu seçtiyseniz sizin seçiminizde kalır.</li>
+<li><strong>PostgreSQL şemaları</strong> ekranlarından oluşturulur, yeniden adlandırılır ve boşsa
+silinir. PostgreSQL ve MariaDB&#39;deki sayaçlar (sequence) da öyle. Tabloların
+açıklamaları yazılabilir; yazıp kaydetmediğiniz satırlar sorulmadan kaybolmaz.</li>
+</ul>
+<h3 id="ekranlar">Ekranlar</h3>
+<ul>
+<li><strong>Gök, Orman ve Kehribar stillerinde düğmeler daha koyudur;</strong> üzerlerindeki yazı
+açık ve koyu görünümde okunur.</li>
+<li><strong>Telefonda</strong> Hesabım, Kullanıcılar, program kataloğu, ilk kurulumun iki adımı,
+PowerDNS ve VPN sayfası artık yana kaymaz, yazıları sıkışmaz.</li>
+<li><strong>Türkçe ekranda İngilizce çıkan ret açıklamaları</strong> artık Türkçedir: 68 cümle;
+çoğu sertifikalar, veritabanı adresleri, DNS ve oturumlarla ilgilidir.</li>
+</ul>
+<h3 id="düzeltmeler">Düzeltmeler</h3>
+<ul>
+<li><strong>Sertifikası elle yüklenmiş bir alan adının Güvenlik bölümü yeniden açılır.</strong>
+&#34;Bu bölüm yüklenemedi&#34; diyebiliyordu.</li>
+<li><strong>Kurulum, değiştirdiğiniz ayar dosyasını korur.</strong> Böyle bir dosya kurulumu
+yarıda durdurabiliyordu. Dosyanız olduğu gibi kalır, paketin yeni dosyası
+yanına konur.</li>
+<li><strong>DNS programı bir değişikliği alırken</strong> alan adları listesi artık onun
+çalışmadığını söylemez. Program gerçekten durup yeniden çalışmaya başladığında
+&#34;Alan adı ekle&#34; kendiliğinden açılır.</li>
+<li><strong>Yeni parola belirleyen bağlantılar, yanlış API anahtarları ve web postasının
+adresi,</strong> sınırlarında bir IPv6 ağını artık giriş sayfası gibi tek adres sayar.
+Aynı anda kullanılan çok sayıda parola bağlantısı sunucuyu yormaz: sayfa o
+zaman sunucunun meşgul olduğunu söyler, bağlantı birkaç saniye sonra yine
+çalışır.</li>
+</ul>
+<h3 id="türkçe-ve-ingilizce">Türkçe ve İngilizce</h3>
+<ul>
+<li><strong>Panel Türkçe ve İngilizce sunulur.</strong> İspanyolca ya da Almanca seçili bir hesap
+ya da tarayıcı artık İngilizce görür; panelin gönderdiği postalar ve kılavuz da
+öyledir. Saklanan seçim silinmez; dil menüsünden istediğiniz zaman Türkçeyi ya
+da İngilizceyi seçebilirsiniz.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="güncelleme-kendiliğinden-ne-yapar">
+<header><h2 id="güncelleme-kendiliğinden-ne-yapar">Güncelleme kendiliğinden ne yapar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Hiçbir siteyi, iletiyi, DNS kaydını, planı, hesabı ya da parolayı
+değiştirmez.</strong></li>
+<li><strong>VPN&#39;in gizli geçici dosyalarını siler;</strong> beta.10&#39;a kadarki sürümler bunları
+<code>/tmp</code> içinde bırakabiliyordu.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="bu-sürüm-neyi-değiştirmez">
+<header><h2 id="bu-sürüm-neyi-değiştirmez">Bu sürüm neyi değiştirmez</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Barındırılan hizmetler, DNS, posta, veritabanları, zamanlanmış işler ve
+sertifika yenileme önceki gibi panel olmadan çalışır.</strong></li>
+<li><strong>Var olan veriler kalır;</strong> panelin veritabanı düzeni de olduğu gibidir.</li>
+<li><strong>Önceden eklediğiniz VPN cihazları</strong> bağlı kalır, yeni ayar gerekmez.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="beta11e-dönüş">
+<header><h2 id="beta11e-dönüş">beta.11&#39;e dönüş</h2></header>
+<div class="notes">
+<p><strong>Tamamlanmış bir güncelleme geri alınmaz.</strong> Panel bir dönüş yolu sunmaz;
+sürümün <code>rollback.sh</code> betiği tamamlanmış bir güncellemeyi hiçbir şeyi
+durdurmadan reddeder. Bir sunucu beta.11&#39;e ancak güncellemeden önce alınmış,
+bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.</p>
+<p><strong>Bir güncelleme başarısız olursa sunucu önceki sürümü kendiliğinden geri
+getirir.</strong> Bu sırada açık olan her panel sayfasını yenileyin. Yeni sürümden kalan
+bir sayfa önceki sürümle çalışmayabilir; örneğin bir veritabanını açmak, sayfa
+yenilenene kadar reddedilir.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="bilinen-sınırlar">
+<header><h2 id="bilinen-sınırlar">Bilinen sınırlar</h2></header>
+<div class="notes">
+<ul>
+<li><strong>Önceki betaların bilinen sınırları sürer;</strong> yalnız beta.11&#39;in üç sınırı
+burada düzeltildi: sertifikası elle yüklenmiş alan adının Güvenlik bölümü, BIND
+bir alan adını alırken görünen &#34;BIND çalışmıyor&#34; ve her değişikliği tutan
+sunucuda VPN sayfasının genel sözleri. Sınırlar
+<a href="surum-notlari-v0.1.0-beta.1.html#bilinen-sınırlar">beta.1</a>,
+<a href="surum-notlari-v0.1.0-beta.3.html#bilinen-sınırlar">beta.3</a>,
+<a href="surum-notlari-v0.1.0-beta.4.html#bilinen-sınırlar">beta.4</a>,
+<a href="surum-notlari-v0.1.0-beta.5.html#bilinen-sınırlar">beta.5</a>,
+<a href="surum-notlari-v0.1.0-beta.6.html#bilinen-sınırlar">beta.6</a>,
+<a href="surum-notlari-v0.1.0-beta.7.html#bilinen-sınırlar">beta.7</a>,
+<a href="surum-notlari-v0.1.0-beta.8.html#bilinen-sınırlar">beta.8</a>,
+<a href="surum-notlari-v0.1.0-beta.9.html#bilinen-sınırlar">beta.9</a>,
+<a href="surum-notlari-v0.1.0-beta.10.html#bilinen-sınırlar">beta.10</a> ve
+<a href="surum-notlari-v0.1.0-beta.11.html#bilinen-sınırlar">beta.11</a> notlarında
+listelenir.</li>
+<li><strong>Yarıda kalan her güncelleme kendiliğinden bitmez.</strong> Sunucu üç kez dener, sonra
+sahibini bekler; örneğin bir dosya bozulduysa ya da disk doluysa. Panel o
+zamana kadar kapalı kalır; siteler, posta ve DNS çalışmayı sürdürür.</li>
+<li><strong>Bu sürüme güncellenirken açık olan sayfa hâlâ beta.11&#39;indir.</strong> Bir elektrik
+kesintisinden sonra yapılacak bir şey olmadığını söylemeyi sürdürebilir. Panel
+altı dakikadan uzun süre dönmezse sunucuda
+<code>sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50</code>
+komutuyla ne olduğunu okuyun.</li>
+<li><strong>&#34;Tamamla&#34;, yarıda kesilen bir kaldırmayı tamamlamaz.</strong> O iş sunucunun sahibine
+kalır ve sunucuda yapılır.</li>
+<li><strong>&#34;Tamamla&#34;, eksik bir paket kurulu bir paketi değiştirecekse durur.</strong> Pencere
+paketleri ve komutu yazar; komut değişiklikleri listeler ve yapmadan önce
+sorar.</li>
+<li><strong>Her VPN cihazı bir aboneliğe bağlıdır.</strong> Henüz alan adı olmayan bir yöneticinin
+aboneliği yoktur ve kendisi için cihaz ekleyemez; sayfa bunu söyler.</li>
+<li><strong>Bir VPN cihazının ayarları yalnız bir kez gösterilir.</strong> Kaçırırsanız cihazı
+kaldırıp yeniden ekleyin.</li>
+<li><strong>Çok yavaş bir sunucuda DNS kaydı değişikliğinin süresi yine yetmeyebilir.</strong> O
+zaman önceki kayıtlar yanıt vermeyi sürdürür; sunucunun yoğunluğu azalınca
+yeniden deneyin.</li>
+<li><strong>Çok yavaş bir sunucuda ilk kurulumun planı,</strong> sayfanın beklediğinden uzun
+sürebilir. Yeniden isteyin; siz başlatmadan hiçbir şey kurulmaz.</li>
+<li><strong>Gök, Orman ve Kehribar stillerinde</strong> CelikDBManager Celik&#39;in renkleriyle
+görünür.</li>
+<li><strong>Açık duran bir CelikDBManager penceresi,</strong> panelin görünümü değişince kendi
+görünümünde kalır.</li>
+<li><strong>Seyrek görülen birkaç ret açıklaması hâlâ İngilizcedir;</strong> bunlar en çok
+sunucudaki başka bir programdan gelen yazılardır.</li>
+<li><strong>Yeni ve henüz boş bir sitenin ilk sayfasını</strong> beta.9 ile beta.11 arasındaki bir
+sürüm yazdıysa İspanyolca ve Almanca metni sayfada kalır; sayfa, sitenin kendi
+dosyasıdır.</li>
+<li><strong>Arch Linux deneyseldir:</strong> bu sürüm onda denenmedi.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="testlerle-denetlendi">
+<header><h2 id="testlerle-denetlendi">Testlerle denetlendi</h2></header>
+<div class="notes">
+<p>Otomatik testler gerçek bir veritabanı dosyasına yazan bir programı yazmanın
+ortasında bitirir ve kurtarmanın dosyayı düzene sokmasını denetler; kurtarmayı üç
+denemeden sonra durdurup günlüğünün ne söylediğini okurlar. &#34;Tamamla&#34; için farklı
+yerlerde kesilmiş kurulumlardan sonra gerçek paket yöneticilerinin verdiği
+yanıtları, gereken bir kaldırmayı ya da güncellemeyi ve aynı anda çalışan ikinci
+bir paket yöneticisini kullanırlar. VPN hakkı varken ve yokken cihaz ekler,
+kaldırır ve yeniden denerler; sunucunun yanıtını geciktirir ya da hiç vermezler;
+veritabanı aracına tanımadığı görünümler gönderirler; İspanyolca ya da Almanca
+seçili bir hesabı açar ve her metnin Türkçe ve İngilizce bulunduğunu denetlerler.</p>
+</div>
+</section>
+<section class="part" aria-labelledby="gerçek-sistemlerde-denenenler">
+<header><h2 id="gerçek-sistemlerde-denenenler">Gerçek sistemlerde denenenler</h2></header>
+<div class="notes">
+<p>CHECK-SENTENCES-HERE</p>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot">
+<div class="wrap">
+<div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
+<nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
+<li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
+<li><a href="indir.html">Kurulum</a></li>
+<li><a href="fiyat.html">Ücretsiz</a></li>
+<li><a href="surumler.html">Sürümler</a></li>
+<li><a href="degisiklikler.html">Değişiklikler</a></li>
+<li><a href="guide/tr/">Kullanım kılavuzu</a></li>
+</ul></nav>
+<nav aria-labelledby="f-account"><h2 id="f-account">Hesap</h2><ul>
+<li><a href="account/?action=login&amp;lang=tr">Giriş yap</a></li>
+<li><a href="account/?action=register&amp;lang=tr">Hesap oluştur</a></li>
+<li><a href="account/?action=terms&amp;lang=tr">Koşullar ve veri bildirimi</a></li>
+</ul></nav>
+<nav aria-labelledby="f-help"><h2 id="f-help">İletişim</h2><ul>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/security/advisories/new">Gizli güvenlik bildirimi</a></li>
+<li><a href="sorunlar.html">Bilinen sorunlar</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></li>
+<li><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=feature_tr.yml">Özellik öner</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

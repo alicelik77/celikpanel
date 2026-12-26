@@ -1,0 +1,99 @@
+{
+  "version": "v0.1.0-beta.12",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.12.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:5",
+    "says": "**This release makes the panel hold up better when something is cut off or"
+  },
+  "lines": [
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A power loss in the first moments of a new version no longer keeps the panel away: the server puts the update in order by itself. If the panel does not answer for more than six minutes, the page says who continues, and with which command.",
+        "tr": "Yeni sürümün ilk anlarındaki bir elektrik kesintisi paneli artık kapalı bırakmaz; sunucu güncellemeyi kendisi düzene sokar. Panel altı dakikadan uzun süre yanıt vermezse sayfa kimin, hangi komutla devam edeceğini söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:27",
+        "says": "**A power loss in the first moments of the new version** could leave the"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A package installation that was cut off is completed with the “Finish” button. It removes no package, updates no other installed package and keeps your changed settings files.",
+        "tr": "Yarıda kesilen bir paket kurulumu “Tamamla” düğmesiyle tamamlanır. Düğme hiçbir paketi kaldırmaz, kurulu başka bir paketi güncellemez ve değiştirdiğiniz ayar dosyalarını korur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:59",
+        "says": "**It never removes a package, never updates another installed package and"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The optional VPN is one page: name a device, add it, connect it with a code or a file. The window says “Connected” when the device is there.",
+        "tr": "VPN isteğe bağlıdır ve tek sayfadır: cihaza ad verin, ekleyin, kodla ya da dosyayla bağlayın. Cihaz bağlanınca pencerede “Bağlandı” yazar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:72",
+        "says": "**Type a name and press \"Add the device\".** A window with three steps opens:"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The first setup no longer gives up on a slow server because an answer took long, and a busy server is no longer called unsupported. The page says when nothing is needed from you.",
+        "tr": "İlk kurulum, yavaş bir sunucuda bir yanıt uzun sürdü diye artık vazgeçmez; meşgul bir sunucuya desteklenmiyor denmez. Bir şey yapmanız gerekmediğinde sayfa bunu söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:89",
+        "says": "**The first setup waits for a slow server.** Its plan, its DNS records and its"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "CelikDBManager opens light or dark, as the panel looks. In the styles Sky, Forest and Amber the text on the buttons can be read, and pages fit a phone better.",
+        "tr": "CelikDBManager, panel nasıl görünüyorsa öyle, açık ya da koyu renkte açılır. Gök, Orman ve Kehribar stillerinde düğmelerin yazısı okunur, sayfalar telefona daha iyi sığar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:119",
+        "says": "**In the styles Sky, Forest and Amber the buttons are darker,** so that the"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The Security section of a domain with an uploaded certificate opens again, and an installation keeps a settings file you changed instead of stopping at it.",
+        "tr": "Sertifikası elle yüklenmiş bir alan adının Güvenlik bölümü yeniden açılır; kurulum, değiştirdiğiniz bir ayar dosyasında durmaz, dosyayı korur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:130",
+        "says": "**The Security section of a domain with an uploaded certificate opens"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "The limits for password links, wrong API tokens and webmail’s address count an IPv6 network as one address, and many password links used at once no longer wear the server out.",
+        "tr": "Parola bağlantılarının, yanlış API anahtarlarının ve web postası adresinin sınırları bir IPv6 ağını tek adres sayar; aynı anda kullanılan çok sayıda parola bağlantısı sunucuyu yormaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:138",
+        "says": "**The links that set a new password, wrong API tokens and webmail's address**"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "The panel is offered in Turkish and English. An account set to Spanish or German sees English; its stored choice is not deleted.",
+        "tr": "Panel Türkçe ve İngilizce sunulur. İspanyolca ya da Almanca seçili bir hesap İngilizce görür; saklanan seçimi silinmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.12.md:145",
+        "says": "**The panel is offered in Turkish and English.** An account or a browser set to"
+      }
+    }
+  ]
+}
