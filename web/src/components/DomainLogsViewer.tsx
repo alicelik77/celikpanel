@@ -337,7 +337,7 @@ export function DomainLogsViewer({ domainId, domainName, readOnly = false }: Dom
                                 type="button"
                                 onClick={() => void loadLogs()}
                                 disabled={loading}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-fg transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                                 {t('logs.timeApply')}

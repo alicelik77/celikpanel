@@ -1054,7 +1054,7 @@ function DNSInfrastructureSettings({
                                         <button
                                             type="button"
                                             onClick={useDetectedPeer}
-                                            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                                            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-fg transition-opacity hover:opacity-90"
                                         >
                                             {t('dnssrv.useDetectedPeer')}
                                         </button>

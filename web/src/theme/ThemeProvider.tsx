@@ -29,9 +29,9 @@ export type SkinId = 'celik' | 'sky' | 'forest' | 'amber';
 
 export const SKINS: { id: SkinId; nameKey: TranslationKey; swatch: string }[] = [
     { id: 'celik', nameKey: 'theme.skin.celik', swatch: 'rgb(37 99 235)' },
-    { id: 'sky', nameKey: 'theme.skin.sky', swatch: 'rgb(2 132 199)' },
-    { id: 'forest', nameKey: 'theme.skin.forest', swatch: 'rgb(32 165 58)' },
-    { id: 'amber', nameKey: 'theme.skin.amber', swatch: 'rgb(234 88 12)' },
+    { id: 'sky', nameKey: 'theme.skin.sky', swatch: 'rgb(3 105 161)' },
+    { id: 'forest', nameKey: 'theme.skin.forest', swatch: 'rgb(21 122 42)' },
+    { id: 'amber', nameKey: 'theme.skin.amber', swatch: 'rgb(194 65 12)' },
 ];
 
 // The ids alpha.137 and earlier stored for the same three styles: a choice

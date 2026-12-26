@@ -61,6 +61,16 @@ export default {
                     border: token('--sidebar-border'),
                 },
             },
+            // A filled surface may need a darker primary than text and lines do
+            // (see --primary-fill in index.css). / Dolgu, yazı ve çizgiden
+            // daha koyu bir birincil renk isteyebilir.
+            backgroundColor: {
+                primary: {
+                    DEFAULT: 'rgb(var(--primary-fill, var(--primary)) / <alpha-value>)',
+                    hover: 'rgb(var(--primary-fill-hover, var(--primary-hover)) / <alpha-value>)',
+                    fg: token('--primary-fg'),
+                },
+            },
             // Font and corner radius come from CSS variables too, so a skin
             // can reshape typography and roundness, not just colors.
             // Yazı tipi ve köşe yuvarlaklığı da CSS değişkenlerinden gelir;

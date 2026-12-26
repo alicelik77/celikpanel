@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
@@ -117,7 +118,7 @@ test('a working button label is legible on its recessed fill in every palette', 
 // dashed outline, pinned below, is what carries the difference.
 test('an enabled primary fill can be told from the unfilled disabled button, on every surface, in every palette', () => {
   for (const palette of palettes()) {
-    const fill = palette.tokens.primary;
+    const fill = palette.tokens['primary-fill'] ?? palette.tokens.primary;
     assert.ok(fill, `${palette.name} must resolve primary`);
     const own = palette.name === 'light' || palette.name === 'dark';
     for (const surface of standsOn) {
@@ -129,6 +130,61 @@ test('an enabled primary fill can be told from the unfilled disabled button, on 
         + 'otherwise a filled and an unfilled button look alike',
       );
     }
+  }
+});
+
+// The label of a filled primary button, at rest and under the pointer, and the
+// chosen entry of the rail, in every style and theme as the page resolves them:
+// the styles' shared base first, then the style's own block. Until 26 Dec 2026
+// white on the three alternative styles measured 2.3 to 4.1:1.
+function shippedStyles() {
+  const text = css.replace(/\r\n/g, '\n');
+  const at = (selector, last = false) => {
+    const start = last ? text.lastIndexOf(`${selector} {`) : text.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `${selector} must exist`);
+    const open = text.indexOf('{', start);
+    return paletteBlocks(`x ${text.slice(open, text.indexOf('}', open) + 1)}`)[0].tokens;
+  };
+  // The shared base's two selector lists end with the amber line.
+  const light = { ...root.tokens, ...at("\n[data-theme='amber']") };
+  const night = { ...root.tokens, ...dark.tokens, ...at("\n.dark[data-theme='amber']") };
+  return [
+    { name: 'celik light', tokens: { ...root.tokens } },
+    { name: 'celik dark', tokens: { ...root.tokens, ...dark.tokens } },
+    ...['sky', 'forest', 'amber'].flatMap((style) => [
+      { name: `${style} light`, tokens: { ...light, ...at(`\n[data-theme='${style}']:not(.dark)`) } },
+      { name: `${style} dark`, tokens: { ...night, ...at(`\n.dark[data-theme='${style}']`, true) } },
+    ]),
+  ];
+}
+
+test('the label of a primary button and of the chosen rail entry is legible in every style and theme', () => {
+  for (const { name, tokens } of shippedStyles()) {
+    const pairs = [
+      ['primary button', tokens['primary-fg'], tokens['primary-fill'] ?? tokens.primary],
+      ['primary button under the pointer', tokens['primary-fg'], tokens['primary-fill-hover'] ?? tokens['primary-hover']],
+      ['chosen rail entry', tokens['sidebar-active-fg'], tokens['sidebar-active']],
+      ['primary text on the page', tokens.primary, tokens.bg],
+      ['primary text on a card', tokens.primary, tokens.surface],
+    ];
+    for (const [what, fg, bg] of pairs) {
+      const ratio = contrast(fg, bg);
+      assert.ok(ratio >= 4.5, `${name}: ${what} is ${ratio.toFixed(2)}:1, want at least 4.5:1`);
+    }
+  }
+});
+
+// Celik's dark fill is pale: a fixed white label on it cannot be read.
+test('nothing writes a fixed white on the primary fill', () => {
+  const tailwind = readFileSync(new URL('../tailwind.config.js', import.meta.url), 'utf8');
+  assert.match(tailwind, /DEFAULT: 'rgb\(var\(--primary-fill, var\(--primary\)\)/);
+  const src = fileURLToPath(new URL('../src/', import.meta.url));
+  for (const file of readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.tsx'))) {
+    readFileSync(`${src}/${file}`, 'utf8').split('\n').forEach((line, i) => {
+      const uses = (name) => new RegExp(`(^|[\\s"'\`])${name}(?=[\\s"'\`])`).test(line);
+      assert.ok(!(uses('bg-primary') && uses('text-white')),
+        `${file}:${i + 1} writes white on the primary fill; use text-primary-fg`);
+    });
   }
 });
 

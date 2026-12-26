@@ -298,83 +298,100 @@
     --font-sans: 'Open Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
+/* A button's label has to be read on the button: white on these fills measures
+   at least 4.5:1, at rest and under the pointer. On a dark page the same colour
+   is also used as text and lines, where it must stay light; there the fill has
+   its own, darker value (--primary-fill). Without one, the fill is --primary.
+   Düğmenin yazısı düğmenin üstünde okunmalıdır: beyaz yazı bu dolgularda en az
+   4,5:1 ölçer. Koyu sayfada aynı renk yazı ve çizgi olarak da kullanılır ve
+   açık kalmalıdır; orada dolgunun kendi, daha koyu değeri vardır. */
+
 /* Sky: sky blue actions, deep navy rail. / Gök: gök mavisi eylemler, koyu
    lacivert kenar çubuğu. */
 [data-theme='sky']:not(.dark) {
     --bg: 245 247 250;
-    --primary: 2 132 199;        /* sky-600 */
-    --primary-hover: 3 105 161;  /* sky-700 */
+    --primary: 3 105 161;
+    --primary-hover: 7 89 133;
     --sidebar-bg: 26 34 51;
     --sidebar-hover: 38 48 68;
     --sidebar-border: 38 48 68;
-    --sidebar-active: 2 132 199;
+    --sidebar-active: 2 122 184;
 }
 .dark[data-theme='sky'] {
     --bg: 8 13 22;
     --surface: 17 24 38;
     --surface-2: 28 37 56;
     --surface-3: 42 53 76;
+    --surface-subtle: 22 30 47;
     --border: 28 37 56;
     --border-strong: 42 53 76;
     --primary: 14 165 233;       /* sky-500 */
     --primary-hover: 56 189 248; /* sky-400 */
+    --primary-fill: 2 122 184;
+    --primary-fill-hover: 3 105 161;
     --sidebar-bg: 13 19 30;
     --sidebar-hover: 28 37 56;
     --sidebar-border: 28 37 56;
-    --sidebar-active: 2 132 199;
+    --sidebar-active: 2 122 184;
 }
 
 /* Forest: green actions, blue-grey rail. / Orman: yeşil eylemler, mavi-gri
    kenar çubuğu. */
 [data-theme='forest']:not(.dark) {
     --bg: 244 246 244;
-    --primary: 32 165 58;
-    --primary-hover: 22 130 44;
+    --primary: 21 122 42;
+    --primary-hover: 22 101 52;
     --success: 32 165 58;
     --sidebar-bg: 44 62 80;
     --sidebar-hover: 58 78 98;
     --sidebar-border: 58 78 98;
-    --sidebar-active: 32 165 58;
+    --sidebar-active: 24 134 48;
 }
 .dark[data-theme='forest'] {
     --bg: 8 14 10;
     --surface: 16 24 18;
     --surface-2: 26 36 28;
     --surface-3: 40 52 42;
+    --surface-subtle: 21 30 23;
     --border: 26 36 28;
     --border-strong: 40 52 42;
     --primary: 34 197 94;        /* green-500 */
     --primary-hover: 74 222 128; /* green-400 */
+    --primary-fill: 24 134 48;
+    --primary-fill-hover: 21 115 40;
     --sidebar-bg: 12 20 16;
     --sidebar-hover: 26 36 28;
     --sidebar-border: 26 36 28;
-    --sidebar-active: 32 165 58;
+    --sidebar-active: 24 134 48;
 }
 
 /* Amber: orange actions, near-black blue rail. / Kehribar: turuncu
    eylemler, siyaha yakın mavi kenar çubuğu. */
 [data-theme='amber']:not(.dark) {
     --bg: 247 246 244;
-    --primary: 234 88 12;        /* orange-600 */
-    --primary-hover: 194 65 12;  /* orange-700 */
+    --primary: 194 65 12;
+    --primary-hover: 154 52 18;
     --sidebar-bg: 24 36 48;
     --sidebar-hover: 36 50 64;
     --sidebar-border: 36 50 64;
-    --sidebar-active: 234 88 12;
+    --sidebar-active: 206 72 10;
 }
 .dark[data-theme='amber'] {
     --bg: 15 12 8;
     --surface: 26 21 15;
     --surface-2: 39 32 24;
     --surface-3: 56 47 36;
+    --surface-subtle: 32 26 19;
     --border: 39 32 24;
     --border-strong: 56 47 36;
     --primary: 249 115 22;       /* orange-500 */
     --primary-hover: 251 146 60; /* orange-400 */
+    --primary-fill: 206 72 10;
+    --primary-fill-hover: 180 60 12;
     --sidebar-bg: 17 26 34;
     --sidebar-hover: 30 42 52;
     --sidebar-border: 30 42 52;
-    --sidebar-active: 234 88 12;
+    --sidebar-active: 206 72 10;
 }
 
 /* Lucide icons follow the skin's stroke weight. / Lucide ikonlar skin'in

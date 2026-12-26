@@ -252,7 +252,7 @@ export function PHPExtendedConfig({ version }: PHPExtendedConfigProps) {
                     <button
                         onClick={handleSave}
                         disabled={saving}
-                        className="px-4 py-2 bg-primary text-white rounded hover:bg-primary-hover text-sm font-medium flex items-center gap-2 disabled:opacity-50"
+                        className="px-4 py-2 bg-primary text-primary-fg rounded hover:bg-primary-hover text-sm font-medium flex items-center gap-2 disabled:opacity-50"
                     >
                         <Save className="w-4 h-4" />
                         {saving ? 'Saving...' : 'Save Configuration'}
