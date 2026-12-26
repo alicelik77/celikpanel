@@ -331,7 +331,7 @@ func (p *Panel) handleServerSetupPeerConnect(w http.ResponseWriter, r *http.Requ
 			CodeMAC: p.serverSetupLinkCodeMAC(canonicalCode), PublicIPv4: public, EnrollmentCode: document.EnrollmentCode, JoinedAt: time.Now().UTC().Format(time.RFC3339)}
 		link.Document = document
 		link.Document.LinkCredential, link.Document.EnrollmentCode = "", ""
-		tx, err := p.db.GetDB().BeginTx(ctx, nil)
+		tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 		if err != nil {
 			writeServerError(w, err)
 			return

@@ -689,7 +689,7 @@ func (p *Panel) buildServerSetupInfrastructureDNSPlan(ctx context.Context, d ser
 // it cannot turn an owner's changed address back into the old reviewed address.
 func (p *Panel) prepareServerSetupInfrastructureDNSRecords(ctx context.Context, plan serverSetupPlan, step serverSetupExecutionStep, publisher dnsPublisherIdentity) (serverSetupInfrastructureDNSReceipt, error) {
 	var receipt serverSetupInfrastructureDNSReceipt
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return receipt, err
 	}

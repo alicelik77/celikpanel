@@ -403,7 +403,7 @@ func (p *Panel) saveServerSetupDraft(ctx context.Context, revision int, draft se
 	if active {
 		return serverSetupState{}, errServerSetupConflict
 	}
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return serverSetupState{}, err
 	}

@@ -639,7 +639,7 @@ func (c *serviceAppConflict) Error() string { return c.message }
 // createServiceAppInstall records the install (or reuses a failed first
 // install of the same app) and its operation in one transaction.
 func (p *Panel) createServiceAppInstall(ctx context.Context, caller *Caller, site serviceAppSite, domainID int, app serviceapps.App, opID string) (int, error) {
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return 0, err
 	}

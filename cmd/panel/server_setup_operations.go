@@ -1936,6 +1936,12 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 			step.Status = "failed"
 			execution.Status = "failed"
 			execution.Error = serverSetupFailureForStep(*step, err)
+			if step.Kind == "dns" && errors.Is(err, errServerSetupDNSRolledBack) {
+				// Undone, and yet the server's package manager may still hold
+				// an installation that was cut off: the next plan would be
+				// refused for it, so "Finish" stands here too.
+				execution.Error = p.withUnfinishedPackagesNow(ctx, serverSetupStepFailure(*step, err), err)
+			}
 			log.Printf("server setup step %s failed: %v", step.ID, err)
 			if persistErr := p.persistServerSetupExecution(ctx, *execution); persistErr != nil {
 				return false, persistErr

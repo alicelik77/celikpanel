@@ -528,7 +528,7 @@ var errServerSetupPeerDKIMRemoved = errors.New("the owner removed the DKIM recor
 // record setup wrote earlier, refuses one the owner wrote, and reports
 // whether anything changed.
 func (p *Panel) writeServerSetupPeerDKIM(ctx context.Context, zone string, zoneID int64, name, value string) (bool, error) {
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return false, err
 	}

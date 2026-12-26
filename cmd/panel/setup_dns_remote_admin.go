@@ -234,7 +234,7 @@ func (p *Panel) handleRemoteDNSConnections(w http.ResponseWriter, r *http.Reques
 }
 
 func (p *Panel) prepareRemoteDNSConnection(ctx context.Context, endpoint, code, label string) (string, error) {
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return "", err
 	}

@@ -9,7 +9,7 @@ import (
 // that writes both defaults, so a concurrent revision cannot be followed by an
 // old runner committing its obsolete publisher. No host mutation is involved.
 func (p *Panel) commitServerSetupDNSPublisherDefault(ctx context.Context, plan serverSetupPlan, executionID, connectionID string) error {
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
+	tx, err := beginDNSWriteTx(ctx, p.db.GetDB())
 	if err != nil {
 		return err
 	}

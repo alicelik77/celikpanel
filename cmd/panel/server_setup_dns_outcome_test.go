@@ -348,3 +348,36 @@ func TestServerSetupDNSStepFallsBackToTheRecordedRepair(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// The undone DNS step ends setup's run while an installation that was cut off
+// is still unfinished (real-system re-try, 27 December 2026): the owner reads
+// "undone" together with "Finish" and its command, because the next plan would
+// be refused for the same packages. With nothing unfinished there is no button.
+func TestServerSetupUndoneDNSStepOffersFinishWhilePackagesAreUnfinished(t *testing.T) {
+	openPDNSPairedPrimaryGateForTest(t)
+	for _, test := range []struct {
+		name            string
+		answer          transport.UnfinishedPackagesResponse
+		reason, command string
+	}{
+		{"unfinished", transport.UnfinishedPackagesResponse{State: transport.UnfinishedPackagesFound, Packages: []string{"pdns-server"}},
+			hostcmd.PackageRepairReasonInterrupted, "sudo dpkg --configure -a"},
+		{"nothing is unfinished", transport.UnfinishedPackagesResponse{State: transport.UnfinishedPackagesNone}, "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			previous := readUnfinishedPackagesFromAgent
+			t.Cleanup(func() { readUnfinishedPackagesFromAgent = previous })
+			readUnfinishedPackagesFromAgent = func(*Panel, context.Context) (transport.UnfinishedPackagesResponse, error) {
+				return test.answer, nil
+			}
+			agent := newDNSEngineTestAgent()
+			agent.switchError = "DNS engine switch did not complete; inspect the agent log"
+			x := newSetupDNSOutcomeFixture(t, freshPDNSPrimaryDraft(), agent)
+			x.poll(t)
+			if x.execution.Status != "failed" || x.execution.Error == nil || x.execution.Error.Code != "server_setup_dns_rolled_back" ||
+				x.execution.Error.Reason != test.reason || x.execution.Error.RepairCommand != test.command {
+				t.Fatalf("%+v", x.execution.Error)
+			}
+		})
+	}
+}

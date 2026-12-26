@@ -258,7 +258,7 @@ func (p *Panel) handleServerSetupExtend(w http.ResponseWriter, r *http.Request) 
 		writeServerError(w, err)
 		return
 	}
-	tx, err := p.db.GetDB().BeginTx(r.Context(), nil)
+	tx, err := beginDNSWriteTx(r.Context(), p.db.GetDB())
 	if err != nil {
 		writeServerError(w, err)
 		return
