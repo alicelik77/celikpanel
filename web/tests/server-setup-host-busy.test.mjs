@@ -84,8 +84,8 @@ test('the Panel puts the typed reason on the failed setup step', () => {
   assert.match(operations, /Reason string `json:"reason,omitempty"`/);
   // ... filled for a child operation read back from its stored row ...
   assert.match(operations, /if errorCode\.String == errCodeHostMutationBusy \{\s*op\.Error\.Reason = hostMutationBusyReasonForMessage\(errorMessage\.String\)/);
-  assert.match(setupOperations, /Detail: op\.Error\.Detail,\s*Reason: op\.Error\.Reason\}/);
-  assert.match(setupOperations, /Detail: child\.Detail,\s*Reason: child\.Reason\}/);
+  assert.match(setupOperations, /Detail: op\.Error\.Detail,\s*Reason: op\.Error\.Reason, RepairCommand: op\.Error\.RepairCommand\}/);
+  assert.match(setupOperations, /Detail: child\.Detail,\s*Reason: child\.Reason, RepairCommand: child\.RepairCommand\}/);
   // ... and for a step the Agent refused directly.
   assert.match(setupOperations, /Message: classification\.Message,\s*Reason: classification\.Reason\}/);
   // Another Agent job owning the lease - the Panel's own short startup work

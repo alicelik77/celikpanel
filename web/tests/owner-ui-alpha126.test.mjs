@@ -50,7 +50,9 @@ test('while a plan form is open, Add plan is not offered; Save is the form\'s ac
 test('the same toast is never shown twice while it is on screen', () => {
   const toast = read('components/Toast.tsx');
   assert.match(toast, /const toastKey = \(toast: Toast\) => toast\.key \?\? toast\.type \+ ': ' \+ toast\.message;/);
-  assert.match(toast, /if \(onScreen\.has\(id\)\) return;/);
+  assert.match(toast, /if \(onScreen\.has\(id\) && !toast\.replaces\) return;/);
+  // One that replaces takes the place of the first, so there are never two.
+  assert.match(toast, /toast\.replaces \? prev\.filter\(item => toastKey\(item\) !== id\) : prev/);
 });
 
 // Owner, 6 Nov 2026: "how am I supposed to understand a warning that you
