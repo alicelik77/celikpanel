@@ -25,6 +25,7 @@ import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupCo
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupResultUnknownStep, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
 import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRoleBlockers, setupRolesPreset } from '../lib/serverSetupComponents';
 import { componentName } from '../lib/componentName';
+import { CopyCommand } from './CopyCommand';
 import { handoverAddress, handoverSettled, plannedHandoverDrop, setupHandover, setupStartMarkerKey } from '../lib/panelHandover';
 import { startVisibleReads } from '../lib/visibleReads';
 import { SetupPlanProblems, SetupStartReason } from './SetupPlanProblems';
@@ -1210,6 +1211,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                             : <><h3 id="setup-guidance-title" className="font-semibold">{t(guidance.title)}</h3>{guidanceStep && <p className="mt-2 break-words text-sm font-medium">{guidanceStep}</p>}</>}
                         <div role={execution?.status === 'failed' && !planReopened ? 'alert' : 'status'} className="mt-2 space-y-2 text-sm leading-6 text-fg-muted first:mt-0">{guidance.messages.map((message, index) => <div key={index} className="space-y-2">
                             <p className="break-words">{say(message)}</p>
+                            {message.command && <CopyCommand command={message.command} />}
                             {/* The open checks follow the sentence that introduces them, in full. */}
                             {index === (guidance.checksAt ?? 0) && guidance.checks && guidance.checks.length > 0 && <ul className="space-y-2 rounded-md border border-border bg-surface-2 px-4 py-3 text-fg" data-setup-checks="">{guidance.checks.map(line => <li key={line.check.id} className="break-words" data-check={line.check.id} data-state={line.check.state}>{line.text ? say(line.text) : failureText(line.check.code)}</li>)}</ul>}
                         </div>)}</div>

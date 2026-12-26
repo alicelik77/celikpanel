@@ -8678,11 +8678,12 @@ bağlantıyı tutar.
   bilinmiyor"; yönetici bileşeni denetler) ve başka değişiklikler yeniden
   kabul edilir. Asla "başlatılamadı" denmez.
 - **Kalp atışı.** İşçi Agent'ın kesin yanıtıyla ya da Agent'ın yanıtladığı
-  son yenilemeden (gönderildiği andan sayılarak) 15 saniye sonra durdurulur;
+  son yenilemeden (gönderildiği andan sayılarak) 45 saniye sonra durdurulur;
   bir yenileme kalan sürenin tamamı kadar bekleyebilir, yanıtsız kalan
   yaklaşık bir saniye sonra yeniden istenir ve ilki kiranın istendiği andan
-  sayılarak planlanır: durma en geç Agent'ın 20 saniyelik kirası bitebilmeden
-  5 saniye önce gelir ve nedeniyle günlüğe yazılır. Kural her tek başına değişikliği de yönetir
+  sayılarak planlanır: durma en geç Agent'ın 60 saniyelik kirası bitebilmeden
+  15 saniye önce gelir ve nedeniyle günlüğe yazılır (v0.1.0-beta.11'e kadar 20 ve 15 saniye). Çalışan
+  paket yöneticisi bu durdurmanın dışındadır; kendisi biter. Kural her tek başına değişikliği de yönetir
   (güvenlik duvarı, DNS, posta TLS, sertifikalar, VPN, web postası). Agent'ın
   kira kuralları değişmedi.
 - **Şema ya da sürüm geçişi.** Yok. Kapatma aşamaları ve ret nedenleri

@@ -230,3 +230,23 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
         assert.match(sentence,locale==='en'?/could not confirm the result.*Nothing needs to be checked or repaired on the server.*start the same installation again.*second time/:/sonucunu doğrulayamadı.*sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor.*aynı kurulumu yeniden başlatın.*ikinci kez/);
     });
 }
+
+// An earlier package run was cut off: the window names the one command that
+// finishes it; the package manager's own line stays under Details.
+const interruptedLine="E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.";
+const interruptedError={code:'service_install_failed',message:'The service could not be installed and verified.',component:'nginx',step:'package_install',detail:interruptedLine};
+for (const [locale,catalog] of Object.entries({en,tr})) {
+    test(`${locale}: an install refused by an interrupted package run says the one command`,async()=>{
+        assert.deepEqual(operationError(interruptedError,'failed'),{message:interruptedLine,reason:'package_manager_interrupted'});
+        assert.equal(operationError({...interruptedError,detail:'E: Unable to locate package nginx'},'failed').code,'service_install_failed');
+        globalThis.operationGuidanceCatalog=catalog;
+        await withOverlay({operation:operation('failed',{error:interruptedError})},tree=>{
+            const banner=tree.root.findByType('error-banner').props;
+            assert.equal(banner.sentence,'services.operation.packageInterrupted');
+            assert.equal(banner.error.message,interruptedLine);
+        });
+        assert.match(catalog['services.operation.packageInterrupted'],locale==='en'
+            ?/cut off before it ended.*does not repair it by itself.*run sudo dpkg --configure -a on the server.*start the same installation again/
+            :/yarıda kesilmiş.*kendiliğinden onarmaz.*sudo dpkg --configure -a komutunu çalıştırın.*aynı kurulumu yeniden başlatın/);
+    });
+}

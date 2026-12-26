@@ -21,6 +21,10 @@ type serviceMutationExecutionTracker struct {
 	manager                 *serviceMutationManager
 	runtime                 *serviceMutationRuntime
 	allowCancellingRecovery bool
+	// neverStop: the worker is a package manager changing packages. If it
+	// cannot be recorded it is waited for, never killed
+	// (package_manager_run.go).
+	neverStop bool
 }
 
 // serviceMutationCancellingRecoveryContext keeps rollback commands bounded,
@@ -119,20 +123,26 @@ func runTrackedServiceMutationCommandOutput(
 
 	registered := false
 	if tracker != nil {
-		started, err := serviceMutationProcessStartIdentity(cmd.Process.Pid)
-		if err != nil {
+		// giveUp ends a worker that could not be recorded; a package manager
+		// is left to finish, and what it answered is returned with the reason.
+		giveUp := func(cause error) ([]byte, error) {
+			if tracker.neverStop {
+				return output.result(errors.Join(cmd.Wait(), cause))
+			}
 			_ = cmd.Cancel()
 			_ = cmd.Wait()
-			return output.result(fmt.Errorf("identify privileged worker: %w", err))
+			return output.result(cause)
+		}
+		started, err := serviceMutationProcessStartIdentity(cmd.Process.Pid)
+		if err != nil {
+			return giveUp(fmt.Errorf("identify privileged worker: %w", err))
 		}
 		command := filepath.Base(strings.TrimSpace(name))
 		if len(command) > 64 {
 			command = command[:64]
 		}
 		if err := tracker.register(cmd.Process.Pid, started, command); err != nil {
-			_ = cmd.Cancel()
-			_ = cmd.Wait()
-			return output.result(fmt.Errorf("persist privileged worker identity: %w", err))
+			return giveUp(fmt.Errorf("persist privileged worker identity: %w", err))
 		}
 		registered = true
 	}

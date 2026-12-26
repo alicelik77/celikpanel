@@ -912,6 +912,12 @@ export function operationError(value: unknown, fallback: string): ApiError {
                 reason: 'result_unknown',
             };
         }
+        // An earlier package run was cut off: the sentence names the one
+        // command that finishes it; the package manager's line is under Details.
+        // Yarıda kalan paket işlemi: cümle tek komutu söyler.
+        if (raw.step === 'package_install' && typeof raw.detail === 'string' && raw.detail.includes('dpkg --configure -a')) {
+            return { message: raw.detail, reason: 'package_manager_interrupted' };
+        }
         // The reason WireGuard's user list was not applied stands under the
         // sentence, not only in the server's journal (D-024).
         const cause = raw.code === 'vpn_users_not_applied' || raw.code === 'vpn_users_held' ? [raw.detail] : undefined;

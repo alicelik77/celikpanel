@@ -46,6 +46,7 @@ const catalogues = { en: { ...en, ...enScreens, ...enServerScreens }, tr: { ...t
 const stub = dataURL(`
 import React from '${reactURL}';
 // First-day corrections: the ready screen reads webmail's address through lib/remote (read idle here).
+export const CopyCommand = () => null;
 export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw, webmailAutoComing = () => false;
 const fill = (text, vars) => String(text).replace(/\\{(\\w+)\\}/g, (all, name) => vars && vars[name] !== undefined ? String(vars[name]) : all);
 export const useAuth = () => ({ role: 'admin', user: { username: 'admin' }, logout() {} });

@@ -59,11 +59,40 @@ func (refusal *hostOperatorRefusal) OperatorSentence() string { return refusal.s
 // the operator sentence names the packages and ends with the package
 // manager's own reason, bounded and sanitized.
 type packageManagerCommandError struct {
-	detail   string
-	packages []string
-	exit     string
-	reason   string
-	cause    error
+	detail      string
+	packages    []string
+	exit        string
+	reason      string
+	interrupted bool
+	cause       error
+}
+
+// packageManagerInterruptedSentence: an earlier package run was cut off (the
+// machine lost power, or its process was killed), so apt refuses every install
+// before it changes a package. The panel says so and never runs the repair.
+// Wire contract with cmd/panel (dnsEnginePackageManagerInterruptedSentence):
+// change the two together. The setup page recognises the command in it
+// (web/src/lib/serverSetupGuidance.ts).
+//
+// Önceki paket işlemi yarıda kesilmiş; apt her kurulumu baştan reddeder.
+// Panel bunu söyler, onarımı kendisi çalıştırmaz.
+const packageManagerInterruptedSentence = "An earlier package installation on this server was cut off before it ended, " +
+	"so the server's package manager refuses every new one until that one is finished. " +
+	"This installation was refused before it changed a package. " +
+	"The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, " +
+	"then starts the same change again."
+
+// packageManagerInterrupted reads apt's own refusal ("E: dpkg was
+// interrupted, you must manually run 'dpkg --configure -a' to correct the
+// problem."). The command stays as it is in every language of apt.
+func packageManagerInterrupted(out []byte) bool {
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "E: ") && strings.Contains(line, "dpkg --configure -a") {
+			return true
+		}
+	}
+	return false
 }
 
 func newPackageManagerCommandError(
@@ -72,11 +101,12 @@ func newPackageManagerCommandError(
 	cause error,
 ) error {
 	return &packageManagerCommandError{
-		detail:   fmt.Sprintf("%v: %s", cause, strings.TrimSpace(string(out))),
-		packages: append([]string(nil), packages...),
-		exit:     hostcmd.Bounded(causeLine(cause), 60),
-		reason:   hostcmd.PackageManagerReason(out, hostcmd.PackageManagerReasonLimit),
-		cause:    cause,
+		detail:      fmt.Sprintf("%v: %s", cause, strings.TrimSpace(string(out))),
+		packages:    append([]string(nil), packages...),
+		exit:        hostcmd.Bounded(causeLine(cause), 60),
+		reason:      hostcmd.PackageManagerReason(out, hostcmd.PackageManagerReasonLimit),
+		interrupted: packageManagerInterrupted(out),
+		cause:       cause,
 	}
 }
 
@@ -92,6 +122,9 @@ func (failure *packageManagerCommandError) Error() string { return failure.detai
 func (failure *packageManagerCommandError) Unwrap() error { return failure.cause }
 
 func (failure *packageManagerCommandError) OperatorSentence() string {
+	if failure.interrupted {
+		return packageManagerInterruptedSentence
+	}
 	reason := failure.reason
 	if reason == "" {
 		reason = "no output"

@@ -36,6 +36,16 @@ func serviceMutationCommand(ctx context.Context, name string, args ...string) *s
 }
 
 func (c *serviceMutationCmd) execute(combined bool, outputLimit int) ([]byte, error) {
+	if changesPackages(c.name, c.args) {
+		// An operation that already ended starts no package change; one that
+		// ends while the package manager runs lets it finish.
+		if err := c.ctx.Err(); err != nil {
+			return nil, err
+		}
+		uninterrupted := *c
+		uninterrupted.ctx = uninterruptedPackageRunContext(c.ctx)
+		c = &uninterrupted
+	}
 	cmd := exec.CommandContext(c.ctx, c.name, c.args...)
 	cmd.Env = c.Env
 	cmd.Dir = c.Dir

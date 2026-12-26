@@ -142,3 +142,24 @@ test('another step keeps its own guidance, and the card keeps the line only unde
     assert.match(card, /const failureAlreadySaid = [^\n]*\) \|\| resultUnknown;/, 'the red "could not be installed and verified" line is not drawn for it');
     assert.match(card, /\{resultUnknown && execution\.error\.detail && <p [^>]*data-setup-technical-line="">\{execution\.error\.detail\}<\/p>\}<\/details>/);
 });
+
+// An earlier package run was cut off (dpkg interrupted): the card says what
+// happened and the one command the owner runs, for a component's step and for
+// the DNS step alike, in both languages.
+test('an interrupted package run names its one command and how setup goes on', () => {
+    const line = "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.";
+    const runs = [
+        failed({ component: 'dovecot', step: 'package_install', detail: line }),
+        { ...failed({ code: 'server_setup_step_failed', message: `DNS setup did not complete: The server owner runs \`sudo dpkg --configure -a\` on the server.` }),
+            phase: '01-dns', steps: [{ id: '01-dns', kind: 'dns', target: 'bind', status: 'failed' }] },
+    ];
+    for (const run of runs) {
+        const guide = setupExecutionGuidance(run);
+        assert.deepEqual(keys(guide), ['setup.guide.packageInterrupted', 'setup.guide.packageInterruptedNext']);
+        assert.deepEqual(guide.messages.map(message => message.command), ['sudo dpkg --configure -a', undefined]);
+    }
+    assert.match(enScreens['setup.guide.packageInterrupted'], /cut off before it ended.*does not repair it by itself.*owner, run this one command/);
+    assert.match(trScreens['setup.guide.packageInterrupted'], /yarıda kesilmiş.*kendiliğinden onarmaz.*bu tek komutu/);
+    const other = setupExecutionGuidance(failed({ component: 'dovecot', step: 'package_install', detail: 'E: Unable to locate package dovecot' }));
+    assert.ok(!keys(other).includes('setup.guide.packageInterrupted'));
+});

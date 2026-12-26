@@ -29,7 +29,12 @@ const (
 
 	panelMutationHeartbeatInterval = 5 * time.Second
 	panelMutationFinishTimeout     = 15 * time.Second
-	panelMutationRecoveryTimeout   = 90 * time.Second
+	// Asking for a lease: the Agent proves the host first and writes the lease
+	// durably, which took longer than 15 s on a slow server; an operation
+	// whose grant came late was reported as not started. It stays inside
+	// panelHeartbeatUncertainWindow, which counts from this question.
+	panelMutationBeginTimeout    = 30 * time.Second
+	panelMutationRecoveryTimeout = 90 * time.Second
 	// The agent may spend two minutes forward-converging a committed Mail TLS
 	// plan. Keep a separate end-to-end budget with room for capability checks,
 	// snapshot inspection, durable lease publication, and terminal receipt.
@@ -737,10 +742,10 @@ var (
 	// an answer that proves nothing). A renewal may wait for the whole time
 	// that remains of the window, and an unanswered one is asked again after
 	// panelHeartbeatRetryPause; the worker stops at the window's end at the
-	// latest: 5 s before the Agent's 20-second lease
+	// latest: 15 s before the Agent's 60-second lease
 	// (serviceMutationLeaseDuration) can end. A definite answer stops it at
 	// once.
-	panelHeartbeatUncertainWindow = newTunableDuration(15 * time.Second)
+	panelHeartbeatUncertainWindow = newTunableDuration(45 * time.Second)
 	// panelHeartbeatRetryPause: the pause before an unanswered renewal is
 	// asked again (bounded by what remains of the window).
 	panelHeartbeatRetryPause = newTunableDuration(time.Second)
@@ -798,7 +803,7 @@ func (p *Panel) startAgentMutationHeartbeat(
 // window (a slow answer that comes in time keeps the step), an unanswered
 // one is asked again promptly, and the first one is scheduled from when the
 // lease was asked for; so the stop comes, at the latest, at the window's
-// end, before the Agent's 20-second lease can end. The same rule
+// end, before the Agent's 60-second lease can end. The same rule
 // governs every standalone mutation (firewall, DNS, mail TLS, certificates,
 // VPN, webmail). The Agent's own lease rules are unchanged.
 // Tek bir geç ya da kayıp yenileme işçiyi durdurmaz; kesin yanıt ya da son
@@ -838,7 +843,7 @@ func (p *Panel) startObservedAgentMutationHeartbeatSince(
 		// lastAnswered is when the last renewal the Agent answered was SENT
 		// (at first: before the lease was asked for). The Agent renewed the
 		// lease at or after that moment, so its lease lasts at least until
-		// lastAnswered + 20 s; the worker stops by lastAnswered + window.
+		// lastAnswered + 60 s; the worker stops by lastAnswered + window.
 		lastAnswered := since
 		var lastErr error
 		stopForWindow := func() {
@@ -1147,7 +1152,7 @@ func (p *Panel) withStandaloneAgentMutationIdentityMode(
 	op.ServiceID = strings.TrimSpace(op.ServiceID)
 	op.PackageName = strings.TrimSpace(op.PackageName)
 	identity := agentMutationIdentityForOperation(op, ownerID)
-	beginCtx, beginCancel := context.WithTimeout(ctx, panelMutationFinishTimeout)
+	beginCtx, beginCancel := context.WithTimeout(ctx, panelMutationBeginTimeout)
 	leaseAskedAt := time.Now()
 	job, err := p.beginAgentMutation(beginCtx, op, ownerID, resume)
 	beginCancel()

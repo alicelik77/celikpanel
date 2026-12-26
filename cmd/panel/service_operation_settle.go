@@ -66,7 +66,7 @@ const (
 // Bounds of the settling reads. Variables only so tests can make them short.
 var (
 	// serviceOperationSettleMargin is added to the Agent job's own deadline:
-	// the Agent ends a job whose step stopped within its 20-second lease.
+	// the Agent ends a job whose step stopped within its lease.
 	serviceOperationSettleMargin = newTunableDuration(2 * time.Minute)
 	serviceOperationSettlePoll   = newTunableDuration(250 * time.Millisecond)
 	serviceOperationSettleRetry  = newTunableDuration(time.Second)
@@ -282,7 +282,7 @@ func (p *Panel) beginServiceOperationLease(op serviceOperation, ownerID string, 
 	pause := serviceOperationSettleRetry.get()
 	packageBound := time.Now().Add(serviceOperationPackageWait.get())
 	for {
-		beginCtx, beginCancel := context.WithTimeout(context.Background(), panelMutationFinishTimeout)
+		beginCtx, beginCancel := context.WithTimeout(context.Background(), panelMutationBeginTimeout)
 		askedAt := time.Now()
 		job, err := p.beginAgentMutation(beginCtx, op, ownerID, resume)
 		beginCancel()

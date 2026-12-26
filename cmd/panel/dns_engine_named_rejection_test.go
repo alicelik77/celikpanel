@@ -157,3 +157,14 @@ func TestDNSEngineEarlierSettingsSideFileRefusalsCarryTheirReasons(t *testing.T)
 		t.Fatalf("general side-file reason = %q", got.reason)
 	}
 }
+
+// A DNS server install refused because an earlier package run was cut off: the
+// screen has the words in both languages, so the refusal carries its reason.
+// The Agent's test (cmd/agent package_manager_run_test.go) pins the same text.
+func TestDNSEngineInterruptedPackageRunCarriesItsReason(t *testing.T) {
+	const wire = "An earlier package installation on this server was cut off before it ended, so the server's package manager refuses every new one until that one is finished. This installation was refused before it changed a package. The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, then starts the same change again."
+	classified := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + wire)
+	if classified.hostSentence != wire || classified.reason != dnsEngineReasonPackageManagerInterrupted {
+		t.Fatalf("interrupted package run classified as %+v", classified)
+	}
+}

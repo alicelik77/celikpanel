@@ -3957,6 +3957,21 @@ const (
 	dnsEngineReasonPDNSOutsideManifest = "pdns_authority_outside_manifest"
 )
 
+// dnsEnginePackageManagerInterruptedSentence is the Agent's sentence for a
+// package manager that refuses every install because an earlier one was cut
+// off (cmd/agent packageManagerInterruptedSentence). Wire contract: the two
+// constants change together.
+//
+// Önceki paket işlemi yarıda kaldığı için kurulumu reddeden paket yöneticisi.
+const (
+	dnsEnginePackageManagerInterruptedSentence = "An earlier package installation on this server was cut off before it ended, " +
+		"so the server's package manager refuses every new one until that one is finished. " +
+		"This installation was refused before it changed a package. " +
+		"The server owner runs `sudo dpkg --configure -a` on the server, waits until it ends, " +
+		"then starts the same change again."
+	dnsEngineReasonPackageManagerInterrupted = "package_manager_interrupted"
+)
+
 // dnsEngineHostSentenceReasons maps each Agent sentence the screen has words
 // for to its reason (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>).
 var dnsEngineHostSentenceReasons = map[string]string{
@@ -3964,6 +3979,7 @@ var dnsEngineHostSentenceReasons = map[string]string{
 	dnsEnginePDNSEarlierSettingsRepairSentence:   dnsEngineReasonPDNSEarlierSettingsRepair,
 	dnsEnginePDNSEarlierSettingsNoRepairSentence: dnsEngineReasonPDNSEarlierSettingsNoRepair,
 	dnsEnginePDNSOutsideManifestSentence:         dnsEngineReasonPDNSOutsideManifest,
+	dnsEnginePackageManagerInterruptedSentence:   dnsEngineReasonPackageManagerInterrupted,
 }
 
 func (err *dnsEngineAgentRejectedError) Error() string {

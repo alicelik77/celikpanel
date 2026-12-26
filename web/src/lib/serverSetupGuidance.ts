@@ -3,7 +3,8 @@ import type { ServerSetupCheck } from './serverSetup';
 import type { ServerSetupExecution } from './serverSetupOperation';
 
 // name: a catalogue key the screen translates into the {check} value.
-export interface SetupGuidanceText { key: TranslationKey; values?: Record<string, string>; name?: TranslationKey }
+// command: what the owner runs on the server for this sentence, shown with a copy button.
+export interface SetupGuidanceText { key: TranslationKey; values?: Record<string, string>; name?: TranslationKey; command?: string }
 // One line per check that is not ready, said before the step list. text is the
 // typed sentence (or the could-not-check sentence); without it the screen says
 // the check's code in its own words.
@@ -373,6 +374,15 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
     if (phase === 'license') {
         result.title = 'setup.licenseWaiting';
         result.messages.push(text('setup.guide.license'));
+        return result;
+    }
+    // An earlier package run was cut off: whichever step met it, the owner
+    // finishes that run with one command, then starts setup again. apt's own
+    // line and the Agent's sentence (cmd/agent packageManagerInterruptedSentence)
+    // both name the command in every language.
+    // Yarıda kalan paket işlemi: hangi adım rastlarsa rastlasın çözüm tek komuttur.
+    if (execution.status === 'failed' && [execution.error?.detail, execution.error?.message].some(line => line?.includes('dpkg --configure -a'))) {
+        result.messages.push({ key: 'setup.guide.packageInterrupted', command: 'sudo dpkg --configure -a' }, text('setup.guide.packageInterruptedNext'));
         return result;
     }
     const installFailure = ['service', 'runtime', 'mail_profile'].includes(phase) ? installFailureMessages(execution, componentName) : null;

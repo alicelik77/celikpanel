@@ -26,7 +26,14 @@ const (
 	serviceMutationErrorLeaseExpired           = servicemutationledger.ErrorLeaseExpired
 	serviceMutationMessageLeaseExpired         = servicemutationledger.MessageLeaseExpired
 
-	serviceMutationLeaseDuration = 20 * time.Second
+	// serviceMutationLeaseDuration: how long an operation runs on without a
+	// renewal before it is ended. The Panel renews every 5 s and gives up
+	// after 45 s without an answer (panelHeartbeatUncertainWindow). At 20 s a
+	// slow server, whose Agent answered nothing for more than 15 s while
+	// packages were installed, lost operations that were running well
+	// (25 December 2026). A Panel that restarts ends its operation itself, so
+	// the longer time counts only for a Panel that does not come back.
+	serviceMutationLeaseDuration = 60 * time.Second
 	serviceMutationOverallLimit  = 45 * time.Minute
 	serviceMutationHistoryLimit  = 128
 
@@ -1337,13 +1344,13 @@ func (m *serviceMutationManager) heartbeat(
 		// prove the panel is alive, and the finalizing interval does not change
 		// that; what it must not do is touch the phase or race the journal, and
 		// it does neither here. Returning without renewal let any package
-		// install longer than the 20-second lease expire mid-switch, after
+		// install longer than the lease expire mid-switch, after
 		// which the worker-clear write advanced UpdatedAt past LeaseExpiresAt
 		// and the next strict proof poisoned the manager (risk R-017).
 		// Korumalı kalp atışı da kiralamayı yeniler. Kalp atışı panelin canlı
 		// olduğunu kanıtlamak için vardır ve sonlanma aralığı bunu değiştirmez;
 		// yapmaması gereken, faza dokunmak ya da günlükle yarışmaktır — burada
-		// ikisini de yapmaz. Yenilemeden dönmek, 20 saniyelik kiralamadan uzun
+		// ikisini de yapmaz. Yenilemeden dönmek, kiralamadan uzun
 		// süren her paket kurulumunun geçişin ortasında kiralamayı düşürmesine
 		// izin veriyordu; ardından işçi temizliği UpdatedAt değerini
 		// LeaseExpiresAt ötesine taşıyor ve bir sonraki katı kanıt yöneticiyi

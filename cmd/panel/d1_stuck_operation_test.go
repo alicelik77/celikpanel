@@ -1117,8 +1117,9 @@ func (a *blockingRenewalAgent) HeartbeatServiceMutation(_ *ServiceOperationMutat
 	return errors.New("released")
 }
 
-// heartbeatAtProductionRatio sets interval : window = 1 : 3 (production:
-// 5 s : 15 s), scaled to 100 ms : 300 ms, with a prompt retry of 30 ms.
+// heartbeatAtProductionRatio sets window : lease = 3 : 4 as in production
+// (45 s : 60 s), scaled to 300 ms : 400 ms, with an interval of 100 ms and a
+// prompt retry of 30 ms.
 func heartbeatAtProductionRatio(t *testing.T) (interval, window time.Duration) {
 	t.Helper()
 	restoreWindow, restorePause := panelHeartbeatUncertainWindow.get(), panelHeartbeatRetryPause.get()
@@ -1365,4 +1366,16 @@ func TestD1AStandaloneMutationFollowsTheSameRenewalRule(t *testing.T) {
 			t.Fatalf("finishes: %+v", finishes)
 		}
 	})
+}
+
+// The lab of 25 December 2026: while packages were installed the Agent
+// answered no renewal for more than 15 s, and an install that ran well was
+// stopped. The window takes 30 s of silence, a slow lease grant included, and
+// still ends 15 s before the Agent's 60-second lease
+// (serviceMutationLeaseDuration, cmd/agent) can.
+func TestLeaseWindowTakesASlowServersSilence(t *testing.T) {
+	window := panelHeartbeatUncertainWindow.get()
+	if window < 30*time.Second+panelMutationHeartbeatInterval || window > 45*time.Second || panelMutationBeginTimeout >= window {
+		t.Fatalf("window=%v begin=%v", window, panelMutationBeginTimeout)
+	}
 }

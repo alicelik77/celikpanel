@@ -11701,15 +11701,28 @@ steps and webmail addresses.
   firewall and mail TLS changes wait for it.
 - **One slow renewal is not a lost Agent.** The worker is stopped on the
   Agent's definite answer (lease lost or owned by another, job ended), or
-  15 seconds after the last renewal the Agent answered, counted from when
+  45 seconds after the last renewal the Agent answered, counted from when
   it was sent. A renewal may wait for the whole time that remains (a slow
   answer that comes in time keeps the step), an unanswered one is asked
   again about a second later, and the first one is scheduled from when the
-  lease was asked for; so the stop comes at the latest 5 seconds before
-  the Agent's 20-second lease can end, and one line in the panel's journal
-  says when and why ("worker stopped: no lease renewal answered for …"). The
+  lease was asked for; so the stop comes at the latest 15 seconds before
+  the Agent's 60-second lease can end, and one line in the panel's journal
+  says when and why ("worker stopped: no lease renewal answered for …").
+  Until v0.1.0-beta.11 it was 15 seconds of a 20-second lease, which a slow
+  server did not meet while it installed packages. The
   rule governs every standalone mutation too (firewall, DNS, mail TLS,
   certificates, VPN, webmail). The Agent's lease rules are unchanged.
+- **A running package manager is never stopped by our own clock.** A lease
+  that ends, a cancelled operation, a deadline or a caller that gave up do
+  not reach a command that changes packages or their lists (apt, dpkg,
+  pacman, dnf). It finishes by itself, no further command of that operation
+  starts, and the operation then ends with its recorded reason; the panel
+  finds that result and goes on from it. Read-only calls (a simulation, a
+  query) keep their limits. An install refused because an earlier run was
+  cut off ("dpkg was interrupted") says so on the setup page, in the
+  Components window and for a DNS server change, with the one command the
+  server's owner runs: `sudo dpkg --configure -a`. The panel never runs it.
+  Stopping the Agent's own service still ends what it runs.
 - At startup a run again the host keeps refusing as busy (two minutes)
   ends the row, since there is no further step: "could not be run again
   because the server stayed busy; what its first run did is not known"

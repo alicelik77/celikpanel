@@ -11573,15 +11573,28 @@ adresleri de aynı yoldan geçiyordu.
   güvenlik duvarı ve posta TLS değişiklikleri onu bekler.
 - **Tek bir geç yenileme, kaybolmuş bir Agent değildir.** İşçi Agent'ın kesin
   yanıtıyla (kira kaybedildi ya da başkasının, iş bitti) ya da Agent'ın
-  yanıtladığı son yenilemeden, gönderildiği andan sayılarak 15 saniye sonra
+  yanıtladığı son yenilemeden, gönderildiği andan sayılarak 45 saniye sonra
   durdurulur. Bir yenileme kalan sürenin tamamı kadar bekleyebilir (zamanında
   gelen geç bir yanıt adımı korur), yanıtsız kalan yaklaşık bir saniye sonra
   yeniden istenir ve ilki kiranın istendiği andan sayılarak planlanır; bu
-  yüzden durma en geç Agent'ın 20 saniyelik kirası bitebilmeden 5 saniye önce
+  yüzden durma en geç Agent'ın 60 saniyelik kirası bitebilmeden 15 saniye önce
   gelir ve panelin günlüğünde ne zaman ve neden durduğunu söyleyen bir satır
-  çıkar ("worker stopped: no lease renewal answered for …"). Kural her
+  çıkar ("worker stopped: no lease renewal answered for …"). v0.1.0-beta.11'e
+  kadar 20 saniyelik kirada 15 saniyeydi; yavaş bir sunucu paket kurarken buna
+  yetişemedi. Kural her
   tek başına değişikliği de yönetir (güvenlik duvarı, DNS, posta TLS,
   sertifikalar, VPN, web postası). Agent'ın kira kuralları değişmedi.
+- **Çalışan paket yöneticisi kendi saatimizle asla durdurulmaz.** Biten kira,
+  iptal edilen işlem, dolan süre ya da vazgeçen çağıran, paketleri ya da
+  listelerini değiştiren bir komuta (apt, dpkg, pacman, dnf) ulaşmaz. Komut
+  kendisi biter, o işlemin başka komutu başlamaz, işlem kaydedilmiş nedeniyle
+  sona erer; panel bu sonucu bulup oradan sürdürür. Salt-okur çağrılar
+  (benzetim, sorgu) sınırlarını korur. Önceki işlem yarıda kaldığı için
+  reddedilen kurulum ("dpkg was interrupted") bunu kurulum sayfasında,
+  Bileşenler penceresinde ve DNS sunucusu değişikliğinde, sunucunun sahibinin
+  çalıştıracağı tek komutla söyler: `sudo dpkg --configure -a`. Panel onu asla
+  kendisi çalıştırmaz. Agent'ın kendi servisini durdurmak, çalıştırdığını yine
+  sona erdirir.
 - Başlangıçta, sunucunun meşgul diye (iki dakika) reddetmeyi sürdürdüğü bir
   yeniden çalıştırma satırı bitirir, çünkü başka adım yoktur: "sunucu meşgul
   kaldığı için yeniden çalıştırılamadı; ilk çalışmasının ne yaptığı

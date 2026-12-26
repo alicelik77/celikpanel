@@ -9467,11 +9467,12 @@ until the backup reports ready.
   what its first run did is not known"; the administrator checks the
   component) and other changes are admitted again. Never "not started".
 - **Heartbeat.** The worker is stopped on the Agent's definite answer, or
-  15 s after the last renewal the Agent answered (counted from when it was
+  45 s after the last renewal the Agent answered (counted from when it was
   sent). A renewal may wait for the whole time that remains, an unanswered
   one is asked again about a second later, and the first one is scheduled
-  from when the lease was asked for: the stop comes at the latest 5 s before
-  the Agent's 20-second lease can end, and is logged with its cause. The rule governs every standalone
+  from when the lease was asked for: the stop comes at the latest 15 s before
+  the Agent's 60-second lease can end, and is logged with its cause (15 s and 20 s until
+  v0.1.0-beta.11). A running package manager is outside this stop: it finishes by itself. The rule governs every standalone
   mutation too (firewall, DNS, mail TLS, certificates, VPN, webmail). The
   Agent's lease rules are unchanged.
 - **Schema or version transition.** None. The settling phases and refusal

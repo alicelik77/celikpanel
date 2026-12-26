@@ -8,8 +8,10 @@ package main
 // did (apt-get update over its own source file only, no other source, other
 // lists kept), and simulates again. It is single-flight per repository, takes
 // the package lock without waiting (another package operation: busy), runs at
-// most once in repoListsRefreshInterval per repository and is bounded by
-// repoListsRefreshBound. It changes only apt's downloaded lists, which apt
+// most once in repoListsRefreshInterval per repository and ends by itself:
+// apt gives up on a repository that stays silent (repoListsRefreshNetworkLimit)
+// and does not ask twice; it is never stopped by our own clock
+// (package_manager_run.go). It changes only apt's downloaded lists, which apt
 // itself refreshes daily; what apt says about the repository goes to its card.
 //
 // Bir deponun paket listeleri, etkinleştirmedeki gibi yalnız kendi kaynak
@@ -26,8 +28,13 @@ import (
 )
 
 const (
-	repoListsRefreshBound    = 45 * time.Second
-	repoListsRefreshInterval = 10 * time.Minute
+	// repoListsRefreshBound is the time the preview's whole allows for one
+	// refresh (serviceInstallPreviewWhole).
+	repoListsRefreshBound = 45 * time.Second
+	// repoListsRefreshNetworkLimit: seconds without a byte after which apt
+	// gives up on the repository.
+	repoListsRefreshNetworkLimit = "20"
+	repoListsRefreshInterval     = 10 * time.Minute
 )
 
 var (
@@ -49,7 +56,10 @@ var (
 		cmd := serviceMutationCommand(ctx, aptGet, "update",
 			"-o", "Dir::Etc::sourcelist="+source,
 			"-o", "Dir::Etc::sourceparts=/dev/null",
-			"-o", "APT::Get::List-Cleanup=0")
+			"-o", "APT::Get::List-Cleanup=0",
+			"-o", "Acquire::Retries=0",
+			"-o", "Acquire::http::Timeout="+repoListsRefreshNetworkLimit,
+			"-o", "Acquire::https::Timeout="+repoListsRefreshNetworkLimit)
 		cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive", "LC_ALL=C", "LANG=C")
 		return cmd.CombinedOutput()
 	}
@@ -84,15 +94,10 @@ func refreshManagedRepoLists(ctx context.Context, aptGet, id string) error {
 	state.Lock()
 	state.last[id] = repoListsRefreshNow()
 	state.Unlock()
-	refreshCtx, cancel := context.WithTimeout(ctx, repoListsRefreshBound)
-	defer cancel()
-	out, err := repoListsRefreshRun(refreshCtx, aptGet, repoSourcePath(id))
+	out, err := repoListsRefreshRun(ctx, aptGet, repoSourcePath(id))
 	// What apt said about the repository is kept for its card (D-038 §12).
 	recordRepoAptErrorsFor(string(out), id)
 	if err != nil {
-		if refreshCtx.Err() != nil {
-			return fmt.Errorf("apt-get update did not finish within %s", repoListsRefreshBound)
-		}
 		return fmt.Errorf("apt-get update failed: %v", err)
 	}
 	return nil

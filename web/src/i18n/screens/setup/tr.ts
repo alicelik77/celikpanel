@@ -58,6 +58,8 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     "setup.guide.installFailedAction.other": "Sunucu yöneticisi yukarıdaki nedeni bu sunucuda kontrol edip giderir.",
     "setup.guide.installFailedResume": "Ardından Düzeltilmiş planı incele’yi seçip kurulumu yeniden başlatın. Tamamlanan adımlar ve kurulu bileşenler korunur; kurulum kendiliğinden yeniden denenmez.",
     "setup.guide.installFailedWithoutMail": "E-posta olmadan devam etmek için Düzeltilmiş planı incele’yi seçip kullanım amacı olarak Web barındırma’yı işaretleyin. Neden giderildiğinde e-posta eklenebilir.",
+    "setup.guide.packageInterrupted": "Bu sunucuda önceki bir paket kurulumu bitmeden yarıda kesilmiş; sunucunun paket yöneticisi, o iş tamamlanana kadar her yeni kurulumu reddediyor. CelikPanel bunu kendiliğinden onarmaz. Sunucunun sahibi olarak bu tek komutu sunucuda çalıştırın ve bitmesini bekleyin:",
+    "setup.guide.packageInterruptedNext": "Ardından Düzeltilmiş planı incele’yi seçip kurulumu yeniden başlatın. Tamamlanan adımlar ve kurulu bileşenler korunur.",
     "setup.guide.resultUnknown": "CelikPanel bu adımın sonucunu doğrulayamadı; tahminde bulunmak yerine kurulumu burada durdurdu. Bunun için sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor.",
     "setup.guide.resultUnknownNext": "Yapmanız gereken: Düzeltilmiş planı incele’yi seçip kurulumu yeniden başlatın. Kurulum tamamlanan işleri korur ve bu adımı bir kez daha uygular.",
     "setup.guide.resultUnknownAgain": "Kurulum aynı adımda ikinci kez durursa Teknik ayrıntılar altındaki satırı sunucu yöneticisine ya da desteğe iletin.",

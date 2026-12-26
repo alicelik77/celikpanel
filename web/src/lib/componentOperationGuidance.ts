@@ -8,7 +8,9 @@ import type { ApiError } from './apiError';
 // own words (undefined).
 // Sonucu doğrulanamayan adım yeniden başlatmayı söyler; öteki hatalar kendi sözlerini korur.
 export function operationFailureSentence(failure: ApiError): TranslationKey | undefined {
-    return !failure.code && failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
+    if (failure.code) return undefined;
+    if (failure.reason === 'package_manager_interrupted') return 'services.operation.packageInterrupted';
+    return failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
 }
 
 // WireGuard itself is installed; what is left is its user list (cmd/panel
