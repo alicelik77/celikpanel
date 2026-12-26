@@ -353,6 +353,9 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
     const phase = ['license', 'verification', 'dns_readiness', 'dns_publisher', 'primary_dns', 'infrastructure_dns', 'access_dns'].includes(execution.phase)
         ? execution.phase : current?.kind || execution.phase;
     const confirming = execution.status === 'running' && execution.error?.code.split(':')[0] === 'server_setup_reconciling';
+    // A step at work with nothing reported asks nothing of the owner, so no
+    // sentence sends them to a "reported error" that is not there.
+    const working = execution.status === 'running' && !execution.error;
     const result: SetupExecutionGuidance = {
         title: execution.status === 'failed' ? 'setup.guide.failedTitle' : confirming ? 'setup.guide.confirmTitle'
             : execution.status === 'waiting' ? 'setup.guide.waitTitle' : 'setup.guide.runningTitle',
@@ -390,9 +393,18 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
     // packages the run left half unpacked, or installs the ones it never
     // reached. apt's own line names the first one in every language.
     // Yarıda kalan paket işlemi: hangi adım rastlarsa rastlasın çözüm tek komuttur.
-    if (execution.status === 'failed' && execution.error?.repair_command) {
+    // The DNS step that waits because of it (cmd/panel withUnfinishedPackagesNow)
+    // says the same first: no text about the registrar stands above the reason,
+    // and once the packages are finished the setup looks again by itself.
+    // Bekleyen DNS adımı da önce bunu söyler; sonra kurulum kendiliğinden bakar.
+    if (execution.error?.repair_command) {
         const why = execution.error.reason;
-        result.messages.push({ key: why === 'package_reinstall_required' ? 'setup.guide.packageReinstall' : why === 'package_dependencies_missing' ? 'setup.guide.packageMissing' : 'setup.guide.packageInterrupted', command: execution.error.repair_command }, text('setup.guide.packageInterruptedNext'));
+        const waits = execution.status !== 'failed';
+        if (waits) result.title = 'setup.guide.waitTitle';
+        result.messages.push({ key: why === 'package_reinstall_required' ? 'setup.guide.packageReinstall' : why === 'package_dependencies_missing' ? 'setup.guide.packageMissing' : 'setup.guide.packageInterrupted', command: execution.error.repair_command }, text(waits ? 'setup.guide.packageWaitNext' : 'setup.guide.packageInterruptedNext'));
+        // What the package manager itself said stays readable: a program's own
+        // failure is a second fact beside "unfinished".
+        if (!waits && execution.error.detail) result.details.push(text('setup.guide.installFailedDetail', { detail: execution.error.detail }));
         return result;
     }
     if (execution.status === 'failed' && [execution.error?.detail, execution.error?.message].some(line => line?.includes('dpkg --configure -a'))) {
@@ -524,7 +536,7 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
                 : execution.status === 'failed' ? 'setup.guide.mailEnrollmentFailed' : 'setup.guide.mailEnrollmentUnknown';
         result.messages.push(text(key));
     } else if (['service', 'runtime', 'mail_profile'].includes(phase)) {
-        result.messages.push(text('setup.guide.component'));
+        result.messages.push(text(working ? 'setup.guide.componentRunning' : 'setup.guide.component'));
     } else if (phase === 'firewall') {
         result.messages.push(text('setup.guide.firewall'));
     } else if (phase === 'queued' && execution.status === 'running' && !current) {
@@ -566,7 +578,7 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
             result.messages.push(text('setup.guide.verificationOverdue'));
         } else if (execution.status === 'waiting') result.messages.push(text('setup.guide.verificationResume'));
     }
-    if (result.messages.length === 0) result.messages.push(text('setup.guide.unknown'));
+    if (result.messages.length === 0) result.messages.push(text(working && current ? 'setup.guide.running' : 'setup.guide.unknown'));
     if (execution.status === 'running' || (execution.status === 'waiting' && ['dns_readiness', 'dns_publisher', 'access_dns', 'primary_dns', 'infrastructure_dns'].includes(phase))) {
         result.details.push(text('setup.guide.monitoring'));
     }

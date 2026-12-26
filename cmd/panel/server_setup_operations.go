@@ -1864,7 +1864,7 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 		var agentFailed *serverSetupDNSAgentFailedError
 		if step.Kind == "dns" && errors.As(err, &agentFailed) {
 			execution.Status = "waiting"
-			execution.Error = serverSetupDNSAgentFailedMessage(agentFailed)
+			execution.Error = p.withUnfinishedPackagesNow(ctx, serverSetupDNSAgentFailedMessage(agentFailed), err)
 			log.Printf("server setup step %s: %v", step.ID, err)
 			return false, p.persistServerSetupExecution(ctx, *execution)
 		}
@@ -1881,6 +1881,9 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 				since = p.serverSetupDNSUnknownSince(ctx, execution.ID, step.RequestID, now)
 			}
 			execution.Error = serverSetupDNSReconcilingError(step.RequestID, since, now)
+			if execution.Error.Code == serverSetupDNSResultUnknownCode {
+				execution.Error = p.withUnfinishedPackagesNow(ctx, execution.Error, nil)
+			}
 			return false, p.persistServerSetupExecution(ctx, *execution)
 		}
 		if errors.Is(err, errServiceOperationBusy) {

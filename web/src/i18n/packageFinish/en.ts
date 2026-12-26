@@ -32,6 +32,7 @@ export const enPackageFinish = {
     'pkgfin.held': 'Its first installation never ended, so CelikPanel has not set it up yet. Installing it again opens it; if the work you start again does not, remove it in Components and install it there.',
     'pkgfin.next.same': 'Next: start the operation that was cut off again, with the same button as before.',
     'pkgfin.next.setup': 'Next: choose Review a revised plan and start setup again. Completed steps are kept.',
+    'pkgfin.next.setupWaits': 'Next: nothing to press. Setup looks at this step again by itself and goes on, or offers you a new plan.',
     'pkgfin.still': 'The package manager worked, but these are still unfinished: {packages}.',
     'pkgfin.stillUnnamed': 'The package manager worked, but its run is still not finished.',
     'pkgfin.stillNext': 'What you do: correct what is named here on the server, then press Finish again. It does only what is left.',

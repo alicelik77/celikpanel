@@ -1092,7 +1092,9 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Sonucu doğrulanamayan adım doğrulanmış hata değildir; sunucunun satırı teknik ayrıntıdır.
     const resultUnknown = execution?.status === 'failed' && !!guidance && execution.error?.step === setupResultUnknownStep;
     // A refusal the guidance box already says in full is not said a second time below it.
-    const failureAlreadySaid = !!execution?.error && !!guidance && guidance.messages.some(message => say(message) === failureText(execution.error!.code, execution.error!.message, execution.error!.reason)) || resultUnknown;
+    // The waiting step's reason and "Finish" say it; the longer line about the status command stays under Technical details.
+    const repairSaid = execution?.status !== 'failed' && !!execution?.error?.repair_command && !!guidance;
+    const failureAlreadySaid = repairSaid || !!execution?.error && !!guidance && guidance.messages.some(message => say(message) === failureText(execution.error!.code, execution.error!.message, execution.error!.reason)) || resultUnknown;
     // A server that was busy is a typed wait, not a failure: its reason leads the
     // screen, with the action beside it, and the generic paragraphs stay out.
     const hostBusy = execution?.status === 'failed' && !reconnecting ? setupHostBusyGuidance(execution.error) : null;
@@ -1223,7 +1225,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                             : <><h3 id="setup-guidance-title" className="font-semibold">{t(guidance.title)}</h3>{guidanceStep && <p className="mt-2 break-words text-sm font-medium">{guidanceStep}</p>}</>}
                         <div role={execution?.status === 'failed' && !planReopened ? 'alert' : 'status'} className="mt-2 space-y-2 text-sm leading-6 text-fg-muted first:mt-0">{guidance.messages.map((message, index) => <div key={index} className="space-y-2">
                             <p className="break-words">{say(message)}</p>
-                            {message.command && <PackageRepair command={message.command} next="setup" />}
+                            {message.command && <PackageRepair command={message.command} next={execution?.status === 'failed' ? 'setup' : 'setupWaits'} />}
                             {/* The open checks follow the sentence that introduces them, in full. */}
                             {index === (guidance.checksAt ?? 0) && guidance.checks && guidance.checks.length > 0 && <ul className="space-y-2 rounded-md border border-border bg-surface-2 px-4 py-3 text-fg" data-setup-checks="">{guidance.checks.map(line => <li key={line.check.id} className="break-words" data-check={line.check.id} data-state={line.check.state}>{line.text ? say(line.text) : failureText(line.check.code)}</li>)}</ul>}
                         </div>)}</div>

@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
 )
 
@@ -112,5 +114,33 @@ func TestDNSPackageProofIsExactAndCallerDeadlineBound(t *testing.T) {
 		},
 	); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled missing-looking package proof was accepted: %v", err)
+	}
+}
+
+// A package whose installation was cut off is a third state: still an error
+// for every caller, never "installed" and never "not installed", but one that
+// names what the server's owner can do. Every other status keeps the plain
+// refusal.
+func TestAnUnfinishedDNSPackageIsAThirdState(t *testing.T) {
+	for status, command := range map[string]string{
+		"install ok unpacked":               "sudo dpkg --configure -a",
+		"install ok half-configured":        "sudo dpkg --configure -a",
+		"install ok triggers-pending":       "sudo dpkg --configure -a",
+		"install reinstreq unpacked":        "sudo apt-get install --reinstall pdns-server",
+		"install reinstreq half-installed":  "sudo apt-get install --reinstall pdns-server",
+		"deinstall ok config-files":         "",
+		"hold ok installed":                 "",
+		"unknown ok not-installed":          "",
+		"install ok a-state-of-tomorrow":    "",
+		"install ok unpackedinstall ok bad": "",
+	} {
+		installed, err := exactDNSEnginePackageInstalledWithRunner(context.Background(), testUbuntuBINDProfile(), "/trusted/dpkg-query", "pdns-server",
+			func(context.Context, string, ...string) ([]byte, error) { return []byte(status), nil })
+		if installed || err == nil {
+			t.Fatalf("%q: installed=%v err=%v", status, installed, err)
+		}
+		if got := hostcmd.ReadPackageRepair(dnsEngineSwitchIncompleteText(fmt.Errorf("switch: %w", err))).Command(); got != command {
+			t.Errorf("%q: command %q, want %q", status, got, command)
+		}
 	}
 }

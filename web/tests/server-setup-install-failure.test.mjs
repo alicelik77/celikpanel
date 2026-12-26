@@ -158,8 +158,8 @@ test('an interrupted package run names its one command and how setup goes on', (
         assert.deepEqual(keys(guide), ['setup.guide.packageInterrupted', 'setup.guide.packageInterruptedNext']);
         assert.deepEqual(guide.messages.map(message => message.command), ['sudo dpkg --configure -a', undefined]);
     }
-    assert.match(enScreens['setup.guide.packageInterrupted'], /cut off before it ended.*owner, press Finish here, or run this one command/);
-    assert.match(trScreens['setup.guide.packageInterrupted'], /yarıda kesilmiş.*Tamamla’ya basın ya da bu tek komutu/);
+    assert.match(enScreens['setup.guide.packageInterrupted'], /stopped before it was finished.*owner, press Finish here, or run this one command/);
+    assert.match(trScreens['setup.guide.packageInterrupted'], /bitmeden durmuş.*Tamamla’ya basın ya da bu tek komutu/);
     const other = setupExecutionGuidance(failed({ component: 'dovecot', step: 'package_install', detail: 'E: Unable to locate package dovecot' }));
     assert.ok(!keys(other).includes('setup.guide.packageInterrupted'));
 });
@@ -180,6 +180,42 @@ test('a half unpacked package names the reinstall the server sent', () => {
     }
     assert.match(enScreens['setup.guide.packageReinstall'], /cut off while it was unpacking.*installed again.*owner, press Finish here, or run this one command/);
     assert.match(trScreens['setup.guide.packageReinstall'], /dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*Tamamla’ya basın ya da bu tek komutu/);
+});
+
+// 26 December 2026, real-system re-try: the package installation of the DNS
+// step itself was cut off. The step waits; the page showed the registrar's
+// text and a status command, and no way to finish the packages.
+test('a DNS step that waits because of unfinished packages says so first and offers to finish them', () => {
+    const context = { dns_mode: 'local', dns_role: 'primary', dns_topology: 'standalone', dns_engine: 'pdns', local_nameserver: 'ns1.example.test',
+        second_nameserver: 'ns2.example.test', local_ip: '192.0.2.10', peer_nameserver: '', peer_ip: '', panel_domain: 'panel.example.test', mail_hostname: '', dns_hosting_management: '' };
+    const command = 'sudo apt-get install --reinstall pdns-server';
+    const waiting = (error, status = 'waiting') => ({ status, phase: 'dns', context, steps: [{ id: '01-dns', kind: 'dns', target: 'pdns', status: 'running' }], error });
+    for (const [code, status] of [['server_setup_dns_agent_failed', 'waiting'], ['server_setup_dns_recovery_held', 'waiting'], ['server_setup_dns_result_unknown', 'running']]) {
+        const guide = setupExecutionGuidance(waiting({ code, message: 'The Agent recorded it as failed.', reason: 'package_reinstall_required', repair_command: command }, status));
+        assert.equal(guide.title, 'setup.guide.waitTitle');
+        assert.deepEqual(keys(guide), ['setup.guide.packageReinstall', 'setup.guide.packageWaitNext'], code);
+        assert.equal(guide.messages[0].command, command);
+    }
+    // Without unfinished packages the step keeps its own text.
+    assert.ok(keys(setupExecutionGuidance(waiting({ code: 'server_setup_dns_agent_failed', message: 'x' }))).includes('setup.guide.standaloneRegistrar'));
+    for (const catalog of [enScreens, trScreens]) assert.ok(!/[{}]/.test(catalog['setup.guide.packageWaitNext']) && !catalog['setup.guide.packageWaitNext'].includes(catalog['setup.revise']));
+});
+
+// The package manager's own line stays readable beside "unfinished".
+test('a stopped install keeps the package manager’s own reason beside Finish', () => {
+    const guide = setupExecutionGuidance(failed({ component: 'nginx', step: 'package_install', detail: 'installed nginx package post-installation script subprocess returned error exit status 1',
+        reason: 'package_manager_interrupted', repair_command: 'sudo dpkg --configure -a' }));
+    assert.deepEqual(guide.details.map(item => [item.key, item.values.detail]), [['setup.guide.installFailedDetail', 'installed nginx package post-installation script subprocess returned error exit status 1']]);
+});
+
+// A step at work with nothing reported sends nobody to a "reported error".
+test('a running step without an error asks nothing and names no reported error', () => {
+    for (const [kind, key] of [['service', 'componentRunning'], ['mail_profile', 'componentRunning'], ['mail_tls', 'running']]) {
+        const run = { status: 'running', phase: kind, steps: [{ id: 's', kind, target: 'nginx', status: 'running' }] };
+        assert.equal(setupExecutionGuidance(run).messages[0].key, `setup.guide.${key}`, kind);
+        assert.ok(!/reported error/i.test(enScreens[`setup.guide.${key}`]) && !/bildirilen hata/i.test(trScreens[`setup.guide.${key}`]));
+        assert.notEqual(setupExecutionGuidance({ ...run, error: { code: 'x', message: 'y' } }).messages[0].key, `setup.guide.${key}`, 'a reported error keeps the text that names it');
+    }
 });
 
 test('packages the cut-off run never reached name the command that installs them', () => {

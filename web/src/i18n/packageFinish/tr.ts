@@ -30,6 +30,7 @@ export const trPackageFinish: Record<PackageFinishKey, string> = {
     'pkgfin.held': 'İlk kurulumu hiç bitmediği için CelikPanel onu henüz ayarlamadı. Yeniden kurulunca açılır; yeniden başlatacağınız iş onu açmazsa Bileşenler’den kaldırıp yeniden kurun.',
     'pkgfin.next.same': 'Sıradaki: yarıda kesilen işlemi, daha önce bastığınız düğmeyle yeniden başlatın.',
     'pkgfin.next.setup': 'Sıradaki: Düzeltilmiş planı incele’yi seçip kurulumu yeniden başlatın. Tamamlanan adımlar korunur.',
+    'pkgfin.next.setupWaits': 'Sıradaki: bir şeye basmanız gerekmez. Kurulum bu adıma kendiliğinden yeniden bakar; devam eder ya da size yeni bir plan sunar.',
     'pkgfin.still': 'Paket yöneticisi çalıştı ama şunlar hâlâ yarım: {packages}.',
     'pkgfin.stillUnnamed': 'Paket yöneticisi çalıştı ama işi hâlâ bitmiş değil.',
     'pkgfin.stillNext': 'Yapmanız gereken: burada adı geçen nedeni sunucuda giderin, sonra Tamamla’ya yeniden basın. Yalnız geriye kalanı yapar.',

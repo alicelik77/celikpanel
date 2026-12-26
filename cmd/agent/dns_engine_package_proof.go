@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
 )
 
@@ -13,6 +15,45 @@ type dnsPackageProofRunner func(context.Context, string, ...string) ([]byte, err
 
 type dnsPackageProofExitStatus interface {
 	ExitCode() int
+}
+
+// unfinishedDNSPackageError is the proof's third state: the package is neither
+// installed nor not installed, because the run that was installing it was cut
+// off. It is an error for every caller, so each of them refuses as before; what
+// it adds is the reason the server's owner can act on ("Finish").
+//
+// Yarım kalmış paket üçüncü bir durumdur: kurulu da değildir, kurulu değil de
+// değildir. Her çağıran için hatadır; yalnız nedeni ve çözümü adıyla söyler.
+type unfinishedDNSPackageError struct {
+	packageName string
+	status      string
+	repair      hostcmd.PackageRepair
+}
+
+func (unfinished *unfinishedDNSPackageError) Error() string {
+	return fmt.Sprintf("the installation of %s on this server is unfinished (dpkg: %s)", unfinished.packageName, unfinished.status)
+}
+
+func (unfinished *unfinishedDNSPackageError) OperatorSentence() string {
+	return unfinished.repair.Sentence()
+}
+
+// unfinishedDNSPackage reads a dpkg Status by the inventory's own rule
+// (packageInventory.dpkgUnfinished); nil for every other answer.
+func unfinishedDNSPackage(packageName, status string) *unfinishedDNSPackageError {
+	want, _, state, ok := dpkgStatusFields(status)
+	if !ok || !dpkgWantWords[want] || !slices.Contains(dpkgStateWords, state) {
+		return nil
+	}
+	row := packageInventory{dpkg: []dpkgInventoryRow{{binary: packageName, status: status}}}
+	marked := row.dpkgReinstall()
+	if len(row.dpkgUnfinished()) == 0 {
+		return nil
+	}
+	return &unfinishedDNSPackageError{
+		packageName: packageName, status: status,
+		repair: hostcmd.PackageRepair{Interrupted: len(marked) == 0}.With(marked),
+	}
 }
 
 func exactDNSEnginePackageInstalled(
@@ -60,6 +101,9 @@ func exactDNSEnginePackageInstalledWithRunner(
 		)
 		if err == nil {
 			if string(output) != "install ok installed" {
+				if unfinished := unfinishedDNSPackage(packageName, string(output)); unfinished != nil {
+					return false, unfinished
+				}
 				return false, errors.New("dpkg-query returned a non-canonical package status")
 			}
 			return true, nil

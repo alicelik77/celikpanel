@@ -45,7 +45,7 @@ export interface UnfinishedPackages {
 }
 
 /** What the page says after the work: which of its buttons goes on. */
-export type FinishNext = 'same' | 'setup';
+export type FinishNext = 'same' | 'setup' | 'setupWaits';
 
 export interface FinishWords {
     locale: string;

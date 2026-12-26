@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/dnsengineartifact"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Setup DNS step outcome classification (D-024, pair2 finding P-B).
@@ -211,4 +213,28 @@ func serverSetupDNSReconcilingError(requestID string, since, now time.Time) *ser
 	message := fmt.Sprintf("The result of this DNS operation (request %s) is still unknown: CelikPanel has not been able to confirm it since %s (%d minutes). This is not a verified failure, and nothing will be started twice. The server administrator can check the operation on this server with `%s%s` and check that the CelikPanel Agent is running (`systemctl status celikpanel-agent`). Setup keeps checking the same operation.",
 		requestID, since.UTC().Format("2006-01-02 15:04 UTC"), minutes, serverSetupDNSStatusCommandFront, requestID)
 	return &serviceOperationError{Code: serverSetupDNSResultUnknownCode, Message: message}
+}
+
+// withUnfinishedPackagesNow adds "Finish" (its reason and the owner's command)
+// to setup's stopped DNS step while the server's package manager has work that
+// was cut off: until that is finished the Agent can prove neither the DNS
+// install nor its undoing, so the step would wait for ever. The Agent is asked
+// on every look, because the operation's recorded reason stays as it was
+// written while the server changes: once nothing is unfinished the button goes
+// and the step goes on. An answer that is not known falls back to what the
+// recorded reason names. Reading only; nothing is started.
+//
+// Duran DNS adımına, sunucuda yarım kalmış paket kurulumu olduğu sürece
+// "Tamamla" eklenir. Her bakışta Agent'a sorulur; hiçbir şey başlatılmaz.
+func (p *Panel) withUnfinishedPackagesNow(ctx context.Context, failure *serviceOperationError, cause error) *serviceOperationError {
+	answer, err := readUnfinishedPackagesFromAgent(p, ctx)
+	if err == nil && answer.State == transport.UnfinishedPackagesNone {
+		return failure
+	}
+	if err != nil || answer.State != transport.UnfinishedPackagesFound {
+		return withPackageRepair(failure, cause)
+	}
+	repair := hostcmd.PackageRepair{Interrupted: len(answer.Packages) != len(answer.Reinstall) || len(answer.Reinstall) == 0}.With(answer.Reinstall)
+	failure.Reason, failure.RepairCommand = repair.Reason(), repair.Command()
+	return failure
 }

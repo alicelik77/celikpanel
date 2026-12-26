@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/dnsengineartifact"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -275,5 +276,75 @@ func TestServerSetupDNSReconcilingErrorBound(t *testing.T) {
 	}
 	if serverSetupDNSUnknownBound != panelDNSCommitReconcileTimeout {
 		t.Fatalf("unknown bound=%v", serverSetupDNSUnknownBound)
+	}
+}
+
+// The first setup with PowerDNS, its package installation cut off (real-system
+// re-try, 26 December 2026): while dpkg lists something unfinished, the waiting
+// step carries the way out, also when the recorded reason says nothing about
+// it; once nothing is unfinished it is gone, whatever the recorded reason says;
+// and the step then goes on by itself. Asking never starts a change.
+func TestServerSetupDNSStepOffersFinishWhilePackagesAreUnfinished(t *testing.T) {
+	openPDNSPairedPrimaryGateForTest(t)
+	var answer transport.UnfinishedPackagesResponse
+	var answerErr error
+	previous := readUnfinishedPackagesFromAgent
+	readUnfinishedPackagesFromAgent = func(*Panel, context.Context) (transport.UnfinishedPackagesResponse, error) {
+		return answer, answerErr
+	}
+	t.Cleanup(func() { readUnfinishedPackagesFromAgent = previous })
+	agent := newDNSEngineTestAgent()
+	agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + "The server's package manager did not install pdns-server (exit status 100). Package manager: E: Sub-process /usr/bin/dpkg exited unexpectedly"
+	agent.rollbackEvidenceOutcome = transport.DNSEngineRollbackIdentityMismatch
+	x := newSetupDNSOutcomeFixture(t, freshPDNSPrimaryDraft(), agent)
+	for _, test := range []struct {
+		name            string
+		answer          transport.UnfinishedPackagesResponse
+		err             error
+		reason, command string
+	}{
+		{"marked", transport.UnfinishedPackagesResponse{State: "unfinished", Packages: []string{"pdns-server"}, Reinstall: []string{"pdns-server"}}, nil,
+			hostcmd.PackageRepairReasonReinstall, "sudo apt-get install --reinstall pdns-server"},
+		{"unpacked", transport.UnfinishedPackagesResponse{State: "unfinished", Packages: []string{"pdns-server"}}, nil,
+			hostcmd.PackageRepairReasonInterrupted, "sudo dpkg --configure -a"},
+		{"both", transport.UnfinishedPackagesResponse{State: "unfinished", Packages: []string{"nginx", "pdns-server"}, Reinstall: []string{"pdns-server"}}, nil,
+			hostcmd.PackageRepairReasonReinstall, "sudo dpkg --configure -a; sudo apt-get install --reinstall pdns-server"},
+		{"nothing is unfinished", transport.UnfinishedPackagesResponse{State: "none"}, nil, "", ""},
+		{"not known", transport.UnfinishedPackagesResponse{State: "unknown"}, nil, "", ""},
+		{"no answer", transport.UnfinishedPackagesResponse{}, errors.New("the Agent does not answer"), "", ""},
+	} {
+		answer, answerErr = test.answer, test.err
+		x.poll(t)
+		if x.execution.Status != "waiting" || x.execution.Error == nil || x.execution.Error.Code != serverSetupDNSAgentFailedCode ||
+			x.execution.Error.Reason != test.reason || x.execution.Error.RepairCommand != test.command ||
+			!strings.Contains(x.execution.Error.Message, "dpkg exited unexpectedly") {
+			t.Fatalf("%s: %+v", test.name, x.execution.Error)
+		}
+	}
+	if calls := x.switchCalls(); calls != 1 {
+		t.Fatalf("host switch calls=%d", calls)
+	}
+	// Finished: the Agent can prove the undoing again, and setup goes on.
+	answer, answerErr = transport.UnfinishedPackagesResponse{State: "none"}, nil
+	agent.mu.Lock()
+	agent.rollbackEvidenceOutcome = transport.DNSEngineRollbackSafe
+	agent.mu.Unlock()
+	x.poll(t)
+	if x.execution.Status != "failed" || x.execution.Error == nil || x.execution.Error.Code != "server_setup_dns_rolled_back" || x.execution.Error.RepairCommand != "" {
+		t.Fatalf("setup does not go on: %+v", x.execution.Error)
+	}
+}
+
+// When dpkg's state cannot be read, a repair the recorded reason names is shown.
+func TestServerSetupDNSStepFallsBackToTheRecordedRepair(t *testing.T) {
+	previous := readUnfinishedPackagesFromAgent
+	t.Cleanup(func() { readUnfinishedPackagesFromAgent = previous })
+	readUnfinishedPackagesFromAgent = func(*Panel, context.Context) (transport.UnfinishedPackagesResponse, error) {
+		return transport.UnfinishedPackagesResponse{}, errors.New("the Agent does not answer")
+	}
+	failed := &serverSetupDNSAgentFailedError{RequestID: "r", AgentCode: "c", Reason: hostcmd.PackageRepair{Reinstall: []string{"pdns-server"}}.Sentence()}
+	got := (&Panel{}).withUnfinishedPackagesNow(context.Background(), serverSetupDNSAgentFailedMessage(failed), failed)
+	if got.Reason != hostcmd.PackageRepairReasonReinstall || got.RepairCommand != "sudo apt-get install --reinstall pdns-server" {
+		t.Fatalf("%+v", got)
 	}
 }
