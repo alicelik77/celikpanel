@@ -3911,6 +3911,11 @@ on_exit() {
             preserve_staging=1
             if [[ $mutation_started -eq 0 && $quiesce_abort_failed -eq 0 ]] && abort_quiesce_before_active; then
                 [[ "$final_status" -ne 0 ]] || final_status=1
+                # The abort ended this phase: the report below says what is on
+                # the server now, not what was there before. A marker that is
+                # still there or cannot be told keeps recovery_required.
+                # İptal bu aşamayı bitirdi: işaretçi yeniden okunur.
+                marker_phase=$(classify_durable_update_marker) || marker_phase=ambiguous
             else
                 final_status=1
             fi
@@ -3993,6 +3998,13 @@ on_exit() {
             ;;
     esac
     cleanup_incomplete
+    # A staging tree that should be gone and is not would refuse the next
+    # update (release_txn_cleanup_unmarked_update_snapshot_stage): not unchanged.
+    # Kaldırılamayan hazırlık klasörü "hiçbir şey değişmedi" diye bildirilmez.
+    if [[ "$marker_phase" == none && ${preserve_staging:-0} -eq 0 && -n ${stage_root:-} &&
+          ( -e "$stage_root" || -L "$stage_root" ) ]]; then
+        marker_phase=staging-left
+    fi
     report_update_failure "$final_status" "$marker_phase"
     exit "$final_status"
 }

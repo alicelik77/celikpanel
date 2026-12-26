@@ -490,8 +490,12 @@ release_txn_validate_scheduler_restore_token() {
        -f "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending" ]]
 }
 
+mock_cleanup_fails=0
 cleanup_incomplete() {
     printf 'cleanup\n' >> "$mock_log"
+    # As the real one: a stage that recovery still needs is kept.
+    [[ ${preserve_staging:-0} -eq 0 && $mock_cleanup_fails -eq 0 ]] || return 0
+    rm -rf -- "$stage_root"
 }
 
 restart_previous_services() {
@@ -922,5 +926,99 @@ run_failed_exit
 assert_runtime_stopped "invalid scheduler marker"
 [[ -e "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending" ]] \
     || fail "invalid scheduler marker was removed"
+
+# Real-system re-check of 26 Dec 2026: "agent identity changed before freeze"
+# stopped the update after the quiesce marker was published. The exit handler
+# undid the phase completely, yet reported the marker it had read before that
+# (state=recovery_required), and the page locked itself. The whole report is
+# read here, one case for each way this exit can end.
+# Temiz biten iptal "değişmedi" diye, şüphe kalan her iptal "kurtarma gerekli" diye bildirilir.
+stopped_exit_report() {
+    local status=0
+    mkdir -p -m 0700 "$stage_root"
+    # The cases above leave their own markers behind.
+    rm -f -- "$RELEASE_TRANSACTION_ROOT"/{active,completion.pending,scheduler-restore.pending}
+    set +e
+    exit_report=$(
+        set +e
+        mutation_started=0 transaction_completion_verified=0 scheduler_restore_verified=0
+        update_failure_code= update_failure_detail=
+        update_failure_reason='agent identity changed before freeze'
+        false
+        on_exit 2>&1
+    )
+    status=$?
+    set -e
+    [[ "$status" -ne 0 ]] || fail "a stopped update exited with success"
+    exit_report=${exit_report##*$'\n'}
+}
+expect_report() {
+    [[ "$exit_report" == "!! CELIKPANEL_UPDATE_FAILURE code=update_failed state=$1 reason=agent identity changed before freeze detail="* ]] \
+        || fail "$2: $exit_report"
+}
+
+reset_active_identities
+reset_abort_state
+stopped_exit_report
+expect_report unchanged "a proven clean stop was reported as needing recovery"
+[[ ! -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" && ! -e "$stage_root" ]] \
+    || fail "the clean stop left its marker or its stage"
+
+# The panel had stopped by itself and is running again: restored, unchanged.
+reset_active_identities
+reset_abort_state
+mock_state[celikpanel-panel.service]=inactive mock_pid[celikpanel-panel.service]=0
+mock_start[celikpanel-panel.service]=0 mock_process_state[celikpanel-panel.service]=none
+mock_cgroup[celikpanel-panel.service]=
+stopped_exit_report
+expect_report unchanged "a restored coordinator was reported as needing recovery"
+
+# A coordinator that is not the captured one: the abort fails closed.
+reset_active_identities
+reset_abort_state
+mock_start[celikpanel-panel.service]=9999
+stopped_exit_report
+expect_report recovery_required "an abort that failed closed was reported as unchanged"
+[[ -e "$RELEASE_TRANSACTION_ROOT/quiesce.pending" && -e "$stage_root" ]] \
+    || fail "the failed abort lost its recovery evidence"
+
+# A coordinator that could not be started again is not restored.
+reset_active_identities
+reset_abort_state
+mock_state[celikpanel-agent.service]=inactive mock_pid[celikpanel-agent.service]=0
+mock_start[celikpanel-agent.service]=0 mock_process_state[celikpanel-agent.service]=none
+mock_cgroup[celikpanel-agent.service]=
+mock_start_fail[celikpanel-agent.service]=1
+stopped_exit_report
+expect_report recovery_required "services that were not restored were reported as unchanged"
+
+# A marker is there again, or cannot be told, after the abort.
+for left in active foreign; do
+    reset_active_identities
+    reset_abort_state
+    original_remove=$(declare -f release_txn_remove_quiesce_marker)
+    if [[ $left == active ]]; then
+        release_txn_remove_quiesce_marker() {
+            rm -f -- "$RELEASE_TRANSACTION_ROOT/quiesce.pending"; touch "$RELEASE_TRANSACTION_ROOT/active"
+        }
+    else
+        release_txn_remove_quiesce_marker() {
+            rm -f -- "$RELEASE_TRANSACTION_ROOT/quiesce.pending"
+            touch "$RELEASE_TRANSACTION_ROOT/active" "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending"
+        }
+    fi
+    stopped_exit_report
+    expect_report recovery_required "a marker left after the abort ($left) was reported as unchanged"
+    eval "$original_remove"
+    rm -f -- "$RELEASE_TRANSACTION_ROOT/active" "$RELEASE_TRANSACTION_ROOT/scheduler-restore.pending"
+done
+
+# The staging tree could not be removed: the next update would refuse it.
+reset_active_identities
+reset_abort_state
+mock_cleanup_fails=1
+stopped_exit_report
+expect_report recovery_required "a failed cleanup was reported as unchanged"
+mock_cleanup_fails=0
 
 echo "PASS: update quiesce/EXIT durable identity contract"
