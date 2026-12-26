@@ -229,4 +229,58 @@ chmod 0700 "$tmp"
 
 expect_detected "the restored exact marker"
 
+# A power cut during a download (26 Dec 2026, real system) left more than 80 MB
+# in the release storage for good. The next update removes such leftovers, and
+# only them: the exact name mktemp gives, a real root:root 0700 directory in the
+# release storage, not its own, and never while a release transaction is open.
+leftovers=$tmp/leftovers.sh
+sed -n '/^remove_interrupted_downloads() {$/,/^}$/p' "$bootstrap" \
+  | sed "s|/var/lib/celikpanel-release-transaction|$tmp/transaction-of-leftovers|" > "$leftovers"
+grep -Fq 'rm -rf --one-file-system' "$leftovers" || fail "production leftover removal was not extracted"
+[[ "$(grep -c '^    remove_interrupted_downloads$' "$bootstrap")" == 2 ]] \
+  || fail "leftovers are not removed in the update and in the first installation"
+for branch in 'Another signed update is active or' 'Signed-release trust changed while acquiring'; do
+  grep -A3 -F "$branch" "$bootstrap" | grep -Fxq '    remove_interrupted_downloads' \
+    || fail "leftovers are not removed right after the update lock: $branch"
+done
+storage=$tmp/releases
+mkdir -m 0700 -- "$tmp/transaction-of-leftovers"
+fill_storage() {
+  rm -rf -- "$storage" "$tmp/outside"
+  mkdir -m 0700 -- "$storage" "$tmp/outside" \
+    "$storage"/.download.{AbCd1234,ZZZZZZZZ,ownrun01,tooLong99,short,has-dash,theirs00,openmode} \
+    "$storage/.download.lab-0123" "$storage/20261226T000000Z-release" "$storage/other.AbCd1234"
+  mkdir -p -- "$storage/.download.AbCd1234/extract/celikpanel-v1"
+  for entry in "$storage"/.download.*/ "$storage"/[0-9]*/ "$tmp/outside/"; do printf x > "$entry/archive.tar.gz"; done
+  chown 1:0 -- "$storage/.download.theirs00"
+  chmod 0755 -- "$storage/.download.openmode"
+  ln -s -- "$tmp/outside" "$storage/.download.linked00"
+  printf x > "$storage/.download.regular0"
+}
+remove_leftovers() {
+  "$1" -c 'set -eu; . "$1"; message() { printf "%s\n" "$1"; }; releases_root=$2; workdir=$3; remove_interrupted_downloads' \
+    celikpanel-leftovers "$leftovers" "$storage" "$storage/.download.ownrun01"
+}
+for policy_shell in "${policy_shells[@]}"; do
+  for phase_marker in quiesce.pending active completion.pending scheduler-restore.pending; do
+    fill_storage
+    before=$(find "$storage" "$tmp/outside" | LC_ALL=C sort)
+    printf x > "$tmp/transaction-of-leftovers/$phase_marker"
+    said=$(remove_leftovers "$policy_shell") || fail "$policy_shell: failed beside $phase_marker"
+    [[ -z "$said" && "$(find "$storage" "$tmp/outside" | LC_ALL=C sort)" == "$before" ]] \
+      || fail "$policy_shell: something was removed while $phase_marker exists"
+    rm -f -- "$tmp/transaction-of-leftovers/$phase_marker"
+  done
+  said=$(remove_leftovers "$policy_shell") || fail "$policy_shell: leftover removal failed"
+  after=$(find "$storage" "$tmp/outside" | LC_ALL=C sort)
+  [[ "$after" == "$(grep -v '/\.download\.\(AbCd1234\|ZZZZZZZZ\)\(/\|$\)' <<<"$before")" ]] \
+    || fail "$policy_shell: other than the two leftovers was removed or kept: $after"
+  [[ "$(grep -c 'Removed the files an earlier interrupted download left' <<<"$said")" == 2 ]] \
+    || fail "$policy_shell: the removal is not said: $said"
+  remove_leftovers "$policy_shell" >/dev/null || fail "$policy_shell: second pass failed"
+  rm -rf -- "$storage"; mkdir -m 0700 -- "$storage"
+  remove_leftovers "$policy_shell" >/dev/null || fail "$policy_shell: empty storage failed"
+done
+printf 'PASS: only certain leftovers of earlier interrupted downloads are removed\n'
+
 printf 'download portal operation-selection test passed\n'

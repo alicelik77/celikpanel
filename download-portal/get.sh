@@ -265,6 +265,34 @@ acquire_signed_update_lock() {
   [ "$(stat -Lc '%u:%g:%a:%h:%s' -- /proc/self/fd/9)" = 0:0:600:1:0 ] || return 1
 }
 
+# A power cut or a kill leaves this command's own download directory behind
+# (more than 80 MB). The caller holds the signed update lock, so no other update
+# or first installation is using one. Removed is only what mktemp made for this
+# command: a real directory straight in the release storage, named .download.
+# and exactly eight letters or digits, root:root 0700, never this run's own.
+# While a release transaction is open nothing is touched. A directory that
+# cannot be removed never stops the update.
+# Yarıda kesilen indirmelerin klasörleri: yalnız bu komutun kendi klasörleri,
+# yalnız kilit tutulurken ve açık bir sürüm işlemi yokken silinir.
+remove_interrupted_downloads() {
+  for interrupted_marker in quiesce.pending active completion.pending scheduler-restore.pending; do
+    interrupted_marker=/var/lib/celikpanel-release-transaction/$interrupted_marker
+    [ ! -e "$interrupted_marker" ] && [ ! -L "$interrupted_marker" ] || return 0
+  done
+  for interrupted_download in "$releases_root"/.download.????????; do
+    case "${interrupted_download##*/.download.}" in *[!0-9A-Za-z]*) continue ;; esac
+    [ "$interrupted_download" != "$workdir" ] || continue
+    [ -d "$interrupted_download" ] && [ ! -L "$interrupted_download" ] || continue
+    [ "$(stat -c '%u:%g:%a' -- "$interrupted_download" 2>/dev/null)" = 0:0:700 ] || continue
+    if rm -rf --one-file-system -- "$interrupted_download" 2>/dev/null; then
+      message \
+        "Removed the files an earlier interrupted download left: $interrupted_download" \
+        "Yarıda kesilen önceki indirmenin bıraktığı dosyalar silindi: $interrupted_download"
+    fi
+  done
+  return 0
+}
+
 validate_release_public_key() {
   release_key_path=$1
   [ -f "$release_key_path" ] && [ ! -L "$release_key_path" ] || return 1
@@ -1339,6 +1367,7 @@ if [ "$signed_release_mode" -eq 1 ]; then
     acquire_signed_update_lock || fail \
       "Another signed update is active or the root-owned update lock is unsafe." \
       "Başka bir imzalı güncelleme etkin veya root sahipli güncelleme kilidi güvensiz."
+    remove_interrupted_downloads
     signed_public_key_path=$release_public_key
     validate_release_public_key "$signed_public_key_path" || fail \
       "The installed release-signing public key is unsafe or invalid." \
@@ -1373,6 +1402,7 @@ if [ "$signed_release_mode" -eq 1 ]; then
       "$signed_public_key_path" "$signed_release_sequence" "$version" || fail \
         "Signed-release trust changed while acquiring the first-install lock." \
         "Ilk-kurulum kilidi alinirken imzali surum guveni degisti."
+    remove_interrupted_downloads
   else
     enforce_release_sequence_floor "$signed_release_sequence" "$version" || fail \
     "The signed release sequence is stale, unexpected, or lacks a trusted rollback floor." \
