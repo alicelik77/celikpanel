@@ -33,6 +33,7 @@ export const useI18n = () => ({ t: (key, vars={}) => {
 }});
 export const Button = props => React.createElement('button', props);
 export const KeepWords = props => props.text;
+export const CopyCommand = props => React.createElement('copy-command', props);
 export const ErrorBanner = props => React.createElement('error-banner', props);
 export const AlertTriangle=()=>React.createElement('warning-icon');
 export const Loader2=()=>React.createElement('spinner-icon');
@@ -248,5 +249,26 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
         assert.match(catalog['services.operation.packageInterrupted'],locale==='en'
             ?/cut off before it ended.*does not repair it by itself.*run sudo dpkg --configure -a on the server.*start the same installation again/
             :/yarıda kesilmiş.*kendiliğinden onarmaz.*sudo dpkg --configure -a komutunu çalıştırın.*aynı kurulumu yeniden başlatın/);
+    });
+}
+
+// 25 December 2026: systemd gave no answer in 3 s and the window blamed the
+// package manager. It names systemd, says that nothing was changed, and shows
+// the one question the owner can ask on the server.
+for (const [locale,catalog] of Object.entries({en,tr})) {
+    test(`${locale}: an install stopped by a systemd without an answer names systemd, not the package manager`,async()=>{
+        const line="systemd, the server's system manager, did not answer in time; whether it is ready is not known yet";
+        const error={code:'service_install_failed',message:'The service could not be installed and verified.',component:'rspamd',step:'systemd_no_answer',detail:line};
+        assert.deepEqual(operationError(error,'failed'),{message:line,reason:'systemd_no_answer'});
+        globalThis.operationGuidanceCatalog=catalog;
+        for (const props of [{operation:operation('failed',{error})},{failure:operationError(error,'failed'),dismissLabel:'Dismiss',onDismiss:()=>{}}]) {
+            await withOverlay(props,tree=>{
+                assert.equal(tree.root.findByType('error-banner').props.sentence,'services.operation.systemdNoAnswer');
+                assert.equal(tree.root.findByType('copy-command').props.command,'systemctl is-system-running');
+            });
+        }
+        assert.match(catalog['services.operation.systemdNoAnswer'],locale==='en'
+            ?/systemd, gave no answer.*package manager is not the reason, and nothing was changed.*start the same operation again/
+            :/systemd 10 dakikadan uzun süre yanıt vermedi.*Neden paket yöneticisi değil ve hiçbir şey değişmedi.*yeniden başlatın/);
     });
 }

@@ -39,6 +39,11 @@ const (
 	// serviceFailureStepResultUnknown is not a part of the install: CelikPanel
 	// could not confirm the result of one step (serviceFailureResultUnconfirmed).
 	serviceFailureStepResultUnknown = "result_unknown"
+	// serviceFailureStepSystemdNoAnswer is not a part of the install either:
+	// systemd gave no answer for the whole time a change waits for it, before
+	// anything was installed. Named so that the screen does not blame the
+	// package manager for it.
+	serviceFailureStepSystemdNoAnswer = "systemd_no_answer"
 
 	serviceFailureDetailLimit = 180
 	serviceFailureResultKey   = "failure"
@@ -185,6 +190,9 @@ func annotateServiceOperationFailure(serviceID, phase string, failure *serviceOp
 	if failure.Step == "" && serviceFailureResultUnconfirmed(failure.Cause) {
 		failure.Step = serviceFailureStepResultUnknown
 	}
+	if failure.Step == "" && hostSystemdNoAnswer(failure.Cause) {
+		failure.Step = serviceFailureStepSystemdNoAnswer
+	}
 	if failure.Step == "" {
 		failure.Step = step
 	}
@@ -224,7 +232,8 @@ func serviceFailureGuidanceFromResult(raw string) (serviceOperationFailureGuidan
 	}
 	switch guidance.Step {
 	case serviceFailureStepPreflight, serviceFailureStepPackageInstall, serviceFailureStepConfigure,
-		serviceFailureStepUnitStart, serviceFailureStepVerify, serviceFailureStepResultUnknown:
+		serviceFailureStepUnitStart, serviceFailureStepVerify, serviceFailureStepResultUnknown,
+		serviceFailureStepSystemdNoAnswer:
 	default:
 		return serviceOperationFailureGuidance{}, false
 	}

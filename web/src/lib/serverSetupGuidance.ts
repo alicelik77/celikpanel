@@ -25,7 +25,7 @@ const setupLinkCodes = ['server_setup_peer_join_waiting', 'server_setup_peer_nam
     'server_setup_peer_dkim_unreachable', 'server_setup_peer_dkim_unknown', 'server_setup_join_certificate_unavailable', 'server_setup_peer_link_missing', 'server_setup_peer_names_bound', 'server_setup_peer_names_final', 'server_setup_peer_names_changed', 'server_setup_peer_join_reopen_required', 'server_setup_peer_version_incompatible', 'server_setup_dns_publisher_refused', 'server_setup_peer_dkim_conflict',
     'server_setup_dns_publisher_peer_busy', 'server_setup_dns_publisher_peer_license', 'server_setup_dns_publisher_peer_unexplained', 'server_setup_dns_publisher_unconfirmed',
     'server_setup_peer_dkim_not_running', 'server_setup_peer_dkim_not_bound', 'server_setup_peer_link_revoked',
-    'server_setup_peer_ready_unreachable', 'server_setup_peer_ready_refused', 'server_setup_peer_ready_identity_changed', 'server_setup_plan_changed_by_rejoin', 'server_setup_host_starting', 'server_setup_host_not_started', 'server_setup_panel_busy', 'server_setup_panel_stayed_busy', 'server_setup_pdns_untested_system', 'server_setup_host_busy', 'server_setup_host_stayed_busy', 'mail_tls_sync_host_busy', 'server_setup_agent_not_answering', 'server_setup_peer_dkim_removed', 'server_setup_completion_plan_changed', 'server_setup_completion_unknown', 'server_setup_completion_waiting',
+    'server_setup_peer_ready_unreachable', 'server_setup_peer_ready_refused', 'server_setup_peer_ready_identity_changed', 'server_setup_plan_changed_by_rejoin', 'server_setup_host_starting', 'server_setup_host_not_started', 'server_setup_systemd_waiting', 'server_setup_systemd_not_answering', 'server_setup_panel_busy', 'server_setup_panel_stayed_busy', 'server_setup_pdns_untested_system', 'server_setup_host_busy', 'server_setup_host_stayed_busy', 'mail_tls_sync_host_busy', 'server_setup_agent_not_answering', 'server_setup_peer_dkim_removed', 'server_setup_completion_plan_changed', 'server_setup_completion_unknown', 'server_setup_completion_waiting',
     'server_setup_peer_inspection_unreachable', 'server_setup_peer_inspection_main_agent', 'server_setup_peer_inspection_agent', 'server_setup_peer_inspection_main_pair', 'server_setup_peer_inspection_backup_pair', 'server_setup_peer_inspection_ssh_port', 'server_setup_peer_inspection_failed', 'server_setup_peer_inspection_ssh_unreachable'];
 
 // The run was stopped because its plan was reopened (POST /api/v1/setup/revise,
@@ -235,6 +235,8 @@ export type SetupComponentNamer = (id: string) => string;
 const installSteps = ['preflight', 'package_install', 'configure', 'unit_start', 'verify'] as const;
 // Not an install step: the result of the step could not be confirmed.
 export const setupResultUnknownStep = 'result_unknown';
+const setupSystemdNoAnswerStep = 'systemd_no_answer';
+const systemdQuestionCommand = 'systemctl is-system-running';
 type InstallStep = typeof installSteps[number];
 const mailComponents = ['postfix', 'dovecot', 'rspamd', 'roundcube', 'webmail', 'core-mail', 'protected-mail'];
 
@@ -251,6 +253,12 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
     // Adımın sonucu doğrulanamadı: sunucuda bakılacak bir şey yok, kurulum yeniden başlatılır.
     if (execution.status === 'failed' && error?.component && error.step === setupResultUnknownStep) {
         return [text('setup.guide.resultUnknown'), text('setup.guide.resultUnknownNext'), text('setup.guide.resultUnknownAgain')];
+    }
+    // systemd gave no answer before anything was installed (cmd/panel
+    // serviceFailureStepSystemdNoAnswer): the package manager is not to blame.
+    if (execution.status === 'failed' && error?.component && error.step === setupSystemdNoAnswerStep) {
+        return [text('setup.guide.systemdNoAnswer', { component: componentName(error.component) }),
+            { key: 'setup.guide.systemdNoAnswerNext', command: systemdQuestionCommand }];
     }
     if (execution.status !== 'failed' || !error?.component || !installSteps.includes(error.step as InstallStep)) return null;
     const step = error.step as InstallStep;

@@ -1,6 +1,9 @@
 package hostplatform
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // The difference between "not yet" and "no".
 //
@@ -26,6 +29,21 @@ var (
 	ErrStillStarting = errors.New("host has not finished starting")
 	ErrUnsupported   = errors.New("host platform is unsupported")
 )
+
+// ErrNoAnswer: systemd did not answer in time. It always comes with
+// ErrStillStarting, since asking again is the right response, but the server
+// may have been running for days and only be busy: a sentence for its owner
+// must not say that it is starting. Its text is what the Panel reads from an
+// Agent's refusal (SaysNoAnswer), and what the owner reads in a detail line.
+// Yanit yok: makine aciliyor degil, mesgul olabilir.
+var ErrNoAnswer = errors.New("systemd, the server's system manager, did not answer in time; whether it is ready is not known yet")
+
+// NoAnswer reports whether a detection ended without an answer from systemd.
+func NoAnswer(err error) bool { return errors.Is(err, ErrNoAnswer) }
+
+// SaysNoAnswer reads the same from the text of a refusal that crossed the
+// Agent's RPC, where only the text arrives.
+func SaysNoAnswer(message string) bool { return strings.Contains(message, ErrNoAnswer.Error()) }
 
 // StillStarting reports whether a detection error is the transient boot
 // condition, which a bounded retry may wait out.

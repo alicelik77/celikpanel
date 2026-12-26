@@ -163,3 +163,19 @@ test('an interrupted package run names its one command and how setup goes on', (
     const other = setupExecutionGuidance(failed({ component: 'dovecot', step: 'package_install', detail: 'E: Unable to locate package dovecot' }));
     assert.ok(!keys(other).includes('setup.guide.packageInterrupted'));
 });
+
+// 25 December 2026: systemd gave no answer in 3 s, the spam filter was not
+// installed and the page blamed the package manager.
+test('a component stopped by a systemd without an answer names systemd and its one question', () => {
+    const guide = setupExecutionGuidance(failed({ component: 'rspamd', step: 'systemd_no_answer', detail: 'systemd did not answer' }));
+    assert.deepEqual(keys(guide), ['setup.guide.systemdNoAnswer', 'setup.guide.systemdNoAnswerNext']);
+    assert.deepEqual(guide.messages.map(message => message.command), [undefined, 'systemctl is-system-running']);
+    for (const catalog of [enScreens, trScreens]) {
+        const said = guide.messages.map(item => render(catalog, item)).join(' ');
+        assert.match(said, /systemd/);
+        assert.ok(said.includes(catalog['setup.revise']) && !/\{[a-z]+\}/.test(said));
+        assert.ok(!said.includes(catalog['setup.guide.installFailedAction.package']));
+        for (const key of ['setup.v5.wait.server_setup_systemd_waiting', 'setup.v5.wait.server_setup_systemd_not_answering', 'setup.systemdWaiting.start',
+            'err.HOST_STARTING.systemd_no_answer', 'err.PANEL_UPDATE_HOST_STARTING.systemd_no_answer']) assert.match(catalog[key] || '', /systemd/, key);
+    }
+});

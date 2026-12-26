@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/recoveryobs"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -179,7 +180,8 @@ func (p *Panel) discoverPanelUpdate(ctx context.Context) (panelUpdateCheckRespon
 	// Start remains deliberately closed on unreviewed package families.
 	if err := p.authorizeAgentRPCContext(ctx, "Agent.StartSystemUpdate"); err != nil {
 		reason := panelUpdateReasonNotSupported
-		if errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) || hostSystemdNoAnswer(err) {
+			// No answer is not known yet, never "not supported".
 			reason = panelUpdateReasonTimeout
 		}
 		failure := &panelUpdateDiscoveryFailure{reason: reason, err: err}
@@ -193,6 +195,11 @@ func (p *Panel) discoverPanelUpdate(ctx context.Context) (panelUpdateCheckRespon
 			reason = panelUpdateReasonTimeout
 		}
 		return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{agent: true, reason: reason, err: err}
+	}
+	if hostplatform.SaysNoAnswer(reply.Error) {
+		return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{
+			reason: panelUpdateReasonTimeout, starting: true, err: hostplatform.ErrNoAnswer,
+		}
 	}
 	if !reply.Supported {
 		return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{

@@ -3,6 +3,7 @@
 package hostplatform
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,9 +208,52 @@ func TestGNUBuildBesideALinkIsHeldToTheFixedPathContract(t *testing.T) {
 	}
 }
 
-func TestSystemdReadinessTimeoutMatchesLifecycleScripts(t *testing.T) {
-	if systemdReadinessTimeout != 3*time.Second {
-		t.Fatalf("systemd readiness timeout = %s, want 3s", systemdReadinessTimeout)
+// 25 December 2026: one question of 3 s to a busy systemd stopped a setup and
+// made the update check call the server unsupported. A late answer is heard, a
+// question without one is asked again, and no answer at all is "not known yet".
+func TestSystemdThatAnswersLateIsAskedAgain(t *testing.T) {
+	clock := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
+	now := func() time.Time { return clock }
+	// answers[i] is how long the i-th question waits for its answer.
+	asked := 0
+	ask := func(state string, answers ...time.Duration) func(context.Context) ([]byte, error) {
+		asked = 0
+		return func(ctx context.Context) ([]byte, error) {
+			deadline, bounded := ctx.Deadline()
+			if !bounded {
+				t.Fatal("a systemd that hangs would be waited for without an end")
+			}
+			needs := answers[min(asked, len(answers)-1)]
+			asked++
+			if limit := time.Until(deadline).Round(time.Second); needs > limit {
+				clock = clock.Add(limit)
+				return nil, context.DeadlineExceeded
+			}
+			clock = clock.Add(needs)
+			return []byte(state + "\n"), nil
+		}
+	}
+	pause := func(d time.Duration) { clock = clock.Add(d) }
+	if err := askSystemdReady(ask("running", 9*time.Second), now, pause); err != nil || asked != 1 {
+		t.Fatalf("an answer after 9 s was refused after %d questions: %v", asked, err)
+	}
+	if err := askSystemdReady(ask("running", time.Hour, time.Hour, time.Second), now, pause); err != nil || asked != 3 {
+		t.Fatalf("the third question was answered, %d were asked: %v", asked, err)
+	}
+	started := clock
+	err := askSystemdReady(ask("running", time.Hour), now, pause)
+	if !NoAnswer(err) || !StillStarting(err) || Unsupported(err) || !SaysNoAnswer(err.Error()) {
+		t.Fatalf("no answer was reported as %v", err)
+	}
+	if took := clock.Sub(started); took < 30*time.Second || took > 45*time.Second {
+		t.Fatalf("systemd was given up after %s", took)
+	}
+	// An answer is judged at once, and a boot state is not "no answer".
+	if err := askSystemdReady(ask("starting", time.Second), now, pause); NoAnswer(err) || !StillStarting(err) || asked != 1 {
+		t.Fatalf("a starting systemd: %v after %d questions", err, asked)
+	}
+	if err := askSystemdReady(ask("maintenance", time.Second), now, pause); NoAnswer(err) || StillStarting(err) || asked != 1 {
+		t.Fatalf("a systemd in maintenance: %v after %d questions", err, asked)
 	}
 }
 

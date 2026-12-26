@@ -10,7 +10,17 @@ import type { ApiError } from './apiError';
 export function operationFailureSentence(failure: ApiError): TranslationKey | undefined {
     if (failure.code) return undefined;
     if (failure.reason === 'package_manager_interrupted') return 'services.operation.packageInterrupted';
+    if (failure.reason === 'systemd_no_answer') return 'services.operation.systemdNoAnswer';
     return failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
+}
+
+// The one command the sentence above tells the server's owner to run, shown
+// under it with its copy button. The panel never runs it.
+// Cümlenin söylediği tek komut; kopyala düğmesiyle altında durur.
+export function operationFailureCommand(failure: ApiError): string | undefined {
+    if (failure.code) return undefined;
+    if (failure.reason === 'systemd_no_answer') return 'systemctl is-system-running';
+    return undefined;
 }
 
 // WireGuard itself is installed; what is left is its user list (cmd/panel

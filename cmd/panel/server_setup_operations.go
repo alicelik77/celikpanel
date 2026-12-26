@@ -1555,7 +1555,7 @@ func serverSetupRunSuperseded(state serverSetupState, execution serverSetupExecu
 
 func (p *Panel) persistServerSetupExecution(ctx context.Context, execution serverSetupExecution) error {
 	// Every outcome other than the booting-host wait ends that episode.
-	if execution.Error == nil || execution.Error.Code != serverSetupHostStartingCode {
+	if !serverSetupWaitsForHost(&execution) {
 		execution.HostStartingSince = ""
 	}
 	if execution.Error == nil || execution.Error.Code != serverSetupPanelBusyCode {
@@ -2458,6 +2458,8 @@ func serverSetupFailureForStep(step serverSetupExecutionStep, cause error) *serv
 		return &serviceOperationError{Code: serverSetupPanelStayedBusyCode, Message: serverSetupPanelStayedBusyText}
 	case errors.Is(cause, errServerSetupHostNotStarted):
 		return &serviceOperationError{Code: serverSetupHostNotStartedCode, Message: serverSetupHostNotStartedText}
+	case errors.Is(cause, errServerSetupSystemdNotAnswering):
+		return &serviceOperationError{Code: serverSetupSystemdNotAnsweringCode, Message: serverSetupSystemdNotAnsweringText}
 	case errors.Is(cause, errDNSReadinessTimedOut):
 		return &serviceOperationError{Code: errCodeDNSCheckTimedOut, Message: dnsCheckTimedOutMessage}
 	case errors.Is(cause, errServerSetupAgentNotAnswering):

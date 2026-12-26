@@ -10326,7 +10326,13 @@ kurulum sayfası duraklatılmış kaldı. İlkeler 2, 3, 4 ve 6; D-024 ve D-025.
   benzetim ve sorgular sınırlarını korur.
 - **systemd'nin geç yanıtı.** Yanıtsız kalan birim sorusu 30 saniye boyunca
   yeniden sorulur, sonra bilinmiyor sayılır; asla "etkin değil" denmez.
-  Yanıtlanmış bir ret doğrulanmış hata olarak kalır.
+  Yanıtlanmış bir ret doğrulanmış hata olarak kalır. systemd'nin hazır olup
+  olmadığı sorusu (`internal/hostplatform`, şimdiye kadar 3 saniyelik tek soru)
+  aynı kurala uyar: her biri 10 saniye, 30 saniye boyunca yeniden sorulur. Yanıt
+  gelmezse güncelleme denetimi "henüz bilinmiyor" der, asla "desteklenmiyor"
+  demez; henüz başlamamış kurulum adımı, kurma, kaldırma ve DNS yazılımı
+  değişikliği 10 dakikaya kadar bekler, sonra paket yöneticisini değil
+  systemd'yi adlandırarak durur.
 - **Geri alma kanıtı.** Etkinleştirmesi başladıktan sonra geri alınan ilk BIND
   kurulumu named'i durmuş, devre dışı ve maskesiz bırakır. Agent artık bu biçimi
   de kanıtlar (`dns_engine_rollback_stopped_again.go`): tam bu başarısız istek,

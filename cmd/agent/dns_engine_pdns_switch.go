@@ -1821,7 +1821,7 @@ func switchToPDNS(
 	if manifest.Mode != transport.DNSEngineSwitchModeSwitch {
 		return transport.SwitchDNSEngineV1Response{}, errors.New("PowerDNS engine operation mode is unsupported")
 	}
-	profile, err := verifiedHostProfileForAnyFamily()
+	profile, err := hostProfileForChange(ctx)
 	if err != nil {
 		return transport.SwitchDNSEngineV1Response{}, err
 	}

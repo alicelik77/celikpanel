@@ -1904,8 +1904,8 @@ func phpFPMUnitStateFrom(out string) string {
 
 // phpToolViewPackageCheck is the package check one bindings read uses: the
 // host platform is verified once for the whole read (alpha.108). Before, every
-// package asked systemd again (systemctl is-system-running, bounded at 3 s
-// each), so a slow systemd could push the read past the Panel's 10-second
+// package asked systemd again (systemctl is-system-running, with its own
+// limit each), so a slow systemd could push the read past the Panel's 10-second
 // bound and the card said "could not be read". A variable for tests.
 // Tek okuma için platform bir kez doğrulanır; her paket systemd'ye yeniden sormaz.
 var phpToolViewPackageCheck = func() func(string) bool {

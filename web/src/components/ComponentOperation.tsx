@@ -912,6 +912,11 @@ export function operationError(value: unknown, fallback: string): ApiError {
                 reason: 'result_unknown',
             };
         }
+        // systemd gave no answer before anything was changed (cmd/panel
+        // serviceFailureStepSystemdNoAnswer): not a failure of the package manager.
+        if (raw.step === 'systemd_no_answer') {
+            return { message: (typeof raw.detail === 'string' && raw.detail) || fallback, reason: 'systemd_no_answer' };
+        }
         // An earlier package run was cut off: the sentence names the one
         // command that finishes it; the package manager's line is under Details.
         // Yarıda kalan paket işlemi: cümle tek komutu söyler.

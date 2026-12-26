@@ -404,6 +404,11 @@ func agentSystemUpdateService() (*systemUpdateService, error) {
 	return globalSystemUpdateService, globalSystemUpdateErr
 }
 
+// systemUpdateCheckLimit bounds one check: a busy systemd may take half a
+// minute to answer (internal/hostplatform), and the release server keeps its
+// own half minute after that. The Panel waits two minutes.
+const systemUpdateCheckLimit = 70 * time.Second
+
 func (a *Agent) CheckSystemUpdate(_ *transport.Empty, reply *transport.SystemUpdateCheckResponse) error {
 	if reply == nil {
 		return errors.New("system update check response is required")
@@ -411,7 +416,7 @@ func (a *Agent) CheckSystemUpdate(_ *transport.Empty, reply *transport.SystemUpd
 	*reply = transport.SystemUpdateCheckResponse{CurrentVersion: buildVersion, CurrentCommit: buildCommit}
 	service, err := agentSystemUpdateService()
 	if err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), systemUpdateCheckLimit)
 		defer cancel()
 		*reply, err = service.check(ctx)
 	}

@@ -41,6 +41,7 @@ const stub = dataModule(`import React from '${reactURL}';
  export const invalidate = () => [];
  export const Button = props => React.createElement('button', props);
  export const ErrorBanner = props => React.createElement('error-banner', props);
+ export const CopyCommand = props => React.createElement('copy-command', props);
  export const KeepWords = props => props.text;
  export const AlertTriangle = () => React.createElement('warning-icon');
  export const Loader2 = props => React.createElement('spinner-icon', props);

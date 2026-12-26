@@ -190,6 +190,8 @@ func serverSetupStartHostRefusal(err error) (string, string, bool) {
 		return "", "", false
 	case errors.Is(err, errHostMutationBusy):
 		return serverSetupHostBusyCode, serverSetupHostBusyStartMessage, true
+	case serverSetupHostStarting(err) && hostSystemdNoAnswer(err):
+		return serverSetupSystemdWaitingCode, serverSetupSystemdStartMessage, true
 	case serverSetupHostStarting(err) && serverSetupHostStartingBySystemd(err):
 		return serverSetupHostStartingCode, "This server is still starting (systemd does not report it ready yet), so setup did not start and nothing was changed. Nobody needs to act: wait a moment until the server has started, then start setup.", true
 	case errors.Is(err, errAgentRPCPlatformIdentityUnavailable), errors.Is(err, errServerSetupAgentUnreachable):

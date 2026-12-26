@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 )
 
 // The server is still starting (Beta-1 third re-run N1, 2026-10-29).
@@ -37,6 +39,24 @@ const (
 	serverSetupAgentNotAnsweringText = "The CelikPanel Agent on this server has not answered for more than 10 minutes, so CelikPanel cannot reach the host and did not run this step. You, the owner: run `sudo systemctl status celikpanel-agent` on this server and, if it is stopped, `sudo systemctl start celikpanel-agent`; then choose Review a revised plan."
 )
 
+// A server that runs but whose systemd gives no answer in time (a slow or a
+// very busy one, 25 December 2026): the same wait and the same bound, with
+// words of its own, since nothing says that the server is starting.
+const (
+	serverSetupSystemdWaitingCode      = "server_setup_systemd_waiting"
+	serverSetupSystemdNotAnsweringCode = "server_setup_systemd_not_answering"
+	serverSetupSystemdWaitingMessage   = "This server is busy: its system manager, systemd, did not answer in time, so CelikPanel does not know yet whether this step can go on. Nothing new was started; CelikPanel asks again by itself and then continues. Nobody needs to act."
+	serverSetupSystemdStartMessage     = "This server is busy: its system manager, systemd, did not answer in time, so setup did not start and nothing was changed. Nobody needs to repair anything: wait a few minutes, then start setup again."
+	serverSetupSystemdNotAnsweringText = "This server's system manager, systemd, has not answered for more than 10 minutes, so CelikPanel did not run this step. You, the owner: run `systemctl is-system-running` on this server. If it answers, choose Review a revised plan. If it does not, find what keeps the server busy (`top` shows it) and choose Review a revised plan once it is done."
+)
+
+var errServerSetupSystemdNotAnswering = errors.New("systemd did not answer")
+
+// hostSystemdNoAnswer: the refusal says that systemd gave no answer in time.
+func hostSystemdNoAnswer(err error) bool {
+	return err != nil && (hostplatform.NoAnswer(err) || hostplatform.SaysNoAnswer(err.Error()))
+}
+
 // serverSetupHostStartingBound bounds the wait for a booting host.
 var serverSetupHostStartingBound = 10 * time.Minute
 
@@ -48,7 +68,7 @@ var (
 // serverSetupHostStartingBySystemd: the refusal names systemd still
 // starting (otherwise the Agent itself did not answer).
 func serverSetupHostStartingBySystemd(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "systemd is not ready")
+	return err != nil && (strings.Contains(err.Error(), "systemd is not ready") || hostSystemdNoAnswer(err))
 }
 
 // serverSetupHostStarting: an Agent call was refused before dispatch because
@@ -59,6 +79,9 @@ func serverSetupHostStarting(err error) bool {
 	if err == nil || !errors.Is(err, errAgentRPCPlatformIdentityUnavailable) {
 		return false
 	}
+	if hostSystemdNoAnswer(err) {
+		return true
+	}
 	message := err.Error()
 	if strings.Contains(message, "systemd is not ready") {
 		return strings.Contains(message, `"starting"`) || strings.Contains(message, `"initializing"`) ||
@@ -68,13 +91,19 @@ func serverSetupHostStarting(err error) bool {
 		strings.Contains(message, "connection reset") || strings.Contains(message, "agent RPC client is unavailable")
 }
 
+// serverSetupWaitsForHost: the run's last state was this wait, for a starting
+// server or for a systemd that gave no answer.
+func serverSetupWaitsForHost(execution *serverSetupExecution) bool {
+	return execution.Error != nil && (execution.Error.Code == serverSetupHostStartingCode || execution.Error.Code == serverSetupSystemdWaitingCode)
+}
+
 // serverSetupHostStartingWait records the wait, or turns it into the
 // verified failure once the bound has passed. It returns nil when the step
 // is to fail with err (wrapped).
 func serverSetupHostStartingWait(execution *serverSetupExecution, now time.Time, cause error) (bool, error) {
 	// A new episode starts whenever the run's last state was not this wait
 	// (review fix, item 2): an earlier boot never shortens a later one.
-	if execution.Error == nil || execution.Error.Code != serverSetupHostStartingCode {
+	if !serverSetupWaitsForHost(execution) {
 		execution.HostStartingSince = ""
 	}
 	since, err := time.Parse(time.RFC3339Nano, execution.HostStartingSince)
@@ -85,7 +114,13 @@ func serverSetupHostStartingWait(execution *serverSetupExecution, now time.Time,
 	if now.Sub(since) < serverSetupHostStartingBound {
 		execution.Status = "waiting"
 		execution.Error = &serviceOperationError{Code: serverSetupHostStartingCode, Message: serverSetupHostStartingMessage}
+		if hostSystemdNoAnswer(cause) {
+			execution.Error = &serviceOperationError{Code: serverSetupSystemdWaitingCode, Message: serverSetupSystemdWaitingMessage}
+		}
 		return true, nil
+	}
+	if hostSystemdNoAnswer(cause) {
+		return false, fmt.Errorf("%w: %v", errServerSetupSystemdNotAnswering, cause)
 	}
 	if serverSetupHostStartingBySystemd(cause) {
 		return false, fmt.Errorf("%w: %v", errServerSetupHostNotStarted, cause)

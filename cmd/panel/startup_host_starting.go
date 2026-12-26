@@ -66,7 +66,7 @@ var (
 	startupHostStartingBound    = 2 * time.Minute
 	startupHostStartingMinPause = time.Second
 	startupHostStartingMaxPause = 10 * time.Second
-	startupHostStartingAttempt  = 15 * time.Second
+	startupHostStartingAttempt  = agentRPCHostIdentityTimeout
 )
 
 // startupHostStartingWait is one bounded wait. probe reads the host
@@ -85,7 +85,7 @@ type startupHostStartingWait struct {
 }
 
 // startupHostStillStarting: the identity read was refused because systemd
-// still reports the host as starting (or initializing).
+// still reports the host as starting (or initializing), or gave no answer yet.
 func startupHostStillStarting(err error) bool {
 	return serverSetupHostStarting(err) && serverSetupHostStartingBySystemd(err)
 }

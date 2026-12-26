@@ -216,6 +216,9 @@ func detectWith(data []byte, probe Probe) (Profile, error) {
 		return Profile{}, fmt.Errorf("host platform requires timeout")
 	}
 	if err := probe.SystemdReady(systemctl); err != nil {
+		if NoAnswer(err) {
+			return Profile{}, err
+		}
 		return Profile{}, fmt.Errorf("systemd is not ready: %w", err)
 	}
 	presentPackageTools, err := validatePresentPackageTools(probe)

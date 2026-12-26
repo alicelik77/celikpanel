@@ -279,6 +279,9 @@ func newPlatformSystemUpdateService() (*systemUpdateService, error) {
 func verifySystemUpdateHostPolicy() error {
 	profile, err := verifiedHostProfileForAnyFamily()
 	if err != nil {
+		if hostplatform.NoAnswer(err) {
+			return fmt.Errorf("%w; check for updates again in a few minutes", err)
+		}
 		if hostplatform.StillStarting(err) {
 			return fmt.Errorf("host is still starting; check for updates again after startup completes: %w", err)
 		}

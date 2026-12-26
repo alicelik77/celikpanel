@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -1024,6 +1025,11 @@ func hostPackageRemovalExecutor(family string) (packageRemovalExecutor, error) {
 	if err != nil {
 		return packageRemovalExecutor{}, err
 	}
+	return packageRemovalExecutorFor(profile, family)
+}
+
+func packageRemovalExecutorFor(profile hostplatform.Profile, family string) (packageRemovalExecutor, error) {
+	var err error
 	executor := packageRemovalExecutor{family: family, run: runPackageSimulationCommand, mutate: runServiceMutationCombinedOutputEnv}
 	switch family {
 	case "apt":
@@ -1114,7 +1120,11 @@ func guardedRemovePackagesContext(ctx context.Context, family string, request pa
 	if err := validateRemovalRequest(request); err != nil {
 		return packageRemovalPlan{}, "", err
 	}
-	executor, err := hostPackageRemovalExecutor(family)
+	profile, err := hostFamilyProfileForChange(ctx, family)
+	if err != nil {
+		return packageRemovalPlan{}, "", err
+	}
+	executor, err := packageRemovalExecutorFor(profile, family)
 	if err != nil {
 		return packageRemovalPlan{}, "", err
 	}

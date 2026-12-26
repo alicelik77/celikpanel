@@ -1403,7 +1403,7 @@ func (hostDNSEngineBackend) Switch(
 		return transport.SwitchDNSEngineV1Response{},
 			errors.New("DNS engine switch target is unsupported")
 	}
-	profile, err := verifiedHostProfileForAnyFamily()
+	profile, err := hostProfileForChange(ctx)
 	if err != nil {
 		return transport.SwitchDNSEngineV1Response{}, err
 	}

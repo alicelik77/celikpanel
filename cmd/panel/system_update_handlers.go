@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/recoveryobs"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -749,6 +750,10 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 	var discovered transport.SystemUpdateCheckResponse
 	if err := p.callAgentContext(r.Context(), "Agent.CheckSystemUpdate", &transport.Empty{}, &discovered); err != nil {
 		writePanelUpdateAgentFailure(w, err)
+		return
+	}
+	if hostplatform.SaysNoAnswer(discovered.Error) {
+		writePanelUpdateHostStarting(w, hostplatform.ErrNoAnswer, nil)
 		return
 	}
 	if strings.TrimSpace(discovered.Error) != "" {

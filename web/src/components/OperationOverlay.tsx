@@ -3,7 +3,8 @@ import { AlertTriangle, Loader2 as LoaderCircle, WifiOff, X } from 'lucide-react
 import { useI18n } from '../i18n';
 import type { ApiError } from '../lib/apiError';
 import { operationError, type ComponentOperation, type InteractionBlockView } from './ComponentOperation';
-import { componentOperationGuidance, componentOperationPhaseKey, installedStepLeft, INSTALL_TOGETHER_KIND, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
+import { componentOperationGuidance, componentOperationPhaseKey, installedStepLeft, INSTALL_TOGETHER_KIND, operationFailureCommand, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
+import { CopyCommand } from './CopyCommand';
 import { Button, ErrorBanner, KeepWords } from './ui';
 import { dbManagerTranslation, type DbManagerKey } from '../i18n/dbManager';
 import { dbmWordsIn, decodeDbmState } from '../lib/dbManagerState';
@@ -77,6 +78,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
         // administrator, in the interface language, is the failure. The English message is shown only without one.
         // Reddedilen çalıştırma durumunu taşır; arayüz dilindeki cümlesi gösterilir.
         const refusal = decodeDbmState(props.failure.state);
+        const command = refusal ? undefined : operationFailureCommand(props.failure);
         const dismissLabel = refusal ? say('dbm.op.dismiss') : props.dismissLabel;
         return (
             <div
@@ -89,6 +91,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                             {dbmWordsIn(refusal.words, locale)}
                         </p>
                     ) : <ErrorBanner error={props.failure} className="pr-12" sentence={operationFailureSentence(props.failure)} />}
+                    {command && <div className="px-3 pt-2"><CopyCommand command={command} /></div>}
                     <p className="px-3 pb-3 pt-2 text-xs leading-5 text-fg-muted">
                         {t('services.operation.failureNextStep')}
                     </p>
@@ -114,6 +117,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
     const knownFailure = !view && guidance.failed
         ? operationError(operation?.error, tool ? say('dbm.op.failed') : t('services.operation.failed'))
         : null;
+    const failureCommand = knownFailure ? operationFailureCommand(knownFailure) : undefined;
     let statusText = view?.status ?? (tool && toolStatus
         ? say(toolStatus)
         : guidance.statusKey
@@ -226,6 +230,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                 {knownFailure && (
                     <div className="mt-4 text-left">
                         <ErrorBanner error={{ ...knownFailure, action: undefined }} sentence={operationFailureSentence(knownFailure)} />
+                        {failureCommand && <CopyCommand command={failureCommand} />}
                     </div>
                 )}
                 {view?.message && (

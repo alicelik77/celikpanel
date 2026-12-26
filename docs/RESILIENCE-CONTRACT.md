@@ -11095,7 +11095,12 @@ clean rollback. Invariants 2, 3, 4 and 6; D-024 and D-025.
   package run. Read-only simulations and queries keep their limits.
 - **Late answer from systemd.** A unit question without an answer is asked
   again for 30 seconds and is then unknown, never "not enabled". An answered
-  refusal stays a verified failure.
+  refusal stays a verified failure. The question whether systemd is ready
+  (`internal/hostplatform`, until now one question of 3 seconds) follows the
+  same rule: 10 seconds each, asked again for 30. Without an answer an update
+  check says "not known yet", never "not supported"; a setup step, an install,
+  a removal and a DNS software change that has not begun waits up to 10 minutes
+  and then stops naming systemd, not the package manager.
 - **Rollback proof.** A first BIND install undone after its activation began
   leaves named stopped, disabled and without a mask. The Agent now proves that
   shape too (`dns_engine_rollback_stopped_again.go`): exact failed request, no

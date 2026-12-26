@@ -15,6 +15,9 @@ import (
 const (
 	agentRPCQuickReadTimeout    = 20 * time.Second
 	agentRPCStandardReadTimeout = 60 * time.Second
+	// The host identity: the Agent asks a busy systemd for about half a
+	// minute before it says that it got no answer (internal/hostplatform).
+	agentRPCHostIdentityTimeout = 45 * time.Second
 	agentRPCNetworkReadTimeout  = 2 * time.Minute
 	// The install preview: longer than the Agent's own bound (225 s).
 	agentRPCInstallPreviewTimeout = serviceInstallPreviewBound
@@ -368,12 +371,12 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.GetPHPPoolConfig":              agentRPCQuickReadTimeout,
 	"Agent.GetPHPPools":                   agentRPCQuickReadTimeout,
 	"Agent.GetServices":                   agentRPCQuickReadTimeout,
-	"Agent.HostPlatform":                  agentRPCQuickReadTimeout,
+	"Agent.HostPlatform":                  agentRPCHostIdentityTimeout,
 	"Agent.InstalledServiceIDsStrict":     agentRPCQuickReadTimeout,
 	"Agent.ListServiceInstances":          agentRPCQuickReadTimeout,
 	"Agent.ListCronJobs":                  agentRPCQuickReadTimeout,
 	"Agent.NginxInspect":                  agentRPCQuickReadTimeout,
-	"Agent.PkgFamily":                     agentRPCQuickReadTimeout,
+	"Agent.PkgFamily":                     agentRPCHostIdentityTimeout,
 	"Agent.ServiceRemovalPreviewV1":       agentRPCStandardReadTimeout,
 	"Agent.ServiceInstallPreviewV1":       agentRPCInstallPreviewTimeout,
 	"Agent.PHPToolBindingsV1":             agentRPCQuickReadTimeout,
@@ -1103,7 +1106,7 @@ func (p *Panel) agentRPCHostIdentity(ctx context.Context) (agentRPCHostIdentity,
 	go func(resolution *agentRPCHostIdentityResolution, family string) {
 		identityCtx, cancel := context.WithTimeout(
 			context.Background(),
-			agentRPCQuickReadTimeout,
+			agentRPCHostIdentityTimeout,
 		)
 		defer cancel()
 		identity, resolveErr := func() (agentRPCHostIdentity, error) {

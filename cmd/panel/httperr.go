@@ -904,14 +904,21 @@ const hostStartingMessage = "This server is still starting: its system manager (
 	"If the server is still starting after 10 minutes, the server owner runs `systemctl is-system-running` and " +
 	"`systemctl --failed` on the server and fixes what keeps the boot from finishing."
 
+// hostStartingReasonNoAnswer: the server may be running and only be busy;
+// systemd gave no answer in time. The same refusal, with its own words.
+const hostStartingReasonNoAnswer = "systemd_no_answer"
+
+const hostNoAnswerMessage = "This server is busy: its system manager (systemd) did not answer in time, " +
+	"so CelikPanel did not send this change and nothing was changed. Nobody needs to act now: wait a minute and try again."
+
 // hostStillStartingError: the refusal names systemd still starting (or
-// initializing). The message is also read when a handler kept only the text
+// initializing), or says that it gave no answer in time. The message is also read when a handler kept only the text
 // of the Agent's refusal.
 func hostStillStartingError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if startupHostStillStarting(err) {
+	if startupHostStillStarting(err) || hostSystemdNoAnswer(err) {
 		return true
 	}
 	message := err.Error()
@@ -923,9 +930,16 @@ func hostStillStartingError(err error) bool {
 }
 
 func writeHostStarting(w http.ResponseWriter, err error) {
-	log.Printf("[503] host still starting: %v", err)
 	w.Header().Set("Retry-After", "15")
 	w.Header().Set("Cache-Control", "no-store")
+	if hostSystemdNoAnswer(err) {
+		log.Printf("[503] systemd gave no answer: %v", err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(apiErrorBody{Error: hostNoAnswerMessage, Code: errCodeHostStarting, Reason: hostStartingReasonNoAnswer})
+		return
+	}
+	log.Printf("[503] host still starting: %v", err)
 	writeCodedError(w, http.StatusServiceUnavailable, errCodeHostStarting, hostStartingMessage, "")
 }
 

@@ -145,6 +145,8 @@ const codeKey: Record<string, TranslationKey> = {
     server_setup_plan_changed_by_rejoin: 'setup.v5.wait.server_setup_plan_changed_by_rejoin',
     server_setup_host_starting: 'setup.v5.wait.server_setup_host_starting',
     server_setup_host_not_started: 'setup.v5.wait.server_setup_host_not_started',
+    server_setup_systemd_waiting: 'setup.v5.wait.server_setup_systemd_waiting',
+    server_setup_systemd_not_answering: 'setup.v5.wait.server_setup_systemd_not_answering',
     server_setup_panel_busy: 'setup.v5.wait.server_setup_panel_busy',
     server_setup_panel_stayed_busy: 'setup.v5.wait.server_setup_panel_stayed_busy',
     server_setup_pdns_untested_system: 'setup.v5.wait.server_setup_pdns_untested_system',
@@ -756,7 +758,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     if (alive.current) { setPlan(reviewed); setError(t('setup.packageUpdates.changedBeforeStart')); }
                     return;
                 }
-                const hostRefusal = ({ server_setup_host_busy: 'setup.hostBusy.start', server_setup_host_starting: 'setup.hostStarting.start', server_setup_agent_unreachable: 'setup.agentUnreachable.start' } as Record<string, TranslationKey>)[String(problem?.code)];
+                const hostRefusal = ({ server_setup_host_busy: 'setup.hostBusy.start', server_setup_host_starting: 'setup.hostStarting.start', server_setup_systemd_waiting: 'setup.systemdWaiting.start', server_setup_agent_unreachable: 'setup.agentUnreachable.start' } as Record<string, TranslationKey>)[String(problem?.code)];
                 if (response.status === 409 && hostRefusal) {
                     // Refused before any run: the host is busy, still starting
                     // or its Agent does not answer.

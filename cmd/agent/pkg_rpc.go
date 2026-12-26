@@ -62,6 +62,51 @@ func verifiedHostProfile(family string) (hostplatform.Profile, error) {
 	if err != nil {
 		return hostplatform.Profile{}, err
 	}
+	return requireProfileFamily(profile, family)
+}
+
+// hostProfileChangeWait is how long a change that has not begun yet waits for
+// a systemd that gives no answer, asked again by itself. The Panel's setup
+// waits as long for a server that is still starting.
+var hostProfileChangeWait = struct {
+	within, pause time.Duration
+	now           func() time.Time
+	sleep         func(context.Context, time.Duration)
+}{10 * time.Minute, 5 * time.Second, time.Now, func(ctx context.Context, pause time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(pause):
+	}
+}}
+
+// hostProfileForChange verifies the host right before a change. No answer from
+// systemd is not a failure of that change: nothing was done yet, so it waits
+// (at most hostProfileChangeWait and the change's own time). Every other
+// refusal returns at once.
+// Degisiklikten once systemd yanit vermezse beklenir; is hatali sayilmaz.
+func hostProfileForChange(ctx context.Context) (hostplatform.Profile, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	started := hostProfileChangeWait.now()
+	for {
+		profile, err := verifiedHostProfileForAnyFamily()
+		if !hostplatform.NoAnswer(err) || ctx.Err() != nil || hostProfileChangeWait.now().Sub(started) >= hostProfileChangeWait.within {
+			return profile, err
+		}
+		hostProfileChangeWait.sleep(ctx, hostProfileChangeWait.pause)
+	}
+}
+
+func hostFamilyProfileForChange(ctx context.Context, family string) (hostplatform.Profile, error) {
+	profile, err := hostProfileForChange(ctx)
+	if err != nil {
+		return hostplatform.Profile{}, err
+	}
+	return requireProfileFamily(profile, family)
+}
+
+func requireProfileFamily(profile hostplatform.Profile, family string) (hostplatform.Profile, error) {
 	if string(profile.PackageManager) != family {
 		return hostplatform.Profile{}, fmt.Errorf("host package manager changed from %s to %s", family, profile.PackageManager)
 	}
@@ -269,7 +314,7 @@ func installPackagesGuardedContext(ctx context.Context, family string, packages 
 			return "", fmt.Errorf("invalid package name: %q", p)
 		}
 	}
-	profile, err := verifiedHostProfile(family)
+	profile, err := hostFamilyProfileForChange(ctx, family)
 	if err != nil {
 		return "", err
 	}
@@ -542,7 +587,7 @@ func installDNFPreviewPackagesContext(ctx context.Context, packages []string, re
 			return "", fmt.Errorf("invalid package name: %q", pkg)
 		}
 	}
-	profile, err := verifiedHostProfile("dnf")
+	profile, err := hostFamilyProfileForChange(ctx, "dnf")
 	if err != nil {
 		return "", err
 	}
@@ -583,7 +628,7 @@ func removeDNFPreviewPackagesContext(ctx context.Context, packages []string) (st
 			return "", fmt.Errorf("invalid package name: %q", pkg)
 		}
 	}
-	profile, err := verifiedHostProfile("dnf")
+	profile, err := hostFamilyProfileForChange(ctx, "dnf")
 	if err != nil {
 		return "", err
 	}
@@ -736,7 +781,7 @@ func installPackagesAtVersionContext(ctx context.Context, packages []string, ver
 		}
 		pinned = append(pinned, p+"="+version)
 	}
-	profile, err := verifiedHostProfile("apt")
+	profile, err := hostFamilyProfileForChange(ctx, "apt")
 	if err != nil {
 		return "", err
 	}

@@ -84,6 +84,10 @@ func writePanelUpdateHostStarting(w http.ResponseWriter, err error, units []stri
 		Error: "this server has not finished starting (systemd still reports it as starting), so the update cannot be checked or started; nothing was changed. Check for updates again once the server has started",
 		Code:  panelUpdateHostStartingCode,
 	}
+	if hostSystemdNoAnswer(err) {
+		body.Error = "this server is busy: its system manager (systemd) did not answer in time, so it is not known yet whether the update can be checked or started; nothing was changed. Check for updates again in a few minutes"
+		body.Reason = hostStartingReasonNoAnswer
+	}
 	if len(units) > 0 {
 		// Second fix round (review finding 3): only what is known. When the
 		// deleted start is the filter's own service or timer the boot ends

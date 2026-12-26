@@ -361,7 +361,7 @@ func releasePackageStartGuardForRemoval(ctx context.Context, service string) err
 	if len(packageStartGuardUnits[service]) == 0 {
 		return nil
 	}
-	profile, err := detectHostPlatform()
+	profile, err := hostProfileForChange(ctx)
 	if err != nil {
 		return err
 	}

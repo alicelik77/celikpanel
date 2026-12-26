@@ -153,6 +153,6 @@ func TestEveryCodeTheUpdatesStartCanAnswer(t *testing.T) {
 	sort.Strings(list)
 	panelRealPathFixture(t, "panel-update-start-codes.json", map[string]any{
 		"codes":   list,
-		"refined": map[string][]string{transport.HostMutationBusy: {transport.HostMutationReasonPackageManager}, panelUpdateHostStartingCode: {panelUpdateReasonHostBootCycle}},
+		"refined": map[string][]string{transport.HostMutationBusy: {transport.HostMutationReasonPackageManager}, panelUpdateHostStartingCode: {panelUpdateReasonHostBootCycle, hostStartingReasonNoAnswer}},
 	})
 }

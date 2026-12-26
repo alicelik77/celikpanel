@@ -23,7 +23,8 @@
       "package_manager_active"
     ],
     "PANEL_UPDATE_HOST_STARTING": [
-      "host_boot_cycle"
+      "host_boot_cycle",
+      "systemd_no_answer"
     ]
   }
 }

@@ -45,7 +45,16 @@ var fixedExecutableContracts = map[string]fixedExecutableContract{
 }
 
 const (
-	systemdReadinessTimeout = 3 * time.Second
+	// One question to systemd, and how long it is asked again when no answer
+	// came. A busy server answered after 3 s and more (25 December 2026); that
+	// stopped a setup and called the server unsupported. The limits are those
+	// of the Agent's other questions to systemd
+	// (cmd/agent/service_mutation_systemd.go). install.sh and rollback.sh ask
+	// the same question themselves, with 3 s of their own; nothing here
+	// depends on theirs.
+	systemdQuestionTimeout  = 10 * time.Second
+	systemdUnansweredLimit  = 30 * time.Second
+	systemdQuestionPause    = time.Second
 	dnfSecurityProbeTimeout = 3 * time.Second
 )
 
@@ -84,20 +93,32 @@ func Detect() (Profile, error) {
 			if !ok || stat.Nlink != 1 {
 				return fmt.Errorf("/run/systemd/private must have exactly one hard link")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), systemdReadinessTimeout)
-			defer cancel()
-			out, err := exec.CommandContext(ctx, systemctl, "is-system-running").Output()
-			if ctx.Err() != nil {
-				// A boot busy enough to starve this probe is the same "not yet"
-				// the starting state reports; a manager that never answers is
-				// caught by the caller's own bounded window rather than by
-				// declaring the host unmanageable on one slow read.
-				// Bu yoklamayi ac birakacak kadar mesgul bir acilis, starting
-				// durumunun bildirdigi "henuz degil" ile aynidir.
-				return stillStarting(
-					fmt.Errorf("systemd readiness probe timed out: %w", ctx.Err()),
-				)
-			}
+			return askSystemdReady(func(ctx context.Context) ([]byte, error) {
+				out, err := exec.CommandContext(ctx, systemctl, "is-system-running").Output()
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				return out, err
+			}, time.Now, time.Sleep)
+		},
+		Architecture: func() (string, error) {
+			return runtime.GOARCH, nil
+		},
+	})
+}
+
+// askSystemdReady asks systemd for its state. An answer is judged at once. A
+// question without one is asked again for systemdUnansweredLimit and is then
+// ErrNoAnswer: not known yet, which a caller may ask again, never a verdict
+// about the host.
+// Yanitsiz kalan soru yeniden sorulur; sonra "henuz bilinmiyor" denir.
+func askSystemdReady(ask func(context.Context) ([]byte, error), now func() time.Time, sleep func(time.Duration)) error {
+	giveUp := now().Add(systemdUnansweredLimit)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), systemdQuestionTimeout)
+		out, err := ask(ctx)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
 			status := 0
 			if err != nil {
 				var exitErr *exec.ExitError
@@ -107,11 +128,12 @@ func Detect() (Profile, error) {
 				status = exitErr.ExitCode()
 			}
 			return validateSystemdReadinessResult(out, status)
-		},
-		Architecture: func() (string, error) {
-			return runtime.GOARCH, nil
-		},
-	})
+		}
+		if !now().Before(giveUp) {
+			return stillStarting(ErrNoAnswer)
+		}
+		sleep(systemdQuestionPause)
+	}
 }
 
 func validateSystemdReadinessResult(out []byte, status int) error {
