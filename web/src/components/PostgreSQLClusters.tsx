@@ -24,6 +24,7 @@ import { useComponentOperation } from './ComponentOperation';
 import { InstallPreviewNotes, installPreviewAckKey, installPreviewGate } from './InstallPreviewNotes';
 import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { apiErrorText, readApiError } from '../lib/apiError';
+import { repairFix } from './PackageRepair';
 import { confirmAction, followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { formatDate, formatDateTime } from '../lib/dateFormat';
@@ -72,7 +73,7 @@ export function PostgreSQLClustersCard() {
 }
 
 function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHandle<PGClusters> }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const operation = useComponentOperation();
     const [result, setResult] = useState<Result>(null);
     const [installing, setInstalling] = useState<PGOffer | null>(null);
@@ -162,7 +163,7 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
                             end = { state: 'done', message: kept.length > 0 ? t('pgc.removeMajor.doneKept', { ...vars, files: kept.join(', ') }) : t('pgc.removeMajor.done', vars) };
                         } else {
                             const problem = await readApiError(res);
-                            end = { state: res.status < 500 ? 'blocked' : 'failed', reason: t('pgc.leftover.unchanged', { reason: apiErrorText(problem, t, 'pgc.removeMajor.failed') }) };
+                            end = { state: res.status < 500 ? 'blocked' : 'failed', reason: t('pgc.leftover.unchanged', { reason: apiErrorText(problem, t, 'pgc.removeMajor.failed') }), fix: repairFix(problem, { t, locale }) };
                         }
                     } catch {
                         end = { state: 'unknown', reason: t('pgc.removeMajor.unknown', vars) };

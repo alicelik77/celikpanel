@@ -50,5 +50,4 @@ export const trSetupMailChoice: Record<SetupMailChoiceKey, string> = {
     'setup.mailChoice.notConfirmable': 'Hiçbir şey değiştirilmedi: kaldırmadan, CelikPanel’in Exim ile birlikte asla kaldırmadığı bir paketi de götürmesi istendi. Kim işlem yapar: siz. Sonraki adım: “Exim’i kaldır…” düğmesine yeniden basın; pencere kaldırmanın neyi götüreceğini yeniden okur.',
     'setup.mailChoice.unknownAnswer': 'Panelin kaldırmayla ilgili yanıtı gelmedi; bu yüzden Exim’in kaldırılıp kaldırılmadığı henüz bilinmiyor. Hiçbir şey yeniden gönderilmedi. Kim işlem yapar: şimdilik kimse. Bu sayfa o kaldırmayı denetlemeyi sürdürür ve sunucunun programlarını yeniden okur; sonu bilinene kadar “Exim’i kaldır…” kapalı kalır.',
     'setup.mailChoice.failedBeforeChange': 'Hiçbir şey değiştirilmedi. Kim işlem yapar: siz, sunucunun sahibi. Sonraki adım: bir dakika sonra “Exim’i kaldır…” düğmesine yeniden basın; yine olmazsa Exim’i sorunun altındaki komutla kendiniz bir terminalde kaldırın.',
-    'setup.mailChoice.finishPackages': 'Tamamla',
 };

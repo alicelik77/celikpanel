@@ -399,6 +399,38 @@ test('a failed read for Roundcube says what its removal deletes, never the packa
   } finally { await unmount(); }
 });
 
+// 26 Dec 2026: an earlier installation that was cut off refuses every removal. The window says so and shows the
+// command, both when apt's simulation could not be read and when the removal itself was refused.
+test('a removal the package manager refuses names the reason and the command in the window', async () => {
+  const command = 'sudo apt-get install --fix-broken', reason = 'package_dependencies_missing';
+  const said = (text) => text.includes(say('services.operation.packageMissing')) && text.includes(command);
+  const simulation = { state: 'unknown', remove: [], collateral: [], bound_tools: [], default_runtime: false, refuses: false, confirm_removals: [], refuses_confirmed: false };
+  await mount({ impacts: { fail2ban: impact({ packages: ['fail2ban'], simulation: { ...simulation, package_repair: { reason, command } } }) } });
+  try {
+    await openRemoval('fail2ban'); await settle();
+    assert.ok(said(label(tree.root)), label(tree.root));
+    assert.ok(!label(tree.root).includes(say('services.removal.sim.unknown')), 'two reasons for one state');
+  } finally { await unmount(); }
+  // A note without a reason this page knows is no answer: the ordinary sentence stays.
+  await mount({ impacts: { fail2ban: impact({ packages: ['fail2ban'], simulation: { ...simulation, package_repair: { reason: 'other', command } } }) } });
+  try {
+    await openRemoval('fail2ban'); await settle();
+    assert.ok(!label(tree.root).includes(command));
+    assert.ok(label(tree.root).includes(say('services.removal.sim.unknown')));
+  } finally { await unmount(); }
+  await mount();
+  try {
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (input, init) => (String(input) === '/api/v1/service/uninstall'
+      ? answer({ error: 'x', code: 'SERVICE_UNINSTALL_REFUSED', reason, vars: { command } }, 409) : inner(input, init));
+    await openRemoval('fail2ban');
+    assert.ok(!said(label(tree.root)));
+    await act(async () => { removeButton().props.onClick(); });
+    await settle(); await settle();
+    assert.ok(said(label(tree.root)), label(tree.root));
+  } finally { await unmount(); }
+});
+
 test('a read that fails says it could not read, keeps removal allowed, and Retry only reads again', async () => {
   await mount({ impacts: {} });
   try {

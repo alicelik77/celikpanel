@@ -171,7 +171,15 @@ function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
 const PACKAGE_REPAIR: Record<string, TranslationKey> = {
     package_manager_interrupted: 'services.operation.packageInterrupted',
     package_reinstall_required: 'services.operation.packageReinstall',
+    package_dependencies_missing: 'services.operation.packageMissing',
 };
+
+/** The same reason and command in an answer that only read (cmd/panel packageRepairNote), as the refusal it stands for. */
+export function packageRepairNote(raw: unknown): ApiError | undefined {
+    const { reason, command } = (raw ?? {}) as Record<string, unknown>;
+    return typeof reason === 'string' && PACKAGE_REPAIR[reason] && typeof command === 'string'
+        ? { message: '', code: 'PACKAGE_REPAIR', reason, vars: { command } } : undefined;
+}
 
 const UNFILLED = /\{\w+\}/;
 

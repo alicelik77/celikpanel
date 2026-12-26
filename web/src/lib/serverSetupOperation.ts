@@ -19,6 +19,8 @@ export interface ServerSetupPlan {
     // would also bring; the setup confirmation covers them (Beta-1 fix).
     package_updates?: { package: string; from?: string; to?: string }[];
     package_updates_state?: 'known' | 'unknown';
+    // Why the list is unread when an earlier installation was cut off (packageRepairNote).
+    package_repair?: unknown;
     // The stored list's digest; the start sends it back (the list the page showed).
     package_updates_digest?: string;
     // alpha.114: 'mail' for a mail-only extension (mail steps only).

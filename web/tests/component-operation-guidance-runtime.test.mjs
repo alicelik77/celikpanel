@@ -261,6 +261,7 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
         for (const [reason,command,key] of [
             ['package_reinstall_required','sudo apt-get install --reinstall redis-server libssl3:amd64','services.operation.packageReinstall'],
             ['package_manager_interrupted','sudo dpkg --configure -a','services.operation.packageInterrupted'],
+            ['package_dependencies_missing','sudo apt-get install --fix-broken','services.operation.packageMissing'],
         ]) for (const [code,step] of [['service_install_failed','package_install'],['removal_failed','package_remove']]) {
             const error={code,message:'x',component:'redis',step,detail:line,reason,repair_command:command};
             assert.deepEqual(operationError(error,'failed'),{message:line,reason,vars:{command}});

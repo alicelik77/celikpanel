@@ -11,6 +11,7 @@ export function operationFailureSentence(failure: ApiError): TranslationKey | un
     if (failure.code) return undefined;
     if (failure.reason === 'package_manager_interrupted') return 'services.operation.packageInterrupted';
     if (failure.reason === 'package_reinstall_required') return 'services.operation.packageReinstall';
+    if (failure.reason === 'package_dependencies_missing') return 'services.operation.packageMissing';
     if (failure.reason === 'systemd_no_answer') return 'services.operation.systemdNoAnswer';
     return failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
 }
@@ -23,7 +24,7 @@ export function operationFailureCommand(failure: ApiError): string | undefined {
     if (failure.code) return undefined;
     if (failure.reason === 'systemd_no_answer') return 'systemctl is-system-running';
     if (failure.reason === 'package_manager_interrupted') return failure.vars?.command ?? 'sudo dpkg --configure -a';
-    if (failure.reason === 'package_reinstall_required') return failure.vars?.command;
+    if (failure.reason === 'package_reinstall_required' || failure.reason === 'package_dependencies_missing') return failure.vars?.command;
     return undefined;
 }
 

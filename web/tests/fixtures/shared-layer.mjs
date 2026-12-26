@@ -185,7 +185,9 @@ export const componentMarksURL = compileSource('lib/componentMarks.ts', (specifi
 ));
 
 // alpha.105: what an install brings, and the component's version reads.
-export const installPreviewLibURL = compileSource('lib/installPreview.ts', unexpected('lib/installPreview.ts'));
+export const installPreviewLibURL = compileSource('lib/installPreview.ts', (specifier) => (
+  specifier.endsWith('/apiError') ? apiErrorURL : unexpected('lib/installPreview.ts')(specifier)
+));
 export const componentRepoURL = compileSource('lib/componentRepo.ts', unexpected('lib/componentRepo.ts'));
 // alpha.107: the webmail update check, read by its card and the Components row.
 // alpha.110: webmail's own address, the only URL a screen may link to.
@@ -358,7 +360,7 @@ export function sharedLayer(stubURL, extra = {}) {
   // 26 Dec 2026: "Finish" beside a command that repairs packages is a chunk of
   // its own with its own test (package-finish.test.mjs); a mounted screen gets
   // the shipped wrapper, which shows the command alone while that chunk is absent.
-  const packageRepairURL = compileSource('components/PackageRepair.tsx', () => copyCommandURL);
+  const packageRepairURL = compileSource('components/PackageRepair.tsx', (specifier) => (specifier === './ui' ? uiURL : copyCommandURL));
   // 5 Dec 2026: the one block of connection details is the shipped one; it
   // needs only useI18n. The change list's sentences have no imports.
   const connectionDetailsURL = compileSource('components/ConnectionDetails.tsx', () => stubURL);

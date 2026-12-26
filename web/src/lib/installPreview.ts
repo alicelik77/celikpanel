@@ -9,6 +9,8 @@
 // Bir kurulumun getirdikleri: paket yöneticisinin benzetimi, dikkat çeken
 // paketler ve aracı çalıştıramayacak PHP sürümü.
 
+import { packageRepairNote, type ApiError } from './apiError';
+
 export type NotableReason = 'new_php_version' | 'apache' | 'component' | 'database_server' | 'upgrade' | 'vendor_replaces_distribution' | 'vendor_shared';
 
 export interface NotableInstall {
@@ -45,6 +47,8 @@ export interface InstallPreview {
      * answer and from an older server.
      */
     reason?: InstallPreviewReason;
+    /** The check could not answer because an earlier installation was cut off: what to do about it. */
+    repair?: ApiError;
 }
 
 export type InstallPreviewReasonCode = 'unmet_dependencies' | 'package_not_found' | 'lists_refresh_failed' | 'package_manager_busy' | 'timed_out' | 'agent_unreachable' | 'invalid_request' | 'other';
@@ -129,6 +133,7 @@ export function decodeInstallPreview(raw: unknown): InstallPreview {
             ...(refreshed ? { refreshed } : {}),
         };
     }
+    const repair = body.state === 'unknown' ? packageRepairNote(body.package_repair) : undefined;
     return {
         state: body.state as InstallPreview['state'],
         installs,
@@ -137,6 +142,7 @@ export function decodeInstallPreview(raw: unknown): InstallPreview {
         ...(existingData.length ? { existingData } : {}),
         ...(distribution ? { distribution } : {}),
         ...(reason ? { reason } : {}),
+        ...(repair ? { repair } : {}),
     };
 }
 

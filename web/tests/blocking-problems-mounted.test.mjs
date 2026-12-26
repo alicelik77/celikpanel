@@ -69,7 +69,7 @@ export const inputClass = '';
 export const AddressLink = props => React.createElement('a', { href: props.href }, props.address);
 export const SetupFirstSite = props => React.createElement('first-site', props);
 export const CopyCommand = props => React.createElement('copy-command', props);
-export const PackageRepair = CopyCommand;
+export const PackageRepair = CopyCommand, RepairableError = () => null;
 `);
 const mapped = (path, extra = {}) => path === 'react' ? reactURL : extra[path.split('/').pop()] ?? stub;
 const load = (path, extra) => dataURL(`import React from '${reactURL}';\n` + compile(path).replace(/from ['"]([^'"]+)['"]/g, (_, from) => `from '${mapped(from, extra)}'`));

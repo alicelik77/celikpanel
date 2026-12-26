@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { apiErrorText, readApiError } from '../src/lib/apiError.ts';
+import { apiErrorText, packageRepairNote, readApiError } from '../src/lib/apiError.ts';
 import { en as enShell } from '../src/i18n/en.ts';
 import { tr as trShell } from '../src/i18n/tr.ts';
 import { enScreens } from './locale-catalogue.mjs';
@@ -320,13 +320,19 @@ test('a refusal with the server’s words is read in the language the screen is 
     assert.equal(await said('es', { error: 'rule not found', code: 'X', words: { es: 7 } }), 'rule not found');
 });
 
+test('an answer that only read carries the same state, and nothing else counts as one', () => {
+  const note = packageRepairNote({ reason: 'package_dependencies_missing', command: 'sudo apt-get install --fix-broken' });
+  assert.equal(apiErrorText(note, (key) => en[key] ?? key), `${en['services.operation.packageMissing']} sudo apt-get install --fix-broken`);
+  for (const raw of [undefined, null, 'x', {}, { reason: 'new', command: 'x' }, { reason: 'package_dependencies_missing' }]) assert.equal(packageRepairNote(raw), undefined);
+});
+
 // dpkg refuses a change until the owner has run one command: every refusal
 // that carries it says its own sentence, then what happened, then the command.
 test('a refusal of dpkg names the state and the one command in both languages', () => {
   const command = 'sudo apt-get install --reinstall redis-server libssl3:amd64';
   const translate = (words) => (key) => words[key] ?? key;
   for (const words of [en, tr]) {
-    for (const [reason, key] of [['package_manager_interrupted', 'packageInterrupted'], ['package_reinstall_required', 'packageReinstall']]) {
+    for (const [reason, key] of [['package_manager_interrupted', 'packageInterrupted'], ['package_reinstall_required', 'packageReinstall'], ['package_dependencies_missing', 'packageMissing']]) {
       for (const code of ['SERVICE_UNINSTALL_PARTIAL', 'SERVICE_UNINSTALL_REFUSED', 'DNS_ENGINE_CHANGE_NOT_COMMITTED']) {
         const text = apiErrorText({ code, reason, message: 'server words', vars: { command } }, translate(words));
         assert.equal(text, `${words['err.' + code]} ${words['services.operation.' + key]} ${command}`);

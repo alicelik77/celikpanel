@@ -386,13 +386,13 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
     }
     // An earlier package run was cut off: whichever step met it, the owner
     // runs one command, then starts setup again. The server sends the command
-    // (cmd/panel package_repair.go): it finishes that run, or installs again
-    // the packages the run left half unpacked. apt's own line names the first
-    // one in every language.
+    // (cmd/panel package_repair.go): it finishes that run, installs again the
+    // packages the run left half unpacked, or installs the ones it never
+    // reached. apt's own line names the first one in every language.
     // Yarıda kalan paket işlemi: hangi adım rastlarsa rastlasın çözüm tek komuttur.
     if (execution.status === 'failed' && execution.error?.repair_command) {
-        const reinstall = execution.error.reason === 'package_reinstall_required';
-        result.messages.push({ key: reinstall ? 'setup.guide.packageReinstall' : 'setup.guide.packageInterrupted', command: execution.error.repair_command }, text('setup.guide.packageInterruptedNext'));
+        const why = execution.error.reason;
+        result.messages.push({ key: why === 'package_reinstall_required' ? 'setup.guide.packageReinstall' : why === 'package_dependencies_missing' ? 'setup.guide.packageMissing' : 'setup.guide.packageInterrupted', command: execution.error.repair_command }, text('setup.guide.packageInterruptedNext'));
         return result;
     }
     if (execution.status === 'failed' && [execution.error?.detail, execution.error?.message].some(line => line?.includes('dpkg --configure -a'))) {

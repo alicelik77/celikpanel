@@ -182,6 +182,14 @@ test('a half unpacked package names the reinstall the server sent', () => {
     assert.match(trScreens['setup.guide.packageReinstall'], /dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*Tamamla’ya basın ya da bu tek komutu/);
 });
 
+test('packages the cut-off run never reached name the command that installs them', () => {
+    const guide = setupExecutionGuidance(failed({ component: 'dovecot', step: 'package_install', detail: 'E: Unmet dependencies.', reason: 'package_dependencies_missing', repair_command: 'sudo apt-get install --fix-broken' }));
+    assert.deepEqual(keys(guide), ['setup.guide.packageMissing', 'setup.guide.packageInterruptedNext']);
+    assert.equal(guide.messages[0].command, 'sudo apt-get install --fix-broken');
+    assert.match(enScreens['setup.guide.packageMissing'], /missing ones are installed.*owner, press Finish here, or run this one command/);
+    assert.match(trScreens['setup.guide.packageMissing'], /eksik olanlar kurulana kadar.*Tamamla’ya basın ya da bu tek komutu/);
+});
+
 // 25 December 2026: systemd gave no answer in 3 s, the spam filter was not
 // installed and the page blamed the package manager.
 test('a component stopped by a systemd without an answer names systemd and its one question', () => {

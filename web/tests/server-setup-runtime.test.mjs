@@ -58,7 +58,7 @@ export const AddressLink=props=>React.createElement('a',{href:props.href},props.
 export const SetupPlanProblems = () => null, SetupStartReason = () => null, setupStartBlock = () => null;
 export const SetupFirstSite=props=>React.createElement('first-site',props);
 export const CopyCommand=props=>React.createElement('copy-command',props);
-export const PackageRepair=CopyCommand;
+export const PackageRepair = CopyCommand, RepairableError = props => React.createElement('repairable-error', props);
 `);
 const stepsURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupSteps.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${stub}'`));
 const choiceURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupChoice.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/serverSetup') ? setupURL : stub}'`));
@@ -1822,6 +1822,26 @@ test('an unread package-update review keeps start disabled until the review is r
         assert.equal(tree.root.findAllByProps({'data-setup-package-updates':'unknown'}).length,0);
         await act(async()=>tree.root.findByProps({type:'checkbox'}).props.onChange({target:{checked:true}}));
         assert.equal(findButton('setup.start').props.disabled,false);
+    }finally{await cleanup();}
+});
+// 26 Dec 2026: the list is unread because an earlier installation was cut off: the review says that with the command
+// and "Finish" in place of "read it again", and once finished it reads the review again by itself.
+test('a review held by a cut-off installation offers the repair and goes on by itself once finished',async()=>{
+    init();let unread=true;const read=fetch;
+    globalThis.fetch=async(url,options)=>{
+        if(url==='/api/v1/setup/plan'){calls.push({url,options});return Response.json(unread?plan({can_start:false,package_updates_state:'unknown',package_repair:{reason:'package_dependencies_missing',command:'sudo apt-get install --fix-broken'}}):plan({package_updates_state:'known'}));}
+        return read(url,options);
+    };
+    try{
+        await mount();await toReview();
+        const [shown]=tree.root.findAllByType('repairable-error');
+        assert.deepEqual([shown.props.error.reason,shown.props.error.vars.command],['package_dependencies_missing','sudo apt-get install --fix-broken']);
+        assert.equal(findButton('setup.start').props.disabled,true);
+        unread=false;
+        await act(async()=>shown.props.onFinished());
+        assert.equal(tree.root.findAllByType('repairable-error').length,0);
+        assert.equal(tree.root.findAllByProps({'data-setup-package-updates':'unknown'}).length,0);
+        assert.equal(calls.some(call=>call.url==='/api/v1/setup/start'),false,'finishing never starts setup');
     }finally{await cleanup();}
 });
 test('a run waiting on new distribution updates is reviewed and confirmed from the wait',async()=>{

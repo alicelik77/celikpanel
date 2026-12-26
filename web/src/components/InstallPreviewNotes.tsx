@@ -8,6 +8,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
+import { RepairableError } from './PackageRepair';
 import { Checking, CouldNotCheck, KeepWords } from './ui';
 import { capitalize, confirmationGroups, distroWords, hasVendorReplacement, installPreviewReasonKeys, versionPair, versionsSaid, type InstallPreview, type NotableInstall } from '../lib/installPreview';
 import type { RemoteHandle } from '../lib/remote';
@@ -78,6 +79,7 @@ export function InstallPreviewNotes({
         const said = id ? t(key) : key;
         return said === key ? id || t('services.notable.repoUnknown') : said;
     };
+    if (preview?.repair) return <RepairableError className="mt-3" error={preview.repair} onFinished={() => void handle.retry()} />;
     if (!preview || preview.state !== 'known') {
         const why = preview?.state === 'busy' ? t('services.installPreview.whyBusy') : '';
         // alpha.121 (D-024): the reason, who acts and the next step come

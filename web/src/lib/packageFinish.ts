@@ -114,13 +114,14 @@ export function finishEnd(operation: FinishOperation, words: FinishWords): Opera
     const { result } = operation;
     const listed = (key: string) => names(result[key]).join(', ');
     const said = typeof result.reason === 'string' && result.reason ? say('pkgfin.said', { reason: result.reason }) : '';
+    const added = listed('added') ? say('pkgfin.added', { packages: listed('added') }) : '';
     const next = say(`pkgfin.next.${words.next}`);
     if (operation.status === 'succeeded') {
         if (result.outcome === 'nothing') return { state: 'done', title: say('pkgfin.nothing.title'), message: `${say('pkgfin.nothing')} ${next}` };
         if (result.outcome === 'finished') {
             const held = names(result.held).map((id) => componentName(id, words.t)).join(', ');
             const done = listed('packages') ? say('pkgfin.done', { packages: listed('packages') }) : say('pkgfin.doneUnnamed');
-            return { state: 'done', title: say('pkgfin.done.title'), message: `${done} ${next}`, ...(held ? { kept: { title: say('pkgfin.heldTitle', { programs: held }), rows: [say('pkgfin.held')] } } : {}) };
+            return { state: 'done', title: say('pkgfin.done.title'), message: [done, added, next].filter(Boolean).join(' '), ...(held ? { kept: { title: say('pkgfin.heldTitle', { programs: held }), rows: [say('pkgfin.held')] } } : {}) };
         }
         return { state: 'unknown', reason: say('pkgfin.unknown') };
     }
@@ -128,7 +129,7 @@ export function finishEnd(operation: FinishOperation, words: FinishWords): Opera
     case 'still_unfinished': {
         const left = listed('remaining');
         if (result.recovered === true && left) return { state: 'failed', reason: say('pkgfin.cutOff', { packages: left }) };
-        return { state: 'failed', reason: paragraphs(left ? say('pkgfin.still', { packages: left }) : say('pkgfin.stillUnnamed'), said, say('pkgfin.stillNext')) };
+        return { state: 'failed', reason: paragraphs(left ? say('pkgfin.still', { packages: left }) : say('pkgfin.stillUnnamed'), added, said, say('pkgfin.stillNext')) };
     }
     case 'needs_more':
         return { state: 'blocked', reason: paragraphs(say('pkgfin.more'), [
@@ -248,7 +249,8 @@ export async function finishPackages(words: FinishWords): Promise<boolean> {
     await confirmAction({
         title: say('pkgfin.title'),
         message: paragraphs(unfinished.packages.length > 0 ? say('pkgfin.ask', { packages: unfinished.packages.join(', ') }) : say('pkgfin.askUnnamed'),
-            unfinished.reinstall.length > 0 ? say('pkgfin.askReinstall', { packages: unfinished.reinstall.join(', ') }) : ''),
+            unfinished.reinstall.length > 0 ? say('pkgfin.askReinstall', { packages: unfinished.reinstall.join(', ') }) : '',
+            say('pkgfin.askMissing')),
         kept: [say('pkgfin.keptSettings'), say('pkgfin.keptPackages')],
         confirmLabel: say('pkgfin.finish'),
         progressTitle: say('pkgfin.progress'),

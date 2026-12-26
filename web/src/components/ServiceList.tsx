@@ -16,7 +16,8 @@ import { useI18n } from '../i18n';
 import { formatDateTime } from '../lib/dateFormat';
 import { Button, Checking, CouldNotCheck, Dialog, EmptyState, ErrorBanner, KeepWords, SearchInput, Spinner, StatusDot } from './ui';
 import { PageHeader } from './PageHeader';
-import { readApiError, apiErrorText, type ApiError } from '../lib/apiError';
+import { readApiError, apiErrorText, packageRepairNote, type ApiError } from '../lib/apiError';
+import { RepairableError, repairFix } from './PackageRepair';
 import { ServiceActionNotice, isServiceActionOutcome } from './ServiceActionNotice';
 import { readServiceActionNote } from '../lib/serviceActionNote';
 import { invalidate, lastKnown, readQuietly, useInvalidation, useRemote } from '../lib/remote';
@@ -1285,7 +1286,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                     error.code === 'SERVICE_UNINSTALL_PARTIAL'
                 ) {
                     closeUninstallDialog();
-                    showToast('error', apiErrorText(error, t, 'services.actionFailed'));
+                    showToast('error', apiErrorText(error, t, 'services.actionFailed'), { action: repairFix(error, { t, locale }) });
                     if (!(await loadServices())) markStateUnverified();
                     announceComponentsChanged();
                     return;
@@ -3587,7 +3588,7 @@ function VersionDrawer({
                     error.code === 'SERVICE_UNINSTALL_PARTIAL'
                 ) {
                     setRemoveTarget(null);
-                    showToast('error', apiErrorText(error, t, 'services.actionFailed'));
+                    showToast('error', apiErrorText(error, t, 'services.actionFailed'), { action: repairFix(error, { t, locale }) });
                     await onVersionInstalled();
                     return;
                 }
@@ -3946,7 +3947,7 @@ function VersionDrawer({
                     {moveFailure && <MoveFailureNote failure={moveFailure} removed={removeTarget.version} toolName={toolName} />}
                     {/* After moves, the refusal stands with them, where it is seen
                         on a phone too. / Taşımalardan sonra ret onların yanında. */}
-                    {moveFailure && <ErrorBanner error={removeError} className="mb-3" />}
+                    {moveFailure && <RepairableError error={removeError} className="mb-3" />}
                     {((removeTarget.unit && phpVersions) || nodeVersions) && (
                         <VersionRemovalImpact
                             name={`${componentName(service, t)} ${removeTarget.version}`}
@@ -3970,7 +3971,7 @@ function VersionDrawer({
                         here, in the confirm dialog (B3d).
                         Retin kanıtı — engelleyen siteler — buraya, onay
                         penceresine düşer (B3d). */}
-                    {!moveFailure && <ErrorBanner error={removeError} />}
+                    {!moveFailure && <RepairableError error={removeError} />}
                 </Dialog>
             )}
         </fieldset>
@@ -4163,6 +4164,7 @@ function VersionRemovalImpact({ name, whole, serviceId, version, read, onRetry, 
                         <p className="text-fg-muted" data-version-move="none">{t('services.version.moveNone')}</p>
                     )
                 )}
+                {sim?.repair && <RepairableError error={sim.repair} onFinished={onRetry} />}
                 {plan && <RemovalPlanGroups plan={plan} name={name} nameOf={nameOf} keepTogether={false} onKeepTogether={() => {}} busy={moving} />}
                 {/* alpha.108 (D-038 §13): what the server's own traces show. */}
                 <RemovalTracesNote traces={sim?.traces} name={name} />
@@ -4337,6 +4339,8 @@ export interface RemovalSimulation {
     removes_clusters?: string[];
     /** alpha.108 (D-038 §13): the system's own traces of use outside CelikPanel. */
     traces?: RemovalTraces;
+    /** It could not be read because an earlier installation was cut off: what to do about it. */
+    repair?: ApiError;
 }
 const SIMULATION_STATES: ReadonlySet<string> = new Set(['checked', 'busy', 'unknown', 'unsupported', 'not_installed']);
 const COLLATERAL_REASONS: ReadonlySet<string> = new Set(['component', 'reverse_dependency', 'would_install']);
@@ -4362,6 +4366,7 @@ function decodeRemovalSimulation(value: unknown): RemovalSimulation | null {
             needed_by: isStrings(c.needed_by) ? c.needed_by.filter((name) => APT_NAME.test(name)) : [] });
     }
     if (!v.bound_tools.every((tool) => PHP_TOOL_SERVICE[tool] !== undefined)) return unknown;
+    const repair = v.state === 'unknown' ? packageRepairNote(v.package_repair) : undefined;
     return {
         state: v.state as RemovalSimulation['state'], remove: v.remove, collateral, bound_tools: v.bound_tools,
         default_runtime: v.default_runtime, refuses: v.refuses,
@@ -4370,6 +4375,7 @@ function decodeRemovalSimulation(value: unknown): RemovalSimulation | null {
         ...(isStrings(v.databases_unknown) && v.databases_unknown.length > 0 ? { databases_unknown: v.databases_unknown } : {}),
         ...(isStrings(v.removes_clusters) && v.removes_clusters.length > 0 ? { removes_clusters: v.removes_clusters } : {}),
         traces: decodeRemovalTraces(v),
+        ...(repair ? { repair } : {}),
     };
 }
 const REMOVAL_HOSTED_KINDS: ReadonlySet<string> = new Set(['sites', 'php_sites', 'node_sites', 'databases', 'mail_addresses', 'mail_domains', 'mailboxes', 'certificates', 'firewall', 'unrecorded', 'vpn_peers', 'ftp_accounts']);
@@ -4659,7 +4665,7 @@ export function simulationFindings(t: Translate, { name, whole, serviceId, simul
     }
     if (simulation.refuses && causes.length === 0) causes.push({ key: 'other', text: t('services.removal.why.other') });
     if (simulation.state === 'busy') notes.push({ key: 'busy', sim: 'busy', text: t('services.removal.sim.busy') });
-    if (simulation.state === 'unknown') notes.push({ key: 'unknown', sim: 'unknown', text: t('services.removal.sim.unknown') });
+    if (simulation.state === 'unknown' && !simulation.repair) notes.push({ key: 'unknown', sim: 'unknown', text: t('services.removal.sim.unknown') });
     return { causes, steps, details, notes, named };
 }
 
@@ -4876,7 +4882,8 @@ function RemovalImpactSection({
     if (read.state === 'known' && factsFirst && read.impact.simulation?.state !== 'checked') {
         return (
             <div className="space-y-3" data-removal-impact="unknown" data-removal-facts-unread="" data-removal-sim-waiting="">
-                <CouldNotCheck text={t('services.removal.factsWaiting', { name })} onRetry={onRetry} />
+                {read.impact.simulation?.repair ? <RepairableError error={read.impact.simulation.repair} onFinished={onRetry} />
+                    : <CouldNotCheck text={t('services.removal.factsWaiting', { name })} onRetry={onRetry} />}
             </div>
         );
     }
@@ -5029,6 +5036,7 @@ function RemovalImpactSection({
                     </>
                 ) : undefined}
             >
+                {simulation?.repair && <RepairableError error={simulation.repair} onFinished={onRetry} />}
                 {plan && <RemovalPlanGroups plan={plan} name={name} nameOf={nameOf} keepTogether={keepTogether} onKeepTogether={onKeepTogether} busy={busy} onRemoveComponent={onRemoveComponent} />}
                 {!refused && (affected.length > 0 || nothing) && affectedList('services.removal.affectedTitle')}
                 {!refused && warnings}
@@ -5304,7 +5312,7 @@ function UninstallServiceDialog({
                     <p role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger" data-dbm-refusal={carriedRefusal(error, locale)?.code}>
                         {carriedRefusal(error, locale)?.text}
                     </p>
-                ) : <ErrorBanner error={error} />}
+                ) : <RepairableError error={error} />}
         </Dialog>
     );
 }

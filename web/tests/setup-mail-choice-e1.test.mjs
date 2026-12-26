@@ -340,8 +340,29 @@ test('a removal dpkg refuses names the one command the owner runs', async () => 
       assert.equal(end.state, 'failed');
       assert.equal(end.actor, 'administrator');
       assert.match(end.reason, pattern);
+      assert.equal(end.fix?.label, catalogue['services.operation.finishPackages']);
     } finally { await unmount(); }
   }
+  // Refused before anything changed: the same button, and Exim is still there.
+  await mount({ uninstall: () => answer({ error: 'English', code: 'SERVICE_UNINSTALL_REFUSED', reason: 'package_dependencies_missing', vars: { command: 'sudo apt-get install --fix-broken' } }, 409, { 'X-CelikPanel-Operation-Step': 'remove' }) });
+  try {
+    await confirmNow();
+    const end = globalThis.operationEnds.at(-1);
+    assert.equal(end.state, 'blocked');
+    assert.match(end.reason, /sudo apt-get install --fix-broken$/);
+    assert.equal(end.fix?.label, words['services.operation.finishPackages']);
+    assert.deepEqual(removals, [false], 'Exim was said to be gone');
+  } finally { await unmount(); }
+  // The question itself could not be answered for that reason: it says so, and Confirm stays closed.
+  await mount({ impact: preview({ simulation: { ...preview().simulation, state: 'unknown', package_repair: { reason: 'package_dependencies_missing', command: 'sudo apt-get install --fix-broken' } } }) });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'repair');
+    assert.ok(label(tree.root).includes(say('services.operation.packageMissing')));
+    assert.ok(label(tree.root).includes('sudo apt-get install --fix-broken'));
+    assert.ok(confirmButton().props.disabled);
+  } finally { await unmount(); }
 });
 
 test('a late or failed answer after the check is not known: Remove stays closed, the request is followed, and nothing is sent again', async () => {

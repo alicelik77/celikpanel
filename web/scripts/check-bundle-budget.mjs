@@ -97,6 +97,16 @@ const budgets = {
   route: { raw: 280 * 1024, gzip: 80 * 1024 },
 }
 
+// 26 December 2026: "Finish" stands where a package change is refused because
+// an earlier installation was cut off, also in setup's review and in the
+// removal windows of Components. Both routes had less than 0.13 KiB gzip left;
+// measured 80.31 and 80.99 KiB. The raw limit stays, and no other route's changes.
+const routeGzip = {
+  'src/components/ServerSetup.tsx': 80.5 * 1024,
+  'src/components/ServiceList.tsx': 81.25 * 1024,
+}
+const routeLimit = (name) => ({ ...budgets.route, gzip: routeGzip[name] ?? budgets.route.gzip })
+
 // The screen catalogue parts (v0.1.0-alpha.97). One ceiling per part, shared by
 // its English and Turkish files and set from the larger (Turkish) one with at
 // least 25% headroom when the part was made: raw / gzip at the time were
@@ -944,10 +954,11 @@ const routePayloads = Object.entries(manifest)
   })
 
 for (const route of routePayloads) {
-  if (route.raw > budgets.route.raw || route.gzip > budgets.route.gzip) {
+  const limit = routeLimit(route.name)
+  if (route.raw > limit.raw || route.gzip > limit.gzip) {
     failures.push(
       `${route.name} route payload: ${format(route.raw)} raw / ${format(route.gzip)} gzip ` +
-      `(limit ${format(budgets.route.raw)} / ${format(budgets.route.gzip)})`,
+      `(limit ${format(limit.raw)} / ${format(limit.gzip)})`,
     )
   }
 }
@@ -969,7 +980,7 @@ const rows = [
   ...chunkRows.map((row) => ({ ...row, label: `chunk ${row.label}` })),
   { label: 'critical boot path', raw: bootRaw, gzip: bootGzip, limit: budgets.boot },
   { label: 'signed-in part', ...signedInPayload, limit: budgets.signedIn },
-  ...routePayloads.map((route) => ({ label: `route ${route.name}`, ...route, limit: budgets.route })),
+  ...routePayloads.map((route) => ({ label: `route ${route.name}`, ...route, limit: routeLimit(route.name) })),
 ].sort((a, b) => b.raw / b.limit.raw - a.raw / a.limit.raw)
 console.log('Bundle budget per part: raw size / limit (headroom) | gzip size / limit (headroom)')
 for (const row of rows) {

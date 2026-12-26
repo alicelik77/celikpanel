@@ -47,7 +47,7 @@ test('decision 9: a refused turn-off shows its state in the interface language, 
   // The turn-off window shows it in place of the shared removal words, for the carried entry only.
   const dialogStart = serviceList.indexOf('icon={carried ? Power : Trash2}');
   const dialog = serviceList.slice(dialogStart, serviceList.indexOf('</Dialog>', dialogStart));
-  assert.match(dialog, /\{carried && carriedRefusal\(error, locale\) \? \([\s\S]*?data-dbm-refusal=\{carriedRefusal\(error, locale\)\?\.code\}[\s\S]*?\{carriedRefusal\(error, locale\)\?\.text\}[\s\S]*?\) : <ErrorBanner error=\{error\} \/>\}/);
+  assert.match(dialog, /\{carried && carriedRefusal\(error, locale\) \? \([\s\S]*?data-dbm-refusal=\{carriedRefusal\(error, locale\)\?\.code\}[\s\S]*?\{carriedRefusal\(error, locale\)\?\.text\}[\s\S]*?\) : <RepairableError error=\{error\} \/>\}/);
 
   // The end message: the carried entry names the kept files with its own words, before the package removal's words.
   const toast = serviceList.slice(serviceList.indexOf("? t('services.webmailCleanupCompleted')"), serviceList.indexOf(": t('services.uninstalled', {"));

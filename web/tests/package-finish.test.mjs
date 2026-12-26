@@ -5,6 +5,7 @@
 // finished, still unfinished, stopped, busy, not begun and not known apart.
 // "Tamamla" düğmesinin akışı: önce okur, bir kez sorar, tek istek gönderir.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
@@ -82,6 +83,8 @@ test('one press reads, asks with the names, sends one request without a command 
   assert.match(question.message, /package manager finishes them/);
   assert.match(question.message, /may restart/);
   assert.match(question.message, /Installed again .*: redis-server\./);
+  assert.match(question.message, /packages that are not here yet, those are installed too/);
+  assert.doesNotMatch(JSON.stringify(question.kept), /No other package is|installed or updated/);
   assert.deepEqual(question.kept, [enPackageFinish['pkgfin.keptSettings'], enPackageFinish['pkgfin.keptPackages']]);
   assert.equal(seen.posts.length, 1);
   assert.deepEqual(Object.keys(JSON.parse(seen.posts[0].body)), ['request_id'], 'nothing but the id leaves the browser');
@@ -125,7 +128,7 @@ test('every end of the work says its own thing', async () => {
   for (const [result, code, state, patterns] of [
     [{ outcome: 'still_unfinished', remaining: ['nginx'], reason: 'dpkg: error processing package nginx' }, 'package_finish_unfinished', 'failed', [/still unfinished: nginx/, /own words: dpkg: error processing package nginx/, /press Finish again/]],
     [{ outcome: 'still_unfinished', remaining: ['nginx'], recovered: true }, 'package_finish_unfinished', 'failed', [/was cut off before it ended/, /nginx/]],
-    [{ outcome: 'needs_more', removes: ['apache2'], changes: ['libssl3'] }, 'package_finish_needs_more', 'blocked', [/would remove: apache2/, /install or update: libssl3/]],
+    [{ outcome: 'needs_more', removes: ['apache2'], changes: ['libssl3'] }, 'package_finish_needs_more', 'blocked', [/would remove: apache2/, /change these installed packages: libssl3/, /apt-get install --fix-broken/]],
     [{ outcome: 'busy', holder: { kind: 'command', command: 'dpkg', running_seconds: 1 } }, 'package_finish_busy', 'blocked', [/the command dpkg/]],
     [{ outcome: 'not_started', reason: 'no space left' }, 'package_finish_not_started', 'blocked', [/did not begin, and nothing was changed/, /no space left/]],
     [{ outcome: 'unknown' }, 'package_finish_unknown', 'unknown', [/is not known/]],
@@ -137,6 +140,8 @@ test('every end of the work says its own thing', async () => {
     assert.doesNotMatch(seen.end.reason, /undefined|English|\{\w+\}/);
     assert.equal(seen.finished, false);
   }
+  const added = await press({ state: unfinished, post: accepted, reads: [ended('succeeded', { outcome: 'finished', packages: ['dovecot-sieve'], added: ['dovecot-core'] })] });
+  assert.match(added.end.message, /Finished: dovecot-sieve\. Installed because they need them: dovecot-core\. Next/);
   const held = await press({ state: unfinished, post: accepted, reads: [ended('succeeded', { outcome: 'finished', packages: ['vsftpd'], held: ['vsftpd'] })] });
   assert.equal(held.end.state, 'done');
   assert.match(held.end.kept.title, /Kept closed: .*vsftpd/);
@@ -212,6 +217,20 @@ test('a finished press clears the reason; one that did not finish keeps the butt
   globalThis.finishAnswer = false;
   await act(async () => { await button(again).props.onClick(); });
   assert.equal(button(again).props.children, 'Tamamla');
+});
+
+test('a message or a window end gets the same button, only for a command that repairs packages', async () => {
+  const { repairFix } = await import(compileSource('components/PackageRepair.tsx', () => dataModule('export const ErrorBanner = () => null, CopyCommand = () => null;')));
+  const source = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
+  const button = (command) => repairFix({ message: '', ...(command ? { vars: { command } } : {}) }, { locale: 'en', t });
+  for (const command of ['sudo dpkg --configure -a', 'sudo apt-get install --reinstall nginx', 'sudo apt-get install --fix-broken']) {
+    assert.equal(button(command)?.label, 'services.operation.finishPackages', command);
+  }
+  assert.equal(button('sudo systemctl restart nginx'), undefined);
+  assert.equal(button(''), undefined);
+  // The PostgreSQL version's removal and the two removals that ended after the program was stopped carry it.
+  assert.match(source('components/PostgreSQLClusters.tsx'), /pgc\.removeMajor\.failed'\) \}\), fix: repairFix\(problem, \{ t, locale \}\)/);
+  assert.equal(source('components/ServiceList.tsx').split("'services.actionFailed'), { action: repairFix(error, { t, locale }) })").length, 3);
 });
 
 test('both languages have every word, with the same values', () => {

@@ -66,7 +66,6 @@ export const enSetupMailChoice = {
     'setup.mailChoice.unknownAnswer': 'The panel’s answer about the removal did not arrive, so whether Exim was removed is not known yet. Nothing was sent again. Who acts: nobody yet. This page keeps checking that removal and reads the server’s programs again; “Remove Exim…” stays closed until its end is known.',
     'setup.mailChoice.failedBeforeChange': 'Nothing was changed. Who acts: you, the server’s owner. Next: press “Remove Exim…” again in a minute; if it fails again, remove Exim yourself in a terminal with the command under the question.',
     // dpkg refused the removal after it began: the end's own way on (26 December 2026, lib/packageFinish.ts).
-    'setup.mailChoice.finishPackages': 'Finish',
 } as const;
 
 export type SetupMailChoiceKey = keyof typeof enSetupMailChoice;

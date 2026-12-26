@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { setupMailChoiceTranslation } from '../i18n/setupMailChoice';
 import type { TranslationKey } from '../i18n/en';
-import { apiErrorText, readApiError, refusalText, type ApiError } from '../lib/apiError';
+import { apiErrorText, packageRepairNote, readApiError, refusalText, type ApiError } from '../lib/apiError';
 import { componentName } from '../lib/componentName';
 import { followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import type { SetupMailRemovalPreview } from '../lib/mailServerRemoval';
@@ -10,6 +10,7 @@ import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
 import { followRequestProgress, forget, OPERATION_STEP_HEADER, progressSteps, readRequestProgress, remember, remembered, type StepLabel } from '../lib/requestProgress';
 import type { SetupComponent } from '../lib/serverSetupComponents';
 import { CopyCommand } from './CopyCommand';
+import { RepairableError, repairFix } from './PackageRepair';
 import { Button, Checking, CouldNotCheck, Dialog, KeepWords } from './ui';
 
 // The first setup's question when the server came with Exim (D-055's
@@ -42,7 +43,7 @@ type T = (key: TranslationKey, vars?: Record<string, string | number>) => string
 // again by itself); held: another change holds the server, so its programs
 // could not be read again (read again with Retry).
 type Preview = { state: 'checking' } | { state: 'known'; preview: SetupMailRemovalPreview; sentences: TranslationKey[]; vars: Record<string, string | number> }
-    | { state: 'unknown' } | { state: 'busy' } | { state: 'held' };
+    | { state: 'unknown' } | { state: 'busy' } | { state: 'held' } | { state: 'repair'; repair: ApiError };
 
 // How a removal ended for the page: Exim removed (or the server changed and
 // the catalogue tells the rest), left as it was, not known yet, or refused
@@ -81,12 +82,14 @@ async function readPreview(serviceId: string, signal?: AbortSignal): Promise<Pre
         for (let attempt = 1; ; attempt += 1) {
             const res = await fetch(IMPACT_URL + encodeURIComponent(serviceId), { cache: 'no-store', ...(signal ? { signal } : {}) });
             if (!res.ok) return { state: held ? 'held' : 'unknown' };
-            const body = await res.json() as { simulation?: { state?: unknown } | null };
+            const body = await res.json() as { simulation?: { state?: unknown; package_repair?: unknown } | null };
             if (body?.simulation?.state === 'busy') {
                 if (attempt >= BUSY_READS) return { state: 'busy' };
                 await pause(BUSY_PAUSE_MS);
                 continue;
             }
+            const repair = packageRepairNote(body?.simulation?.package_repair);
+            if (repair) return { state: 'repair', repair };
             const preview = decodeSetupMailRemovalPreview(body);
             return preview
                 ? { state: 'known', preview, sentences: ['services.removal.removed.mailConfigFolder', mailQueueSentence(preview.facts)], vars: mailServerVars(preview.facts) }
@@ -142,12 +145,11 @@ export async function endOf(res: Response, t: T, step: string, locale: string): 
         };
     }
     const problem = await readApiError(res);
+    // The package manager refuses every change until an installation that was cut off is finished: that sentence says how.
+    if (problem.vars?.command) {
+        return { outcome: problem.mutationApplied ? 'removed' : 'kept', end: { state: problem.mutationApplied ? 'failed' : 'blocked', reason: apiErrorText(problem, t), actor: 'administrator', fix: repairFix(problem, { t, locale }) } };
+    }
     if (problem.mutationApplied) {
-        // dpkg refuses every change until the owner has run one command: that sentence names it.
-        if (problem.vars?.command) {
-            const fix = { label: t('setup.mailChoice.finishPackages'), run: () => { void import('../lib/packageFinish').then((flow) => flow.finishPackages({ locale, t, next: 'same' })); } };
-            return { outcome: 'removed', end: { state: 'failed', reason: apiErrorText(problem, t), actor: 'administrator', fix } };
-        }
         const after = AFTER[problem.code ?? ''] ?? { key: 'setup.mailChoice.after.other', state: 'failed' };
         return { outcome: 'removed', end: { state: after.state, reason: t(after.key), ...(after.state === 'failed' ? { actor: 'administrator' as const } : {}) } };
     }
@@ -388,6 +390,7 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
             <div className="space-y-3 text-sm" data-setup-mail-preview={preview.state}>
                 {preview.state === 'checking' && <Checking label={t('services.removal.checking', { name: program })} />}
                 {preview.state === 'unknown' && <CouldNotCheck text={t('services.removal.factsUnread', { name: program })} onRetry={() => setAttempt((value) => value + 1)} />}
+                {preview.state === 'repair' && <RepairableError error={preview.repair} onFinished={() => setAttempt((value) => value + 1)} />}
                 {preview.state === 'busy' && <p role="status" data-setup-mail-busy="">{t('setup.mailChoice.busy')}</p>}
                 {preview.state === 'held' && <CouldNotCheck text={t('setup.mailChoice.held')} onRetry={() => setAttempt((value) => value + 1)} />}
                 {known && known.refused && <div role="alert" className="space-y-2" data-setup-mail-refused="">
