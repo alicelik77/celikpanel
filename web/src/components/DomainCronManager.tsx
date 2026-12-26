@@ -775,7 +775,7 @@ function TaskRunLine({ run, locale, admin }: { run: TaskRun; locale: string; adm
             {(run.output ?? []).length > 0 && (
                 <details className="mt-1">
                     <summary className="cursor-pointer text-fg-subtle">{t('stasks.output')}</summary>
-                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 font-mono text-[11px] text-fg">{taskOutputFor(run.output ?? [], admin).join('\n')}</pre>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 font-mono text-xs text-fg">{taskOutputFor(run.output ?? [], admin).join('\n')}</pre>
                 </details>
             )}
         </div>
