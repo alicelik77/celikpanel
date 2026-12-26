@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.11.md)
 
+> **Yayımlandı:** 2026-12-26 (UTC): sürüm commit'i `7c80264e4`, GitHub ön sürümü 00:15:38Z, indirme sitesi yaklaşık 00:20Z (herkese açık denetim 27/27).
+
 **Bu bir düzeltme sürümüdür; yanında birkaç iyileştirme var.** WireGuard, Ubuntu
 26.04'e kurulabilir ve kullanıcıları değiştirilebilir. Bir hesap için yapılan çok
 sayıda yanlış giriş denemesi nereden gelirse gelsin yavaşlatılır; her gün
@@ -163,6 +165,10 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
 - **Az önce parolası tahmin edilmeye çalışılmış bir kullanıcı adıyla açılan
   hesap** o beklemeyle başlar: ilk yeni tarayıcısı en çok 15 dakika bekler.
   Parolasını bir kez daha belirlemek beklemeyi bitirir.
+- **Sertifikası elle yüklenmiş bir alan adının Güvenlik bölümü açılmayabilir**
+  ve "Bu bölüm yüklenemedi" diyebilir. Sertifika siteye hizmet etmeyi sürdürür.
+  Bu sürüm derlendikten sonra bulundu; alfa sürümlerinden beri paneldedir ve
+  bir sonraki sürümde düzeltilir.
 - **Diski yavaş bir sunucuda panelin kendisi güncelleme sırasında birkaç dakika
   kapalı kalabilir;** bu, güncelleme ekranının söylediğinden uzundur. Siteler,
   posta ve DNS bu sırada çalışmayı sürdürür.

@@ -228,6 +228,10 @@ opened in the seconds in which BIND takes in a new domain, and then keeps
 <li><strong>An account created under a user name that somebody had just been guessing
 at</strong> starts with that wait: its first new browser waits up to 15 minutes.
 Setting its password once more ends the wait.</li>
+<li><strong>The Security section of a domain with an uploaded certificate may not
+open</strong> and say &#34;This section could not be loaded&#34;. The certificate keeps
+serving the site. Found after this release was built; it is in the panel
+since the alpha releases and is corrected in the next release.</li>
 <li><strong>On a server with a slow disk the panel itself can be away for a few minutes
 during the update,</strong> longer than the update screen says. Websites, mail and
 DNS keep running meanwhile.</li>
