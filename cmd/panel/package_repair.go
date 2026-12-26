@@ -37,6 +37,23 @@ func packageRepairFromCommand(command string) hostcmd.PackageRepair {
 	return repair
 }
 
+// packageRepairNote is the same for an answer that only read (an install or
+// removal question, setup's review): apt can refuse even to simulate until an
+// installation that was cut off is finished, and the screen then offers
+// "Finish" there instead of an answer it does not have.
+type packageRepairNote struct {
+	Reason  string `json:"reason"`
+	Command string `json:"command"`
+}
+
+func packageRepairNoteOf(text string) *packageRepairNote {
+	repair := hostcmd.ReadPackageRepair(text)
+	if !repair.Needed() {
+		return nil
+	}
+	return &packageRepairNote{Reason: repair.Reason(), Command: repair.Command()}
+}
+
 // packageRepairVars is the command for an HTTP refusal's sentence.
 func packageRepairVars(repair hostcmd.PackageRepair) map[string]string {
 	if !repair.Needed() {

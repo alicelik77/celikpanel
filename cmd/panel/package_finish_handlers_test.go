@@ -102,6 +102,7 @@ func TestPackageFinishEndsAreThreeAnswers(t *testing.T) {
 		want   string
 	}{
 		{"finished", transport.FinishPackagesResponse{Outcome: "finished", Packages: []string{"vsftpd"}, Held: []string{"vsftpd"}}, nil, serviceOperationSucceeded, "", "packages.finish", `"held":["vsftpd"]`},
+		{"what they were missing", transport.FinishPackagesResponse{Outcome: "finished", Packages: []string{"dovecot-sieve"}, Added: []string{"dovecot-core"}}, nil, serviceOperationSucceeded, "", "packages.finish", `"added":["dovecot-core"]`},
 		{"nothing", transport.FinishPackagesResponse{Outcome: "nothing"}, nil, serviceOperationSucceeded, "", "packages.finish", `"outcome":"nothing"`},
 		{"still unfinished", transport.FinishPackagesResponse{Outcome: "still_unfinished", Remaining: []string{"nginx"}, Reason: "dpkg: error processing package nginx"}, nil, serviceOperationFailed, errCodePackageFinishUnfinished, "packages.finish.failed — package_finish_unfinished — dpkg: error processing package nginx", `"remaining":["nginx"]`},
 		{"more than that", transport.FinishPackagesResponse{Outcome: "needs_more", Removes: []string{"apache2"}}, nil, serviceOperationFailed, errCodePackageFinishNeedsMore, "packages.finish.failed", `"removes":["apache2"]`},

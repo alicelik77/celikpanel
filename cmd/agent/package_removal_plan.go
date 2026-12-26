@@ -424,6 +424,7 @@ func runAptSimulation(ctx context.Context, run packageSimulationRunner, aptGet s
 			message:  message,
 			Code:     code,
 			Packages: packages,
+			repair:   hostcmd.ReadPackageRepair(string(out)),
 		}
 	}
 	return parseAptSimulation(out), nil
@@ -448,9 +449,21 @@ type aptSimulationError struct {
 	message  string
 	Code     string
 	Packages []string
+	// repair is set when apt refuses even to simulate until an installation
+	// that was cut off is finished. It is read from apt's whole answer: apt 3
+	// prints further lines after the one that says it.
+	repair hostcmd.PackageRepair
 }
 
-func (e *aptSimulationError) Error() string { return e.message }
+func (e *aptSimulationError) Error() string {
+	if e.repair.Needed() {
+		// The Panel reads the state and the command out of this sentence.
+		return e.message + "\n" + e.repair.Sentence()
+	}
+	return e.message
+}
+
+func (e *aptSimulationError) OperatorSentence() string { return e.repair.Sentence() }
 
 // classifyAptFailure reads apt's output: the packages whose dependencies it
 // could not meet, the packages (or versions) it could not find, or the lock

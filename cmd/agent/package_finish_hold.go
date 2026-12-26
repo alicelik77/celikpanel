@@ -18,7 +18,8 @@ import (
 //
 //   - only a program that was never set up (dpkg knows no configured version of
 //     the package) and does not run now is held; one that ran before, or runs
-//     now, is the owner's and is left to its package;
+//     now, is the owner's and is left to its package. A missing package that
+//     the work installs was never set up either;
 //   - mail, FTP: the units stay masked and the install's own marker names them,
 //     so installing the component is what continues and opens it;
 //   - DNS: the units are masked for the time of the work and are left stopped
@@ -27,18 +28,22 @@ import (
 // Hiç ayarlanmamış bir programın kendi paketi onu dağıtımın ayarlarıyla açamaz:
 // panelin kendi kurulumundaki koruma burada da geçerlidir.
 
+type packageFinishGuard struct {
+	service string
+	// daemon is the package that brings the program itself.
+	daemon   string
+	packages []string
+}
+
 // packageFinishGuarded are the packages whose configuration can start a held
 // program. A name ending in "-" stands for every package that begins with it.
-var packageFinishGuarded = []struct {
-	service  string
-	packages []string
-}{
-	{"postfix", []string{"postfix"}},
-	{"dovecot", []string{"dovecot-"}},
-	{"vsftpd", []string{"vsftpd"}},
-	{"exim", []string{"exim4", "exim4-base", "exim4-config", "exim4-daemon-"}},
-	{"bind", []string{"bind9"}},
-	{"pdns", []string{"pdns-server", "pdns-backend-"}},
+var packageFinishGuarded = []packageFinishGuard{
+	{"postfix", "postfix", []string{"postfix"}},
+	{"dovecot", "dovecot-core", []string{"dovecot-"}},
+	{"vsftpd", "vsftpd", []string{"vsftpd"}},
+	{"exim", "exim4-daemon-", []string{"exim4", "exim4-base", "exim4-config", "exim4-daemon-"}},
+	{"bind", "bind9", []string{"bind9"}},
+	{"pdns", "pdns-server", []string{"pdns-server", "pdns-backend-"}},
 }
 
 var packageFinishDNSUnits = map[string][]string{"bind": bindInstallUnitNames, "pdns": pdnsInstallUnitNames}
@@ -49,6 +54,9 @@ type packageFinishHold struct {
 	services []string
 	// dns are put back at the end of the run.
 	dns []*bindPackageInstallGuard
+	// setUp are the programs whose own package was unfinished and had been set
+	// up before: they are the owner's.
+	setUp []string
 }
 
 // neverConfigured reads `${binary:Package}\t${Config-Version}\t${Status}` rows:
@@ -88,24 +96,11 @@ func beginPackageFinishHold(
 	configured func(context.Context, []string) (string, error),
 ) (packageFinishHold, error) {
 	var hold packageFinishHold
-	matches := func(patterns []string, name string) bool {
-		return slices.ContainsFunc(patterns, func(pattern string) bool {
-			return name == pattern || (strings.HasSuffix(pattern, "-") && strings.HasPrefix(name, pattern))
-		})
-	}
-	var asked []string
-	for _, name := range names {
-		for _, guarded := range packageFinishGuarded {
-			if matches(guarded.packages, packageBaseName(name)) {
-				asked = append(asked, name)
-				break
-			}
-		}
-	}
+	asked := guardedForPackageFinish(names)
 	if len(asked) == 0 {
 		return hold, nil
 	}
-	if !ops.valid() || configured == nil {
+	if configured == nil {
 		return hold, errors.New("invalid package start guard")
 	}
 	out, err := configured(ctx, asked)
@@ -116,21 +111,86 @@ func beginPackageFinishHold(
 	if err != nil {
 		return hold, err
 	}
+	hold.setUp = programsOf(asked, fresh)
+	if err := hold.add(ctx, ops, fresh); err != nil {
+		return packageFinishHold{}, errors.Join(err, hold.end(ctx))
+	}
+	return hold, nil
+}
+
+func packageFinishGuards(name string, patterns ...string) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		return name == pattern || (strings.HasSuffix(pattern, "-") && strings.HasPrefix(name, pattern))
+	})
+}
+
+// programsOf are the held programs whose own package is among names, those in
+// except left out.
+func programsOf(names, except []string) []string {
+	var services []string
+	for _, name := range names {
+		for _, guarded := range packageFinishGuarded {
+			if packageFinishGuards(packageBaseName(name), guarded.daemon) && !slices.Contains(except, name) {
+				services = append(services, guarded.service)
+			}
+		}
+	}
+	return services
+}
+
+// guardedForPackageFinish are those of the packages that can start a held program.
+func guardedForPackageFinish(names []string) []string {
+	var asked []string
+	for _, name := range names {
+		if slices.ContainsFunc(packageFinishGuarded, func(guarded packageFinishGuard) bool {
+			return packageFinishGuards(packageBaseName(name), guarded.packages...)
+		}) {
+			asked = append(asked, name)
+		}
+	}
+	return asked
+}
+
+// addMissing holds, before apt runs, the programs among the packages it
+// installs in addition (dovecot-core arrives that way). before is what dpkg
+// said when the run began: a program that was there and set up is the owner's,
+// also when it is stopped now, and a new part of it changes nothing about that.
+func (hold *packageFinishHold) addMissing(ctx context.Context, ops packageStartGuardOps, added []string, before unfinishedPackages) error {
+	owners := append(programsOf(before.present, before.names), hold.setUp...)
+	return hold.add(ctx, ops, slices.DeleteFunc(slices.Clone(added), func(name string) bool {
+		return slices.ContainsFunc(packageFinishGuarded, func(guarded packageFinishGuard) bool {
+			return packageFinishGuards(packageBaseName(name), guarded.packages...) && slices.Contains(owners, guarded.service)
+		})
+	}))
+}
+
+// add holds the programs of packages that were never set up. One this run
+// already holds is not held a second time: its units are the same, and an
+// install's own marker is read and kept.
+func (hold *packageFinishHold) add(ctx context.Context, ops packageStartGuardOps, fresh []string) error {
+	if len(guardedForPackageFinish(fresh)) == 0 {
+		return nil
+	}
+	if !ops.valid() {
+		return errors.New("invalid package start guard")
+	}
 	for _, guarded := range packageFinishGuarded {
-		if !slices.ContainsFunc(fresh, func(name string) bool { return matches(guarded.packages, packageBaseName(name)) }) {
+		if slices.Contains(hold.services, guarded.service) ||
+			!slices.ContainsFunc(fresh, func(name string) bool { return packageFinishGuards(packageBaseName(name), guarded.packages...) }) {
 			continue
 		}
 		var held bool
+		var err error
 		if units, dns := packageFinishDNSUnits[guarded.service]; dns {
 			err = hold.holdDNS(ctx, ops, units)
 		} else if held, err = holdForPackageFinish(ctx, ops, guarded.service); held {
 			hold.services = append(hold.services, guarded.service)
 		}
 		if err != nil {
-			return packageFinishHold{}, errors.Join(fmt.Errorf("keep %s stopped: %w", guarded.service, err), hold.end(ctx))
+			return fmt.Errorf("keep %s stopped: %w", guarded.service, err)
 		}
 	}
-	return hold, nil
+	return nil
 }
 
 // holdForPackageFinish masks the units an install of this component holds and

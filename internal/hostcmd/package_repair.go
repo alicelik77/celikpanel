@@ -7,14 +7,19 @@ import (
 )
 
 // PackageRepair is what the server's owner runs before dpkg accepts a package
-// change again. dpkg stops for two different reasons, and each has its own
-// command:
+// change again. The package manager stops for three different reasons, and each
+// has its own command:
 //
 //   - Interrupted: an earlier run was cut off before it ended. apt then
 //     refuses every change ("dpkg was interrupted").
 //   - Reinstall: these packages were cut off while their files were being
 //     unpacked (dpkg's "reinstreq" flag). `dpkg --configure -a` fails on them;
 //     only installing them again repairs them.
+//   - Missing: the run was cut off before it unpacked packages that others
+//     depend on. apt then refuses every change, a simulation too ("Unmet
+//     dependencies. Try 'apt --fix-broken install'"). That command installs
+//     what is missing and installs the cut-off packages again as well, but only
+//     when it names no package: with one, apt refuses it for the same reason.
 //
 // The Agent and the Panel both read it here, so that the sentence and the
 // command are one text on both sides. Nothing runs this text: since 26 December
@@ -28,23 +33,27 @@ import (
 type PackageRepair struct {
 	Interrupted bool
 	Reinstall   []string
+	Missing     bool
 }
 
 // The reasons the screens have words for.
 const (
 	PackageRepairReasonInterrupted = "package_manager_interrupted"
 	PackageRepairReasonReinstall   = "package_reinstall_required"
+	PackageRepairReasonMissing     = "package_dependencies_missing"
 )
 
 const (
 	packageRepairConfigure = "sudo dpkg --configure -a"
 	packageRepairReinstall = "sudo apt-get install --reinstall "
+	packageRepairMissing   = "sudo apt-get install --fix-broken"
 )
 
 var (
 	packageRepairErrorLine  = regexp.MustCompile(`dpkg: error processing (?:package|archive) (\S+) \(--[a-z-]+\):\s*$`)
 	packageRepairAPTRefusal = regexp.MustCompile(`E: The package (\S+) needs to be reinstalled`)
 	packageRepairNamed      = regexp.MustCompile("`(?:" + packageRepairConfigure + "; )?" + packageRepairReinstall + "([a-z0-9.+: -]+)`")
+	packageRepairFixBroken  = regexp.MustCompile("`(?:" + packageRepairConfigure + "; )?" + packageRepairMissing + "`")
 	packageRepairName       = regexp.MustCompile(`^[a-z0-9][a-z0-9.+-]{0,127}(?::[a-z0-9-]{1,32})?$`)
 )
 
@@ -60,6 +69,11 @@ func ReadPackageRepair(out string) PackageRepair {
 		if (strings.Contains(line, "E: ") && strings.Contains(line, "dpkg --configure -a")) ||
 			strings.Contains(line, "`"+packageRepairConfigure) {
 			repair.Interrupted = true
+		}
+		// The same for the command apt names here: it stands in every language.
+		if (strings.Contains(line, "E: ") && strings.Contains(line, "apt --fix-broken install")) ||
+			packageRepairFixBroken.MatchString(line) {
+			repair.Missing = true
 		}
 		if found := packageRepairErrorLine.FindStringSubmatch(line); found != nil {
 			if strings.Contains(continuedLines(lines, i), "reinstall it before") {
@@ -94,11 +108,15 @@ func (repair PackageRepair) With(names []string) PackageRepair {
 }
 
 // Needed reports whether the owner has anything to run.
-func (repair PackageRepair) Needed() bool { return repair.Interrupted || len(repair.Reinstall) > 0 }
+func (repair PackageRepair) Needed() bool {
+	return repair.Interrupted || repair.Missing || len(repair.Reinstall) > 0
+}
 
 // Reason is the screens' name for the state; empty when nothing is needed.
 func (repair PackageRepair) Reason() string {
 	switch {
+	case repair.Missing:
+		return PackageRepairReasonMissing
 	case len(repair.Reinstall) > 0:
 		return PackageRepairReasonReinstall
 	case repair.Interrupted:
@@ -110,15 +128,19 @@ func (repair PackageRepair) Reason() string {
 // Command is the line that works, whole; empty when nothing is needed. An
 // interrupted run is finished first, because apt refuses the reinstall until
 // then. That first command ends with an error for the packages the second one
-// repairs, so the two are not joined with "&&".
+// repairs, so the two are not joined with "&&". With packages missing the
+// second command names none: it installs the cut-off ones again too.
 func (repair PackageRepair) Command() string {
+	command := packageRepairMissing
 	switch {
-	case len(repair.Reinstall) == 0 && repair.Interrupted:
+	case repair.Missing:
+	case len(repair.Reinstall) > 0:
+		command = packageRepairReinstall + strings.Join(repair.Reinstall, " ")
+	case repair.Interrupted:
 		return packageRepairConfigure
-	case len(repair.Reinstall) == 0:
+	default:
 		return ""
 	}
-	command := packageRepairReinstall + strings.Join(repair.Reinstall, " ")
 	if repair.Interrupted {
 		command = packageRepairConfigure + "; " + command
 	}
@@ -129,6 +151,11 @@ func (repair PackageRepair) Command() string {
 // install and for a removal alike; empty when nothing is needed.
 func (repair PackageRepair) Sentence() string {
 	switch {
+	case repair.Missing:
+		return "An earlier package installation on this server was cut off before all its packages were there, " +
+			"so the server's package manager refuses every new change until the missing ones are installed. " +
+			"The server owner runs `" + repair.Command() + "` on the server, waits until it ends, " +
+			"then starts the same change again."
 	case len(repair.Reinstall) > 0:
 		return "An earlier package installation on this server was cut off while it was unpacking, " +
 			"so the server's package manager cannot go on until what it left is installed again. " +

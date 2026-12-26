@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -351,5 +352,29 @@ func TestVersionRemovalWithAMoveAsksThePackageManagerFirstAndKeepsTheMovesOnARef
 	}
 	if agent.uninstallCalls.Load() != 1 || !slices.Equal(*calls, []string{"phppgadmin->8.5", "webmail->8.5"}) {
 		t.Fatalf("uninstall calls=%d binds=%v", agent.uninstallCalls.Load(), *calls)
+	}
+
+	// An installation that was cut off: refused before a move when the check
+	// says so, and with its command beside the moves when only the removal does.
+	repair := func(recorder *httptest.ResponseRecorder) (got struct {
+		Code, Reason string
+		Vars         map[string]string
+		Moved        []string
+	}) {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+		}
+		return got
+	}
+	agent.uninstallReplyError = refusedByDpkg("removal", hostcmd.PackageRepair{Interrupted: true})
+	if got := repair(uninstall()); got.Code != "REMOVAL_REFUSED" || got.Vars["command"] != "sudo dpkg --configure -a" || got.Reason != "package_manager_interrupted" || len(got.Moved) != 2 {
+		t.Fatalf("after the moves: %+v", got)
+	}
+	*calls = nil
+	stubRemovalPreview(t, func(transport.ServiceRemovalPreviewRequest) (transport.ServiceRemovalPreviewResponse, error) {
+		return transport.ServiceRemovalPreviewResponse{State: "unknown", Error: refusedByDpkg("removal", hostcmd.PackageRepair{Missing: true})}, nil
+	})
+	if got := repair(uninstall()); got.Code != errCodeServiceUninstallRefused || got.Vars["command"] != "sudo apt-get install --fix-broken" || len(*calls) != 0 {
+		t.Fatalf("before the moves: %+v %v", got, *calls)
 	}
 }

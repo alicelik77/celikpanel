@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -31,10 +30,13 @@ type fakeFinishHost struct {
 	configureOut string
 	configureErr error
 	refused      map[string]bool // packages whose own script fails
-	reinstallOut []string        // one output per failing try, then success
+	fixOut       []string        // one output per failing try, then success
+	missing      []string        // what apt adds, because an unfinished package needs it
+	needsRemoval []string        // apt refuses with --no-remove and names them without
 	calls        []string
 	hold         packageFinishHold
 	holdErr      error
+	holdAddedErr error
 }
 
 func newFakeFinishHost(status ...string) *fakeFinishHost {
@@ -65,7 +67,7 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 				return unfinishedPackages{}, h.readErr
 			}
 			inventory := h.inventory()
-			return unfinishedPackages{names: inventory.dpkgUnfinished(), reinstall: inventory.dpkgReinstall(), interrupted: h.interrupted}, nil
+			return unfinishedPackages{names: inventory.dpkgUnfinished(), reinstall: inventory.dpkgReinstall(), present: inventory.dpkgPresent(), interrupted: h.interrupted}, nil
 		},
 		audit: func(context.Context) (string, error) { return h.auditExtra, nil },
 		busy:  func() (bool, error) { return h.busy, nil },
@@ -77,6 +79,10 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 			call("hold", names)
 			return h.hold, h.holdErr
 		},
+		holdAdded: func(_ context.Context, _ *packageFinishHold, added []string, _ unfinishedPackages) error {
+			call("hold added", added)
+			return h.holdAddedErr
+		},
 		configure: func(context.Context, []string) ([]byte, error) {
 			call("configure", nil)
 			h.interrupted = false
@@ -87,25 +93,31 @@ func (h *fakeFinishHost) finisher() aptPackageFinisher {
 			}
 			return []byte(h.configureOut), h.configureErr
 		},
-		refresh: func(_ context.Context, maxAge time.Duration) {
-			if maxAge == 0 {
-				call("refresh now", nil)
+		refresh: func(context.Context) { call("refresh now", nil) },
+		simulate: func(_ context.Context, args []string) (aptSimulation, error) {
+			if !slices.Contains(args, "--no-remove") {
+				call("read removals", nil)
+				return aptSimulation{Removed: h.needsRemoval}, nil
 			}
-		},
-		simulate: func(_ context.Context, names []string) (aptSimulation, error) {
-			call("simulate", names)
-			sim := h.sim
-			sim.Installed = append(slices.Clone(sim.Installed), names...)
+			call("simulate", nil)
+			if len(h.needsRemoval) > 0 {
+				return aptSimulation{}, errors.New("APT simulation failed: exit status 100: E: Packages need to be removed but remove is disabled.")
+			}
+			inventory, sim := h.inventory(), h.sim
+			sim.Installed = slices.Concat(sim.Installed, inventory.dpkgReinstall(), h.missing)
 			return sim, h.simErr
 		},
-		reinstall: func(_ context.Context, names []string) ([]byte, error) {
-			call("reinstall", names)
-			if len(h.reinstallOut) > 0 {
-				out := h.reinstallOut[0]
-				h.reinstallOut = h.reinstallOut[1:]
+		fixBroken: func(_ context.Context, names []string) ([]byte, error) {
+			call("fix", names)
+			if len(h.fixOut) > 0 {
+				out := h.fixOut[0]
+				h.fixOut = h.fixOut[1:]
 				return []byte(out), errors.New("exit status 100")
 			}
 			for _, name := range names {
+				if _, known := h.status[name]; !known {
+					h.order = append(h.order, name)
+				}
 				h.status[name] = "install ok installed"
 			}
 			return nil, nil
@@ -131,6 +143,7 @@ func TestFinishPackages(t *testing.T) {
 		calls         []string
 		reason        string
 		removes, more []string
+		added         []string
 	}{
 		{name: "interrupted, one package waits", host: newFakeFinishHost("nginx", finishInstalled, "bash", finishUnpacked),
 			outcome: transport.FinishPackagesFinished, packages: []string{"bash"}, calls: []string{"hold bash", configured}},
@@ -141,13 +154,42 @@ func TestFinishPackages(t *testing.T) {
 		}(), outcome: transport.FinishPackagesFinished, calls: []string{"hold", configured}},
 		{name: "one package to install again", host: newFakeFinishHost("redis-server", finishReinstreq, "nginx", finishInstalled),
 			outcome: transport.FinishPackagesFinished, packages: []string{"redis-server"},
-			calls: []string{"hold redis-server", configured, "simulate redis-server", "reinstall redis-server"}},
+			calls: []string{"hold redis-server", configured, "simulate", "hold added", "fix redis-server"}},
 		{name: "several packages to install again", host: newFakeFinishHost("redis-server", finishReinstreq, "libssl3:amd64", finishReinstreq, "nginx", finishInstalled),
 			outcome: transport.FinishPackagesFinished, packages: []string{"redis-server", "libssl3:amd64"},
-			calls: []string{"hold redis-server libssl3:amd64", configured, "simulate redis-server libssl3:amd64", "reinstall redis-server libssl3:amd64"}},
+			calls: []string{"hold redis-server libssl3:amd64", configured, "simulate", "hold added", "fix redis-server libssl3:amd64"}},
 		{name: "both states together", host: newFakeFinishHost("redis-server", finishReinstreq, "nginx", finishHalf),
 			outcome: transport.FinishPackagesFinished, packages: []string{"redis-server", "nginx"},
-			calls: []string{"hold redis-server nginx", configured, "simulate redis-server", "reinstall redis-server"}},
+			calls: []string{"hold redis-server nginx", configured, "simulate", "hold added", "fix redis-server"}},
+		{name: "a dependency is missing, nothing to install again", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("dovecot-sieve", finishUnpacked, "nginx", finishInstalled)
+			host.refused["dovecot-sieve"], host.missing = true, []string{"dovecot-core"}
+			host.configureErr = errors.New("exit status 1")
+			host.configureOut = "dpkg: dependency problems prevent configuration of dovecot-sieve:\n"
+			return host
+		}(), outcome: transport.FinishPackagesFinished, packages: []string{"dovecot-sieve"}, added: []string{"dovecot-core"},
+			calls: []string{"hold dovecot-sieve", configured, "simulate", "hold added dovecot-core", "fix dovecot-sieve dovecot-core"}},
+		{name: "one to install again and one missing", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("libsodium23:amd64", finishReinstreq, "dovecot-sieve", finishUnpacked, "gone", "deinstall ok config-files")
+			host.refused["dovecot-sieve"], host.missing = true, []string{"dovecot-core", "gone"}
+			return host
+		}(), outcome: transport.FinishPackagesFinished, packages: []string{"libsodium23:amd64", "dovecot-sieve"}, added: []string{"dovecot-core", "gone"},
+			calls: []string{"hold libsodium23:amd64 dovecot-sieve", configured, "simulate", "hold added dovecot-core gone",
+				"fix libsodium23:amd64 dovecot-sieve dovecot-core gone"}},
+		{name: "a program that would arrive cannot be held: apt does not start", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("dovecot-sieve", finishUnpacked)
+			host.refused["dovecot-sieve"], host.missing = true, []string{"dovecot-core"}
+			host.holdAddedErr = errors.New("keep dovecot stopped: refused")
+			return host
+		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"dovecot-sieve"}, remaining: []string{"dovecot-sieve"},
+			reason: "keep dovecot stopped", calls: []string{"hold dovecot-sieve", configured, "simulate", "hold added dovecot-core"}},
+		{name: "the missing one would upgrade an installed package", host: func() *fakeFinishHost {
+			host := newFakeFinishHost("dovecot-sieve", finishUnpacked, "openssl", finishInstalled)
+			host.refused["dovecot-sieve"], host.missing = true, []string{"dovecot-core"}
+			host.sim.Installed, host.sim.Upgrades = []string{"openssl"}, map[string]aptUpgrade{"openssl": {From: "1", To: "2"}}
+			return host
+		}(), outcome: transport.FinishPackagesNeedsMore, packages: []string{"dovecot-sieve"}, remaining: []string{"dovecot-sieve"},
+			more: []string{"openssl"}, calls: []string{"hold dovecot-sieve", configured, "simulate"}},
 		{name: "nothing unfinished", host: newFakeFinishHost("nginx", finishInstalled, "old", "deinstall ok config-files"),
 			outcome: transport.FinishPackagesNothing},
 		{name: "another package manager works", host: func() *fakeFinishHost {
@@ -157,22 +199,22 @@ func TestFinishPackages(t *testing.T) {
 		}(), outcome: transport.FinishPackagesBusy},
 		{name: "a removal would be needed", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishReinstreq)
-			host.sim.Removed = []string{"apache2"}
+			host.needsRemoval = []string{"apache2"}
 			return host
 		}(), outcome: transport.FinishPackagesNeedsMore, packages: []string{"nginx"}, remaining: []string{"nginx"},
-			removes: []string{"apache2"}, calls: []string{"hold nginx", configured, "simulate nginx"}},
+			removes: []string{"apache2"}, calls: []string{"hold nginx", configured, "simulate", "read removals"}},
 		{name: "another package would be upgraded", host: func() *fakeFinishHost {
-			host := newFakeFinishHost("nginx", finishReinstreq)
+			host := newFakeFinishHost("nginx", finishReinstreq, "openssl", finishInstalled)
 			host.sim.Installed = []string{"openssl"}
 			return host
 		}(), outcome: transport.FinishPackagesNeedsMore, packages: []string{"nginx"}, remaining: []string{"nginx"},
-			more: []string{"openssl"}, calls: []string{"hold nginx", configured, "simulate nginx"}},
+			more: []string{"openssl"}, calls: []string{"hold nginx", configured, "simulate"}},
 		{name: "apt cannot do it", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishReinstreq)
 			host.simErr = errors.New("APT simulation failed: exit status 100: E: The package nginx needs to be reinstalled, but I can't find an archive for it.")
 			return host
 		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"nginx"}, remaining: []string{"nginx"},
-			reason: "can't find an archive", calls: []string{"hold nginx", configured, "simulate nginx"}},
+			reason: "can't find an archive", calls: []string{"hold nginx", configured, "simulate", "read removals", "refresh now", "simulate", "read removals"}},
 		{name: "still unfinished afterwards", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishHalf)
 			host.refused["nginx"] = true
@@ -180,13 +222,13 @@ func TestFinishPackages(t *testing.T) {
 			host.configureOut = "dpkg: error processing package nginx (--configure):\n installed nginx package post-installation script subprocess returned error exit status 1\n"
 			return host
 		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"nginx"}, remaining: []string{"nginx"},
-			reason: "post-installation script", calls: []string{"hold nginx", configured}},
+			reason: "post-installation script", calls: []string{"hold nginx", configured, "simulate"}},
 		{name: "dpkg answers success and the package is still unfinished", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", "deinstall ok half-configured")
 			host.refused["nginx"] = true
 			return host
 		}(), outcome: transport.FinishPackagesUnfinished, packages: []string{"nginx"}, remaining: []string{"nginx"},
-			calls: []string{"hold nginx", configured}},
+			calls: []string{"hold nginx", configured, "simulate"}},
 		{name: "the audit names one more", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishUnpacked)
 			host.auditExtra = "The following packages have been unpacked but not yet configured.\nThey must be configured:\n redis-server         a store\n"
@@ -212,15 +254,15 @@ func TestFinishPackages(t *testing.T) {
 			reason: "keep postfix stopped", calls: []string{"hold postfix"}},
 		{name: "the mirror moved on: the lists are read again once", host: func() *fakeFinishHost {
 			host := newFakeFinishHost("nginx", finishReinstreq)
-			host.reinstallOut = []string{"E: Failed to fetch http://mirror.example.test/nginx.deb  404  Not Found"}
+			host.fixOut = []string{"E: Failed to fetch http://mirror.example.test/nginx.deb  404  Not Found"}
 			return host
 		}(), outcome: transport.FinishPackagesFinished, packages: []string{"nginx"},
-			calls: []string{"hold nginx", configured, "simulate nginx", "reinstall nginx", "refresh now", "simulate nginx", "reinstall nginx"}},
+			calls: []string{"hold nginx", configured, "simulate", "hold added", "fix nginx", "refresh now", "simulate", "hold added", "fix nginx"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := test.host.finisher().finish(context.Background())
 			if got.Outcome != test.outcome || !slices.Equal(got.Packages, test.packages) || !slices.Equal(got.Remaining, test.remaining) ||
-				!slices.Equal(got.Removes, test.removes) || !slices.Equal(got.Changes, test.more) {
+				!slices.Equal(got.Removes, test.removes) || !slices.Equal(got.Changes, test.more) || !slices.Equal(got.Added, test.added) {
 				t.Fatalf("answer %+v", got)
 			}
 			if !slices.Equal(test.host.calls, test.calls) {
@@ -241,7 +283,7 @@ func TestFinishPackagesContinuesItsOwnInterruptedRun(t *testing.T) {
 	host := newFakeFinishHost("redis-server", finishReinstreq, "nginx", finishHalf)
 	finisher := host.finisher()
 	cutOff := finisher
-	cutOff.reinstall = func(context.Context, []string) ([]byte, error) {
+	cutOff.fixBroken = func(context.Context, []string) ([]byte, error) {
 		host.status["redis-server"] = finishUnpacked
 		host.interrupted = true
 		return nil, errors.New("signal: killed")
@@ -260,32 +302,38 @@ func TestFinishPackagesContinuesItsOwnInterruptedRun(t *testing.T) {
 // The command lines ask nothing, keep settings files, remove nothing and are
 // known to the runner that never stops a package manager.
 func TestFinishPackagesCommandLines(t *testing.T) {
-	configure, reinstall := dpkgConfigureArgs(), aptReinstallArgs([]string{"nginx"})
-	if !changesPackages("/usr/bin/dpkg", configure) || !changesPackages("/usr/bin/apt-get", reinstall) {
+	configure, fix := dpkgConfigureArgs(), aptFixBrokenArgs()
+	if !changesPackages("/usr/bin/dpkg", configure) || !changesPackages("/usr/bin/apt-get", fix) {
 		t.Fatal("the runner does not know a finishing command as a package change")
 	}
-	if changesPackages("/usr/bin/dpkg", []string{"--audit"}) || changesPackages("/usr/bin/apt-get", aptSimulateArgs(reinstall)) {
+	if changesPackages("/usr/bin/dpkg", []string{"--audit"}) || changesPackages("/usr/bin/apt-get", aptSimulateArgs(fix)) {
 		t.Fatal("a reading counts as a package change")
 	}
-	for _, want := range []string{"--no-remove", "--reinstall", "-y", "Dpkg::Options::=--force-confold"} {
-		if !slices.Contains(reinstall, want) {
-			t.Errorf("apt-get %q misses %s", reinstall, want)
+	for _, want := range []string{"--no-remove", "--no-install-recommends", "--fix-broken", "-y", "Dpkg::Options::=--force-confold"} {
+		if !slices.Contains(fix, want) {
+			t.Errorf("apt-get %q misses %s", fix, want)
 		}
 	}
-	if !slices.Contains(configure, "--force-confold") || reinstall[len(reinstall)-1] != "nginx" {
-		t.Fatalf("%q %q", configure, reinstall)
+	// A package named beside a missing dependency makes apt refuse.
+	if !slices.Contains(configure, "--force-confold") || !strings.HasPrefix(fix[len(fix)-1], "Dpkg::") {
+		t.Fatalf("%q %q", configure, fix)
+	}
+	if reading := aptRemovalReadingArgs(); slices.Contains(reading, "--no-remove") || len(reading) != len(fix)-1 {
+		t.Fatalf("%q", reading)
 	}
 	if env := aptInstallEnv(nil, []string{"nginx"}); !slices.Contains(env, "DEBIAN_FRONTEND=noninteractive") {
 		t.Fatalf("environment %q", env)
 	}
 }
 
-// Only another package counts as "more"; the version of a named one may move.
+// Only an installed package that is not the work counts as "more"; the version
+// of one that is installed again may move.
 func TestFinishPackagesComparesNamesWithTheirArchitecture(t *testing.T) {
 	native := aptPackageName("libssl3:amd64")
-	sim := aptSimulation{Installed: []string{native, "libssl3:i386"}}
-	if _, more := beyondNamed(sim, []string{"libssl3:amd64"}); !slices.Equal(more, []string{"libssl3:i386"}) {
-		t.Fatalf("more %q", more)
+	sim := aptSimulation{Installed: []string{native, "libssl3:i386", "libc6:i386"}, Upgrades: map[string]aptUpgrade{native: {From: "1", To: "2"}}}
+	state := unfinishedPackages{reinstall: []string{"libssl3:amd64"}, present: []string{"libssl3:amd64", "libssl3:i386"}}
+	if added, more := fixBrokenPlan(sim, state); !slices.Equal(more, []string{"libssl3:i386"}) || !slices.Equal(added, []string{"libc6:i386"}) {
+		t.Fatalf("added %q more %q", added, more)
 	}
 }
 
@@ -483,6 +531,60 @@ func TestPackageFinishHoldKeepsAnInstallsOwnMarker(t *testing.T) {
 	hold, err := beginPackageFinishHold(context.Background(), host.ops(), []string{"vsftpd"}, configVersions("vsftpd\t\t"+finishUnpacked))
 	if err != nil || !slices.Equal(hold.services, []string{"vsftpd"}) || string(host.marker) != marker || !host.masked["vsftpd.service"] {
 		t.Fatalf("hold %+v marker %s err=%v", hold, host.marker, err)
+	}
+}
+
+// A program that arrives with a missing package gets the same care, and one
+// the run already holds is not held twice.
+func TestPackageFinishHoldsAProgramThatArrives(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		before   unfinishedPackages
+		rows     []string
+		added    []string
+		services []string
+	}{
+		{"its program arrives", unfinishedPackages{names: []string{"libsodium23"}, present: []string{"libsodium23"}}, nil, []string{"libssl3", "postfix"}, []string{"postfix"}},
+		{"held already", unfinishedPackages{names: []string{"dovecot-sieve"}, present: []string{"dovecot-sieve"}}, []string{"dovecot-sieve\t\t" + finishUnpacked}, []string{"dovecot-core"}, []string{"dovecot"}},
+		{"another part was finished, the program itself arrives", unfinishedPackages{names: []string{"exim4-base"}, present: []string{"exim4-base", "exim4-config"}}, []string{"exim4-base\t4.98-1\t" + finishUnpacked}, []string{"exim4-daemon-light"}, []string{"exim"}},
+		{"the owner's stopped program gets a new part", unfinishedPackages{names: []string{"libsodium23"}, present: []string{"libsodium23", "dovecot-core"}}, nil, []string{"dovecot-lua"}, nil},
+		{"an upgrade of the owner's program brings a new part", unfinishedPackages{names: []string{"dovecot-core"}, present: []string{"dovecot-core"}}, []string{"dovecot-core\t2.4\t" + finishUnpacked}, []string{"dovecot-lua"}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host := newFakeStartGuardHost()
+			for _, units := range packageStartGuardUnits {
+				for _, unit := range units {
+					host.installed[unit] = true
+				}
+			}
+			hold, err := beginPackageFinishHold(context.Background(), host.ops(), test.before.names, configVersions(test.rows...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			marker := string(host.marker)
+			if err := hold.addMissing(context.Background(), host.ops(), test.added, test.before); err != nil || !slices.Equal(hold.services, test.services) {
+				t.Fatalf("held %q err=%v", hold.services, err)
+			}
+			if marker != "" && string(host.marker) != marker {
+				t.Fatalf("a second marker: %s", host.marker)
+			}
+			if len(test.services) == 0 {
+				if len(host.masked) != 0 {
+					t.Fatalf("masked %v", host.masked)
+				}
+				return
+			}
+			for _, unit := range packageStartGuardUnits[test.services[0]] {
+				if !host.masked[unit] {
+					t.Errorf("%s is not held", unit)
+				}
+			}
+		})
+	}
+	host := newFakeStartGuardHost()
+	host.installed["postfix.service"], host.failMask = true, "postfix.service"
+	if err := new(packageFinishHold).addMissing(context.Background(), host.ops(), []string{"postfix"}, unfinishedPackages{}); err == nil {
+		t.Fatal("a mask that failed was not told")
 	}
 }
 

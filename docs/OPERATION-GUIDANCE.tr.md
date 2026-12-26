@@ -11592,33 +11592,41 @@ adresleri de aynı yoldan geçiyordu.
   (benzetim, sorgu) sınırlarını korur. Önceki işlem yarıda kaldığı için
   reddedilen kurulum ya da kaldırma bunu kurulum sayfasında, Bileşenler
   penceresinde ve DNS sunucusu değişikliğinde, **Tamamla** düğmesiyle ve ikinci
-  yol olarak sunucunun sahibinin çalıştıracağı tek komutla söyler. İki durum vardır; her birinin cümlesi ve
+  yol olarak sunucunun sahibinin çalıştıracağı tek komutla söyler. Üç durum vardır; her birinin cümlesi ve
   komutu ayrıdır: "dpkg was interrupted" `sudo dpkg --configure -a` ile
   tamamlanır; dosyaları açılırken yarıda kesilen paket (dpkg'nin `reinstreq`
   işareti) o komutta hata verir ve `sudo apt-get install --reinstall
   <paketler>` ile onarılır; komut dpkg'nin işaretlediği bütün paketleri
-  adlandırır. İkisi birden geçerliyse komut ikisini bu sırayla yapar. Panel
+  adlandırır; başkalarının gerektirdiği paketleri açmadan yarıda kesilen iş (apt:
+  "Unmet dependencies. Try 'apt --fix-broken install'") paket adı taşımayan ve
+  yarım açılanları da yeniden kuran `sudo apt-get install --fix-broken` ile
+  onarılır. dpkg'nin işi de yarıdaysa komut önce onu tamamlar, sonra ötekini
+  yapar. Üçüncü durumda apt benzetimi bile reddeder; bu yüzden kurulumdan ya da
+  kaldırmadan önceki soru ve ilk kurulumun özeti de bunu söyler ve **Tamamla**'yı
+  sunar. Panel
   bu metni asla çalıştırmaz ve göndermez. Agent'ın kendi servisini durdurmak, çalıştırdığını yine
   sona erdirir.
 - **Tamamla** (26 Aralık 2026, yalnız yönetici, dpkg kullanan sistemler).
   Basılınca önce Agent'a neyin yarım kaldığı sorulur (`GET
   /api/v1/service/packages/finish`, yalnız okur). Panelin kendi penceresi
   paketleri adlandırır; onları sunucunun paket yöneticisinin tamamlayacağını,
-  içlerinden bir programın yeniden başlayabileceğini ve var olan ayar
-  dosyalarının korunacağını söyler. Tek onay tek kayıtlı işlem başlatır
+  içlerinden bir programın yeniden başlayabileceğini, hâlâ gerektirdikleri
+  paketlerin de kurulacağını, hiçbir şeyin kaldırılmayacağını, kurulu başka hiçbir
+  paketin güncellenmeyeceğini ve var olan ayar dosyalarının korunacağını söyler. Tek onay tek kayıtlı işlem başlatır
   (`package_finish`); istek yalnız kimliğini taşır, komut ya da paket adı
-  taşımaz. Agent yeniden okur, `dpkg --configure -a` çalıştırır, yalnız dpkg'nin
-  hâlâ `reinstreq` ile işaretlediği paketleri yeniden kurar ve sonunda dpkg'ye
-  sorar. Sonuçlar ayrı kalır: tamamlandı (ya da yarım kalan yoktu); hâlâ yarım,
-  adlarıyla ve paket yöneticisinin kendi satırıyla; başka paketler
-  kaldırılacağı ya da değişeceği için durdu; başka bir paket işi sürüyor,
+  taşımaz. Agent yeniden okur, `dpkg --configure -a` çalıştırır; hâlâ yarım
+  kalan varsa tek bir `apt-get install --fix-broken` ile dpkg'nin `reinstreq`
+  diye işaretlediklerini yeniden kurar ve yarım kalanların gerektirip sunucuda
+  olmayanları kurar. Sonunda dpkg'ye sorar. Sonuçlar ayrı kalır: tamamlandı,
+  eklenenlerin adlarıyla (ya da yarım kalan yoktu); hâlâ yarım, adlarıyla ve
+  paket yöneticisinin kendi satırıyla; bir paket kaldırılacağı ya da kurulu
+  başka bir paket değişeceği için durdu, adlarıyla; başka bir paket işi sürüyor,
   adıyla; başlamadı, nedeniyle; bilinmiyor. Kim yapar: yönetici Tamamla'ya
   yeniden basar (yalnız geriye kalanı yapar) ya da adı geçen nedeni sunucuda
   giderir; sonra yarıda kalan işi kendi düğmesiyle yeniden başlatır. İlk
   kurulumu hiç bitmemiş program, yeniden kurulana kadar kapalı kalır. Agent bunu
   yapabildiğini söylemezse (başka bir paket yöneticisi) düğme gösterilmez, komut
-  tek başına durur. Başka bir paketi eksik olan paket için sahip yine sunucuda
-  işlem yapar (`sudo apt --fix-broken install`).
+  tek başına durur.
 - Başlangıçta, sunucunun meşgul diye (iki dakika) reddetmeyi sürdürdüğü bir
   yeniden çalıştırma satırı bitirir, çünkü başka adım yoktur: "sunucu meşgul
   kaldığı için yeniden çalıştırılamadı; ilk çalışmasının ne yaptığı

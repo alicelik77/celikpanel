@@ -11721,32 +11721,41 @@ steps and webmail addresses.
   query) keep their limits. An install or a removal refused because an
   earlier run was cut off says so on the setup page, in the Components
   window and for a DNS server change, with the button **Finish** and, as the
-  second way, the one command the server's owner runs. There are two states, each with its own sentence and command:
+  second way, the one command the server's owner runs. There are three states, each with its own sentence and command:
   "dpkg was interrupted" is finished with `sudo dpkg --configure -a`; a
   package that was cut off while its files were being unpacked (dpkg's
   `reinstreq` mark), on which that command fails, is repaired with
   `sudo apt-get install --reinstall <packages>`, and the command names every
-  package dpkg marks. When both are true the command does both, in that
-  order. The panel never runs or sends that text.
+  package dpkg marks; a run that was cut off before it unpacked packages that
+  others depend on (apt: "Unmet dependencies. Try 'apt --fix-broken install'")
+  is repaired with `sudo apt-get install --fix-broken`, which names no package
+  and installs the half unpacked ones again too. When dpkg was also
+  interrupted, the command finishes that first, then does the other. apt
+  refuses even to simulate in the third state, so the question before an
+  install or a removal and the setup review say it and offer **Finish** too.
+  The panel never runs or sends that text.
 - **Finish** (26 December 2026, administrator only, dpkg systems). Pressing it
   first asks the Agent what is unfinished (`GET
   /api/v1/service/packages/finish`, a read). The panel's own window names the
   packages, says that the server's package manager finishes them, that a
-  program among them may restart, and that existing settings files are kept.
+  program among them may restart, that packages they still need are installed
+  too, that nothing is removed and no other installed package is updated, and
+  that existing settings files are kept.
   One confirm starts one recorded operation (`package_finish`); the request
   carries only its id, no command and no package name. The Agent reads again,
-  runs `dpkg --configure -a`, installs again exactly the packages dpkg still
-  marks `reinstreq`, and asks dpkg afterwards. Its ends stay apart: finished
+  runs `dpkg --configure -a`, and when packages are still unfinished one `apt-get
+  install --fix-broken`: it installs again what dpkg marks `reinstreq` and
+  installs what the unfinished packages depend on and is not there. Then it
+  asks dpkg. Its ends stay apart: finished, with the names of what was added
   (or nothing was unfinished); still unfinished, with the names and the package
-  manager's own line; stopped because other packages would be removed or
-  changed; another package task runs, named; did not begin, with the reason;
+  manager's own line; stopped because a package would be removed or another
+  installed one changed, with their names; another package task runs, named; did not begin, with the reason;
   not known. Who acts: the administrator, who presses Finish again (it does
   only what is left) or corrects the named reason on the server; then starts
   the interrupted work again with its own button. A program whose first
   installation never ended stays closed until it is installed again. Without
   the Agent's answer that it can do this (another package manager) the button
-  is not shown and the command stands alone. A package that misses another one
-  still needs the owner on the server (`sudo apt --fix-broken install`).
+  is not shown and the command stands alone.
   Stopping the Agent's own service still ends what it runs.
 - At startup a run again the host keeps refusing as busy (two minutes)
   ends the row, since there is no further step: "could not be run again

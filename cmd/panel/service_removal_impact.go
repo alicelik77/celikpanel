@@ -234,6 +234,9 @@ type serviceRemovalSimulation struct {
 	// ConfirmRemovals: onayla birlikte gidebilecekler.
 	ConfirmRemovals  []string `json:"confirm_removals"`
 	RefusesConfirmed bool     `json:"refuses_confirmed"`
+	// PackageRepair is set when State is "unknown" because an earlier
+	// installation was cut off (package_repair.go).
+	PackageRepair *packageRepairNote `json:"package_repair,omitempty"`
 	// KeepsData (alpha.107, D-038 §8): a database engine is removed, not
 	// purged; DataPaths are where its data stays on this server.
 	KeepsData bool     `json:"keeps_data,omitempty"`
@@ -278,6 +281,8 @@ func removalSimulationFrom(serviceID string, preview transport.ServiceRemovalPre
 		}
 	case "busy", "unsupported", "not_installed":
 		simulation.State = preview.State
+	default:
+		simulation.PackageRepair = packageRepairNoteOf(preview.Error)
 	}
 	simulation.HoldsDatabases = append([]string{}, preview.HoldsDatabases...)
 	simulation.DatabasesUnknown = append([]string{}, preview.DatabasesUnknown...)

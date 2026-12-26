@@ -737,6 +737,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 				reason = previewErr.Error()
 			}
 			p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason("removal check before moving PHP tools: "+reason), "service", 0)
+			if repair := hostcmd.ReadPackageRepair(preview.Error); previewErr == nil && repair.Needed() {
+				writeServiceUninstallRefused(w, repair)
+				return
+			}
 			code, message := removalCheckRefusal(preview.State, removedVersion)
 			if previewErr != nil {
 				code, message = removalCheckRefusal("", removedVersion)
@@ -975,7 +979,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		if len(movedTools) > 0 {
 			p.rescanAfterMoves(r.Context())
 			writeRefusalAfterMoves(w, http.StatusBadGateway, errCodeRemovalUnknownAfterMoves,
-				"The tools were moved, but the removal's answer did not arrive, so whether the version was removed is not known. Read the PHP-FPM versions again.", nil, movedTools, req.MoveToolsTo)
+				"The tools were moved, but the removal's answer did not arrive, so whether the version was removed is not known. Read the PHP-FPM versions again.", nil, movedTools, req.MoveToolsTo, hostcmd.PackageRepair{})
 			return
 		}
 		writeAgentError(w, err, "service uninstall")
@@ -988,7 +992,11 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		code, details, ok := uninstallRefusalCode(resp)
-		if repair := hostcmd.ReadPackageRepair(resp.Error); repair.Needed() && !ok && len(movedTools) == 0 {
+		var repair hostcmd.PackageRepair
+		if !ok || code == errCodeRemovalSimulationFailed {
+			repair = hostcmd.ReadPackageRepair(resp.Error)
+		}
+		if repair.Needed() && len(movedTools) == 0 {
 			writeServiceUninstallRefused(w, repair)
 			return
 		}
@@ -997,7 +1005,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 				code = "REMOVAL_REFUSED"
 			}
 			p.rescanAfterMoves(r.Context())
-			writeRefusalAfterMoves(w, http.StatusConflict, code, resp.Error, details, movedTools, req.MoveToolsTo)
+			writeRefusalAfterMoves(w, http.StatusConflict, code, resp.Error, details, movedTools, req.MoveToolsTo, repair)
 			return
 		}
 		if ok {
@@ -1197,12 +1205,15 @@ func removalCheckRefusal(state, version string) (string, string) {
 // the PHP tools were moved: the moved tools (verified on their new version)
 // travel with the refusal, so the screen says both (alpha.104 review).
 // Araçlar taşındıktan sonra gerçekleşmeyen kaldırma: taşınanlar retle gelir.
-func writeRefusalAfterMoves(w http.ResponseWriter, status int, code, message string, details, moved []string, movedTo string) {
+func writeRefusalAfterMoves(w http.ResponseWriter, status int, code, message string, details, moved []string, movedTo string, repair hostcmd.PackageRepair) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	body := map[string]any{"error": message, "code": code, "moved": moved, "moved_to": movedTo}
 	if len(details) > 0 {
 		body["details"] = details
+	}
+	if repair.Needed() {
+		body["reason"], body["vars"] = repair.Reason(), packageRepairVars(repair)
 	}
 	json.NewEncoder(w).Encode(body)
 }

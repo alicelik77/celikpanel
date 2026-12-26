@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -15,7 +16,9 @@ import (
 // sentence with the command (cmd/agent packageManagerCommandFailure).
 func refusedByDpkg(kind string, repair hostcmd.PackageRepair) string {
 	output := "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem."
-	if !repair.Interrupted {
+	if repair.Missing {
+		output = "E: Unmet dependencies. Try 'apt --fix-broken install' with no packages (or specify a solution)."
+	} else if !repair.Interrupted {
 		output = "Reading package lists...\nSetting up redis-server (5:7.0.15) ...\ndpkg: error processing package redis-server (--configure):\n package is in a very bad inconsistent state; you should\n reinstall it before attempting configuration"
 	}
 	return "package " + kind + " failed: exit status 100: " + output + "\n" + repair.Sentence()
@@ -28,6 +31,8 @@ var dpkgRefusals = []struct {
 	{hostcmd.PackageRepair{Interrupted: true}, "package_manager_interrupted", "sudo dpkg --configure -a"},
 	{hostcmd.PackageRepair{Reinstall: []string{"redis-server"}}, "package_reinstall_required", "sudo apt-get install --reinstall redis-server"},
 	{hostcmd.PackageRepair{Reinstall: []string{"redis-server", "libssl3:amd64"}}, "package_reinstall_required", "sudo apt-get install --reinstall redis-server libssl3:amd64"},
+	{hostcmd.PackageRepair{Missing: true}, "package_dependencies_missing", "sudo apt-get install --fix-broken"},
+	{hostcmd.PackageRepair{Missing: true, Interrupted: true, Reinstall: []string{"redis-server"}}, "package_dependencies_missing", "sudo dpkg --configure -a; sudo apt-get install --fix-broken"},
 }
 
 // An install dpkg refuses: the durable row, and the setup step that reads it,
@@ -46,7 +51,7 @@ func TestARefusedInstallCarriesTheCommandThatWorks(t *testing.T) {
 		if failed.Error == nil || failed.Error.Reason != test.reason || failed.Error.RepairCommand != test.command {
 			t.Fatalf("%s: failed install=%+v", test.reason, failed.Error)
 		}
-		if !test.repair.Interrupted && !strings.HasSuffix(failed.Error.Detail, "you should reinstall it before attempting configuration") {
+		if !test.repair.Interrupted && !test.repair.Missing && !strings.HasSuffix(failed.Error.Detail, "you should reinstall it before attempting configuration") {
 			t.Fatalf("the sentence is cut: %q", failed.Error.Detail)
 		}
 		if strings.Contains(failed.Error.Detail, "An earlier package installation") {
@@ -103,6 +108,55 @@ func TestARefusedRemovalCarriesTheCommandThatWorks(t *testing.T) {
 	if err := json.Unmarshal(postServiceUninstall(t, f, `{"service_id":"redis"}`).Body.Bytes(), &body); err != nil ||
 		body.Code != errCodeServiceUninstallPartial || body.Reason != "" || body.Vars != nil {
 		t.Fatalf("body=%+v err=%v", body, err)
+	}
+}
+
+// apt refuses a removal in its simulation when packages are missing: the typed
+// refusal still says why and what to do.
+func TestASimulationRefusedForMissingPackagesCarriesTheCommand(t *testing.T) {
+	text := refusedByDpkg("removal", hostcmd.PackageRepair{Missing: true})
+	f := newServiceOperationTestFixture(t)
+	f.agent.installed["redis"] = true
+	f.agent.uninstallAnswer = func(_ string, resp *transport.UninstallServiceResponse) {
+		resp.Error, resp.ErrorCode = text, errCodeRemovalSimulationFailed
+	}
+	var body apiErrorBody
+	if err := json.Unmarshal(postServiceUninstall(t, f, `{"service_id":"redis"}`).Body.Bytes(), &body); err != nil ||
+		body.Code != errCodeServiceUninstallRefused || body.Reason != "package_dependencies_missing" || body.Vars["command"] != "sudo apt-get install --fix-broken" {
+		t.Fatalf("body=%+v err=%v", body, err)
+	}
+	want := packageRepairNote{Reason: "package_dependencies_missing", Command: "sudo apt-get install --fix-broken"}
+	// The removal's question and the install's say it too, before anything is pressed.
+	if got := removalSimulationFrom("redis", transport.ServiceRemovalPreviewResponse{State: "unknown", Error: text}, nil); got.State != "unknown" || got.PackageRepair == nil || *got.PackageRepair != want {
+		t.Fatalf("removal question %+v", got)
+	}
+	stubInstallPreview(t, func(transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
+		return transport.ServiceInstallPreviewResponse{State: "failed", ErrorCode: "unmet_dependencies", Error: text}, nil
+	})
+	var answer serviceInstallPreviewAnswer
+	if err := json.Unmarshal(installPreviewRequest(f.panel, http.MethodGet, "?step=nginx").Body.Bytes(), &answer); err != nil ||
+		answer.State != "unknown" || answer.PackageRepair == nil || *answer.PackageRepair != want {
+		t.Fatalf("install question %+v err=%v", answer, err)
+	}
+}
+
+// Setup's review says why it cannot read the updates, and a step that meets
+// the state goes on to the refusal that ends it instead of asking for ever.
+func TestSetupDoesNotWaitForMissingPackages(t *testing.T) {
+	f, state := setupOperationFixture(t)
+	f.panel.serverSetupInstallPreview = func(context.Context, transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
+		return transport.ServiceInstallPreviewResponse{State: "failed", Error: refusedByDpkg("install", hostcmd.PackageRepair{Missing: true})}, nil
+	}
+	plan, err := f.panel.buildServerSetupPlan(context.Background(), state, serviceOperationActor{UserID: f.userID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.CanStart || plan.PackageUpdatesState != "unknown" || plan.PackageRepair == nil || plan.PackageRepair.Command != "sudo apt-get install --fix-broken" {
+		t.Fatalf("review %v %q %+v", plan.CanStart, plan.PackageUpdatesState, plan.PackageRepair)
+	}
+	step := serverSetupExecutionStep{serverSetupPlanStep: serverSetupPlanStep{ID: "01-service", Kind: "service", Target: "mariadb"}}
+	if wait := f.panel.serverSetupPointUpdatesWait(context.Background(), plan, step); wait != nil {
+		t.Fatalf("the step waits: %+v", wait)
 	}
 }
 

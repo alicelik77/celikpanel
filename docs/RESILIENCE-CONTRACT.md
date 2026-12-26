@@ -11130,12 +11130,16 @@ second way. Invariants 2, 4 and 6; D-022, D-024, D-025 and D-056.
   one place that runs the package manager (`cmd/agent/package_finish.go`,
   `package_manager_run.go`): one operation with its lease and record, never two
   at once, not while another package manager runs, never stopped by our clock.
-- **What it may do.** `dpkg --configure -a`, then `apt-get install --reinstall`
-  of exactly the packages still marked `reinstreq`, with existing settings files
-  kept and removals refused. A simulation that names any other package stops it.
+- **What it may do.** `dpkg --configure -a`, then, when packages are still
+  unfinished, one `apt-get install --fix-broken --no-remove` with existing
+  settings files kept. It may install again what is marked `reinstreq` and
+  install packages that are not on the server because an unfinished one depends
+  on them. A simulation that would remove a package or change any other
+  installed one stops it before apt starts, and the answer names them.
 - **Closed programs stay closed.** A program that was never set up is held
   masked with the install's own marker, so its package cannot open it with the
-  distribution's settings.
+  distribution's settings. A program that arrives with a missing package is held
+  the same way before apt starts; when that fails, apt does not start.
 - **Recovery.** After a power cut or a restart in the middle, the row is settled
   by reading only (nothing unfinished, still unfinished, not known); nothing is
   started again by itself, and the same button does what is left.
@@ -11143,10 +11147,12 @@ second way. Invariants 2, 4 and 6; D-022, D-024, D-025 and D-056.
   `service_operations`, no new record.
 - **Evidence.** `cmd/agent/package_finish_test.go`,
   `cmd/panel/package_finish_handlers_test.go`,
-  `web/tests/package-finish.test.mjs`; component tests with a stand-in dpkg and apt.
+  `web/tests/package-finish.test.mjs`; component tests with a stand-in dpkg and apt. The two commands themselves ran
+  with real apt and dpkg on a throwaway Debian 13 after real cuts.
 - **Open.** Not shown on a real server yet. An Agent that dies while a DNS
-  server's units are masked leaves that mask: closed, not open. A package that
-  misses another one, and a removal that was cut off, still need the owner on
-  the server. A FTP or Exim package held closed is opened by installing the
+  server's units are masked leaves that mask: closed, not open. A removal
+  that was cut off still needs the owner on the server, and so does a missing
+  package whose version in the package sources has moved on, when installing it
+  would change an installed package. A FTP or Exim package held closed is opened by installing the
   component again, which setup does not do for a component it already sees as
   installed. **No P0 item is closed.**

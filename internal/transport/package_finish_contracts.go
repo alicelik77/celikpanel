@@ -61,8 +61,11 @@ type FinishPackagesResponse struct {
 	// Packages were unfinished when the work began, Remaining still are.
 	Packages  []string `json:"packages"`
 	Remaining []string `json:"remaining"`
+	// Added were not installed before: the unfinished packages depend on them,
+	// and the run that was cut off had not reached them.
+	Added []string `json:"added,omitempty"`
 	// Removes and Changes (needs_more): the packages the package manager would
-	// have removed, or installed and upgraded, beyond the unfinished ones.
+	// have removed, or the installed ones it would have changed.
 	Removes []string `json:"removes,omitempty"`
 	Changes []string `json:"changes,omitempty"`
 	// Held are the components whose program is kept stopped, because it was

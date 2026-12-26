@@ -69,6 +69,9 @@ type serverSetupPlan struct {
 	// Kurulumun ayrıca güncelleyeceği dağıtım paketleri; tek onay kapsar.
 	PackageUpdates      []transport.NotableInstall `json:"package_updates,omitempty"`
 	PackageUpdatesState string                     `json:"package_updates_state,omitempty"`
+	// PackageRepair says why the list is unread when an earlier installation
+	// was cut off (package_repair.go): the review then offers "Finish".
+	PackageRepair *packageRepairNote `json:"package_repair,omitempty"`
 	// PackageUpdatesDigest names the list (and its state) exactly as stored
 	// for this plan; the start sends back the one its page showed, so an
 	// update the owner never saw is never confirmed (review fix, 2026-10-29).
@@ -320,7 +323,7 @@ func (p *Panel) loadServerSetupPlan(ctx context.Context, id string) (serverSetup
 
 func serverSetupPlanIdentity(plan serverSetupPlan) string {
 	plan.ID = ""
-	plan.PackageUpdates, plan.PackageUpdatesState, plan.PackageUpdatesDigest = nil, "", ""
+	plan.PackageUpdates, plan.PackageUpdatesState, plan.PackageUpdatesDigest, plan.PackageRepair = nil, "", "", nil
 	// An unread package-update list holds the start (CanStart false) but is
 	// not part of what was reviewed: the same plan read again is the same plan.
 	plan.CanStart = len(plan.Blockers) == 0
@@ -1118,7 +1121,7 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 	}
 	plan.CanStart = len(plan.Blockers) == 0
 	if plan.CanStart {
-		plan.PackageUpdates, plan.PackageUpdatesState = p.serverSetupPackageUpdates(ctx, plan.Steps)
+		plan.PackageUpdates, plan.PackageUpdatesState, plan.PackageRepair = p.serverSetupPackageUpdates(ctx, plan.Steps)
 		// Beta-1 re-run P5: the one confirmation covers a list the owner has
 		// read. While it is unread (the package manager was busy) setup does
 		// not start; refreshing the review reads it again.
@@ -1161,8 +1164,9 @@ const (
 // serverSetupPackageUpdates asks the package manager, read-only, which
 // installed distribution packages the plan's component installs would also
 // update within this release. Anything else notable is not listed here: a
-// setup step still refuses it as before. A failed or busy read is "unknown".
-func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSetupPlanStep) ([]transport.NotableInstall, string) {
+// setup step still refuses it as before. A failed or busy read is "unknown",
+// with what the owner does when an earlier installation was cut off.
+func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSetupPlanStep) ([]transport.NotableInstall, string, *packageRepairNote) {
 	preview := p.serverSetupInstallPreview
 	if preview == nil {
 		preview = func(ctx context.Context, request transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
@@ -1176,7 +1180,7 @@ func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSet
 		}
 	}
 	if len(batch) == 0 {
-		return nil, ""
+		return nil, "", nil
 	}
 	ask := func(request transport.ServiceInstallPreviewRequest) (transport.ServiceInstallPreviewResponse, error) {
 		askCtx, cancel := context.WithTimeout(ctx, serverSetupPackageUpdateBound)
@@ -1189,7 +1193,7 @@ func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSet
 		end := min(start+maxInstallPreviewSteps, len(batch))
 		resp, err := ask(transport.ServiceInstallPreviewRequest{Steps: batch[start:end]})
 		if err != nil || resp.State != "known" {
-			return nil, "unknown"
+			return nil, "unknown", packageRepairNoteOf(resp.Error)
 		}
 		for _, item := range resp.Notable {
 			if item.PointUpdate && !seen[item.Package] {
@@ -1199,7 +1203,7 @@ func (p *Panel) serverSetupPackageUpdates(ctx context.Context, steps []serverSet
 		}
 	}
 	slices.SortFunc(updates, func(a, b transport.NotableInstall) int { return strings.Compare(a.Package, b.Package) })
-	return updates, "known"
+	return updates, "known", nil
 }
 
 // serverSetupAcceptedPointUpdates is what a setup step tells the Agent: the
@@ -1221,8 +1225,14 @@ func serverSetupAcceptedPointUpdates(plan serverSetupPlan) []string {
 // review could not read them) is a verified state for the owner; a read that
 // failed is unknown and asked again. Nothing is installed in either case.
 func (p *Panel) serverSetupPointUpdatesWait(ctx context.Context, plan serverSetupPlan, step serverSetupExecutionStep) *serverSetupPeerWait {
-	updates, state := p.serverSetupPackageUpdates(ctx, []serverSetupPlanStep{step.serverSetupPlanStep})
+	updates, state, repair := p.serverSetupPackageUpdates(ctx, []serverSetupPlanStep{step.serverSetupPlanStep})
 	if state == "" {
+		return nil
+	}
+	if repair != nil {
+		// Asking again would never end. The step itself goes on: apt refuses it
+		// before it changes anything, and that refusal ends setup with the
+		// reason, the command and "Finish".
 		return nil
 	}
 	if state != "known" {

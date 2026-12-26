@@ -73,6 +73,7 @@ func packageFinishResult(response transport.FinishPackagesResponse) serviceOpera
 		"remaining": list(response.Remaining),
 		"removes":   list(response.Removes),
 		"changes":   list(response.Changes),
+		"added":     list(response.Added),
 		"held":      list(response.Held),
 		"reason":    strings.TrimSpace(strings.ReplaceAll(response.Reason, "\n", " ")),
 	}
@@ -93,7 +94,7 @@ func packageFinishFailure(response transport.FinishPackagesResponse) *serviceOpe
 			"The server's package manager worked, but something is still unfinished. The server owner corrects what the reason names, then starts the same work again.", cause)
 	case transport.FinishPackagesNeedsMore:
 		return operationFailure(errCodePackageFinishNeedsMore,
-			"Finishing would have removed or changed other packages too, so it was stopped before that. The server owner decides this on the server.", cause)
+			"Finishing would have removed or changed other installed packages too, so it was stopped before that. The server owner decides this on the server.", cause)
 	case transport.FinishPackagesBusy:
 		return operationFailure(errCodePackageFinishBusy,
 			"Another package task is running on this server, so nothing was started. When it has ended, the administrator starts the same work again.", cause)
@@ -156,7 +157,7 @@ func (p *Panel) reconcileInterruptedPackageFinish(ctx context.Context) (serviceO
 func (p *Panel) packageFinishAuditWriter(answered *transport.FinishPackagesResponse) serviceOperationAuditWriter {
 	return func(ctx context.Context, actor serviceOperationActor, action string) {
 		details := map[string]any{"operation": serviceOperationKindPackageFinish, "outcome": answered.Outcome,
-			"packages": answered.Packages, "remaining": answered.Remaining, "held": answered.Held}
+			"packages": answered.Packages, "remaining": answered.Remaining, "added": answered.Added, "held": answered.Held}
 		if code, failed := strings.CutPrefix(action, "packages.finish.failed — "); failed && answered.Reason != "" {
 			action = "packages.finish.failed — " + code + " — " + auditReason(answered.Reason)
 		}

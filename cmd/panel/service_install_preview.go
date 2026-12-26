@@ -67,6 +67,9 @@ type serviceInstallPreviewAnswer struct {
 	// ListsRefreshed names the repository whose package lists the check
 	// refreshed once before answering. Additive.
 	ListsRefreshed string `json:"lists_refreshed,omitempty"`
+	// PackageRepair is set when the read said "unknown" because an earlier
+	// installation was cut off (package_repair.go).
+	PackageRepair *packageRepairNote `json:"package_repair,omitempty"`
 }
 
 // installPreviewReasonCodes are the reasons a screen may be told.
@@ -231,6 +234,7 @@ func (p *Panel) handleServiceInstallPreview(w http.ResponseWriter, r *http.Reque
 			log.Printf("install preview: %s", resp.Error)
 		}
 		answer.ReasonCode, answer.ReasonPackages, answer.ReasonRepo, answer.Reason = installPreviewReason(resp)
+		answer.PackageRepair = packageRepairNoteOf(resp.Error)
 	}
 	// A refusal stands whatever the simulation said: it is the catalogue's
 	// answer for the chosen PHP version.

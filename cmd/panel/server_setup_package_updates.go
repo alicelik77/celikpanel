@@ -171,7 +171,7 @@ func (p *Panel) handleServerSetupPackageUpdates(w http.ResponseWriter, r *http.R
 			notWaiting()
 			return
 		}
-		updates, state := p.serverSetupPackageUpdates(r.Context(), steps)
+		updates, state, _ := p.serverSetupPackageUpdates(r.Context(), steps)
 		if updates == nil {
 			updates = []transport.NotableInstall{}
 		}
@@ -188,7 +188,7 @@ func (p *Panel) handleServerSetupPackageUpdates(w http.ResponseWriter, r *http.R
 	}
 	// The package manager is asked again now; what it lists must be what the
 	// owner confirmed (or already confirmed), as at the start of setup.
-	fresh, state := p.serverSetupPackageUpdates(r.Context(), steps)
+	fresh, state, _ := p.serverSetupPackageUpdates(r.Context(), steps)
 	if stateOrKnown(state) != "known" {
 		writeCodedError(w, http.StatusConflict, serverSetupPackageUpdatesUnreadCode, "CelikPanel could not read the distribution updates again, so nothing was confirmed. Nobody needs to fix anything: wait a moment and review the updates again; setup continues once you confirm them.", "")
 		return

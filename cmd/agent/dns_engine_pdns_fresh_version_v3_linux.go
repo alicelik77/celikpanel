@@ -95,6 +95,10 @@ func preflightFreshPDNSPackageVersionsWithOpsV3(packages, missing []string, ops 
 			}
 			// Provenance: the build must come from Debian's own archive.
 			archives, err := ops.archives(name, offered)
+			if sentence := operatorSentenceOf(err); sentence != "" {
+				// An installation that was cut off: its own sentence names the way on.
+				return "", &hostOperatorRefusal{sentence: sentence, cause: err}
+			}
 			if err != nil {
 				return "", &hostOperatorRefusal{
 					sentence: fmt.Sprintf(

@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
@@ -25,14 +24,17 @@ import (
 //
 //   - What is unfinished is read here, never taken from a request: once for
 //     the window (reads only), and again right before the work.
-//   - `dpkg --configure -a` first. Only what then still carries dpkg's
-//     "reinstreq" flag is installed again, those packages and no other: a
-//     simulation comes first, and a removal or a change of any other package
-//     stops the work before it starts.
+//   - `dpkg --configure -a` first. If packages are still unfinished, one
+//     `apt-get install --fix-broken` follows. It installs again what carries
+//     dpkg's "reinstreq" flag and installs what the unfinished packages depend
+//     on and the cut-off run had not reached. A simulation comes first: a
+//     removal, or a change of any other installed package, stops the work
+//     before apt starts.
 //   - Existing settings files are kept, nothing is asked on a terminal, and
 //     the run is the ordinary tracked one (package_manager_run.go): it is not
 //     stopped by a clock.
-//   - A program that was never set up is held stopped (package_finish_hold.go).
+//   - A program that was never set up is held stopped (package_finish_hold.go),
+//     one that arrives with a missing package too.
 //   - dpkg is asked again at the end. Finished, still unfinished and not known
 //     are three answers.
 //
@@ -40,14 +42,16 @@ import (
 // continued by pressing the button again.
 //
 // Yarıda kesilen paket kurulumunu tamamlama. Neyin yarım olduğu burada okunur;
-// önce dpkg --configure -a, sonra yalnız gerekenler yeniden kurulur; başka
-// paket kaldırılacak ya da değişecekse iş başlamadan durur. Sonuç dpkg'ye
-// yeniden sorulur.
+// önce dpkg --configure -a, sonra yarım kalanlar yeniden kurulur ve onların
+// eksik bağımlılıkları kurulur; bir paket kaldırılacak ya da kurulu başka bir
+// paket değişecekse apt başlamadan durulur. Sonuç dpkg'ye yeniden sorulur.
 
 // unfinishedPackages is one reading of what dpkg left undone.
 type unfinishedPackages struct {
 	names     []string
 	reinstall []string
+	// present are all packages whose files are on the server, finished or not.
+	present []string
 	// interrupted: dpkg's journal holds entries, apt's own test for "dpkg was
 	// interrupted". It may be the only thing left (no package named).
 	interrupted bool
@@ -91,8 +95,20 @@ func readUnfinishedPackages(ctx context.Context, profile hostplatform.Profile) (
 		return unfinishedPackages{}, err
 	}
 	return unfinishedPackages{
-		names: inventory.dpkgUnfinished(), reinstall: inventory.dpkgReinstall(), interrupted: interrupted,
+		names: inventory.dpkgUnfinished(), reinstall: inventory.dpkgReinstall(),
+		present: inventory.dpkgPresent(), interrupted: interrupted,
 	}, nil
+}
+
+// dpkgPresent leaves out what dpkg only remembers (removed packages).
+func (p packageInventory) dpkgPresent() []string {
+	var names []string
+	for _, row := range p.dpkg {
+		if _, _, state, ok := dpkgStatusFields(row.status); ok && state != "not-installed" && state != "config-files" {
+			names = append(names, row.binary)
+		}
+	}
+	return names
 }
 
 // dpkgAuditOther are `dpkg --audit`'s sections about the database's own files
@@ -127,12 +143,19 @@ func unfinishedInDpkgAudit(out string) []string {
 	return names
 }
 
-// aptReinstallArgs installs exactly these packages again from the server's own
-// sources. The options stand before the names; the simulation is the same list
-// behind "-s".
-func aptReinstallArgs(packages []string) []string {
-	return append([]string{"install", "-y", "--no-install-recommends", "--no-remove", "--reinstall",
-		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}, packages...)
+// aptFixBrokenArgs lets apt finish what dpkg alone cannot. It names no package:
+// apt installs those that need it again by itself, and refuses a named one as
+// long as another package's dependency is missing ("Try 'apt --fix-broken
+// install' with no packages"). The simulation is the same list behind "-s".
+func aptFixBrokenArgs() []string {
+	return []string{"install", "-y", "--no-install-recommends", "--no-remove", "--fix-broken",
+		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
+}
+
+// aptRemovalReadingArgs is only ever simulated: with "--no-remove" apt refuses
+// without naming what it would remove.
+func aptRemovalReadingArgs() []string {
+	return slices.DeleteFunc(aptFixBrokenArgs(), func(arg string) bool { return arg == "--no-remove" })
 }
 
 // dpkgConfigureArgs finishes every package that only waits for its
@@ -149,10 +172,12 @@ type aptPackageFinisher struct {
 	holder    func() *transport.PackageManagerHolder
 	preflight func(context.Context) error
 	hold      func(context.Context, []string) (packageFinishHold, error)
+	holdAdded func(context.Context, *packageFinishHold, []string, unfinishedPackages) error
 	configure func(context.Context, []string) ([]byte, error)
-	refresh   func(context.Context, time.Duration)
+	refresh   func(context.Context)
 	simulate  func(context.Context, []string) (aptSimulation, error)
-	reinstall func(context.Context, []string) ([]byte, error)
+	// fixBroken gets the names only for its environment (aptInstallEnv).
+	fixBroken func(context.Context, []string) ([]byte, error)
 }
 
 func hostAptPackageFinisher(profile hostplatform.Profile) (aptPackageFinisher, error) {
@@ -190,17 +215,18 @@ func hostAptPackageFinisher(profile hostplatform.Profile) (aptPackageFinisher, e
 				return query(ctx, dpkgQuery, append([]string{"-W", `-f=${binary:Package}\t${Config-Version}\t${Status}\n`}, names...)...)
 			})
 		},
+		holdAdded: func(ctx context.Context, hold *packageFinishHold, added []string, before unfinishedPackages) error {
+			return hold.addMissing(ctx, defaultPackageStartGuardOps(systemctl), added, before)
+		},
 		configure: func(ctx context.Context, names []string) ([]byte, error) {
 			return runServiceMutationCombinedOutputEnv(ctx, aptInstallEnv(os.Environ(), names), dpkg, dpkgConfigureArgs()...)
 		},
-		refresh: func(ctx context.Context, maxAge time.Duration) {
-			refreshAptListsIfStaleWithExecutable(ctx, maxAge, aptGet)
+		refresh: func(ctx context.Context) { refreshAptListsIfStaleWithExecutable(ctx, 0, aptGet) },
+		simulate: func(ctx context.Context, args []string) (aptSimulation, error) {
+			return runAptSimulation(ctx, runPackageSimulationCommand, aptGet, args)
 		},
-		simulate: func(ctx context.Context, names []string) (aptSimulation, error) {
-			return runAptSimulation(ctx, runPackageSimulationCommand, aptGet, aptReinstallArgs(names))
-		},
-		reinstall: func(ctx context.Context, names []string) ([]byte, error) {
-			return runServiceMutationCombinedOutputEnv(ctx, aptInstallEnv(os.Environ(), names), aptGet, aptReinstallArgs(names)...)
+		fixBroken: func(ctx context.Context, names []string) ([]byte, error) {
+			return runServiceMutationCombinedOutputEnv(ctx, aptInstallEnv(os.Environ(), names), aptGet, aptFixBrokenArgs()...)
 		},
 	}, nil
 }
@@ -211,18 +237,28 @@ func aptPackageName(name string) string {
 	return strings.TrimSuffix(name, ":"+runtime.GOARCH)
 }
 
-// beyondNamed lists what a simulation would touch besides the named packages.
-func beyondNamed(sim aptSimulation, names []string) (removes, changes []string) {
-	named := map[string]bool{}
-	for _, name := range names {
-		named[aptPackageName(name)] = true
+// fixBrokenPlan sorts what a simulation would install: the packages dpkg wants
+// installed again are the work itself, those not on the server are added, and
+// a change of any other package is not this work.
+func fixBrokenPlan(sim aptSimulation, state unfinishedPackages) (added, changes []string) {
+	reinstall, present := map[string]bool{}, map[string]bool{}
+	for _, name := range state.reinstall {
+		reinstall[aptPackageName(name)] = true
+	}
+	for _, name := range state.present {
+		present[aptPackageName(name)] = true
 	}
 	for _, name := range sim.Installed {
-		if !named[aptPackageName(name)] {
+		_, replaces := sim.Upgrades[name]
+		switch key := aptPackageName(name); {
+		case reinstall[key]:
+		case replaces || present[key]:
 			changes = append(changes, name)
+		default:
+			added = append(added, name)
 		}
 	}
-	return sim.Removed, changes
+	return added, changes
 }
 
 // packageFinishReason is one bounded line: a refusal the Agent wrote for the
@@ -274,9 +310,11 @@ func (f aptPackageFinisher) finish(ctx context.Context) transport.FinishPackages
 		log.Printf("finish packages: a program could not be held stopped, nothing was started: %v", err)
 		return stop(transport.FinishPackagesNotStarted, packageFinishReason(nil, err))
 	}
-	resp.Held = hold.services
 
-	reason := f.work(ctx, before, &resp)
+	reason := f.work(ctx, before, &hold, &resp)
+	resp.Held = hold.services
+	planned := resp.Added
+	resp.Added = nil
 	if err := hold.end(ctx); err != nil {
 		// Its program stays masked: closed, and said in the log.
 		log.Printf("finish packages: the units held for this work could not be put back: %v", err)
@@ -298,6 +336,11 @@ func (f aptPackageFinisher) finish(ctx context.Context) transport.FinishPackages
 		resp.Remaining = []string{}
 		return stop(transport.FinishPackagesUnknown, packageFinishReason(nil, err))
 	}
+	for _, name := range planned {
+		if slices.ContainsFunc(after.present, func(known string) bool { return aptPackageName(known) == aptPackageName(name) }) {
+			resp.Added = append(resp.Added, name)
+		}
+	}
 	resp.Remaining = append([]string{}, after.names...)
 	for _, name := range unfinishedInDpkgAudit(audit) {
 		if !slices.ContainsFunc(resp.Remaining, func(known string) bool { return packageBaseName(known) == packageBaseName(name) }) {
@@ -315,7 +358,7 @@ func (f aptPackageFinisher) finish(ctx context.Context) transport.FinishPackages
 
 // work runs the package manager and returns the reason it gave when it
 // refused. What the server looks like afterwards is not decided here.
-func (f aptPackageFinisher) work(ctx context.Context, before unfinishedPackages, resp *transport.FinishPackagesResponse) string {
+func (f aptPackageFinisher) work(ctx context.Context, before unfinishedPackages, hold *packageFinishHold, resp *transport.FinishPackagesResponse) string {
 	out, err := f.configure(ctx, before.names)
 	reason := ""
 	if err != nil {
@@ -327,36 +370,52 @@ func (f aptPackageFinisher) work(ctx context.Context, before unfinishedPackages,
 		log.Printf("finish packages: the package database could not be read after dpkg --configure -a: %v", readErr)
 		return packageFinishReason(nil, readErr)
 	}
-	if len(state.reinstall) == 0 {
+	if len(state.names) == 0 {
 		return reason
 	}
-	names := state.reinstall
-	for _, name := range names {
-		if !validRemovalTarget(name) {
-			return "the package database names an invalid package"
-		}
-	}
-	f.refresh(ctx, time.Hour)
+	// The lists are not read again first: the ones the cut-off run used name
+	// the versions it had begun to install. Only when they do not answer, or
+	// the mirror no longer has the file they name, are they read again and the
+	// same work is tried once more.
 	for attempt := 0; ; attempt++ {
-		sim, err := f.simulate(ctx, names)
+		sim, err := f.simulate(ctx, aptFixBrokenArgs())
 		if err != nil {
+			if removing, readErr := f.simulate(ctx, aptRemovalReadingArgs()); readErr == nil && len(removing.Removed) > 0 {
+				resp.Removes = removing.Removed
+				_, resp.Changes = fixBrokenPlan(removing, state)
+				return ""
+			}
 			log.Printf("finish packages: %v", err)
-			return packageFinishReason([]byte(err.Error()), err)
+			if attempt > 0 {
+				return packageFinishReason([]byte(err.Error()), nil)
+			}
+			f.refresh(ctx)
+			continue
 		}
-		if resp.Removes, resp.Changes = beyondNamed(sim, names); len(resp.Removes) > 0 || len(resp.Changes) > 0 {
+		resp.Removes = sim.Removed
+		var added []string
+		if added, resp.Changes = fixBrokenPlan(sim, state); len(resp.Removes) > 0 || len(resp.Changes) > 0 {
 			return ""
 		}
-		out, err := f.reinstall(ctx, names)
+		if len(sim.Installed) == 0 {
+			// apt has nothing to bring: what is left refused its own setting up,
+			// and dpkg's reason above is the answer.
+			return reason
+		}
+		if err := f.holdAdded(ctx, hold, added, before); err != nil {
+			log.Printf("finish packages: a program could not be held stopped, apt was not started: %v", err)
+			return packageFinishReason(nil, err)
+		}
+		resp.Added = added
+		out, err := f.fixBroken(ctx, append(slices.Clone(state.names), added...))
 		if err == nil {
 			return ""
 		}
-		log.Printf("finish packages: installing %s again: %v: %s", strings.Join(names, ", "), err, lastLines(string(out), 12))
-		// As in every install: the mirror no longer has the file the lists
-		// name. The lists are read again and the same work is tried once more.
+		log.Printf("finish packages: apt-get install --fix-broken: %v: %s", err, lastLines(string(out), 12))
 		if attempt > 0 || !strings.Contains(string(out), "404") {
 			return packageFinishReason(out, err)
 		}
-		f.refresh(ctx, 0)
+		f.refresh(ctx)
 	}
 }
 

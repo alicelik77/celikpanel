@@ -10364,11 +10364,16 @@ Tamamla düğmesi aynı işi Agent üzerinden yapar; komut ikinci yol olarak kal
   `package_manager_run.go`): kirası ve kaydı olan tek işlem, asla iki tane
   birden değil, başka bir paket yöneticisi çalışırken değil, saatimizle asla
   durdurulmaz.
-- **Ne yapabilir.** `dpkg --configure -a`, sonra yalnız hâlâ `reinstreq` işaretli
-  paketler için `apt-get install --reinstall`; var olan ayar dosyaları korunur,
-  kaldırma reddedilir. Başka bir paketi adlandıran benzetim işi durdurur.
+- **Ne yapabilir.** `dpkg --configure -a`, sonra hâlâ yarım kalan varsa tek bir
+  `apt-get install --fix-broken --no-remove`; var olan ayar dosyaları korunur.
+  `reinstreq` işaretlileri yeniden kurabilir ve yarım kalan bir paket gerektirdiği
+  için sunucuda olmayan paketleri kurabilir. Bir paketi kaldıracak ya da kurulu
+  başka bir paketi değiştirecek benzetim, işi apt başlamadan durdurur; yanıt
+  bunları adlandırır.
 - **Kapalı program kapalı kalır.** Hiç ayarlanmamış program, kurulumun kendi
-  işaretiyle maskeli tutulur; paketi onu dağıtımın ayarlarıyla açamaz.
+  işaretiyle maskeli tutulur; paketi onu dağıtımın ayarlarıyla açamaz. Eksik bir
+  paketle gelen program da apt başlamadan aynı biçimde tutulur; tutulamazsa apt
+  başlamaz.
 - **Kurtarma.** Ortada bir elektrik kesintisi ya da yeniden başlatmadan sonra
   satır yalnız okuyarak sonuçlandırılır (yarım kalan yok, hâlâ yarım,
   bilinmiyor); hiçbir şey kendiliğinden yeniden başlamaz, aynı düğme geriye
@@ -10377,10 +10382,12 @@ Tamamla düğmesi aynı işi Agent üzerinden yapar; komut ikinci yol olarak kal
   değeri; yeni kayıt yok.
 - **Kanıt.** `cmd/agent/package_finish_test.go`,
   `cmd/panel/package_finish_handlers_test.go`,
-  `web/tests/package-finish.test.mjs`; yerine konmuş dpkg ve apt ile bileşen testleri.
+  `web/tests/package-finish.test.mjs`; yerine konmuş dpkg ve apt ile bileşen testleri. İki
+  komutun kendisi, gerçek kesintilerden sonra atılacak bir Debian 13'te gerçek apt
+  ve dpkg ile çalıştı.
 - **Açık.** Gerçek bir sunucuda henüz gösterilmedi. DNS sunucusunun birimleri
-  maskeliyken ölen Agent o maskeyi bırakır: kapalıdır, açık değil. Başka bir
-  paketi eksik olan paket ve yarıda kesilen bir kaldırma için sahip yine sunucuda
-  işlem yapar. Kapalı tutulan bir FTP ya da Exim paketi bileşen yeniden kurulunca
+  maskeliyken ölen Agent o maskeyi bırakır: kapalıdır, açık değil. Yarıda
+  kesilen bir kaldırma için ve kaynaklardaki sürümü ilerlemiş eksik bir paketin
+  kurulması kurulu bir paketi değiştirecekse, sahip yine sunucuda işlem yapar. Kapalı tutulan bir FTP ya da Exim paketi bileşen yeniden kurulunca
   açılır; ilk kurulum, kurulu gördüğü bileşen için bunu yapmaz. **Hiçbir P0 işi
   kapanmaz.**

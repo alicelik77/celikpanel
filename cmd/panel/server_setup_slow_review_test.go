@@ -40,7 +40,7 @@ func TestServerSetupReviewWaitsForASimulationThatNeedsSixtySeconds(t *testing.T)
 			break
 		}
 	}
-	if updates, state := f.panel.serverSetupPackageUpdates(context.Background(), steps); state != "known" || updates == nil || asked != 2 {
+	if updates, state, _ := f.panel.serverSetupPackageUpdates(context.Background(), steps); state != "known" || updates == nil || asked != 2 {
 		t.Fatalf("the review gave up on a slow server: state %q after %d requests", state, asked)
 	}
 	// The Panel hears the Agent's own answer (at most 225 s there): neither
