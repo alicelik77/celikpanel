@@ -125,12 +125,51 @@ if [[ "$scheduler_present" -eq 1 ]]; then
     snapshot=$primary_snapshot
 fi
 
+# The native recovery stops by itself after three admitted attempts and waits
+# for the server's owner (release-recovery-runner.sh, recovery_budget_reserve).
+# Its three root-only receipts for this exact snapshot say so; the third exists
+# from the moment that attempt starts, so a held transaction lock still means a
+# recovery at work. The lock is only looked up in the open files' records: taking it
+# here, even for an instant, could turn a recovery away. Anything unread or
+# unexpected leaves the ordinary words. Asked only where the start is already
+# refused: it chooses words, never whether a unit starts.
+# Kurtarma üç denemeden sonra kendiliğinden durur ve sunucu sahibini bekler.
+# Kilit burada alınmaz, yalnız açık dosyaların kaydından okunur; yalnız söz değişir.
+recovery_paused() {
+    local receipts=${transaction_root%/*}/celikpanel-release-state/recovery-dispatch/v1/$snapshot
+    local n owner group mode links size inode lock_state
+    local -a rows=()
+    for n in 1 2 3; do
+        [[ -f "$receipts/$n" && ! -L "$receipts/$n" ]] || return 1
+        read -r owner group mode links size < <(stat -Lc '%u %g %a %h %s' -- "$receipts/$n" 2>/dev/null) || return 1
+        [[ "$owner:$group:$mode:$links" == 0:0:600:1 && "$size" -gt 0 && "$size" -le 1024 ]] || return 1
+        mapfile -t rows < "$receipts/$n" || return 1
+        [[ ${#rows[@]} -eq 6 && "${rows[0]}" == schema=celikpanel-recovery-dispatch/v1 &&
+           "${rows[1]}" == "snapshot=$snapshot" && "${rows[2]}" == "attempt=$n" ]] || return 1
+    done
+    inode=$(stat -Lc '%i' -- "$transaction_lock" 2>/dev/null) || return 1
+    lock_state=$(printf '%s\0' /proc/[0-9]*/fdinfo/* | xargs -0 cat 2>/dev/null | awk -v inode="$inode" '
+        $1 == "lock:" && $3 == "FLOCK" { split($7, id, ":"); if (id[3] == inode) held = 1 }
+        END { print held ? "held" : "free" }') || true
+    [[ "$lock_state" == free ]]
+}
+say_if_recovery_paused() {
+    recovery_paused || return 0
+    printf 'celikpanel release start guard: %s\n' \
+        "paused: the recovery of a CelikPanel $operation stopped after three attempts and does not try again by itself; the unit stays stopped until the server's owner acts" \
+        "see why it stopped: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50" \
+        "after resolving the cause, try once more: sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $snapshot" >&2
+    exit 1
+}
+
 # The pre-active phase never authorizes a start; both cgroups must first be
 # frozen and atomically covered by the active marker.
 # Active-öncesi aşama hiçbir başlangıca yetki vermez; önce iki cgroup da
 # dondurulmalı ve atomik olarak active marker korumasına alınmalıdır.
-[[ "$quiesce_present" -eq 0 ]] \
-    || deny "quiesce phase blocks every service start"
+if [[ "$quiesce_present" -ne 0 ]]; then
+    say_if_recovery_paused
+    deny "quiesce phase blocks every service start"
+fi
 
 # A valid release marker without any runtime authorization is the ordinary
 # hold while an update or recovery owns the services (for example after a
@@ -140,6 +179,7 @@ fi
 # güncelleme ya da kurtarma sürerken olağan bekletmedir. Yanlış türdeki mevcut
 # bir yol güvensiz dizin olarak kalır. Çıkış kodu aynıdır.
 held_for_release_transaction() {
+    say_if_recovery_paused
     printf 'celikpanel release start guard: %s\n' \
         "held: a CelikPanel update or recovery is in progress; the unit starts when it finishes" >&2
     exit 1

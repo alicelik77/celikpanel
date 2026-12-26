@@ -923,6 +923,49 @@ fi
 [[ "$(<"$tmp/unsafe-runtime.stderr")" == "celikpanel release start guard: unsafe directory: $tmp/linked-runtime-root" ]] \
     || fail "symlinked runtime directory was not reported as unsafe: $(<"$tmp/unsafe-runtime.stderr")"
 rm -f -- "$tmp/linked-runtime-root"
+
+# After three admitted attempts the recovery waits for the owner: the same hold
+# (26 Dec 2026, real system: it went on saying "the unit starts when it
+# finishes") then says paused, the command that shows why and the one retry.
+# The exit code stays. While the lock is held a recovery is at work, and
+# receipts that are missing or not the recovery's own never change the words.
+# Üç denemeden sonra bekletme "duraklatıldı" der ve komutları verir.
+receipts=$tmp/celikpanel-release-state/recovery-dispatch/v1/$snapshot_name
+write_receipt() {
+    printf '%s\n' schema=celikpanel-recovery-dispatch/v1 "snapshot=${2:-$snapshot_name}" "attempt=$1" \
+        "token_sha256=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)" "operation=$operation" phase=active > "$receipts/$1"
+    chmod 0600 -- "$receipts/$1"
+}
+expect_words() {
+    local wanted=$1 case_name=$2 rc=0
+    "$helper_path" "$transaction_root" "$runtime_root" 2>"$tmp/words.stderr" || rc=$?
+    [[ $rc -eq 1 ]] || fail "$case_name: exit code $rc"
+    [[ "$(<"$tmp/words.stderr")" == "$wanted" ]] || fail "$case_name: $(<"$tmp/words.stderr")"
+}
+paused_text="celikpanel release start guard: paused: the recovery of a CelikPanel $operation stopped after three attempts and does not try again by itself; the unit stays stopped until the server's owner acts
+celikpanel release start guard: see why it stopped: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50
+celikpanel release start guard: after resolving the cause, try once more: sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $snapshot_name"
+install -d -m 0700 -- "$receipts"
+write_receipt 1
+write_receipt 2
+flock -u "$lock_fd"
+expect_words "$held_text" "two attempts used"
+write_receipt 3
+expect_words "$paused_text" "three attempts used"
+flock -n "$lock_fd" || fail "fixture could not take the transaction lock again"
+expect_words "$held_text" "third attempt or the owner's retry at work"
+flock -u "$lock_fd"
+write_receipt 3 another-snapshot
+expect_words "$held_text" "receipt of another operation"
+write_receipt 3
+chmod 0644 -- "$receipts/3"
+expect_words "$held_text" "receipt with other permissions"
+rm -f -- "$receipts/3"
+ln -s -- "$receipts/2" "$receipts/3"
+expect_words "$held_text" "linked receipt"
+rm -rf -- "$tmp/celikpanel-release-state"
+flock -n "$lock_fd" || fail "fixture could not take the transaction lock again"
+printf 'PASS: a start held back by a paused recovery names the pause and the commands\n'
 release_txn_create_start_authorization \
     "$transaction_root" "$runtime_root" "$lock_fd" "$token" "$operation" "$snapshot_name"
 "$helper_path" "$transaction_root" "$runtime_root" \
