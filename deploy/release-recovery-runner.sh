@@ -116,6 +116,7 @@ AGENT_DROPIN=/etc/systemd/system/celikpanel-agent.service.d/10-release-transacti
 PANEL_DROPIN=/etc/systemd/system/celikpanel-panel.service.d/10-release-transaction-guard.conf
 FOUNDATION_MANIFEST=/var/lib/celikpanel-release-state/recovery-foundation.v1
 SYSTEMCTL_BIN=/usr/bin/systemctl
+JOURNALCTL_BIN=/usr/bin/journalctl
 VERIFY_FINAL_STATE=0
 EXPECTED_FINAL_VERSION=
 EXPECTED_FINAL_COMMIT=
@@ -215,12 +216,13 @@ if [[ ${CELIKPANEL_RELEASE_RECOVERY_TESTING:-0} == 1 ]]; then
     PANEL_DROPIN=$TEST_ROOT$PANEL_DROPIN
     FOUNDATION_MANIFEST=$TEST_ROOT$FOUNDATION_MANIFEST
     SYSTEMCTL_BIN=$TEST_ROOT/usr/bin/systemctl
+    JOURNALCTL_BIN=$TEST_ROOT/usr/bin/journalctl
 fi
 unset CELIKPANEL_RELEASE_RECOVERY_TESTING CELIKPANEL_RELEASE_RECOVERY_TEST_ROOT
 readonly PATH TRANSACTION_ROOT RELEASES_ROOT SNAPSHOT_ROOT TRUST_ANCHOR \
     EXPECTED_UID EXPECTED_GID TEST_ROOT RECOVERY_RUNNER RECOVERY_SERVICE \
     RECOVERY_TIMER START_GUARD AGENT_DROPIN PANEL_DROPIN FOUNDATION_MANIFEST \
-    SYSTEMCTL_BIN VERIFY_FINAL_STATE EXPECTED_FINAL_VERSION \
+    SYSTEMCTL_BIN JOURNALCTL_BIN VERIFY_FINAL_STATE EXPECTED_FINAL_VERSION \
     EXPECTED_FINAL_COMMIT EXPECTED_FINAL_SEQUENCE OWNER_RETRY_SNAPSHOT DISPATCH_BUDGET_ROOT
 
 die() {
@@ -801,6 +803,73 @@ recovery_budget_read() {
     cmp -s -- "$path" <(printf '%s\n' "${rows[@]}") || die 'noncanonical recovery attempt receipt'
 }
 
+# Why the last automatic attempt stopped, in one line for the pause below: the
+# database check's own reason, otherwise the first error of that attempt (the
+# later ones are its consequences). Read once from this service's journal when
+# the pause begins and kept beside the receipts, because the attempt's own
+# lines soon leave the part of the journal the owner is shown. It is guidance
+# only: nothing here decides whether recovery runs.
+# Son denemenin durma nedeni, duraklama başlarken günlükten bir kez okunur.
+RECOVERY_CAUSE_UNREAD='not found in the journal; read further back with sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 400'
+recovery_pause_cause() {
+    local file=$1/last-cause lines cause= stage
+    if [[ -f $file && ! -L $file && -O $file ]] && IFS= read -r cause < "$file" && [[ -n $cause ]]; then
+        printf '%.300s\n' "$cause"
+        return 0
+    fi
+    lines=$(/usr/bin/timeout --kill-after=1s 20s "$JOURNALCTL_BIN" \
+        -u celikpanel-release-recovery.service --no-pager -o cat -n 2000 2>/dev/null) || lines=
+    lines=$(printf '%s\n' "$lines" | tr -d '\000-\010\013-\037\177' \
+        | awk '/^Recovery dispatch admitted: / { kept = ""; next } { kept = kept $0 "\n" } END { printf "%s", kept }') || lines=
+    cause=$(grep -E '^Recovery database check: ' <<< "$lines" | tail -n 1) || cause=
+    cause=${cause#Recovery database check: }
+    [[ -n $cause ]] || cause=$(grep -E '^!! ' <<< "$lines" | head -n 1) || cause=
+    cause=${cause#!! }
+    cause=$(sed -E -e 's/(password|passwd|secret|token|key)([=:] *)[^ ]+/\1\2[hidden]/Ig' <<< "${cause:0:300}") || cause=
+    if [[ -z $cause ]]; then
+        printf '%s\n' "$RECOVERY_CAUSE_UNREAD"
+        return 0
+    fi
+    if stage=$(mktemp "$1/.cause.XXXXXXXX" 2>/dev/null) && { ! printf '%s\n' "$cause" > "$stage" ||
+            ! mv -fT -- "$stage" "$file"; } 2>/dev/null; then
+        rm -f -- "$stage"
+    fi
+    printf '%s\n' "$cause"
+}
+
+# The timer comes back about every 30 seconds and systemd writes four lines each
+# time. The pause is said every 150 seconds, so the 50 lines the owner is told
+# to read always hold it; said each time, it pushed the attempt out after three
+# minutes. Without a readable note under /run it is said each time.
+say_recovery_paused() {
+    local root=$TEST_ROOT/run/celikpanel-release-recovery boot= now= said_boot= said_at= said_for= cause tmp
+    read -r boot < /proc/sys/kernel/random/boot_id 2>/dev/null || boot=
+    read -r now _ < /proc/uptime 2>/dev/null || now=
+    now=${now%%.*}
+    if [[ -n $boot && $now =~ ^[0-9]{1,12}$ && -d $root && ! -L $root && -O $root &&
+          -f $root/pause-said && ! -L $root/pause-said ]]; then
+        read -r said_boot said_at said_for _ < "$root/pause-said" 2>/dev/null || said_boot=
+        if [[ $said_boot == "$boot" && $said_for == "$MARKER_SNAPSHOT" && $said_at =~ ^[0-9]{1,12}$ ]] &&
+           (( 10#$now >= 10#$said_at && 10#$now - 10#$said_at < 150 )); then
+            return 0
+        fi
+    fi
+    cause=$(recovery_pause_cause "$1")
+    printf '%s\n' \
+        "Automatic recovery paused after three admitted attempts. No recovery child was started. The last automatic attempt stopped at: $cause. After resolving the cause, the owner may authorize one same-snapshot retry: sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $MARKER_SNAPSHOT" \
+        "Otomatik kurtarma, izin verilen üç denemeden sonra durdu. Kurtarma alt işlemi başlatılmadı. Son otomatik denemenin durduğu yer: $cause. Neden giderildikten sonra sunucu sahibi aynı işlem için bir kez yeniden deneyebilir: sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $MARKER_SNAPSHOT" >&2
+    if [[ ! -e $root && ! -L $root ]]; then
+        mkdir -m 0700 -- "$root" 2>/dev/null || return 0
+    fi
+    [[ -d $root && ! -L $root && -O $root ]] || return 0
+    tmp=$root/.pause-said.$BASHPID
+    if ! { printf '%s %s %s\n' "$boot" "$now" "$MARKER_SNAPSHOT" > "$tmp" &&
+           mv -fT -- "$tmp" "$root/pause-said"; } 2>/dev/null; then
+        rm -f -- "$tmp" 2>/dev/null || true
+    fi
+    return 0
+}
+
 recovery_budget_reserve() {
     local check_only=${1:-0} directory parent n count=0 gap=0 token_hash stage destination directory_identity
     # The existing release lock is still held; no observer can authorize this.
@@ -833,10 +902,7 @@ recovery_budget_reserve() {
         fi
         trap - EXIT
         release_transaction_lock
-        printf '%s\n' \
-            'Automatic recovery paused after three admitted attempts. No recovery child was started. Preserve evidence and inspect the recovery service journal.' \
-            'Otomatik kurtarma, izin verilen üç denemeden sonra durdu. Kurtarma alt işlemi başlatılmadı. Kanıtları koruyun ve kurtarma servisi günlüğünü inceleyin.' \
-            "After resolving the cause, the owner may authorize one same-snapshot retry: sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot $MARKER_SNAPSHOT" >&2
+        say_recovery_paused "$directory"
         return 1
     fi
     [[ $check_only == 0 ]] || return 0
@@ -865,6 +931,8 @@ recovery_budget_reserve() {
     recovery_budget_read "$destination" "$n"
     verify_held_transaction_lock
     DISPATCH_ATTEMPT=$n
+    # A new attempt has its own cause, and its pause is said at once.
+    rm -f -- "$directory/last-cause" "$TEST_ROOT/run/celikpanel-release-recovery/pause-said" 2>/dev/null || true
     printf 'Recovery dispatch admitted: attempt=%s snapshot=%s\n' "$n" "$MARKER_SNAPSHOT"
 }
 

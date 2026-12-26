@@ -54,6 +54,12 @@ Servis günlüğü nedeni ve tam işlem için şu komutu gösterir:
 sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot <bekleyen tam snapshot>
 ```
 
+Aynı satır son otomatik denemenin nerede durduğunu da söyler. Çalıştırıcı bunu
+duraklama başlarken kendi günlüğünden bir kez okur ve kayıtların yanında
+`last-cause` olarak saklar; yalnız yönlendirmedir, hiçbir şeye karar vermez.
+Duraklama her zamanlayıcı çalışmasında değil 150 saniyede bir yazılır; böylece
+`-n 50` onu her zaman gösterir. Okunamayan neden, okunamadı diye bildirilir.
+
 Sunucu sahibi önce `journalctl -u celikpanel-release-recovery.service` çıktısını
 inceleyip bildirilen nedeni giderir. Komut yalnız o snapshot için **tek** alt
 işleme izin verir. Yeni güncelleme başlatamaz, başka işlemi seçemez, hazır olma,
