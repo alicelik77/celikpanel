@@ -2933,17 +2933,18 @@ require_sequence "$UPDATE" \
     'systemctl start celikpanel-agent.service \' \
     'wait_for_fresh_active_agent' \
     'acquire_release_mutation_lock handoff' \
-    'pending update agent state is not idle after the startup lock handoff' \
+    'prove_agent_idle_after_start "the pending update stopped at its check after the Agent was started"' \
     'verify_installed_release_artifacts' \
     'verify_saved_enablement' \
     'pending update marker changed during the startup lock handoff' \
     'systemctl start celikpanel-panel.service \' \
     'verify_saved_runtime_states' \
-    '"${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock' \
+    'prove_agent_idle_after_start "the pending update stopped at its check after the controlled starts"' \
     'verify_saved_enablement' \
     'release_txn_remove_start_authorization \' \
     'verify_saved_runtime_states' \
-    '"${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock' \
+    'prove_agent_idle_after_start "the pending update stopped at its last check before completion"' \
+    'verify_saved_runtime_states' \
     'verify_saved_enablement' \
     'release_txn_validate_pending_token \' \
     'pending_completion_verified=1' \
@@ -2987,7 +2988,7 @@ require_sequence "$UPDATE" \
     'systemctl start celikpanel-agent.service || die "verified agent could not be started"' \
     'wait_for_fresh_active_agent' \
     'acquire_release_mutation_lock handoff' \
-    'verified agent state is not idle after the startup lock handoff' \
+    'prove_agent_idle_after_start "the update stopped at its check after the Agent was started"' \
     'verify_installed_release_artifacts' \
     'verify_saved_enablement' \
     'update completion marker changed during the startup lock handoff' \
@@ -2995,11 +2996,12 @@ require_sequence "$UPDATE" \
     'systemctl start celikpanel-panel.service || die "verified panel could not be started"' \
     'wait_for_stable_panel_start "$panel_startup_pins" \' \
     'verify_saved_runtime_states' \
-    '"${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock' \
+    'prove_agent_idle_after_start "the update stopped at its check after the controlled starts"' \
     'verify_saved_enablement' \
     'release_txn_remove_start_authorization \' \
     'verify_saved_runtime_states' \
-    '"${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock' \
+    'prove_agent_idle_after_start "the update stopped at its last check before completion"' \
+    'verify_saved_runtime_states' \
     'verify_saved_enablement' \
     'release_txn_validate_pending_token \' \
     'transaction_completion_verified=1' \

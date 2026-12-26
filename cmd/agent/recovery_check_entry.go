@@ -17,8 +17,21 @@ import (
 func main() {
 	if err := runRecoveryAgentCheck(os.Args[1:], os.Geteuid()); err != nil {
 		fmt.Fprintln(os.Stderr, "Recovery agent check: "+err.Error())
-		os.Exit(1)
+		os.Exit(recoveryAgentCheckExit(os.Args[1:], err))
 	}
+}
+
+// Only the two proofs under the release lock tell package activity apart.
+// Yalnız sürüm kilidi altındaki iki kanıt paket etkinliğini ayrı bildirir.
+func recoveryAgentCheckExit(args []string, err error) int {
+	if len(args) == 1 {
+		switch args[0] {
+		case "--check-service-mutation-idle-under-external-lock",
+			"--check-pre-ledger-service-mutation-idle-under-external-lock":
+			return serviceMutationIdleRefusalExit(err)
+		}
+	}
+	return 1
 }
 
 func runRecoveryAgentCheck(args []string, euid int) error {

@@ -49,6 +49,23 @@ func serviceMutationPackageManagerBusyError() error {
 	)
 }
 
+// A refused idle check under the release lock ends with 1. It ends with 75
+// (sysexits' "temporary failure", as the panel's own checker already uses it)
+// when package activity is the only reason: the check asks for that last, after
+// the ledger and every other state were proven. The release scripts wait a
+// bounded time for exactly this status and then ask the whole proof again.
+// Yalnız paket etkinliği nedeniyle reddedilen denetim 75 ile biter; betikler
+// sınırlı süre yalnız bunu bekler ve bütün kanıtı baştan ister.
+const serviceMutationIdlePackageActivityExit = 75
+
+func serviceMutationIdleRefusalExit(err error) int {
+	if reason, ok := serviceMutationReadinessReason(err); ok &&
+		reason == transport.HostMutationReasonPackageManager {
+		return serviceMutationIdlePackageActivityExit
+	}
+	return 1
+}
+
 // serviceMutationPackageManagerHostBusyError is the admission refusal for host
 // package activity. It still is errServiceMutationHostBusy (with the same text)
 // for every caller that tests that sentinel, and now carries the

@@ -1078,6 +1078,22 @@ run_target_agent_idle_locked() {
     verify_mutation_lock_held
 }
 
+# The same proof after a controlled start: the shared rule waits only for
+# package activity (release-transaction-guard.sh).
+# Aynı kanıtın başlatma sonrası biçimi; yalnız paket etkinliği beklenir.
+prove_target_agent_idle_after_start() {
+    verify_mutation_lock_held
+    release_txn_prove_idle_after_start \
+        env -i PATH="$PATH" HOME=/root LC_ALL=C \
+        CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" \
+        CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
+        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
+        "$TRUSTED_TRANSACTION_RELEASE/bin/agent" \
+        --check-service-mutation-idle-under-external-lock \
+        || die "the pending rollback stopped at its check after a controlled start: $release_txn_idle_refused_because"
+    verify_mutation_lock_held
+}
+
 run_target_panel_wal_idle() {
     env -i PATH="$PATH" HOME=/root LC_ALL=C \
         CELIKPANEL_DATA_DIR="$PANEL_DATA_DIR" \
@@ -1442,14 +1458,14 @@ fi
 # The panel remains stopped. Both branches reach this common proof while
 # holding the original mutation-lock inode.
 verify_mutation_lock_held
-run_target_agent_idle_locked
+prove_target_agent_idle_after_start
 verify_pending_evidence
 
 if service_state_is_active_like "${saved_active_states[celikpanel-panel.service]}"; then
     wait_for_panel_ready
 fi
 verify_saved_runtime_states
-run_target_agent_idle_locked
+prove_target_agent_idle_after_start
 verify_pending_evidence
 
 # A controlled panel start may leave a healthy non-empty SQLite WAL. Stop it
@@ -1471,7 +1487,7 @@ if service_state_is_active_like "${saved_active_states[celikpanel-panel.service]
     wait_for_panel_ready
 fi
 verify_saved_runtime_states
-run_target_agent_idle_locked
+prove_target_agent_idle_after_start
 verify_pending_evidence
 
 release_txn_remove_start_authorization \
@@ -1481,7 +1497,9 @@ release_txn_remove_start_authorization \
 start_authorization_created=0
 
 verify_saved_runtime_states
-run_target_agent_idle_locked
+prove_target_agent_idle_after_start
+# The question may have waited; the services are looked at once more.
+verify_saved_runtime_states
 verify_pending_evidence
 completion_verified=1
 completion_removing=1

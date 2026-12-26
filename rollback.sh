@@ -1499,14 +1499,14 @@ verify_restored_agent_idle_under_release_lock() {
         normal)
             CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
                 CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-                "$PREFLIGHT_AGENT" --check-service-mutation-idle-under-external-lock \
-                || die "restored agent ledger changed during controlled starts"
+                release_txn_prove_idle_after_start "$PREFLIGHT_AGENT" --check-service-mutation-idle-under-external-lock \
+                || die "the rollback stopped at its check after a controlled start: $release_txn_idle_refused_because"
             ;;
         pre-ledger|schema17)
             CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
                 CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-                "$PREFLIGHT_AGENT" --check-pre-ledger-service-mutation-idle-under-external-lock \
-                || die "restored pre-ledger agent state changed during controlled starts"
+                release_txn_prove_idle_after_start "$PREFLIGHT_AGENT" --check-pre-ledger-service-mutation-idle-under-external-lock \
+                || die "the rollback stopped at its check after a controlled start: $release_txn_idle_refused_because"
             ;;
         *) die "unsupported restored agent transition state: $transition_state" ;;
     esac
@@ -2920,6 +2920,10 @@ for unit in celikpanel-agent.service celikpanel-panel.service; do
     verify_restored_service_active_state "$unit" "${active_states[$unit]}"
 done
 verify_restored_agent_idle_under_release_lock
+# The question may have waited; the services are looked at once more.
+for unit in celikpanel-agent.service celikpanel-panel.service; do
+    verify_restored_service_active_state "$unit" "${active_states[$unit]}"
+done
 
 release_txn_remove_start_authorization \
     "$RELEASE_TRANSACTION_ROOT" "$RELEASE_TRANSACTION_RUNTIME_ROOT" \

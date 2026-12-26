@@ -656,7 +656,8 @@ func main() {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--check-pre-ledger-service-mutation-idle-under-external-lock" {
 		if err := checkPreLedgerServiceMutationIdleUnderExternalLock("", ""); err != nil {
-			log.Fatalf("Pre-ledger service mutation external-lock check failed: %v", err)
+			log.Printf("Pre-ledger service mutation external-lock check failed: %v", err)
+			os.Exit(serviceMutationIdleRefusalExit(err))
 		}
 		log.Println("Pre-ledger service mutation state is exact under the external lock")
 		return
@@ -670,7 +671,8 @@ func main() {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--check-service-mutation-idle-under-external-lock" {
 		if err := checkServiceMutationIdleUnderExternalLock("", ""); err != nil {
-			log.Fatalf("Service mutation external-lock check failed: %v", err)
+			log.Printf("Service mutation external-lock check failed: %v", err)
+			os.Exit(serviceMutationIdleRefusalExit(err))
 		}
 		log.Println("Service mutation state is idle under the external lock")
 		return

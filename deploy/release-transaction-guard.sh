@@ -1750,3 +1750,66 @@ release_txn_remove_start_authorization() {
         || { _release_txn_fail "start authorization is not owned by this lock holder"; return 1; }
     _release_txn_remove_authorization_tree "$runtime_root"
 }
+
+# The Agent's idle proof after a controlled start. The Agent and the panel run
+# again, so a short package question (their own read-only look at waiting
+# packages, or the system's list refresh) can be under way at that moment.
+# Checker status 75 says that this is the only reason. Only then is the whole
+# proof asked again, every few seconds, within one bound for all such questions
+# of this run; the time limits of the units that run it (15 minutes) hold it.
+# Any other status, also that of an earlier checker without 75, refuses at once.
+# release_txn_idle_refusal keeps the checker's own words and
+# release_txn_idle_refused_because one line for the caller's own report.
+# Kontrollü başlatmadan sonraki boşta kanıtı: yalnız durum 75'te (tek neden
+# paket etkinliği) bütün kanıt, toplam sınır içinde yeniden istenir.
+RELEASE_TXN_PACKAGE_WAIT_SECONDS=60
+RELEASE_TXN_PACKAGE_POLL_SECONDS=2
+release_txn_package_waited=0
+release_txn_idle_refusal=
+release_txn_idle_refused_because=
+release_txn_prove_idle_after_start() {
+    local output status line text='' started=0 before=$release_txn_package_waited
+    local stamp='^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)? (.*)$'
+    release_txn_idle_refusal=
+    release_txn_idle_refused_because=
+    while :; do
+        status=0
+        output=$("$@" 2>&1) || status=$?
+        if [[ $started -ne 0 ]]; then
+            release_txn_package_waited=$((before + SECONDS - started))
+        fi
+        if [[ $status -eq 0 ]]; then
+            [[ -z $output ]] || printf '%s\n' "$output"
+            if [[ $started -ne 0 ]]; then
+                printf '%s\n' "==> The package manager finished; the check passed" \
+                    "==> Paket yöneticisi işini bitirdi; denetim geçti"
+            fi
+            return 0
+        fi
+        [[ $status -eq 75 && $release_txn_package_waited -lt $RELEASE_TXN_PACKAGE_WAIT_SECONDS ]] || break
+        if [[ $started -eq 0 ]]; then
+            started=$SECONDS
+            [[ $started -gt 0 ]] || started=1
+            printf '%s\n' \
+                "==> The server's package manager is working; the check after the start is asked again for up to $((RELEASE_TXN_PACKAGE_WAIT_SECONDS - before)) s (nothing needs to be done)" \
+                "==> Sunucunun paket yöneticisi çalışıyor; başlatma sonrası denetim en çok $((RELEASE_TXN_PACKAGE_WAIT_SECONDS - before)) sn yeniden isteniyor (bir şey yapmanız gerekmiyor)"
+        fi
+        sleep "$RELEASE_TXN_PACKAGE_POLL_SECONDS"
+    done
+    release_txn_idle_refusal=$output
+    if [[ ${#output} -gt 2048 ]]; then release_txn_idle_refusal=${output: -2048}; fi
+    [[ -z $output ]] || printf '%s\n' "$release_txn_idle_refusal" >&2
+    while IFS= read -r line; do
+        [[ ! $line =~ $stamp ]] || line=${BASH_REMATCH[2]}
+        [[ -z ${line//[[:space:]]/} ]] || text=$line
+    done <<< "$release_txn_idle_refusal"
+    text=$(LC_ALL=C tr -cd '\040-\176' <<< "$text")
+    if [[ $status -eq 75 ]]; then
+        release_txn_idle_refused_because="the server's package manager was still working after $release_txn_package_waited s of waiting"
+    else
+        release_txn_idle_refused_because=${text:0:200}
+        [[ -n $release_txn_idle_refused_because ]] ||
+            release_txn_idle_refused_because="the checker ended with status $status without a reason"
+    fi
+    return 1
+}

@@ -145,6 +145,69 @@ func TestRecoveryAgentCheckerStandalone(t *testing.T) {
 			run(t, f, false, nil, flag+"-under-external-lock")
 		}
 	})
+	// The Agent looks at waiting packages with a read-only "apt-get -s". While
+	// it runs, the check refuses with status 75, and the release scripts' own
+	// wait gets past it with the same whole proof once it has ended.
+	t.Run("short-package-command-is-waited-for", func(t *testing.T) {
+		f := newFixture(t)
+		lock, err := os.OpenFile(f.lock, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		environment := []string{"PATH=" + os.Getenv("PATH"), "CELIKPANEL_AGENT_STATE_DIR=" + f.state, "CELIKPANEL_MUTATION_LOCK=" + f.lock, "CELIKPANEL_MUTATION_LOCK_FD=3"}
+		status := func(flag string) (int, string) {
+			t.Helper()
+			command := exec.Command(binary, flag)
+			command.Env, command.ExtraFiles = environment, []*os.File{lock}
+			output, _ := command.CombinedOutput()
+			return command.ProcessState.ExitCode(), string(output)
+		}
+		aptGet := filepath.Join(t.TempDir(), "apt-get")
+		if err := os.WriteFile(aptGet, []byte("#!/bin/sh\nsleep 4\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		simulation := exec.Command(aptGet, "-s", "dist-upgrade")
+		if err := simulation.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan struct{})
+		go func() { _ = simulation.Wait(); close(ended) }()
+		defer func() { <-ended }()
+		time.Sleep(200 * time.Millisecond)
+		for _, flag := range flags[:2] {
+			if code, output := status(flag + "-under-external-lock"); code != 75 || !strings.Contains(output, "the host package manager is active") {
+				t.Fatalf("%s during apt-get -s: status %d\n%s", flag, code, output)
+			}
+		}
+		// Any other reason stays an immediate refusal, also at this moment.
+		if err := os.Rename(f.ledger, f.ledger+".away"); err != nil {
+			t.Fatal(err)
+		}
+		if code, output := status(flags[0] + "-under-external-lock"); code != 1 {
+			t.Fatalf("missing ledger during apt-get -s: status %d\n%s", code, output)
+		}
+		if err := os.Rename(f.ledger+".away", f.ledger); err != nil {
+			t.Fatal(err)
+		}
+		guard, err := os.ReadFile(filepath.Join(repository, "deploy/release-transaction-guard.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rule := strings.Index(string(guard), "RELEASE_TXN_PACKAGE_WAIT_SECONDS=60")
+		if rule < 0 {
+			t.Fatal("the shared wait is missing")
+		}
+		wait := exec.Command("bash", "-c", "set -euo pipefail\n"+string(guard)[rule:]+"\nrelease_txn_prove_idle_after_start \"$@\"", "wait", binary, flags[0]+"-under-external-lock")
+		wait.Env, wait.ExtraFiles = environment, []*os.File{lock}
+		output, err := wait.CombinedOutput()
+		if err != nil || !strings.Contains(string(output), "The package manager finished; the check passed") {
+			t.Fatalf("the wait did not get past apt-get -s: %v\n%s", err, output)
+		}
+	})
 	t.Run("pre-ledger-missing-does-not-create", func(t *testing.T) {
 		f := newFixture(t)
 		if err := os.Remove(f.ledger); err != nil {

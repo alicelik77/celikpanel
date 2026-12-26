@@ -2974,6 +2974,21 @@ wait_for_fresh_active_agent() {
     die 'agent did not become active with a fresh socket'
 }
 
+# The complete idle proof under the release lock after the Agent, or the panel
+# too, was started again; the shared rule waits only for package activity
+# (release-transaction-guard.sh). The checker's own words go into the record.
+# Başlatma sonrası bütün boşta kanıtı; denetleyicinin kendi nedeni kayda geçer.
+prove_agent_idle_after_start() {
+    [[ -n "${MUTATION_LOCK_FD:-}" ]] || die "the check after a controlled start requires the release lock"
+    CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
+        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
+        release_txn_prove_idle_after_start \
+        "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
+        && return 0
+    update_failure_detail=$release_txn_idle_refusal
+    die "$1: $release_txn_idle_refused_because"
+}
+
 wait_for_post_apply_mutation_idle() {
     local attempt unit state
     [[ -n "${MUTATION_LOCK_FD:-}" ]] \
@@ -3723,10 +3738,7 @@ if [[ -e "$RELEASE_TRANSACTION_ROOT/completion.pending" || -L "$RELEASE_TRANSACT
             || die "pending update agent could not be started"
         wait_for_fresh_active_agent
         acquire_release_mutation_lock handoff
-        CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-            CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-            "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-            || die "pending update agent state is not idle after the startup lock handoff"
+        prove_agent_idle_after_start "the pending update stopped at its check after the Agent was started"
         verify_installed_release_artifacts
         verify_saved_enablement
         release_txn_validate_pending_token \
@@ -3745,20 +3757,16 @@ if [[ -e "$RELEASE_TRANSACTION_ROOT/completion.pending" || -L "$RELEASE_TRANSACT
 
     verify_independent_completion_terminal
     verify_saved_runtime_states
-    CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-        "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-        || die "pending update agent ledger changed during controlled starts"
+    prove_agent_idle_after_start "the pending update stopped at its check after the controlled starts"
     verify_saved_enablement
     release_txn_remove_start_authorization \
         "$RELEASE_TRANSACTION_ROOT" "$RELEASE_TRANSACTION_RUNTIME_ROOT" \
         "$RELEASE_TRANSACTION_FD" "$pending_token" update "$pending_snapshot" \
         || die "cannot remove pending update start authorization"
     verify_saved_runtime_states
-    CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-        "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-        || die "pending update agent durable ledger is not ready before completion"
+    prove_agent_idle_after_start "the pending update stopped at its last check before completion"
+    # The question may have waited; the services are looked at once more.
+    verify_saved_runtime_states
     verify_saved_enablement
     release_txn_validate_pending_token \
         "$RELEASE_TRANSACTION_ROOT" "$pending_token" update "$pending_snapshot" \
@@ -5071,10 +5079,7 @@ if service_state_is_active_like "${saved_active_states[celikpanel-agent.service]
     systemctl start celikpanel-agent.service || die "verified agent could not be started"
     wait_for_fresh_active_agent
     acquire_release_mutation_lock handoff
-    CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-        "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-        || die "verified agent state is not idle after the startup lock handoff"
+    prove_agent_idle_after_start "the update stopped at its check after the Agent was started"
     verify_installed_release_artifacts
     verify_saved_enablement
     release_txn_validate_pending_token \
@@ -5091,20 +5096,16 @@ if service_state_is_active_like "${saved_active_states[celikpanel-panel.service]
     update_failure_code=
 fi
 verify_saved_runtime_states
-CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-    CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-    "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-    || die "installed agent ledger changed during controlled starts"
+prove_agent_idle_after_start "the update stopped at its check after the controlled starts"
 verify_saved_enablement
 release_txn_remove_start_authorization \
     "$RELEASE_TRANSACTION_ROOT" "$RELEASE_TRANSACTION_RUNTIME_ROOT" \
     "$RELEASE_TRANSACTION_FD" "$release_transaction_token" update "$snapshot_name" \
     || die "cannot remove controlled update start authorization"
 verify_saved_runtime_states
-CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
-    CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
-    "${RECOVERY_AGENT_CHECKER:-$BIN_DIR/agent}" --check-service-mutation-idle-under-external-lock \
-    || die "installed agent durable ledger is not ready before completion"
+prove_agent_idle_after_start "the update stopped at its last check before completion"
+# The question may have waited; the services are looked at once more.
+verify_saved_runtime_states
 verify_saved_enablement
 release_txn_validate_pending_token \
     "$RELEASE_TRANSACTION_ROOT" "$release_transaction_token" update "$snapshot_name" \
