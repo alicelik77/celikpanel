@@ -436,5 +436,5 @@
   "front.ask.leave": "Puis-je retirer CelikPanel plus tard ?",
   "front.ask.leave.a": "Retirer le panneau d’un serveur n’est pas pris en charge. Vous pouvez l’arrêter : vos sites, vos e-mails et vos bases de données continuent, et vous pouvez vous en occuper avec les outils standard du système.",
   "front.ask.help": "Où trouver de l’aide ?",
-  "front.ask.help.a": "Ici, le guide de l’utilisateur est en anglais et en turc ; dans le panneau, il s’ouvre aussi en espagnol et en allemand. Vous pouvez nous signaler un bug directement."
+  "front.ask.help.a": "Ici, le guide de l’utilisateur est en anglais et en turc. Vous pouvez nous signaler un bug directement."
 }

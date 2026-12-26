@@ -436,5 +436,5 @@
   "front.ask.leave": "Posso remover o CelikPanel depois?",
   "front.ask.leave.a": "Não há suporte para remover o painel de um servidor. Você pode pará-lo: seus sites, e-mails e bancos de dados continuam funcionando, e você pode cuidar deles com as ferramentas padrão do sistema.",
   "front.ask.help": "Onde consigo ajuda?",
-  "front.ask.help.a": "Aqui, o guia do usuário está em inglês e turco; dentro do painel, também abre em espanhol e alemão. Você pode relatar um erro diretamente a nós."
+  "front.ask.help.a": "Aqui, o guia do usuário está em inglês e turco. Você pode relatar um erro diretamente a nós."
 }

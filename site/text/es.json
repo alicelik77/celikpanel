@@ -436,5 +436,5 @@
   "front.ask.leave": "¿Puedo quitar CelikPanel más adelante?",
   "front.ask.leave.a": "No se admite quitar el panel de un servidor. Puede detenerlo: sus sitios, su correo y sus bases de datos siguen funcionando, y puede administrarlos con las herramientas estándar del sistema.",
   "front.ask.help": "¿Dónde consigo ayuda?",
-  "front.ask.help.a": "La guía del usuario está aquí en inglés y turco; dentro del panel también se abre en español y alemán. Puede informarnos directamente de un error."
+  "front.ask.help.a": "La guía del usuario está aquí en inglés y turco. Puede informarnos directamente de un error."
 }

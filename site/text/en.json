@@ -595,7 +595,7 @@
   "front.ask.leave": "Can I remove CelikPanel later?",
   "front.ask.leave.a": "Removing the panel from a server is not supported. You can stop it: your sites, mail and databases keep running, and you can look after them with the system’s standard tools.",
   "front.ask.help": "Where do I get help?",
-  "front.ask.help.a": "The user guide here is in English and Turkish; inside the panel it also opens in Spanish and German. You can report a bug to us directly.",
+  "front.ask.help.a": "The user guide is in English and Turkish, here and inside the panel. You can report a bug to us directly.",
   "notes.title": "release notes · CelikPanel",
   "notes.description": "release notes: what this version brings, what it does not change, its known limits and what was tried.",
   "notes.h1": "release notes",

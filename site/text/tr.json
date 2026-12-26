@@ -595,7 +595,7 @@
   "front.ask.leave": "CelikPanel’i sonradan kaldırabilir miyim?",
   "front.ask.leave.a": "Paneli sunucudan kaldırmak desteklenmiyor. Paneli durdurabilirsiniz; siteleriniz, postanız ve veritabanlarınız çalışmaya devam eder ve onlara sistemin standart araçlarıyla bakabilirsiniz.",
   "front.ask.help": "Yardımı nereden alırım?",
-  "front.ask.help.a": "Buradaki kullanım kılavuzu Türkçe ve İngilizcedir; panelin içinde İspanyolca ve Almanca da açılır. Bir hatayı doğrudan bize bildirebilirsiniz.",
+  "front.ask.help.a": "Kullanım kılavuzu burada da panelin içinde de Türkçe ve İngilizcedir. Bir hatayı doğrudan bize bildirebilirsiniz.",
   "notes.title": "sürüm notları · CelikPanel",
   "notes.description": "sürüm notları: bu sürümün getirdikleri, değiştirmedikleri, bilinen sınırları ve neyin denendiği.",
   "notes.h1": "sürüm notları",
