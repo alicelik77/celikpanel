@@ -2139,6 +2139,13 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
     // The updater's last line said its transaction had begun: only then is the
     // server also asked whether anything of it is still open.
     const failedAfterBegin = displayedTerminal?.kind === 'failed' && updaterTransactionBegan(displayedTerminal.message);
+    const askNothingOpen = useRef<() => Promise<boolean>>(async () => false);
+    askNothingOpen.current = async () => {
+        if (displayedTerminal?.kind !== 'failed') return false;
+        const answer = await pollExact(displayedTerminal.marker, t);
+        return answer.kind === 'failed' && answer.operation?.nothing_open === true
+            && !!answer.operation.target && sameUpdateTarget(answer.operation.target, displayedTerminal.marker.target);
+    };
     const [failedObservation, setFailedObservation] = useState<{
         requestID: string; observation: RecoveryObservation | null; settled: boolean; nothingOpen: boolean;
     } | null>(null);
@@ -2171,13 +2178,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                     stop = true;
                 } else if (response.ok) {
                     latest = reconcileRecoveryObservation(latest, parseRecoveryObservation(await response.json(), failedRequestID)).record;
-                    if (failedAfterBegin && latest?.phase === 'failed') {
-                        const answer = await fetch(systemUpdateExactStatusPath(failedRequestID), {
-                            cache: 'no-store', credentials: 'same-origin', signal: request.signal,
-                        });
-                        const exact = answer.ok ? decodeUpdateStatus(await answer.json()) : null;
-                        nothingOpen = exact?.request_id === failedRequestID && exact.nothing_open === true;
-                    }
+                    if (failedAfterBegin && latest?.phase === 'failed') nothingOpen = await askNothingOpen.current();
                 }
             } catch {
                 // An unreadable or invalid answer keeps the last verified observation.
