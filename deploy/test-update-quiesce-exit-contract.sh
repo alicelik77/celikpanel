@@ -173,6 +173,11 @@ mapfile -t completion_removals < <(
 )
 [[ ${#completion_removals[@]} -eq 2 ]] \
     || fail "expected exactly pending and normal completion removals"
+# The idle proof before a removal is this function: the complete question under
+# the held lock, and nothing but a stop when it does not pass.
+idle_proof=$(awk '$0 == "prove_agent_idle_after_start() {" { inside=1 } inside { print } inside && $0 == "}" { exit }' "$candidate")
+[[ "$idle_proof" == *'[[ -n "${MUTATION_LOCK_FD:-}" ]] || die'*'CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD"'*'--check-service-mutation-idle-under-external-lock'*'&& return 0'*'die "'* ]] \
+    || fail "the idle proof after a controlled start is not the complete locked question"
 for removal in "${completion_removals[@]}"; do
     prior_auth=$(awk -v e="$removal" \
         'NR < e && /release_txn_remove_start_authorization/ { line=NR } END { print line+0 }' "$candidate")
@@ -181,7 +186,7 @@ for removal in "${completion_removals[@]}"; do
     next_unlock=$(awk -v s="$removal" \
         'NR > s && /release_release_mutation_lock/ { print NR; exit }' "$candidate")
     locked_idle=$(awk -v s="$prior_auth" -v e="$removal" \
-        'NR > s && NR < e && /--check-service-mutation-idle-under-external-lock/ { found=1 } END { print found+0 }' "$candidate")
+        'NR > s && NR < e && /^ *prove_agent_idle_after_start "/ { found=1 } END { print found+0 }' "$candidate")
     runtime_proof=$(awk -v s="$prior_auth" -v e="$removal" \
         'NR > s && NR < e && /verify_saved_runtime_states/ { found=1 } END { print found+0 }' "$candidate")
     enablement_proof=$(awk -v s="$prior_auth" -v e="$removal" \
