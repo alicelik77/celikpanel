@@ -158,8 +158,8 @@ test('an interrupted package run names its one command and how setup goes on', (
         assert.deepEqual(keys(guide), ['setup.guide.packageInterrupted', 'setup.guide.packageInterruptedNext']);
         assert.deepEqual(guide.messages.map(message => message.command), ['sudo dpkg --configure -a', undefined]);
     }
-    assert.match(enScreens['setup.guide.packageInterrupted'], /cut off before it ended.*does not repair it by itself.*owner, run this one command/);
-    assert.match(trScreens['setup.guide.packageInterrupted'], /yarıda kesilmiş.*kendiliğinden onarmaz.*bu tek komutu/);
+    assert.match(enScreens['setup.guide.packageInterrupted'], /cut off before it ended.*owner, press Finish here, or run this one command/);
+    assert.match(trScreens['setup.guide.packageInterrupted'], /yarıda kesilmiş.*Tamamla’ya basın ya da bu tek komutu/);
     const other = setupExecutionGuidance(failed({ component: 'dovecot', step: 'package_install', detail: 'E: Unable to locate package dovecot' }));
     assert.ok(!keys(other).includes('setup.guide.packageInterrupted'));
 });
@@ -178,8 +178,8 @@ test('a half unpacked package names the reinstall the server sent', () => {
         assert.deepEqual(keys(guide), ['setup.guide.packageReinstall', 'setup.guide.packageInterruptedNext']);
         assert.deepEqual(guide.messages.map(message => message.command), [repair.repair_command, undefined]);
     }
-    assert.match(enScreens['setup.guide.packageReinstall'], /cut off while it was unpacking.*installed again.*does not repair it by itself.*owner, run this one command/);
-    assert.match(trScreens['setup.guide.packageReinstall'], /dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*kendiliğinden onarmaz.*bu tek komutu/);
+    assert.match(enScreens['setup.guide.packageReinstall'], /cut off while it was unpacking.*installed again.*owner, press Finish here, or run this one command/);
+    assert.match(trScreens['setup.guide.packageReinstall'], /dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*Tamamla’ya basın ya da bu tek komutu/);
 });
 
 // 25 December 2026: systemd gave no answer in 3 s, the spam filter was not

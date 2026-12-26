@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { useNavigate } from '../router';
 import { componentName } from '../lib/componentName';
-import { CopyCommand } from './CopyCommand';
+import { PackageRepair } from './PackageRepair';
 import { readApiError } from '../lib/apiError';
 import { decodeServerSetup, setupJoinedMailProposal, setupJoinedMailTaken, setupProposedNames, validSetupDomain, type ServerSetupSnapshot } from '../lib/serverSetup';
 import { decodeSetupExecution, decodeSetupPlan, newSetupRequestID, type ServerSetupExecution, type ServerSetupPlan, type SetupStartMarker } from '../lib/serverSetupOperation';
@@ -310,7 +310,7 @@ export function MailSetupDialog({ profile, profileName, savedHostname, onClose }
                 <p className="font-medium">{done ? (repairOnly ? t('svc.mailSetup.doneDKIM') : t('svc.mailSetup.done', { host: name || known })) : failed ? t('svc.mailSetup.failed') : t('svc.mailSetup.running')}</p>
                 {guidance && <>{guidance.title && <p className="font-medium">{t(guidance.title)}</p>}{guidance.messages.map((message, index) => <div key={index}>
                     <p className="break-words text-fg-muted">{say(message)}</p>
-                    {message.command && <CopyCommand command={message.command} />}
+                    {message.command && <PackageRepair command={message.command} next="same" />}
                     {guidance.checks && guidance.checksAt === index && <ul className="mt-1 list-disc space-y-1 pl-5" data-mail-setup-checks="">{guidance.checks.map(line => <li key={line.check.id} className="break-words" data-check={line.check.id} data-check-reason={line.check.reason || ''}>{checkText(line)}</li>)}</ul>}
                 </div>)}</>}
                 {execution?.status === 'waiting' && execution.phase === 'verification' && <div className="flex flex-wrap gap-2 pt-1">

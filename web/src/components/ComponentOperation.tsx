@@ -1460,6 +1460,18 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                     return;
                 }
 
+                // "Finish" (26 December 2026) has its own progress window: after a
+                // reload, or from another tab, it is shown again. This lock stays
+                // until that work has ended.
+                // "Tamamla"nın kendi ilerleme penceresi yeniden açılır.
+                if ((envelope?.operation as { kind?: unknown } | undefined)?.kind === 'package_finish') {
+                    void import('../lib/packageFinish')
+                        .then((flow) => flow.followPackageFinish(envelope?.operation, { locale, t, next: 'same' }))
+                        .catch((error: unknown) => { console.error(error); });
+                    keepDiscoveryFailClosed();
+                    return;
+                }
+
                 const next = decodeOperation(payload);
                 if (
                     next === null

@@ -34,6 +34,7 @@ export const useI18n = () => ({ t: (key, vars={}) => {
 export const Button = props => React.createElement('button', props);
 export const KeepWords = props => props.text;
 export const CopyCommand = props => React.createElement('copy-command', props);
+export const PackageRepair = props => React.createElement('package-repair', props, CopyCommand(props));
 export const ErrorBanner = props => React.createElement('error-banner', props);
 export const AlertTriangle=()=>React.createElement('warning-icon');
 export const Loader2=()=>React.createElement('spinner-icon');
@@ -248,8 +249,8 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             assert.equal(tree.root.findByType('copy-command').props.command,'sudo dpkg --configure -a');
         });
         assert.match(catalog['services.operation.packageInterrupted'],locale==='en'
-            ?/cut off before it ended.*does not repair it by itself.*run this command on the server.*start the same operation again/
-            :/yarıda kesilmiş.*kendiliğinden onarmaz.*bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
+            ?/cut off before it ended.*press Finish where this page shows it, or run this command on the server.*start the same operation again/
+            :/yarıda kesilmiş.*Tamamla düğmesi varsa ona basın ya da bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
     });
     // dpkg has to unpack a package again (its "reinstreq" state): the command
     // above fails there. The server names the one that works, with every
@@ -269,8 +270,8 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             });
         }
         assert.match(catalog['services.operation.packageReinstall'],locale==='en'
-            ?/cut off while it was unpacking.*installed again.*does not repair it by itself.*run this command on the server.*start the same operation again/
-            :/dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*kendiliğinden onarmaz.*bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
+            ?/cut off while it was unpacking.*installed again.*press Finish where this page shows it, or run this command on the server.*start the same operation again/
+            :/dosyalar açılırken yarıda kesilmiş.*yeniden kurulana kadar.*Tamamla düğmesi varsa ona basın ya da bu komutu sunucuda çalıştırın.*aynı işlemi yeniden başlatın/);
     });
 }
 
@@ -294,3 +295,24 @@ for (const [locale,catalog] of Object.entries({en,tr})) {
             :/systemd 10 dakikadan uzun süre yanıt vermedi.*Neden paket yöneticisi değil ve hiçbir şey değişmedi.*yeniden başlatın/);
     });
 }
+
+// 26 December 2026: "Finish" stands beside the reason in the message that
+// stays after the window; the message steps aside while the question is open
+// and goes away once nothing is unfinished.
+test('the message of a refused install offers the repair, steps aside for its question and closes when it is done', async () => {
+    globalThis.operationGuidanceCatalog = tr;
+    const command = 'sudo apt-get install --reinstall redis-server';
+    let dismissed = 0, tree;
+    await act(async () => { tree = Renderer.create(React.createElement(Overlay, { failure: { message: 'x', reason: 'package_reinstall_required', vars: { command } }, dismissLabel: 'Kapat', onDismiss: () => { dismissed += 1; } })); });
+    const repair = tree.root.findByType('package-repair').props;
+    assert.equal(repair.command, command);
+    assert.equal(repair.next, 'same');
+    const hidden = () => / hidden$/.test(tree.root.findAll(node => node.props.role === 'alert')[0].props.className);
+    assert.equal(hidden(), false);
+    await act(async () => { repair.onAsking(true); });
+    assert.equal(hidden(), true);
+    await act(async () => { repair.onAsking(false); repair.onFinished(); });
+    assert.equal(hidden(), false);
+    assert.equal(dismissed, 1);
+    await act(async () => { tree.unmount(); });
+});

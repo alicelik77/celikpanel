@@ -1,0 +1,57 @@
+// "Finish" (26 December 2026): the button beside the reason that a package
+// installation was cut off, its question, its progress and its ends. Success,
+// failure, an unmet prerequisite and a result that is not known are kept apart
+// (D-024). The Turkish half is ./tr.ts.
+//
+// Yarıda kesilen paket kurulumunu tamamlama düğmesinin kendi metni.
+
+export const enPackageFinish = {
+    'pkgfin.finish': 'Finish',
+    'pkgfin.heading': 'Unfinished packages',
+    'pkgfin.orCommand': 'Or run this command yourself, as root on the server',
+    'pkgfin.noneLeft': 'No package on this server is unfinished any more.',
+    'pkgfin.reading': 'Read which packages are unfinished',
+    'pkgfin.title': 'Finish the unfinished packages?',
+    'pkgfin.ask': 'Unfinished on this server: {packages}.\n\nThe server’s own package manager finishes them. A program among them may restart while it does.',
+    'pkgfin.askUnnamed': 'The package manager’s last run was cut off, and it names no single package.\n\nThe server’s own package manager finishes that run. A program it belongs to may restart while it does.',
+    'pkgfin.askReinstall': 'Installed again from this server’s own package sources, because their files were cut off: {packages}.',
+    'pkgfin.keptSettings': 'Your existing settings files are kept.',
+    'pkgfin.keptPackages': 'No other package is removed, installed or updated.',
+    'pkgfin.progress': 'Finishing the unfinished packages',
+    'pkgfin.step.finish': 'Finish them with the package manager',
+    'pkgfin.step.finishNote': 'This can take a few minutes. It goes on when you close this page.',
+    'pkgfin.step.scan': 'Read the installed programs again',
+    'pkgfin.done.title': 'The packages are finished',
+    'pkgfin.done': 'Finished: {packages}.',
+    'pkgfin.doneUnnamed': 'The run that was cut off is finished.',
+    'pkgfin.nothing.title': 'Nothing is unfinished',
+    'pkgfin.nothing': 'No package on this server is unfinished any more. Nothing was changed.',
+    'pkgfin.heldTitle': 'Kept closed: {programs}',
+    'pkgfin.held': 'Its first installation never ended, so CelikPanel has not set it up yet. Installing it again opens it; if the work you start again does not, remove it in Components and install it there.',
+    'pkgfin.next.same': 'Next: start the operation that was cut off again, with the same button as before.',
+    'pkgfin.next.setup': 'Next: choose Review a revised plan and start setup again. Completed steps are kept.',
+    'pkgfin.still': 'The package manager worked, but these are still unfinished: {packages}.',
+    'pkgfin.stillUnnamed': 'The package manager worked, but its run is still not finished.',
+    'pkgfin.stillNext': 'What you do: correct what is named here on the server, then press Finish again. It does only what is left.',
+    'pkgfin.cutOff': 'Finishing was cut off before it ended. Still unfinished: {packages}. What you do: press Finish again; it goes on from there.',
+    'pkgfin.said': 'The server’s own words: {reason}',
+    'pkgfin.more': 'Stopped before it touched any other package: finishing needs more than the unfinished packages.',
+    'pkgfin.moreRemoves': 'It would remove: {packages}.',
+    'pkgfin.moreChanges': 'It would install or update: {packages}.',
+    'pkgfin.moreNext': 'CelikPanel does not decide this for you. What you do: run the command shown on the page on the server; it lists the same change and asks you before it does it.',
+    'pkgfin.busy': 'Another package task is running on this server, so nothing was started.',
+    'pkgfin.busyHolder': 'Running now: {holder}.',
+    'pkgfin.busyNext': 'What you do: wait until it ends, then press Finish again.',
+    'pkgfin.holder.list_refresh': 'the operating system’s package list refresh ({name})',
+    'pkgfin.holder.automatic_upgrade': 'the operating system’s automatic updates ({name})',
+    'pkgfin.holder.packagekit': 'PackageKit ({name})',
+    'pkgfin.holder.command': 'the command {name}',
+    'pkgfin.notStarted': 'Finishing did not begin, and nothing was changed.',
+    'pkgfin.notStartedNext': 'What you do: correct the reason on the server, then press Finish again.',
+    'pkgfin.unknown': 'Whether everything is finished now is not known. What you do: press Finish again. It reads the server first and does only what is left.',
+    'pkgfin.unread': 'The server could not say which packages are unfinished, so nothing was started. What you do: try again in a moment, or run the command shown on the page on the server.',
+    'pkgfin.unsupported': 'CelikPanel does not finish packages on this kind of server. Nothing was changed. What you do: run the command shown on the page on the server.',
+    'pkgfin.lostSight': 'The panel has not answered for a minute. The work goes on on the server. Reload the page to see how it ended.',
+} as const;
+
+export type PackageFinishKey = keyof typeof enPackageFinish;

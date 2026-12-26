@@ -31,7 +31,7 @@ import {
 } from '../lib/dnsEngineContract';
 import { invalidate } from '../lib/remote';
 import { Button, Dialog } from './ui';
-import { CopyCommand } from './CopyCommand';
+import { PackageRepair } from './PackageRepair';
 import { showToast } from './Toast';
 import {
     useComponentOperation,
@@ -1111,7 +1111,7 @@ export function DNSEngineCard({
                 {packageRepair && (
                     <div className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert" data-dns-package-repair="">
                         <p>{packageRepair.message}</p>
-                        <CopyCommand command={packageRepair.command} />
+                        <PackageRepair command={packageRepair.command} next="same" onFinished={() => setPackageRepair(null)} />
                     </div>
                 )}
 

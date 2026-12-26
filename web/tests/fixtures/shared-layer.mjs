@@ -355,6 +355,10 @@ export function sharedLayer(stubURL, extra = {}) {
   ));
   // alpha.127: the command copy box is the shipped one; it needs only useI18n.
   const copyCommandURL = compileSource('components/CopyCommand.tsx', () => stubURL);
+  // 26 Dec 2026: "Finish" beside a command that repairs packages is a chunk of
+  // its own with its own test (package-finish.test.mjs); a mounted screen gets
+  // the shipped wrapper, which shows the command alone while that chunk is absent.
+  const packageRepairURL = compileSource('components/PackageRepair.tsx', () => copyCommandURL);
   // 5 Dec 2026: the one block of connection details is the shipped one; it
   // needs only useI18n. The change list's sentences have no imports.
   const connectionDetailsURL = compileSource('components/ConnectionDetails.tsx', () => stubURL);
@@ -409,6 +413,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/updateOrigins': updateOriginsURL,
     '/ui': uiURL,
     '/CopyCommand': copyCommandURL,
+    '/PackageRepair': packageRepairURL,
     '/ConnectionDetails': connectionDetailsURL,
     // 23 Dec 2026: the addresses mail leaves from have their own mounted test
     // (mail-sending-addresses.test.mjs); a screen under test shows none.

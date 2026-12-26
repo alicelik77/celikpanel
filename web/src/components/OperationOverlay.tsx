@@ -5,6 +5,7 @@ import type { ApiError } from '../lib/apiError';
 import { operationError, type ComponentOperation, type InteractionBlockView } from './ComponentOperation';
 import { componentOperationGuidance, componentOperationPhaseKey, installedStepLeft, INSTALL_TOGETHER_KIND, operationFailureCommand, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
 import { CopyCommand } from './CopyCommand';
+import { PackageRepair } from './PackageRepair';
 import { Button, ErrorBanner, KeepWords } from './ui';
 import { dbManagerTranslation, type DbManagerKey } from '../i18n/dbManager';
 import { dbmWordsIn, decodeDbmState } from '../lib/dbManagerState';
@@ -56,6 +57,9 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
     const say = (key: DbManagerKey) => dbManagerTranslation(locale, key);
     const dialogRef = useRef<HTMLDivElement>(null);
     const [reconnectSlow, setReconnectSlow] = useState(false);
+    // The question and the progress window of "Finish" stand below this message's
+    // layer: it steps aside while they are open.
+    const [asking, setAsking] = useState(false);
     // Only this overlay's own lost connection without a recorded failure is a
     // reconnect: a recorded failure is known and keeps its own wording.
     // Yalniz kayitli hatasi olmayan kendi baglanti kaybi yeniden baglanmadir.
@@ -83,7 +87,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
         return (
             <div
                 role="alert"
-                className="fixed inset-x-4 top-4 z-[90] mx-auto max-w-2xl rounded-xl bg-surface shadow-2xl"
+                className={`fixed inset-x-4 top-4 z-[90] mx-auto max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto rounded-xl bg-surface shadow-2xl ${asking ? 'hidden' : ''}`}
             >
                 <div className="relative">
                     {refusal ? (
@@ -91,7 +95,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                             {dbmWordsIn(refusal.words, locale)}
                         </p>
                     ) : <ErrorBanner error={props.failure} className="pr-12" sentence={operationFailureSentence(props.failure)} />}
-                    {command && <div className="px-3 pt-2"><CopyCommand command={command} /></div>}
+                    {command && <div className="px-3 pt-2"><PackageRepair command={command} next="same" onAsking={setAsking} onFinished={props.onDismiss} /></div>}
                     <p className="px-3 pb-3 pt-2 text-xs leading-5 text-fg-muted">
                         {t('services.operation.failureNextStep')}
                     </p>

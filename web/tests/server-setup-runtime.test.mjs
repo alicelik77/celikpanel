@@ -58,6 +58,7 @@ export const AddressLink=props=>React.createElement('a',{href:props.href},props.
 export const SetupPlanProblems = () => null, SetupStartReason = () => null, setupStartBlock = () => null;
 export const SetupFirstSite=props=>React.createElement('first-site',props);
 export const CopyCommand=props=>React.createElement('copy-command',props);
+export const PackageRepair=CopyCommand;
 `);
 const stepsURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupSteps.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${stub}'`));
 const choiceURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupChoice.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/serverSetup') ? setupURL : stub}'`));
