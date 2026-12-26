@@ -11720,14 +11720,33 @@ steps and webmail addresses.
   finds that result and goes on from it. Read-only calls (a simulation, a
   query) keep their limits. An install or a removal refused because an
   earlier run was cut off says so on the setup page, in the Components
-  window and for a DNS server change, with the one command the server's
-  owner runs. There are two states, each with its own sentence and command:
+  window and for a DNS server change, with the button **Finish** and, as the
+  second way, the one command the server's owner runs. There are two states, each with its own sentence and command:
   "dpkg was interrupted" is finished with `sudo dpkg --configure -a`; a
   package that was cut off while its files were being unpacked (dpkg's
   `reinstreq` mark), on which that command fails, is repaired with
   `sudo apt-get install --reinstall <packages>`, and the command names every
   package dpkg marks. When both are true the command does both, in that
-  order. The panel never runs them.
+  order. The panel never runs or sends that text.
+- **Finish** (26 December 2026, administrator only, dpkg systems). Pressing it
+  first asks the Agent what is unfinished (`GET
+  /api/v1/service/packages/finish`, a read). The panel's own window names the
+  packages, says that the server's package manager finishes them, that a
+  program among them may restart, and that existing settings files are kept.
+  One confirm starts one recorded operation (`package_finish`); the request
+  carries only its id, no command and no package name. The Agent reads again,
+  runs `dpkg --configure -a`, installs again exactly the packages dpkg still
+  marks `reinstreq`, and asks dpkg afterwards. Its ends stay apart: finished
+  (or nothing was unfinished); still unfinished, with the names and the package
+  manager's own line; stopped because other packages would be removed or
+  changed; another package task runs, named; did not begin, with the reason;
+  not known. Who acts: the administrator, who presses Finish again (it does
+  only what is left) or corrects the named reason on the server; then starts
+  the interrupted work again with its own button. A program whose first
+  installation never ended stays closed until it is installed again. Without
+  the Agent's answer that it can do this (another package manager) the button
+  is not shown and the command stands alone. A package that misses another one
+  still needs the owner on the server (`sudo apt --fix-broken install`).
   Stopping the Agent's own service still ends what it runs.
 - At startup a run again the host keeps refusing as busy (two minutes)
   ends the row, since there is no further step: "could not be run again

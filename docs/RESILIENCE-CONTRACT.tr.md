@@ -10351,3 +10351,36 @@ kurulum sayfası duraklatılmış kaldı. İlkeler 2, 3, 4 ve 6; D-024 ve D-025.
 - **Açık.** Gerçek yavaş bir makinede gösterilmedi. Agent'ın kendi servisini
   durdurmak (`KillMode=control-group`, 30 saniye) paket işlemini yine sona
   erdirir. **Hiçbir P0 işi kapanmaz.**
+
+### Yarıda kesilen paket kurulumu panelden tamamlanır (26 Aralık 2026)
+
+Şimdiye kadar panel tek komutu adlandırıyor, sunucunun sahibi çalıştırıyordu.
+Tamamla düğmesi aynı işi Agent üzerinden yapar; komut ikinci yol olarak kalır.
+İlkeler 2, 4 ve 6; D-022, D-024, D-025 ve D-056.
+
+- **Ne okur, ne yapar.** `Agent.UnfinishedPackagesV1` yalnız dpkg'nin kendi
+  durumunu okur. `Agent.FinishPackagesV1` onaylanan istek başına bir kez, paket
+  yöneticisini çalıştıran tek yerde iş yapar (`cmd/agent/package_finish.go`,
+  `package_manager_run.go`): kirası ve kaydı olan tek işlem, asla iki tane
+  birden değil, başka bir paket yöneticisi çalışırken değil, saatimizle asla
+  durdurulmaz.
+- **Ne yapabilir.** `dpkg --configure -a`, sonra yalnız hâlâ `reinstreq` işaretli
+  paketler için `apt-get install --reinstall`; var olan ayar dosyaları korunur,
+  kaldırma reddedilir. Başka bir paketi adlandıran benzetim işi durdurur.
+- **Kapalı program kapalı kalır.** Hiç ayarlanmamış program, kurulumun kendi
+  işaretiyle maskeli tutulur; paketi onu dağıtımın ayarlarıyla açamaz.
+- **Kurtarma.** Ortada bir elektrik kesintisi ya da yeniden başlatmadan sonra
+  satır yalnız okuyarak sonuçlandırılır (yarım kalan yok, hâlâ yarım,
+  bilinmiyor); hiçbir şey kendiliğinden yeniden başlamaz, aynı düğme geriye
+  kalanı yapar.
+- **Şema ya da sürüm geçişi.** Yok: `service_operations` içinde yeni bir tür
+  değeri; yeni kayıt yok.
+- **Kanıt.** `cmd/agent/package_finish_test.go`,
+  `cmd/panel/package_finish_handlers_test.go`,
+  `web/tests/package-finish.test.mjs`; yerine konmuş dpkg ve apt ile bileşen testleri.
+- **Açık.** Gerçek bir sunucuda henüz gösterilmedi. DNS sunucusunun birimleri
+  maskeliyken ölen Agent o maskeyi bırakır: kapalıdır, açık değil. Başka bir
+  paketi eksik olan paket ve yarıda kesilen bir kaldırma için sahip yine sunucuda
+  işlem yapar. Kapalı tutulan bir FTP ya da Exim paketi bileşen yeniden kurulunca
+  açılır; ilk kurulum, kurulu gördüğü bileşen için bunu yapmaz. **Hiçbir P0 işi
+  kapanmaz.**

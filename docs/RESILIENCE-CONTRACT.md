@@ -11118,3 +11118,35 @@ clean rollback. Invariants 2, 3, 4 and 6; D-024 and D-025.
 - **Open.** Not shown on a real slow machine. Stopping the Agent's own service
   (`KillMode=control-group`, 30 seconds) still ends a package run. **No P0
   item is closed.**
+
+### An interrupted package installation is finished from the panel (2026-12-26)
+
+Until now the panel named the one command and the server's owner ran it. The
+button Finish does the same work through the Agent; the command stays as the
+second way. Invariants 2, 4 and 6; D-022, D-024, D-025 and D-056.
+
+- **What is read, what acts.** `Agent.UnfinishedPackagesV1` only reads dpkg's
+  own state. `Agent.FinishPackagesV1` acts once per confirmed request, in the
+  one place that runs the package manager (`cmd/agent/package_finish.go`,
+  `package_manager_run.go`): one operation with its lease and record, never two
+  at once, not while another package manager runs, never stopped by our clock.
+- **What it may do.** `dpkg --configure -a`, then `apt-get install --reinstall`
+  of exactly the packages still marked `reinstreq`, with existing settings files
+  kept and removals refused. A simulation that names any other package stops it.
+- **Closed programs stay closed.** A program that was never set up is held
+  masked with the install's own marker, so its package cannot open it with the
+  distribution's settings.
+- **Recovery.** After a power cut or a restart in the middle, the row is settled
+  by reading only (nothing unfinished, still unfinished, not known); nothing is
+  started again by itself, and the same button does what is left.
+- **Schema or version transition.** None: a new kind value in
+  `service_operations`, no new record.
+- **Evidence.** `cmd/agent/package_finish_test.go`,
+  `cmd/panel/package_finish_handlers_test.go`,
+  `web/tests/package-finish.test.mjs`; component tests with a stand-in dpkg and apt.
+- **Open.** Not shown on a real server yet. An Agent that dies while a DNS
+  server's units are masked leaves that mask: closed, not open. A package that
+  misses another one, and a removal that was cut off, still need the owner on
+  the server. A FTP or Exim package held closed is opened by installing the
+  component again, which setup does not do for a component it already sees as
+  installed. **No P0 item is closed.**
