@@ -1,5 +1,5 @@
 import { RECOVERY_LOG_COMMAND, isFinishingStep, isPreflightStop, preflightStopCodes, recoveryFailureCodes, recoveryFailureGuidanceKey, retryingCauseKey, type PausedCauseCode, type RecoveryFailureCode, type RecoveryObservation } from './recoveryObservation';
-import { systemUpdatePackageManagerBusy, systemUpdatePreflightStop, systemUpdateRecoveryPreparationUnconfirmed, systemUpdateStoppedUnchangedSummary, withoutInternalTokens } from './systemUpdateFailure';
+import { systemUpdateInterruptedUnchanged, systemUpdatePackageManagerBusy, systemUpdatePreflightStop, systemUpdateRecoveryPreparationUnconfirmed, systemUpdateStoppedUnchangedSummary, withoutInternalTokens } from './systemUpdateFailure';
 
 /** Preflight steps with reviewed owner wording; any other step uses the generic line. */
 export const preflightSteps = ['mode', 'owner', 'compatibility', 'panel_database_check', 'agent_ledger_check', 'owner_metadata_probe', 'runtime_selection',
@@ -38,6 +38,8 @@ export type OutcomeKey =
     | 'panelUpdate.outcome.packageManagerBusy'
     | 'panelUpdate.packageManagerBusy'
     | 'panelUpdate.outcome.packageManagerBusyNext'
+    | 'panelUpdate.outcome.interrupted'
+    | 'panelUpdate.outcome.interruptedNext'
     | 'panelUpdate.outcome.preparationUnconfirmedStopped'
     | 'panelUpdate.outcome.preparationUnconfirmed'
     | 'panelUpdate.outcome.preparationUnconfirmedNext'
@@ -246,6 +248,20 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
                 // catalogue's own busy and resume sentences.
                 { key: 'panelUpdate.outcome.packageManagerBusy', fallback: 'panelUpdate.packageManagerBusy' },
                 { key: 'panelUpdate.outcome.packageManagerBusyNext', vars: versions, fallback: 'panelUpdate.outcome.stoppedResume' },
+            ],
+        };
+    }
+    // The update was cut off before anything was changed: the server runs the
+    // same release, nothing is left to repair and nothing starts by itself.
+    // Hiçbir şey değiştirilmeden kesildi: sunucu aynı sürümü çalıştırıyor.
+    if (systemUpdateInterruptedUnchanged(input.message) && uncontradicted) {
+        return {
+            state: 'unchanged',
+            tone: 'neutral',
+            title: { key: 'panelUpdate.outcome.stoppedTitle' },
+            lines: [
+                { key: 'panelUpdate.outcome.interrupted', vars: versions, fallback: 'panelUpdate.outcome.stoppedTitle' },
+                { key: 'panelUpdate.outcome.interruptedNext', vars: versions, fallback: 'panelUpdate.outcome.stoppedResume' },
             ],
         };
     }

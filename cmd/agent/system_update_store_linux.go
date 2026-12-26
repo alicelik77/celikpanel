@@ -1302,6 +1302,29 @@ func (backend *linuxSystemUpdateBackend) otherRequestForTarget(state *systemUpda
 	return false
 }
 
+// systemUpdateInterruptedUnchangedLine is the record of an attempt whose worker
+// was cut off (power, restart, a kill) before anything was changed. It has the
+// reviewed updater's own form, so it is final like any other unchanged stop.
+const systemUpdateInterruptedUnchangedLine = "!! CELIKPANEL_UPDATE_FAILURE code=update_interrupted state=unchanged reason=the update was interrupted before anything was changed detail="
+
+// interruptedUnchanged proves that a worker that is gone had changed nothing:
+// the server runs exactly the release the request started from, no release
+// transaction is open, and the request's own record never left the worker, so
+// no recovery took it over either. Anything unread or different is not proof.
+// The caller has proven the worker inactive and read the installed build.
+// Kesilen işçinin hiçbir şeyi değiştirmediği yalnız bu üç kanıtla söylenir.
+func (backend *linuxSystemUpdateBackend) interruptedUnchanged(state *systemUpdateState, version, commit string) bool {
+	if version != state.ExpectedCurrentVersion || commit != state.ExpectedCurrentCommit || backend.ownRecovery == nil {
+		return false
+	}
+	if present, err := systemUpdateReleaseTransactionPresent(); err != nil || present {
+		return false
+	}
+	record := backend.ownRecovery(state.RequestID)
+	return record.Observation == "known" && record.RequestID == state.RequestID &&
+		(record.Phase == "accepted" || record.Phase == "running")
+}
+
 func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Context, state *systemUpdateState) (*systemUpdateState, error) {
 	if systemUpdateStateIsAbandonReceipt(state) {
 		return state, nil
@@ -1400,6 +1423,9 @@ func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Contex
 	failed := *state
 	failed.Status = systemUpdateFailed
 	failed.Error = "system update worker stopped before proving the target build"
+	if err == nil && unit == systemUpdateUnitInactive && identityErr == nil && backend.interruptedUnchanged(state, version, commit) {
+		failed.Error = systemUpdateInterruptedUnchangedLine
+	}
 	failed.UpdatedAt = reconciledAt.Format(time.RFC3339Nano)
 	if err := writeSystemUpdateState(backend.stateRoot, &failed, backend.writeFault); err != nil {
 		return nil, err

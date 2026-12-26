@@ -636,3 +636,32 @@ test('a failed update no recovery took over becomes the owner\'s after the limit
     assert.match(tracker, /withinLimit: systemUpdateWithinLimit\(displayedTerminal\.completedAt, Date\.now\(\)\),/);
     assert.match(tracker, /const realFailure = displayedTerminal\?\.kind === 'failed' && systemUpdateFailureClosable\(failureTone\);/);
 });
+
+// Real-system check of 26 Dec 2026, first cut: the power went during the
+// download and check, nothing was exchanged, and the notice sent the owner to
+// the server's log. The Agent's proven record now has its own words.
+test('an update cut off before anything was changed says so, names the running release and to press Update again', () => {
+    const interrupted = '!! CELIKPANEL_UPDATE_FAILURE code=update_interrupted state=unchanged reason=the update was interrupted before anything was changed detail=';
+    for (const observation of [null, observed('failed', { previous_failure: undefined })]) {
+        const guidance = failedUpdateGuidance(observation, input({ message: interrupted }));
+        assert.equal(guidance.state, 'unchanged');
+        assert.equal(guidance.tone, 'neutral');
+        assert.ok(systemUpdateFailureClosable(guidance.tone));
+        assert.equal(guidance.command, undefined);
+        assert.equal(guidance.serverMessage, undefined);
+        const enText = primary(enAll, guidance).join('\n'), trText = primary(trAll, guidance).join('\n');
+        assert.match(enText, /to v0\.1\.0-alpha\.82 was interrupted before anything was changed.*running v0\.1\.0-alpha\.81 as before/s);
+        assert.match(enText, /Press “Update to v0\.1\.0-alpha\.82” again; nothing starts by itself/);
+        assert.match(trText, /hiçbir şey değiştirilmeden yarıda kesildi.*v0\.1\.0-alpha\.81 sürümünü eskisi gibi/s);
+        assert.match(trText, /“v0\.1\.0-alpha\.82 sürümüne güncelle” düğmesine yeniden basın/);
+        // The button the sentence names is the card's own.
+        assert.equal(enAll['panelUpdate.start'], 'Update to {version}');
+        assert.equal(trAll['panelUpdate.start'], '{version} sürümüne güncelle');
+        for (const line of guidance.lines) assert.ok(en[line.fallback], 'said by the boot catalogue until the screen part arrives');
+    }
+    // Any other recorded outcome is the source, not this sentence; nor is the general old record.
+    for (const observation of [observed('recovering'), observed('recovered'), observed('succeeded')]) {
+        assert.notEqual(failedUpdateGuidance(observation, input({ message: interrupted })).state, 'unchanged');
+    }
+    assert.notEqual(failedUpdateGuidance(observed('failed'), input({ message: 'system update worker stopped before proving the target build' })).state, 'unchanged');
+});

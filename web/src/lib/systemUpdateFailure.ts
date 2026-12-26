@@ -71,11 +71,22 @@ export function systemUpdateRecoveryPreparationUnconfirmed(diagnostic: string): 
 }
 
 /**
+ * The Agent's own proven record of an update that was cut off (power, restart)
+ * before anything was changed: the release it started from is installed, no
+ * release transaction is open and no recovery took the request over (real-system
+ * check of 26 Dec 2026, power cut during the download and check).
+ * Hiçbir şey değiştirilmeden kesilen güncelleme.
+ */
+export function systemUpdateInterruptedUnchanged(diagnostic: string): boolean {
+    return /(?:^|: )!! CELIKPANEL_UPDATE_FAILURE code=update_interrupted state=unchanged reason=/.test(diagnostic);
+}
+
+/**
  * The reviewed updater's typed summary of a stop before any change: the busy
  * package manager, a refused read-only check or the recovery tool's preflight,
- * each with state=unchanged. Any other code keeps its general words, even
+ * and the Agent's record of an update cut off that early, each with state=unchanged. Any other code keeps its general words, even
  * when unchanged. Güncelleyicinin tipli ön denetim duruşu özeti.
  */
 export function systemUpdateStoppedUnchangedSummary(diagnostic: string): boolean {
-    return /(?:^|: )!! CELIKPANEL_UPDATE_FAILURE code=(?:package_manager_busy|update_preflight_refused|recovery_runtime_preflight_failed) state=unchanged reason=/.test(diagnostic);
+    return /(?:^|: )!! CELIKPANEL_UPDATE_FAILURE code=(?:package_manager_busy|update_preflight_refused|recovery_runtime_preflight_failed|update_interrupted) state=unchanged reason=/.test(diagnostic);
 }

@@ -503,6 +503,7 @@ test('an earlier unconfirmed preparation or typed stop is named as stopped uncha
     let starts = 0;
     try {
         for (const [shape, line, preparation] of [
+            ['cut off before any change', '!! CELIKPANEL_UPDATE_FAILURE code=update_interrupted state=unchanged reason=the update was interrupted before anything was changed detail=', false],
             ['unconfirmed preparation', 'reviewed updater failed: exit status 1: !! independent recovery runtime preparation is unconfirmed; panel services have not been stopped; inspect the same update and retained recovery evidence', true],
             ['refused check before any change', 'reviewed updater failed: exit status 1: !! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=agent_idle class=check_failed: an existing server operation requires completion detail=x', false],
             ['recovery tool preflight', 'reviewed updater failed: exit status 1: !! CELIKPANEL_UPDATE_FAILURE code=recovery_runtime_preflight_failed state=unchanged reason=recovery runtime preflight step=agent_ledger_check: another server operation is still running (runtime_operation_active) detail=', false],
