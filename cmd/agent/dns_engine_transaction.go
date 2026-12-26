@@ -21,7 +21,9 @@ import (
 const (
 	dnsEngineSwitchJournalSchema = dnsengineartifact.SwitchJournalSchemaV1
 	dnsEngineSwitchJournalFile   = "dns-engine-switch-journal.json"
-	dnsEngineSwitchRecoveryLimit = 45 * time.Second
+	// Longer than the one proof it contains (bindActiveProofTimeout), and
+	// shorter than the Panel's wait for the recorded result (5 minutes).
+	dnsEngineSwitchRecoveryLimit = 4 * time.Minute
 	dnsEngineSwitchJournalLimit  = dnsengineartifact.SwitchJournalLimit
 
 	dnsSwitchPhaseIntent         = dnsengineartifact.SwitchPhaseIntent

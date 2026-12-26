@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
@@ -143,6 +144,42 @@ type serverSetupInfrastructureDNSReceipt struct {
 	Epoch              int64               `json:"epoch"`
 	PreparedGeneration int64               `json:"prepared_generation"`
 	Failed             bool                `json:"failed,omitempty"`
+	// Publications the Agent confirmed as undone after their check ran out of
+	// time, and the generation of the last one: only that one is sent again.
+	UndoneTries      int   `json:"undone_tries,omitempty"`
+	UndoneGeneration int64 `json:"undone_generation,omitempty"`
+}
+
+// serverSetupDNSRecordsMaxAgain is how often setup sends its own records again
+// by itself after a publication the Agent confirmed as undone.
+const serverSetupDNSRecordsMaxAgain = 2
+
+const (
+	serverSetupDNSRecordsAgainCode    = "server_setup_dns_records_again"
+	serverSetupDNSRecordsAgainMessage = "This server was too busy to check its new DNS records in time. CelikPanel put the earlier state back and checked it, so nothing is half done. Setup publishes the same records again by itself, at most twice. Nobody needs to act."
+)
+
+// noteUndoneInfrastructureDNS records one confirmed undo and says whether the
+// same records may be sent again. Anything the Agent did not confirm is not
+// counted here and stays a failure.
+func (p *Panel) noteUndoneInfrastructureDNS(ctx context.Context, requestID string, receipt *serverSetupInfrastructureDNSReceipt, generation int64, publishErr error) (bool, error) {
+	var failure *dnsPublicationFailureReasonError
+	if !errors.As(publishErr, &failure) || failure.Reason != transport.DNSPublicationFailureUndoneInTime ||
+		receipt.UndoneTries >= serverSetupDNSRecordsMaxAgain {
+		return false, nil
+	}
+	next := *receipt
+	next.UndoneTries++
+	next.UndoneGeneration = generation
+	raw, err := json.Marshal(next)
+	if err != nil {
+		return false, err
+	}
+	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE panel_settings SET value=? WHERE key=?`, string(raw), serverSetupInfrastructureDNSReceiptKey(requestID)); err != nil {
+		return false, err
+	}
+	*receipt = next
+	return true, nil
 }
 
 type serverSetupInfrastructureDNSSnapshot struct {
@@ -798,7 +835,9 @@ func (p *Panel) runServerSetupInfrastructureDNS(ctx context.Context, plan server
 		}
 		// A publication refused only because the host was busy is not a
 		// failure: it is published again below (run 5, D10).
-		if receipt.Failed || (syncState.Status == "error" && syncState.DesiredGeneration > receipt.PreparedGeneration && !dnsZoneSyncStateRefusedBusy(syncState)) {
+		// Neither is one the Agent confirmed as undone (bounded).
+		undone := receipt.UndoneTries > 0 && syncState.DesiredGeneration == receipt.UndoneGeneration
+		if receipt.Failed || (syncState.Status == "error" && syncState.DesiredGeneration > receipt.PreparedGeneration && !undone && !dnsZoneSyncStateRefusedBusy(syncState)) {
 			return false, errors.New("infrastructure DNS publication failed; resolve the DNS operation and review a revised plan")
 		}
 	} else if errors.Is(err, sql.ErrNoRows) {
@@ -851,6 +890,14 @@ func (p *Panel) runServerSetupInfrastructureDNS(ctx context.Context, plan server
 			return false, errServerSetupInfrastructureDNSUnknown
 		}
 		if syncState.Status == "error" && syncState.DesiredGeneration > receipt.PreparedGeneration {
+			again, noteErr := p.noteUndoneInfrastructureDNS(ctx, step.RequestID, &receipt, syncState.DesiredGeneration, err)
+			if noteErr != nil {
+				return false, errServerSetupInfrastructureDNSUnknown
+			}
+			if again {
+				log.Printf("server setup: the DNS records of %s were undone because their check ran out of time; publishing them again (%d of %d)", receipt.Zone, receipt.UndoneTries, serverSetupDNSRecordsMaxAgain)
+				return false, &serverSetupPeerWait{Code: serverSetupDNSRecordsAgainCode, Message: serverSetupDNSRecordsAgainMessage}
+			}
 			receipt.Failed = true
 			next, _ := json.Marshal(receipt)
 			if _, writeErr := p.db.GetDB().ExecContext(ctx, `UPDATE panel_settings SET value=? WHERE key=?`, string(next), serverSetupInfrastructureDNSReceiptKey(step.RequestID)); writeErr != nil {

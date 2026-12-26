@@ -24,6 +24,9 @@ const (
 	agentRPCMutationTimeout       = 3 * time.Minute
 	agentRPCDatabaseTimeout       = 10 * time.Minute
 	agentRPCDeploymentTimeout     = 20 * time.Minute
+	// A zone's publication on a slow server: the Agent asks for its proof up
+	// to four times, two minutes each, and its undo has five minutes of its own.
+	agentRPCDNSPublicationTimeout = 20 * time.Minute
 	agentRPCBulkImportTimeout     = 30 * time.Minute
 	// alpha.118: a whole-site malware scan or WordPress copy; the Agent
 	// bounds its own work at two hours.
@@ -644,8 +647,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.ApplySiteSettingsIncludeV1":   agentRPCDatabaseTimeout,
 	"Agent.SecureDNSZoneV2":              agentRPCDatabaseTimeout,
 	"Agent.SyncDNSZoneV2":                agentRPCDatabaseTimeout,
-	"Agent.SyncDNSZoneV3":                agentRPCDatabaseTimeout,
-	"Agent.RecoverDNSZoneV3":             agentRPCDatabaseTimeout,
+	"Agent.SyncDNSZoneV3":                agentRPCDNSPublicationTimeout,
+	"Agent.RecoverDNSZoneV3":             agentRPCDNSPublicationTimeout,
 	"Agent.SyncMailTLSV2":                agentRPCMutationTimeout,
 	"Agent.CreateSystemSQLiteSnapshot":   agentRPCDatabaseTimeout,
 	"Agent.OptimizeSystemSQLiteDatabase": agentRPCDatabaseTimeout,

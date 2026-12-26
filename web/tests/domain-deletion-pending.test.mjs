@@ -74,6 +74,7 @@ test('every reviewed pending reason has readable EN/TR copy', () => {
     'dns_peer_proof_timeout',
     'bind_rndc_unavailable',
     'dns_not_listening',
+    'check_unfinished_undone',
   ]) {
     const key = `err.DNS_PUBLICATION_FAILED.${reason}`;
     assert.match(en[key], /same publication/);

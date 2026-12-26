@@ -24,11 +24,16 @@ const (
 	// be checked; the change was refused before anything was written (an
 	// unmet prerequisite; no other change is held for it).
 	DNSPublicationFailureDNSNotListening = "dns_not_listening"
+	// DNSPublicationFailureUndoneInTime: the check of the new records did not
+	// finish in time (a slow or busy server). The Agent put the earlier records
+	// back and proved them, so nothing of the change is left on the server.
+	DNSPublicationFailureUndoneInTime = "check_unfinished_undone"
 )
 
 func ValidDNSPublicationFailureReason(reason string) bool {
 	switch reason {
-	case DNSPublicationFailureBINDRNDCUnavailable, DNSPublicationFailureDNSNotListening:
+	case DNSPublicationFailureBINDRNDCUnavailable, DNSPublicationFailureDNSNotListening,
+		DNSPublicationFailureUndoneInTime:
 		return true
 	default:
 		return false

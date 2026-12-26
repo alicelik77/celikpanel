@@ -39,6 +39,15 @@ const (
 	bindDaemonReloadTimeout       = 45 * time.Second
 	bindIdentityInspectionTimeout = 45 * time.Second
 	dnsRuntimeInspectionTimeout   = 45 * time.Second
+	// bindActiveProofTimeout bounds one proof that BIND alone serves. That
+	// proof asks the package manager eight times and systemd fourteen times.
+	// On a server with 24 % of one processor (real-system check of 26 December
+	// 2026) four tries of 45 s all ran out, the publication was undone and the
+	// first setup stopped. Two minutes leave more than twice that. What waits
+	// for the proof waits longer: the undo of a publication 5 minutes
+	// (internal/binddns), a DNS engine recovery 4 minutes, and the Panel's
+	// call for a publication 20 minutes.
+	bindActiveProofTimeout = 2 * time.Minute
 
 	dnsSecondaryWriteDeniedError = "directional secondary DNS cannot publish panel-local zones"
 )
@@ -2945,24 +2954,36 @@ func verifyOnlyBINDActive(
 	profile hostplatform.Profile,
 	systemctl string,
 ) error {
-	return checkresult.Retry(ctx, checkresult.RetryWaits, func() error {
-		return verifyOnlyBINDActiveOnce(ctx, profile, systemctl)
+	return verifyOnlyBINDActiveWithin(ctx, bindActiveProofTimeout, profile, func(proofCtx context.Context) bindActiveProofOps {
+		return hostBINDActiveProofOps(proofCtx, profile, systemctl)
 	})
 }
 
-func verifyOnlyBINDActiveOnce(
+// verifyOnlyBINDActiveWithin gives each try its own limit.
+func verifyOnlyBINDActiveWithin(
 	ctx context.Context,
+	limit time.Duration,
 	profile hostplatform.Profile,
-	systemctl string,
+	proofOps func(context.Context) bindActiveProofOps,
 ) error {
 	if ctx == nil {
 		return errors.New("verify active BIND requires a context")
 	}
-	proofCtx, cancel := context.WithTimeout(ctx, dnsRuntimeInspectionTimeout)
-	defer cancel()
-	// A proof that ran out of time is an unknown result, not a refusal: the
-	// BIND switch keeps a reloaded daemon running on it (checkresult).
-	return checkresult.IfContextEnded(proofCtx, verifyOnlyBINDActiveWithOps(profile, bindActiveProofOps{
+	return checkresult.Retry(ctx, checkresult.RetryWaits, func() error {
+		proofCtx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		// A proof that ran out of time is an unknown result, not a refusal: the
+		// BIND switch keeps a reloaded daemon running on it (checkresult).
+		return checkresult.IfContextEnded(proofCtx, verifyOnlyBINDActiveWithOps(profile, proofOps(proofCtx)))
+	})
+}
+
+func hostBINDActiveProofOps(
+	proofCtx context.Context,
+	profile hostplatform.Profile,
+	systemctl string,
+) bindActiveProofOps {
+	return bindActiveProofOps{
 		inspectTopology: func() (bindRuntimeTopologySnapshot, error) {
 			return inspectVerifiedBINDRuntimeTopology(proofCtx, profile, systemctl)
 		},
@@ -2987,7 +3008,7 @@ func verifyOnlyBINDActiveOnce(
 			}
 			return string(output), nil
 		},
-	}))
+	}
 }
 
 type bindActiveProofOps struct {

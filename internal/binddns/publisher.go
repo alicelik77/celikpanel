@@ -22,13 +22,20 @@ const (
 	immutableDirectoryMode = fs.FileMode(0o555)
 	immutableFileMode      = fs.FileMode(0o444)
 	maxGenerationFileBytes = int64(16 << 20)
-	switchRecoveryTimeout  = 90 * time.Second
+	// The undo reloads BIND and proves it again. It must be longer than one
+	// such proof, which the Agent bounds at two minutes.
+	switchRecoveryTimeout = 5 * time.Minute
 )
 
 // ErrRollbackPeerUnverified is returned only after the exact prior pointer, daemon reload,
 // durable state and local authority have been restored. It preserves native
 // service availability while reporting that the paired peer is still divergent.
 var ErrRollbackPeerUnverified = errors.New("BIND rollback peer authority remains unverified")
+
+// ErrPreviousGenerationRestored: the activation failed, and the earlier
+// generation is selected, applied and checked again. It is returned only when
+// that check finished.
+var ErrPreviousGenerationRestored = errors.New("previous BIND generation restored and applied")
 
 // ErrGenerationChanged: a published generation no longer is what CelikPanel
 // wrote: a hash, the file set, a mode or an owner differs. Only root can
@@ -750,7 +757,7 @@ func (publisher *Publisher) Switch(
 				errors.New("explicit empty recovery applied after restored generation reload failed"),
 			)
 		}
-		return errors.Join(activationErr, errors.New("previous BIND generation restored and applied"))
+		return errors.Join(activationErr, ErrPreviousGenerationRestored)
 	}
 }
 

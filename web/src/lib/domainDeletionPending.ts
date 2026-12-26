@@ -27,6 +27,8 @@ const reviewedDNSPeerReasons = new Set([
     // alpha.164: local, not peer: the DNS service answers at none of this
     // server's addresses; nothing was changed, the same retry continues.
     'dns_not_listening',
+    // Local: the check ran out of time and the earlier records are proven back.
+    'check_unfinished_undone',
     // The Agent holds every change after an operation it could not verify;
     // the owner restarts the Agent, then retries the same deletion.
     'agent_mutations_held',
