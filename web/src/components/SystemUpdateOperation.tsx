@@ -1,6 +1,6 @@
 import { prepareRecoveryShell } from '../lib/recoveryShell';
 import { systemUpdateFailureMessage, systemUpdatePackageManagerBusy, systemUpdateRecoveryPreparationUnconfirmed } from '../lib/systemUpdateFailure';
-import { failedUpdateGuidance, systemUpdateFailureClosable, systemUpdateWithinLimit, type OutcomeText, type SystemUpdateOutcomeTone } from '../lib/systemUpdateOutcome';
+import { failedUpdateGuidance, systemUpdateFailureClosable, systemUpdateWithinLimit, updaterTransactionBegan, type OutcomeText, type SystemUpdateOutcomeTone } from '../lib/systemUpdateOutcome';
 import { isPreflightStop, parseRecoveryObservation, reconcileRecoveryObservation, UPDATE_MARKER_KEY, type RecoveryFailureCode, type RecoveryObservation } from '../lib/recoveryObservation';
 import {
     createContext,
@@ -114,6 +114,8 @@ type UpdateStatus = {
     phase?: 'verifying';
     // Additive (2026-10-16): the server's steps of this update.
     plan?: SystemUpdatePlan;
+    // Additive: the server proved that nothing of this failed update is open.
+    nothing_open?: true;
 };
 
 type TrackingView = {
@@ -309,6 +311,7 @@ function decodeUpdateStatus(payload: unknown): UpdateStatus | null {
         ...(value.summary && validSummary(value.summary) ? { summary: value.summary } : {}),
         ...(decodeSystemUpdatePhase(value.phase) ? { phase: 'verifying' as const } : {}),
         ...(plan ? { plan } : {}),
+        ...(value.status === 'failed' && value.nothing_open === true ? { nothing_open: true as const } : {}),
     };
 }
 
@@ -2133,8 +2136,11 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
     // never starts or retries anything) so its primary text comes from typed
     // data, not from the worker's raw summary.
     const failedRequestID = displayedTerminal?.kind === 'failed' ? displayedTerminal.marker.request_id : null;
+    // The updater's last line said its transaction had begun: only then is the
+    // server also asked whether anything of it is still open.
+    const failedAfterBegin = displayedTerminal?.kind === 'failed' && updaterTransactionBegan(displayedTerminal.message);
     const [failedObservation, setFailedObservation] = useState<{
-        requestID: string; observation: RecoveryObservation | null; settled: boolean;
+        requestID: string; observation: RecoveryObservation | null; settled: boolean; nothingOpen: boolean;
     } | null>(null);
     useEffect(() => {
         if (!failedRequestID || authPaused) return undefined;
@@ -2156,6 +2162,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
             controller = request;
             const timeout = window.setTimeout(() => request.abort(), POLL_REQUEST_TIMEOUT_MS);
             let stop = false;
+            let nothingOpen = false;
             try {
                 const response = await fetch(`/api/v1/recovery/status?request_id=${failedRequestID}`, {
                     cache: 'no-store', credentials: 'same-origin', signal: request.signal,
@@ -2164,6 +2171,13 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                     stop = true;
                 } else if (response.ok) {
                     latest = reconcileRecoveryObservation(latest, parseRecoveryObservation(await response.json(), failedRequestID)).record;
+                    if (failedAfterBegin && latest?.phase === 'failed') {
+                        const answer = await fetch(systemUpdateExactStatusPath(failedRequestID), {
+                            cache: 'no-store', credentials: 'same-origin', signal: request.signal,
+                        });
+                        const exact = answer.ok ? decodeUpdateStatus(await answer.json()) : null;
+                        nothingOpen = exact?.request_id === failedRequestID && exact.nothing_open === true;
+                    }
                 }
             } catch {
                 // An unreadable or invalid answer keeps the last verified observation.
@@ -2171,7 +2185,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 window.clearTimeout(timeout);
             }
             if (cancelled) return;
-            setFailedObservation({ requestID: failedRequestID, observation: latest, settled: true });
+            setFailedObservation({ requestID: failedRequestID, observation: latest, settled: true, nothingOpen });
             // A preflight stop is final for its request: nothing follows it.
             if (!stop && latest?.terminal_proof !== 'rollback_verified' && latest?.terminal_proof !== 'update_verified' && !isPreflightStop(latest)) schedule();
         };
@@ -2181,7 +2195,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
             controller?.abort();
             if (timer !== null) window.clearTimeout(timer);
         };
-    }, [authPaused, failedRequestID]);
+    }, [authPaused, failedAfterBegin, failedRequestID]);
     const failureGuidance = displayedTerminal?.kind === 'failed'
         ? (() => {
             const observed = failedObservation?.requestID === displayedTerminal.marker.request_id ? failedObservation : null;
@@ -2194,6 +2208,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 productMessages: [t('panelUpdate.notAccepted'), t('panelUpdate.identityMismatchCleared')],
                 typedMessage: typed !== displayedTerminal.message ? typed : undefined,
                 reading: !observed?.settled,
+                nothingOpen: observed?.nothingOpen === true,
                 // Read on every render (the recovery reads re-render): an
                 // unreadable outcome becomes the owner's to look at after its limit.
                 withinLimit: systemUpdateWithinLimit(displayedTerminal.completedAt, Date.now()),

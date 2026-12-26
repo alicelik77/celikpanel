@@ -4,7 +4,7 @@ import { systemUpdateInterruptedUnchanged, systemUpdatePackageManagerBusy, syste
 /** Preflight steps with reviewed owner wording; any other step uses the generic line. */
 export const preflightSteps = ['mode', 'owner', 'compatibility', 'panel_database_check', 'agent_ledger_check', 'owner_metadata_probe', 'runtime_selection',
     'runtime_revalidation', 'release_boundary', 'material_support', 'database_support', 'database_metadata',
-    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state', 'site_layout', 'agent_processes'] as const;
+    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state', 'site_layout', 'agent_processes', 'agent_busy'] as const;
 type PreflightStep = typeof preflightSteps[number];
 /** Reason classes of a refused update check whose own wording replaces the server's line. */
 export const preflightReasonClasses = ['concurrent_write', 'operation_active'] as const;
@@ -53,6 +53,7 @@ export type OutcomeKey =
     | 'panelUpdate.outcome.rolledBackNext'
     | 'panelUpdate.outcome.rolledBackResume'
     | 'panelUpdate.outcome.followsRecovery'
+    | 'panelUpdate.outcome.nothingOpen'
     | 'panelUpdate.outcome.unknownResult'
     | 'panelUpdate.outcome.checking'
     | 'panelUpdate.outcome.checkingTitle'
@@ -136,6 +137,11 @@ type Input = {
     productMessages: readonly string[];
     /** Reviewed typed guidance derived from a summary (for example package_manager_busy). */
     typedMessage?: string;
+    /**
+     * The server proved for this exact failed request that no update
+     * transaction is left and its worker has ended: no recovery follows.
+     */
+    nothingOpen?: boolean;
     /** True until the first observation read for this request has settled. */
     reading: boolean;
     /**
@@ -214,7 +220,7 @@ function updaterReason(message: string): string {
 // state=recovery_required while a release transaction marker exists.
 // Güncelleyicinin son satırı işlemin başladığını söylüyorsa kurtarma gelebilir.
 const UPDATER_TRANSACTION_BEGAN = /(?:^|: )!! (?:CELIKPANEL_UPDATE_FAILURE code=[a-z_]{1,64} state=recovery_required |Pending update finalization failed; marker preserved|Bekleyen [^;]*; marker korundu ve iki koordinat|Runtime completion (?:is exact and|remains) durable;|Certbot scheduler restoration was verified, but durable marker cleanup|Scheduler recovery evidence is missing or changed;)/;
-function updaterTransactionBegan(message: string): boolean {
+export function updaterTransactionBegan(message: string): boolean {
     return UPDATER_TRANSACTION_BEGAN.test(message);
 }
 
@@ -334,7 +340,8 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         // its reason line says what helps, so the generic "nothing needs to be
         // done" line, which would say the opposite, is not shown.
         // Agent'ın altında kalan program: ne yapılacağını neden satırı söyler.
-        const leftBehind = !translated && preflight?.step === 'agent_processes';
+        // The Agent's own short task (agent_busy) says it the same way.
+        const leftBehind = !translated && (preflight?.step === 'agent_processes' || preflight?.step === 'agent_busy');
         const next: OutcomeText[] = refusedLayout
             ? []
             : leftBehind
@@ -398,6 +405,12 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         let title: OutcomeText;
         let command: string | undefined;
         const pausing = observation.automatic_recovery === 'pause_pending';
+        // The updater said its transaction had begun, and the server has since
+        // proved that none is left: nothing follows this failure any more.
+        // Sunucu yarım güncelleme kalmadığını kanıtladı: bildirim kapatılabilir.
+        const nothingOpen = input.nothingOpen === true && phase === 'failed' && observation.terminal_proof === 'none'
+            && !observation.automatic_recovery && !observation.waiting_for
+            && recoveryFailureGuidanceKey(observation) === undefined;
         if (observation.automatic_recovery === 'retry_scheduled' || pausing) {
             // Attempts remain, or the last one is finishing: nothing is asked of
             // the owner before the pause (with its retry command) is recorded.
@@ -418,11 +431,12 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
             lines.push({ key: 'recovery.wait.next' });
         } else {
             title = { key: `recovery.phase.${phase}` };
-            lines.push({ key: recoveryFailureGuidanceKey(observation) ?? `recovery.next.${phase}` });
+            lines.push(nothingOpen ? { key: 'panelUpdate.outcome.nothingOpen', vars: versions, fallback: `recovery.next.${phase}` }
+                : { key: recoveryFailureGuidanceKey(observation) ?? `recovery.next.${phase}` });
         }
         // upd4 O9: a verified update shows no failure, and the server's
         // failure line of the earlier attempt is not shown.
-        if (!succeeded) lines.push({ key: 'panelUpdate.outcome.followsRecovery' });
+        if (!succeeded && !nothingOpen) lines.push({ key: 'panelUpdate.outcome.followsRecovery' });
         // alpha.149 lab O3: the update failed with no typed cause and the
         // server's recovery has not taken it over (an update refused before it
         // started, observed as phase=failed terminal_proof=none). The native
@@ -437,7 +451,7 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         // Nedeni yazılmamış ve kurtarmanın üstlenmediği başarısız güncelleme:
         // süre dolunca bildirim kapatılabilir; kapatmak hiçbir şey başlatmaz.
         // İşlemin başladığını söyleyen güncelleyici satırında kapatılamaz.
-        const unattendedFailure = phase === 'failed' && observation.terminal_proof === 'none'
+        const unattendedFailure = nothingOpen || phase === 'failed' && observation.terminal_proof === 'none'
             && !observation.automatic_recovery && !observation.waiting_for
             && recoveryFailureGuidanceKey(observation) === undefined
             && !input.reading && input.withinLimit !== true

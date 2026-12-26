@@ -128,6 +128,11 @@ type panelUpdateStatusResponse struct {
 	// Older pages ignore it.
 	// Abandoned: yanıt ajanın olumsuz makbuzudur; sayfa reddi yalnız o zaman geri çeker.
 	Abandoned bool `json:"abandoned,omitempty"`
+	// NothingOpen is additive (26 Dec 2026): the Agent proved that nothing
+	// follows this failed request (internal/transport
+	// SystemUpdateStatusResponse). The page may then let its notice be closed
+	// whatever the updater's last line said. Older pages ignore it.
+	NothingOpen bool `json:"nothing_open,omitempty"`
 }
 
 // panelUpdateStatusPhase reads the one phase the status can show beside
@@ -917,6 +922,8 @@ func (p *Panel) handlePanelUpdateStatus(w http.ResponseWriter, r *http.Request) 
 		Summary: summary,
 		Phase:   phase,
 		Plan:    p.panelUpdatePlanFromStatus(r.Context(), reply, target, panelUpdateNow()),
+
+		NothingOpen: reply.Status == "failed" && reply.NothingOpen,
 	})
 }
 
