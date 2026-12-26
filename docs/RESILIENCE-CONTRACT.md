@@ -11203,3 +11203,40 @@ second way. Invariants 2, 4 and 6; D-022, D-024, D-025 and D-056.
 - **Open.** Not shown on a real server yet. Certificate clean-up and rewriting
   the site files of an interrupted start run at the next start only. **No P0
   item is closed.**
+
+### Branch fix/beta12-corrections, retry corrections (Finish and the interrupted change after a power cut inside a package; an update's last checks wait for a short package command; no schema change; invariants 2, 3 and 4; P0.2; D-024; 2026-12-27)
+
+- **The defects (real-system re-try, 26 December 2026).** Power went while the
+  DNS server's package was being unpacked. The panel's start could not decide
+  the change and closed component changes, and with them **Finish**, the one
+  thing that would have opened them; it asked to restart the panel. An update
+  whose new panel already answered stopped at a check after the controlled
+  starts because one question met a short package command, and the record named
+  the Agent's ledger. Saving the setup plan failed while another write ran, and
+  an undone DNS step did not offer Finish.
+- **Now, the start.** Finish passes the closed state when three things hold: the
+  state comes from the start-up recovery that failed, the Agent names unfinished
+  packages at that moment, and neither the Agent nor the panel has another
+  operation. A bounded background question only reads; when the packages are
+  whole, also after the owner's own command, the panel runs the same start-up
+  reconciliation again, and only when it ran to its end is the state opened.
+- **Now, the update.** The idle check under the release lock ends with 75 when
+  package activity is its only reason; everything else was proven before that
+  was asked. After a controlled start the update, the rollback and both
+  finalizers ask the whole check again for exactly that status, 60 seconds in
+  all for one run. The stop and the record carry the check's own reason.
+- **Kept.** Every other operation stays closed. The proof of a rolled-back DNS
+  change is unchanged. A failure after the reconciled write is never repeated. An
+  active or unreadable ledger refuses at once. No process is exempt from the
+  package check, and nothing is remembered from an earlier question. An earlier
+  checker without 75 refuses at once, as before.
+- **Recovery.** A restart during the question starts it again from the same
+  evidence. A Finish that was cut off is settled first and can be pressed again.
+  An update stopped by the bound keeps its pending marker, and the automatic
+  recovery completes it.
+- **Schema or version transition.** None.
+- **Evidence.** Component tests in `cmd/panel`, `cmd/agent` and `web/tests`;
+  `deploy/test-idle-after-start-wait.sh`; the real checker beside a running
+  `apt-get -s` in `TestRecoveryAgentCheckerStandalone`.
+- **Open.** Not shown on a real server yet. The panel reads for at most a day;
+  after that Finish or a restart asks again. **No P0 item is closed.**

@@ -10439,3 +10439,38 @@ Tamamla düğmesi aynı işi Agent üzerinden yapar; komut ikinci yol olarak kal
 - **Açık.** Henüz gerçek sunucuda gösterilmedi. Kesilen bir başlangıcın sertifika
   temizliği ve site dosyalarının yeniden yazılması yalnız sonraki başlangıçta
   çalışır. **Hiçbir P0 işi kapanmadı.**
+
+### Dal fix/beta12-corrections, yeniden deneme düzeltmeleri (bir paketin içindeki elektrik kesintisinden sonra Tamamla ve kesilen değişiklik; güncellemenin son denetimleri kısa bir paket komutunu bekler; şema değişmez; ilke 2, 3 ve 4; P0.2; D-024; 2026-12-27)
+
+- **Kusurlar (gerçek sistemde yeniden deneme, 26 Aralık 2026).** Elektrik, DNS
+  sunucusunun paketi açılırken kesildi. Panelin başlangıcı değişikliğe karar
+  veremeyip bileşen değişikliklerini, onlarla birlikte durumu açacak tek şey
+  olan **Tamamla**'yı da kapattı ve panelin yeniden başlatılmasını istedi. Yeni
+  paneli zaten yanıt veren bir güncelleme, kontrollü başlatmalardan sonraki tek
+  sorusu kısa bir paket komutuna rastladığı için durdu; kayıt Agent'ın defterini
+  suçladı. Kurulum planı başka bir yazım sürerken kaydedilemedi; geri alınan DNS
+  adımı Tamamla'yı sunmadı.
+- **Şimdi, başlangıç.** Tamamla kapalı durumdan üç koşulda geçer: durum başarısız
+  başlangıç kurtarmasından gelir, Agent o anda yarım paket adlandırır, Agent'ta ve
+  panelde başka işlem yoktur. Sınırlı bir arka plan sorusu yalnız okur; paketler
+  tamamlanınca, sahibin kendi komutundan sonra da, panel aynı başlangıç
+  uzlaştırmasını yeniden çalıştırır ve durum ancak o sonuna vardığında açılır.
+- **Şimdi, güncelleme.** Sürüm kilidi altındaki boşta denetimi, tek nedeni paket
+  etkinliğiyse 75 ile biter; öteki her şey bundan önce kanıtlanmıştır. Kontrollü
+  başlatmadan sonra güncelleme, geri alma ve iki sonlandırıcı yalnız bu durumda
+  bütün denetimi yeniden ister; bir çalışmada toplam 60 saniye. Duruş ve kayıt
+  denetimin kendi nedenini taşır.
+- **Korunan.** Öteki bütün işlemler kapalı kalır. Geri alınmış DNS değişikliğinin
+  kanıtı değişmez. Uzlaştırılmış yazımdan sonraki hata asla yinelenmez. Etkin ya da
+  okunamayan defter hemen reddedilir. Hiçbir süreç paket denetiminden muaf değildir;
+  önceki sorudan hiçbir şey hatırlanmaz. 75'i bilmeyen eski denetleyici önceki gibi
+  hemen reddeder.
+- **Kurtarma.** Soru sırasındaki yeniden başlatma, soruyu aynı kanıttan yeniden
+  başlatır. Kesilen bir Tamamla önce sonuçlandırılır ve yeniden basılabilir.
+  Sınırda duran güncelleme bekleyen işaretini korur; otomatik kurtarma tamamlar.
+- **Şema ya da sürüm geçişi.** Yok.
+- **Kanıt.** `cmd/panel`, `cmd/agent` ve `web/tests` içindeki bileşen testleri;
+  `deploy/test-idle-after-start-wait.sh`; `TestRecoveryAgentCheckerStandalone`
+  içinde çalışan bir `apt-get -s` yanında gerçek denetleyici.
+- **Açık.** Henüz gerçek sunucuda gösterilmedi. Panel en çok bir gün okur; sonra
+  Tamamla ya da yeniden başlatma yeniden sorar. **Hiçbir P0 işi kapanmadı.**

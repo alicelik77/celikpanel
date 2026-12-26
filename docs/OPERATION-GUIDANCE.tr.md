@@ -11618,6 +11618,19 @@ adresleri de aynı yoldan geçiyordu.
   yapar: hiç kimse. Süre dolunca sonuç "bilinmiyor" kalır ve Şu anki sorunlar
   yöneticinin ne yapacağını söyler. Yeniden sormak, başlangıçtan sonra başlamış
   bir değişikliği asla iptal etmez.
+- **Bir paket yarım olduğu için karar veremeyen başlangıç** (27 Aralık 2026),
+  reddedilen değişiklikte bunu söyler; Bileşenler'de **Tamamla** ve komut bu
+  nedenin altında durur. Kim yapar: yönetici Tamamla'ya basar ya da gösterilen komutu
+  çalıştırır. Kabul edilen tek değişiklik Tamamla'dır; o da yalnız Agent yarım
+  paket adlandırırken. Panel işin bittiğini 3 ile 20 saniye arasında bir okuyarak,
+  en çok bir gün, kendisi fark eder; kesilen değişikliği sonuçlandırır ve
+  değişiklikleri açar; yeniden başlatma gerekmez. Bekletilen bir kurulum başlatma
+  nedenini söyler ve özeti korur.
+- İlk kurulumun **geri alınan DNS adımı** da, paketleri yarımken **Tamamla**'yı
+  sunar.
+- **Yeni panel başladıktan sonraki güncelleme denetimleri** kısa bir paket komutunu
+  toplam en çok 60 saniye bekler; günlük bunu ve bir şey yapılması gerekmediğini
+  söyler. Duruş, denetimin kendi nedenini adlandırır. Otomatik kurtarma tamamlar.
 - **Tamamla** (26 Aralık 2026, yalnız yönetici, dpkg kullanan sistemler).
   Basılınca önce Agent'a neyin yarım kaldığı sorulur (`GET
   /api/v1/service/packages/finish`, yalnız okur). Panelin kendi penceresi

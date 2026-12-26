@@ -11747,6 +11747,19 @@ steps and webmail addresses.
   is shown; who acts: nobody. After the bound the result stays "not known" and
   Problems now names what the administrator does. A retry never cancels a
   change that began after the start.
+- **A start that cannot decide because a package is unfinished** (27 December
+  2026) says so when a change is refused; in Components **Finish** and the command
+  stand under that reason. Who acts: the administrator presses Finish or runs the shown command. Finish
+  is the only change that is admitted, and only while the Agent names unfinished
+  packages. The panel notices the end by itself with a read every 3 to 20
+  seconds, for at most a day, settles the interrupted change and opens the
+  changes; no restart is needed. A setup start that is held back says why and
+  keeps the review.
+- **An undone DNS step** of the first setup offers **Finish** as well while its
+  packages are unfinished.
+- **An update's checks after the new panel started** wait up to 60 seconds in all
+  for a short package command; the log says so and that nothing needs to be done.
+  A stop names the check's own reason. The automatic recovery completes it.
 - **Finish** (26 December 2026, administrator only, dpkg systems). Pressing it
   first asks the Agent what is unfinished (`GET
   /api/v1/service/packages/finish`, a read). The panel's own window names the
