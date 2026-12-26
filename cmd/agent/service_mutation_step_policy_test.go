@@ -555,8 +555,9 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 	// R4a adds the reach table's sync step: 51 + 1.
 	// The VPN's forward filter after a start adds one step: 52 + 1.
 	// Apache's readiness after its install (D-055, A1a) adds one: 53 + 1.
-	if len(seenMethods) != 54 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=54", len(seenMethods))
+	// Finishing an interrupted package installation adds one: 54 + 1.
+	if len(seenMethods) != 55 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=55", len(seenMethods))
 	}
 	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
 		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)

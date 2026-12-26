@@ -157,8 +157,8 @@ func (p *Panel) packageFinishAuditWriter(answered *transport.FinishPackagesRespo
 	return func(ctx context.Context, actor serviceOperationActor, action string) {
 		details := map[string]any{"operation": serviceOperationKindPackageFinish, "outcome": answered.Outcome,
 			"packages": answered.Packages, "remaining": answered.Remaining, "held": answered.Held}
-		if answered.Reason != "" && strings.HasPrefix(action, "packages.finish.failed") {
-			action += " — " + auditReason(answered.Reason)
+		if code, failed := strings.CutPrefix(action, "packages.finish.failed — "); failed && answered.Reason != "" {
+			action = "packages.finish.failed — " + code + " — " + auditReason(answered.Reason)
 		}
 		p.auditServiceOperation(withAuditDetails(ctx, details), actor, action)
 	}
