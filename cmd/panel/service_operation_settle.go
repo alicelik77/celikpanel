@@ -346,7 +346,7 @@ const (
 
 func serviceOperationRerunHostBusyFailure(op serviceOperation, cause error) *serviceOperationFailure {
 	switch op.Kind {
-	case serviceOperationKindWebmailUpdate, serviceOperationKindWebmailAddress, serviceOperationKindWebmailAddressRemove:
+	case serviceOperationKindWebmailUpdate, serviceOperationKindWebmailAddress, serviceOperationKindWebmailAddressRemove, serviceOperationKindPackageFinish:
 		return operationFailure(errCodeServiceOperationRereadHostBusy,
 			"The result of the interrupted change could not be read because the server stayed busy (the package manager or another change); whether it was made is not known. The administrator checks its state on its page and starts it again if needed. Other changes can be made again.",
 			cause)

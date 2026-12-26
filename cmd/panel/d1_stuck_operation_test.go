@@ -936,6 +936,7 @@ func TestD1AtStartupARunAgainTheHostKeepsRefusingEndsTheRow(t *testing.T) {
 	}{
 		{serviceOperationKindInstall, "certbot", "", errCodeServiceOperationRerunHostBusy},
 		{serviceOperationKindWebmailUpdate, "roundcube", "1.6.21", errCodeServiceOperationRereadHostBusy},
+		{serviceOperationKindPackageFinish, packageFinishTarget, "", errCodeServiceOperationRereadHostBusy},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			f, agent, _ := newHeldStepFixture(t)

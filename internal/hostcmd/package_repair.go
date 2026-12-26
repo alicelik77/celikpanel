@@ -17,10 +17,14 @@ import (
 //     only installing them again repairs them.
 //
 // The Agent and the Panel both read it here, so that the sentence and the
-// command are one text on both sides. CelikPanel runs neither command.
+// command are one text on both sides. Nothing runs this text: since 26 December
+// 2026 the screens offer the button "Finish" first, and its work is the
+// Agent's own, from what dpkg says at that moment (cmd/agent/package_finish.go);
+// the command is the owner's second way.
 //
 // PackageRepair, dpkg yeniden değişiklik kabul edene kadar sunucu sahibinin
-// çalıştıracağı komuttur. CelikPanel ikisini de kendisi çalıştırmaz.
+// çalıştırabileceği komuttur. Bu metni hiçbir şey çalıştırmaz; ekrandaki
+// "Tamamla" düğmesinin işini Agent, dpkg'nin o an söylediğinden yapar.
 type PackageRepair struct {
 	Interrupted bool
 	Reinstall   []string

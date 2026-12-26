@@ -1977,6 +1977,7 @@ func main() {
 	http.HandleFunc(serviceInstallPreviewPath, panel.handleServiceInstallPreview)
 	http.HandleFunc(serviceInstallPlanPath, panel.handleServiceInstallPlan)
 	http.HandleFunc(roundcubeUpdatePath, panel.handleRoundcubeUpdate)
+	http.HandleFunc(packageFinishPath, panel.handlePackageFinish)
 	// alpha.108: PostgreSQL majors side by side (clusters, ports, moves).
 	http.HandleFunc(pgServiceAPIPrefix, panel.handlePostgreSQLService)
 	http.HandleFunc(phpToolsPath, panel.handlePHPTools)

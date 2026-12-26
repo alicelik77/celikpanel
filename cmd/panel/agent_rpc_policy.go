@@ -162,6 +162,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.ServiceJournal Agent.ServiceMutationReadiness Agent.ServiceRemovalPreviewV1 Agent.ServiceInstallPreviewV1 Agent.PHPToolBindingsV1 Agent.SiteUsage Agent.Version Agent.VPNStatus Agent.VPNRulesGuardV1
 		Agent.CheckSystemUpdate Agent.SecurityAudit Agent.SystemUpdateStatus
 		Agent.OSUpdatesStatusV1 Agent.RoundcubeUpdateCheckV1 Agent.WebmailProofV1 Agent.WebmailAddressStatusV1 Agent.RestartNeedsV1
+		Agent.UnfinishedPackagesV1
 		Agent.NodePatchesV1 Agent.OSReleaseFactsV1 Agent.RepoConfinePreviewV1 Agent.VendorLanePlanV1
 		Agent.PostgreSQLClustersV1 Agent.PostgreSQLClusterPortPreviewV1 Agent.PostgreSQLSourceCheckV1
 		Agent.PostgreSQLDatabaseEncodingsV1 Agent.PostgreSQLRoleNamesV1
@@ -203,6 +204,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.ConfigureDBTools Agent.ConfigureWebmail Agent.DisableRepo Agent.EnableRepo
 		Agent.InstallRoundcube Agent.InstallService Agent.RemoveRoundcube Agent.UninstallService
 		Agent.BindPHPToolV1 Agent.ProvePHPToolV1 Agent.ConfineRepoV1 Agent.WriteVendorUpdateOriginsV1 Agent.SetOSUpdatesModeV1 Agent.EnableVendorLaneV1 Agent.InstallJailToolsV1
+		Agent.FinishPackagesV1
 		Agent.UpdateRoundcubeV1 Agent.MoveAppFilesOwnerV1 Agent.EnableWebmailAddressV1 Agent.RemoveWebmailAddressV1
 		Agent.CloseSideDoorsV1 Agent.SyncReachV1
 	`),
@@ -699,6 +701,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.RepoConfinePreviewV1":        agentRPCNetworkReadTimeout,
 	"Agent.VendorLanePlanV1":            agentRPCNetworkReadTimeout,
 	"Agent.EnableVendorLaneV1":          agentRPCDeploymentTimeout,
+	"Agent.UnfinishedPackagesV1":        agentRPCNetworkReadTimeout,
+	"Agent.FinishPackagesV1":            agentRPCDeploymentTimeout,
 	"Agent.UpdateRoundcubeV1":           agentRPCDeploymentTimeout,
 	"Agent.MoveAppFilesOwnerV1":         agentRPCDeploymentTimeout,
 	"Agent.WireMailFilters":             agentRPCDeploymentTimeout,

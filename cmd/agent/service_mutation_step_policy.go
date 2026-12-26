@@ -44,6 +44,7 @@ const (
 	serviceMutationStepSetOSUpdatesMode         serviceMutationStepMethod = "Agent.SetOSUpdatesModeV1"
 	serviceMutationStepSSHPasswordLogin         serviceMutationStepMethod = "Agent.SetSSHPasswordLoginV1"
 	serviceMutationStepVendorLane               serviceMutationStepMethod = "Agent.EnableVendorLaneV1"
+	serviceMutationStepFinishPackages           serviceMutationStepMethod = "Agent.FinishPackagesV1"
 	serviceMutationStepUpdateRoundcube          serviceMutationStepMethod = "Agent.UpdateRoundcubeV1"
 	serviceMutationStepEnableWebmailAddress     serviceMutationStepMethod = "Agent.EnableWebmailAddressV1"
 	serviceMutationStepRemoveWebmailAddress     serviceMutationStepMethod = "Agent.RemoveWebmailAddressV1"
@@ -379,6 +380,11 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 		return strings.HasPrefix(claim.target, "site-") && claim.packageName == "" &&
 			(claim.action == "move" || claim.action == "restore") &&
 			serviceMutationJobMatches(job, "app_account", claim.target, "")
+
+	case serviceMutationStepFinishPackages:
+		// What was cut off is finished in its own job; it names no package.
+		return claim.target == packageFinishJobTarget && claim.packageName == "" && claim.action == "finish" &&
+			serviceMutationJobMatches(job, packageFinishJobKind, packageFinishJobTarget, "")
 
 	case serviceMutationStepUpdateRoundcube:
 		// alpha.107: webmail updated to one release in its own job.

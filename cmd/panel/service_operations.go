@@ -2632,6 +2632,16 @@ func (p *Panel) resumeInterruptedServiceOperationWith(op serviceOperation, relea
 		}
 		successAudit = "webmail.update.recovered:" + op.PackageName
 		failureAudit = "webmail.update.recovered.failed:" + op.PackageName
+	case serviceOperationKindPackageFinish:
+		// 26 December 2026: read again only; the person's button continues it.
+		if op.ServiceID != packageFinishTarget || op.PackageName != "" {
+			return errors.New("interrupted package finish has an invalid target")
+		}
+		runner = func(ctx context.Context, _ func(string) error) (serviceOperationResult, *serviceOperationFailure) {
+			return p.reconcileInterruptedPackageFinish(ctx)
+		}
+		successAudit = "packages.finish.recovered"
+		failureAudit = "packages.finish.recovered.failed"
 	case serviceOperationKindWebmailAddress, serviceOperationKindWebmailAddressRemove:
 		// alpha.110: an interrupted webmail address operation is reconciled
 		// read only from the server's state; nothing is started again.

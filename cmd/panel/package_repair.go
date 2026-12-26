@@ -6,14 +6,15 @@ import (
 	"github.com/alicelik/celikpanel/internal/hostcmd"
 )
 
-// dpkg refuses every package change after a run that was cut off, until the
-// server's owner has run one command (hostcmd.PackageRepair). The Agent puts
+// dpkg refuses every package change after a run that was cut off, until that
+// run is finished: with the button "Finish" (package_finish_handlers.go) or
+// with the server's owner's one command (hostcmd.PackageRepair). The Agent puts
 // the sentence with that command into its error; the Panel reads the command
 // out of it here, for an install, a removal and a DNS server change alike, and
-// every screen shows it with a copy button. The Panel never runs it.
+// every screen shows it with a copy button. The Panel never runs or sends it.
 //
-// Yarıda kesilen paket işleminden sonra sahibin çalıştıracağı tek komut,
-// Agent'ın hatasından burada okunur; Panel onu asla çalıştırmaz.
+// Yarıda kesilen paket işleminden sonra sahibin çalıştırabileceği tek komut,
+// Agent'ın hatasından burada okunur; Panel onu asla çalıştırmaz ve göndermez.
 func packageRepairOf(err error) hostcmd.PackageRepair {
 	if err == nil {
 		return hostcmd.PackageRepair{}

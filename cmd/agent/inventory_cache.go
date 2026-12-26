@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -190,6 +191,19 @@ func (p packageInventory) dpkgReinstall() []string {
 	var names []string
 	for _, row := range p.dpkg {
 		if _, flag, _, ok := dpkgStatusFields(row.status); ok && flag == "reinstreq" {
+			names = append(names, row.binary)
+		}
+	}
+	return names
+}
+
+// dpkgUnfinished names the packages dpkg left between two states: unpacked or
+// half configured, waiting for a trigger, or cut off while unpacking.
+func (p packageInventory) dpkgUnfinished() []string {
+	var names []string
+	for _, row := range p.dpkg {
+		_, flag, state, ok := dpkgStatusFields(row.status)
+		if ok && (flag == "reinstreq" || !slices.Contains([]string{"installed", "not-installed", "config-files"}, state)) {
 			names = append(names, row.binary)
 		}
 	}
