@@ -2788,13 +2788,13 @@ func vpnUsersAfterInstallFailure(cause error) *serviceOperationFailure {
 	}
 	failure := operationFailure(
 		errCodeVPNUsersNotApplied,
-		"WireGuard is installed, but CelikPanel could not confirm that its user list was applied. The server owner corrects what the reason names, then presses Re-sync safely on the VPN page.",
+		"WireGuard is installed, but CelikPanel could not confirm that its user list was applied. The server owner corrects what the reason names, then presses Sync the device list with the server, under Technical details on the VPN page.",
 		cause,
 	)
 	var held *agentMutationHeldError
 	if errors.As(cause, &held) {
 		failure.Code = errCodeVPNUsersHeld
-		failure.Message = "WireGuard is installed, but its user list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change. The server owner runs sudo systemctl restart celikpanel-agent, then presses Re-sync safely on the VPN page."
+		failure.Message = "WireGuard is installed, but its user list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change. The server owner runs sudo systemctl restart celikpanel-agent, then presses Sync the device list with the server, under Technical details on the VPN page."
 	}
 	// The Agent puts the technical reason last (hostMutationFailureVoice); the
 	// line the owner reads is that reason, not the sentences before it.

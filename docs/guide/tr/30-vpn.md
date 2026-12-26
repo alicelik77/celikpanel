@@ -6,31 +6,31 @@ topics: [vpn]
 keywords: [vpn, wireguard, cihaz, dizüstü, telefon, tünel, qr]
 ---
 
-**VPN**, bir dizüstü bilgisayara ya da telefona sunucunun yerleşik WireGuard VPN'i üzerinden güvenli bir bağlantı verir.
+**VPN**, bir telefonun ya da bilgisayarın internete bu sunucu üzerinden, şifreli çıkmasını sağlar. WireGuard ile çalışır.
 
 ## Açmak (yönetici) {#server}
 
-1. WireGuard'ı **WireGuard’ı kur** ile ya da **Bileşenler** sayfasından kurun.
-2. **VPN sunucusunu başlat** düğmesine basın.
-3. Sunucu UDP 51820 portunu kabul etmelidir. Barındırma sağlayıcınızın kendi güvenlik duvarı varsa bu portu orada da açın.
-
-**Sunucu politikası** sekmesi sabit ayarları gösterir; bunlar düzenlenemez.
+1. Sayfa bu sunucuda henüz VPN olmadığını söylüyorsa **WireGuard’ı kur** düğmesine basın.
+2. VPN'in çalışmadığını söylüyorsa **VPN sunucusunu başlat** düğmesine basın.
+3. Sunucu UDP 51820 portunu kabul etmelidir. Sunucuyu aldığınız firmanın kendi güvenlik duvarı varsa bu portu orada da açın.
 
 ## Cihaz eklemek {#devices}
 
-Her cihaz, planında VPN bulunan bir aboneliğe bağlıdır.
+1. **Cihaz ekle** altında `iş bilgisayarı` gibi bir ad yazın. Birden çok aboneliğe cihaz ekleyebiliyorsanız kimin için olduğunu seçin.
+2. **Cihazı ekle** düğmesine basın. Üç adımlı bir pencere açılır: **Telefon** için okutulacak bir kod, **Bilgisayar** için indirilecek bir dosya.
+3. Adımları izleyin. Cihaz bağlanınca pencerede **Bağlandı** yazar.
+4. **Kurdum, kapat** düğmesine basın.
 
-1. **Cihazlar** sekmesinde **Cihaz ekle** düğmesine basın, aboneliği seçin ve `is-dizustu` gibi bir ad yazın.
-2. **Config oluştur** düğmesine basın.
-3. QR kodunu WireGuard uygulamasıyla okutun ya da **.conf indir** ile dosyayı indirip uygulamaya aktarın.
-4. **Kaydettim — kapat** düğmesine basın.
+Her cihaz, VPN hakkı olan bir aboneliğe bağlıdır. Yönetici, hakkı olmayan bir abonelik için cihaz eklerse hak cihazla birlikte verilir ve sayfa bunu düğmenin yanında söyler. Durdurulmuş ya da süresi bitmiş bir hak ancak size sorulduktan sonra yeniden verilir.
 
 :::warning
-Yapılandırma yalnız bir kez gösterilir ve özel anahtarı saklanmaz. Kaybolursa cihazı kaldırıp yeniden ekleyin.
+Ayarlar yalnız bir kez gösterilir ve gizlidir. Kaçırırsanız cihazı kaldırıp yeniden ekleyin.
 :::
 
-Bir cihazı kaldırmak erişimini hemen keser.
+**Kaldır**, cihazın erişimini hemen keser.
 
 ## Bir şey uyuşmuyorsa {#sync}
 
-Cihaz listesi istenen durumu ve uygulanan durumu ayrı gösterir; böylece başarısız bir değişiklik görünür kalır. Yöneticinin **Güvenle yeniden eşitle** düğmesi istenen durumu WireGuard'a yeniden uygular. VPN planınızda yoksa sayfa bunu söyler; sağlayıcınız ekleyebilir.
+Liste her cihaz için şu anda bağlı olup olmadığını, son bağlantısını ve ne kadar kullandığını söyler. Bir cihaz eklenemediyse ya da kaldırılamadıysa liste bunu o cihazın yanında, **Tekrar dene** düğmesiyle birlikte söyler. Yöneticinin gördüğü **Teknik ayrıntılar** bölümünde bağlantı adresi, VPN ağı, sunucunun açık anahtarı ve **Cihaz listesini sunucuyla eşitle** düğmesi vardır.
+
+VPN hakkınız yoksa sayfa bunu söyler; sağlayıcınız verebilir.

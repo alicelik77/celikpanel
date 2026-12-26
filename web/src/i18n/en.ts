@@ -131,6 +131,7 @@ import type { VpnFilterScreenKey } from './screens/vpnFilter/en';
 import type { VpnFilterLinesScreenKey } from './screens/vpnFilterLines/en';
 import type { AddressBlockScreenKey } from './screens/addressBlock/en';
 import type { VpnGuardLinesScreenKey } from './screens/vpnGuardLines/en';
+import type { VpnPageScreenKey } from './screens/vpnPage/en';
 import type { FileAccessViewScreenKey } from './screens/fileAccessView/en';
 import type { SiteProofScreenKey } from './screens/siteProof/en';
 import type { LicenseFileScreenKey } from './screens/licenseFile/en';
@@ -453,9 +454,9 @@ export const en = {
     'err.operation_start_failed': 'The package operation could not be started.',
     'err.service_install_failed': 'The service could not be installed and verified.',
     'err.node_runtime_install_failed': 'The Node.js runtime could not be installed and verified.',
-    'err.vpn_users_not_applied': 'WireGuard is installed, but CelikPanel could not confirm that its user list was applied. You, the server owner: correct what the line below names, then open the VPN page and press “Re-sync safely”. WireGuard does not need to be installed again.',
-    'err.vpn_users_held': 'WireGuard is installed, but its user list could not be applied, and the server agent could not prove what the attempt left on the running VPN. Until it has checked, it holds every change to this server. Once the agent accepts changes again, open the VPN page and press “Re-sync safely”. WireGuard does not need to be installed again.',
-    'err.vpn_users_held.on_page': 'The VPN’s device list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change to this server. Websites, mail and DNS keep running. You, the server owner: on the server run sudo systemctl restart celikpanel-agent. Only the agent restarts, and it finishes its check at the start. Then press “Re-sync safely” on this page.',
+    'err.vpn_users_not_applied': 'WireGuard is installed, but CelikPanel could not confirm that its user list was applied. You, the server owner: correct what the line below names, then open the VPN page and, under “Technical details”, press “Sync the device list with the server”. WireGuard does not need to be installed again.',
+    'err.vpn_users_held': 'WireGuard is installed, but its user list could not be applied, and the server agent could not prove what the attempt left on the running VPN. Until it has checked, it holds every change to this server. Once the agent accepts changes again, open the VPN page and, under “Technical details”, press “Sync the device list with the server”. WireGuard does not need to be installed again.',
+    'err.vpn_users_held.on_page': 'The VPN’s device list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change to this server. Websites, mail and DNS keep running. You, the server owner: on the server run sudo systemctl restart celikpanel-agent. Only the agent restarts, and it finishes its check at the start. Then, under “Technical details” on this page, press “Sync the device list with the server”.',
     'err.vpn_users_held.provider': 'The VPN’s device list could not be applied, and this server holds every change until its administrator has checked it. Websites, mail and DNS keep running. Ask your administrator or provider to look at it; once that is done, reload this page to see your devices.',
     'err.mail_profile_install_failed': 'The mail profile could not be installed and verified.',
     'common.buildHint': 'The git revision this panel is running. It comes from the running server, so it changes whenever a new build is actually live.',
@@ -725,6 +726,7 @@ export type ScreenKey =
     | VpnFilterLinesScreenKey
     | AddressBlockScreenKey
     | VpnGuardLinesScreenKey
+    | VpnPageScreenKey
     | FileAccessViewScreenKey
     | SiteProofScreenKey
     | LicenseFileScreenKey

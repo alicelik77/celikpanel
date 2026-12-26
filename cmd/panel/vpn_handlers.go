@@ -261,7 +261,7 @@ const (
 	vpnUsersHeldReasonProvider = "provider"
 
 	vpnUsersHeldPageMessage = "The VPN's device list could not be applied, and the server agent could not prove what the attempt left on the running VPN, so it holds every change to this server. " +
-		"Websites, mail and DNS keep running. The server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes its check at the start), then presses Re-sync safely on this page."
+		"Websites, mail and DNS keep running. The server owner runs sudo systemctl restart celikpanel-agent (only the agent restarts, it finishes its check at the start), then presses Sync the device list with the server, under Technical details on this page."
 	vpnUsersHeldProviderMessage = "The VPN's device list could not be applied, and this server holds every change until its administrator has checked it. " +
 		"Websites, mail and DNS keep running. Ask your administrator or provider to look at it; once that is done, reload this page to see your devices."
 )

@@ -6,31 +6,31 @@ topics: [vpn]
 keywords: [vpn, wireguard, Gerät, Laptop, Telefon, Tunnel, QR]
 ---
 
-**VPN** gibt einem Laptop oder Telefon über das im Server integrierte WireGuard-VPN eine sichere Verbindung.
+**VPN** lets a phone or a computer go online through this server, encrypted. It runs on WireGuard.
 
 ## Einschalten (Administrator) {#server}
 
-1. Installieren Sie WireGuard mit **WireGuard installieren** oder unter **Komponenten**.
-2. Klicken Sie auf **VPN-Server starten**.
+1. If the page says that this server has no VPN yet, press **Install WireGuard**.
+2. If it says that the VPN is not running, press **Start VPN server**.
 3. Der Server muss UDP-Port 51820 annehmen. Hat Ihr Hosting-Anbieter eine eigene Firewall, öffnen Sie diesen Port auch dort.
-
-Der Reiter **Serverrichtlinie** zeigt die festen Einstellungen; sie können nicht bearbeitet werden.
 
 ## Ein Gerät hinzufügen {#devices}
 
-Jedes Gerät gehört zu einem Abonnement, dessen Tarif VPN enthält.
+1. Under **Add a device**, type a name, such as `work laptop`. If you can add devices for several subscriptions, choose who it is for.
+2. Press **Add the device**. A window with three steps opens: **Phone** with a code to scan, **Computer** with a file to download.
+3. Follow the steps. When the device connects, the window says **Connected**.
+4. Press **I installed it, close**.
 
-1. Klicken Sie unter **Geräte** auf **Gerät hinzufügen**, wählen Sie das Abonnement und geben Sie einen Namen ein, etwa `work-laptop`.
-2. Klicken Sie auf **Konfiguration erstellen**.
-3. Scannen Sie den QR-Code in der WireGuard-App oder klicken Sie auf **.conf herunterladen** und importieren Sie die Datei.
-4. Klicken Sie auf **Gespeichert – schließen**.
+A device belongs to a subscription with VPN access. When the administrator adds a device for a subscription without it, the access is given together with the device, and the page says so beside the button. Access that was stopped or ran out is given again only after a question.
 
 :::warning
-Die Konfiguration wird nur einmal angezeigt, und ihr privater Schlüssel wird nicht gespeichert. Geht sie verloren, entfernen Sie das Gerät und fügen Sie es neu hinzu.
+The settings are shown only once and are secret. If you miss them, remove the device and add it again.
 :::
 
-Wird ein Gerät entfernt, endet sein Zugang sofort.
+**Remove** cuts the device's access at once.
 
 ## Wenn etwas nicht übereinstimmt {#sync}
 
-Die Geräteliste zeigt den Soll-Zustand und den angewendeten Zustand getrennt; so bleibt eine fehlgeschlagene Änderung sichtbar. **Sicher neu abgleichen** beim Administrator wendet den Soll-Zustand erneut auf WireGuard an. Ist VPN nicht in Ihrem Tarif enthalten, steht das auf der Seite; Ihr Anbieter kann es hinzufügen.
+The list says for each device whether it is connected now, when it last connected and how much it used. If a device could not be added or removed, the list says so at that device, with **Retry** beside it. **Technical details**, for the administrator, holds the connection address, the VPN network, the server's public key and **Sync the device list with the server**.
+
+If you have no VPN access, the page says so; your provider can give it.

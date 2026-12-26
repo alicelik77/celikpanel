@@ -4,11 +4,14 @@ import { DesktopPageHeaderTargetContext } from './pageHeaderSlot';
 
 export function PageHeader({
     title,
+    badge,
     subtitle,
     breadcrumb,
     actions,
 }: {
     title: string;
+    /** The one state of what the page is about, beside its title. */
+    badge?: ReactNode;
     subtitle?: string;
     breadcrumb?: string[];
     actions?: ReactNode;
@@ -42,7 +45,12 @@ export function PageHeader({
                         ))}
                     </nav>
                 )}
-                <h1 className="break-words text-2xl font-bold tracking-tight text-fg">{title}</h1>
+                {badge ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h1 className="break-words text-2xl font-bold tracking-tight text-fg">{title}</h1>
+                        {badge}
+                    </div>
+                ) : <h1 className="break-words text-2xl font-bold tracking-tight text-fg">{title}</h1>}
                 {subtitle && <p className="mt-0.5 break-words text-sm text-fg-muted">{subtitle}</p>}
             </div>
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

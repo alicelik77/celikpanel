@@ -109,9 +109,6 @@
     "src/components/TeamMembersPage.tsx": {
       "unprovenEmptyState": 1
     },
-    "src/components/VPNPage.tsx": {
-      "unprovenEmptyState": 1
-    },
     "src/lib/api.ts": {
       "ignoredFailure": 1
     },

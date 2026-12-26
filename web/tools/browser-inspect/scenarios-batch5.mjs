@@ -61,7 +61,7 @@ const SCAN = {
     ],
 };
 
-const T = { hosting: ['Hosting', 'Barındırma'], advanced: ['Advanced', 'Gelişmiş'], backups: ['Backups', 'Yedekler'], databases: ['Databases', 'Veritabanları'], devices: ['Devices', 'Cihazlar'] };
+const T = { hosting: ['Hosting', 'Barındırma'], advanced: ['Advanced', 'Gelişmiş'], backups: ['Backups', 'Yedekler'], databases: ['Databases', 'Veritabanları'] };
 const CHECK_AGAIN = ['Check again', 'Tekrar kontrol et'];
 const CLOSE = ['Close', 'Kapat'];
 const RELOAD_SENTENCE = /Reload the page|Sayfayı yeniden yükleyin/;
@@ -238,15 +238,14 @@ export default function register(scenarios, tools) {
             done: toast('The account has a new password', 'Hesabın parolası değişti'),
         },
         peer: {
-            number: 116, key: GUARDED.peer, after: 'once', secret: 'once', reread: '/api/v1/vpn/peers', held: ['Create config', 'Config oluştur'],
+            number: 116, key: GUARDED.peer, after: 'once', secret: 'once', reread: '/api/v1/vpn/peers', held: ['Add the device', 'Cihazı ekle'],
             open: async () => {
-                const page = await open('/vpn', () => Array.from(document.querySelectorAll('main button')).some((node) => ['Devices', 'Cihazlar'].includes((node.innerText || '').trim())));
-                await clickExact(page, T.devices);
+                const page = await open('/vpn', () => !!document.querySelector('main input[maxlength="60"]'));
                 await typeInto(page, 'main input[maxlength="60"]', 'work-laptop');
                 return page;
             },
-            act: (page) => clickExact(page, ['Create config', 'Config oluştur']),
-            done: (seen) => /Configuration for work-laptop|work-laptop için yapılandırma/.test(seen.mainText),
+            act: (page) => clickExact(page, ['Add the device', 'Cihazı ekle']),
+            done: (seen) => /“work-laptop” is ready|“work-laptop” hazır/.test(seen.mainText),
             shown: (seen) => seen.mainText.includes('work-laptop'),
             onceOnly: /work-laptop/,
             whatToDo: /remove it; then add the device again|kaldırın; sonra .*cihazı yeniden ekleyin/,
@@ -293,7 +292,7 @@ export default function register(scenarios, tools) {
             await fresh();
             const page = await flow.open();
             await flow.act(page);
-            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0 || /Configuration for|için yapılandırma|Import finished|İçe aktarma tamamlandı/.test(document.querySelector('main')?.innerText || ''), 15000);
+            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0 || /” is ready|” hazır|Import finished|İçe aktarma tamamlandı/.test(document.querySelector('main')?.innerText || ''), 15000);
             await pause(250);
             const counts = await counters();
             const seen = await record(page, `${name}a-answered`, measured(flow, counts, page));
@@ -311,7 +310,7 @@ export default function register(scenarios, tools) {
             await flow.act(page);
             const outcome = flow.secret === 'once'
                 ? () => Boolean(document.querySelector('[data-once-only]'))
-                : () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0 || /Configuration for|için yapılandırma|Import finished|İçe aktarma tamamlandı/.test(document.querySelector('main')?.innerText || '');
+                : () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0 || /” is ready|” hazır|Import finished|İçe aktarma tamamlandı/.test(document.querySelector('main')?.innerText || '');
             await waitFor(page, outcome, 20000);
             await pause(300);
             const counts = await counters();
@@ -490,11 +489,12 @@ export default function register(scenarios, tools) {
             await fresh({ [flow.key]: { noHeader: true } });
             const page = await flow.open();
             await flow.act(page);
-            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0, 15000);
+            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *, main [role="alert"]').length > 0, 15000);
             await pause(250);
             const counts = await counters();
             const seen = await record(page, `${name}g-page-older-than-the-panel`, measured(flow, counts, page));
-            const said = seen.toasts.map((item) => item.text).join(' ');
+            // A refusal is a toast, or stands on the page beside what was refused.
+            const said = [...seen.toasts.map((item) => item.text), ...seen.notices].join(' ');
             must(RELOAD_SENTENCE.test(said), `${name}g: the refusal does not tell the person to reload the page: ${said.slice(0, 200)}`);
             must(/nothing was changed|hiçbir şey değiştirilmedi/.test(said), `${name}g: the refusal does not say that nothing was changed: ${said.slice(0, 200)}`);
             must(!/X-CelikPanel|REQUEST_ID/.test(said), `${name}g: an internal name is on screen: ${said.slice(0, 200)}`);
@@ -530,13 +530,15 @@ export default function register(scenarios, tools) {
             await fresh({ [flow.key]: { fail: { status: 502, body: { error: 'WireGuard did not accept the new device: the Agent could not be reached.', code: 'AGENT_UNAVAILABLE' } } } });
             const page = await flow.open();
             await flow.act(page);
-            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *').length > 0, 15000);
+            await waitFor(page, () => document.querySelectorAll('.fixed.top-4.right-4 > *, main [role="alert"]').length > 0, 15000);
             await pause(2200);
             const counts = await counters();
             const seen = await record(page, '118-refusal-with-a-gateway-status-is-the-answer', measured(flow, counts, page));
             must(counts.arrivals[flow.key] === 1, `118: the Panel's own 502 was asked for again (${counts.arrivals[flow.key]} arrivals)`);
             must((counts.effects[flow.key] || 0) === 0, '118: a refused change was made');
-            must(seen.toasts.some((item) => item.text.includes('the Agent could not be reached')), `118: the Panel's sentence is not shown: ${JSON.stringify(seen.toasts.map((item) => item.text))}`);
+            // On the page the server's own words stand under the refusal's closed Details.
+            const said = await page.evaluate(() => Array.from(document.querySelectorAll('.fixed.top-4.right-4 > *, main [role="alert"]')).map((node) => node.textContent));
+            must(said.some((text) => text.includes('the Agent could not be reached')), `118: the Panel's sentence is not shown: ${JSON.stringify(said)}`);
             must(!seen.resultUnknown && !seen.onceOnly, '118: a refusal is shown as an unknown or an unkept result');
             await closePage(page);
         } finally {

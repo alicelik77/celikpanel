@@ -13,25 +13,30 @@ test('a non-administrator the server does not offer VPN to gets one plain senten
   assert.match(turkishCatalogue, /'vpn\.notOffered': 'Bu sunucuda VPN sunulmuyor\. İhtiyacınız varsa sağlayıcınıza başvurun\.'/);
 });
 
-test('the synchronization box and its ledger value never show before WireGuard is installed, and only to an administrator', () => {
-  assert.match(vpn, /\{isAdmin && status\.installed && \(\s+<ReadOnlyValue\s+label=\{t\('vpn\.desiredLedger'\)\}/);
-  assert.match(vpn, /\{isAdmin && status\.installed && \(\s+<section className=\{`rounded-xl border p-5 \$\{/);
+test('the synchronization and the technical details never show before WireGuard is installed, and only to an administrator', () => {
+  // Every place that offers the synchronization, or names an address, a
+  // network or a key, stands inside one of these two conditions.
+  assert.match(vpn, /\{isAdmin && status\.installed && \(\s+<section className="[^"]*">\s+<details data-vpn-details="">/);
+  assert.match(vpn, /const listNotApplied = isAdmin && !!status\?\.running && /);
+  const details = vpn.slice(vpn.indexOf('{isAdmin && status.installed && ('), vpn.indexOf('{issued && ('));
+  for (const key of ['vpn.address', 'vpn.network', 'vpn.publicKey', 'vpn.resyncHint']) {
+    assert.equal(vpn.split(`'${key}'`).length, 2, `${key} is shown in more than one place`);
+    assert.ok(details.includes(`'${key}'`), `${key} stands outside the administrator's part`);
+  }
+  assert.equal(vpn.split("t('vpn.resync')").length, 3);
 });
 
-test('jargon, the release badge, and the policy and key cards are for the administrator only', () => {
-  assert.match(vpn, /\{isAdmin && <StateBadge tone="neutral">\{t\('vpn\.releaseManaged'\)\}<\/StateBadge>\}/);
-  assert.match(vpn, /filter\(\(\[id\]\) => isAdmin \|\| id !== 'policy'\)/);
-  assert.match(vpn, /\{isAdmin && \(\s+<section className="rounded-xl border border-border bg-surface p-5">\s+<Server className="h-5 w-5 text-primary" \/>\s+<h3 className="mt-3 font-semibold text-fg">\{t\('vpn\.serverPolicyCard'\)\}/);
-  assert.match(vpn, /\{isAdmin && \(\s+<section className="rounded-xl border border-border bg-surface p-5">\s+<KeyRound/);
-  assert.doesNotMatch(vpn, /vpn\.adminInstallRequired/);
+test('the synchronization of one device is offered to the administrator only', () => {
+  assert.match(vpn, /\{\(removing \|\| \(!settled && isAdmin\)\) && \(/);
+  assert.doesNotMatch(vpn, /vpn\.adminInstallRequired|vpn\.releaseManaged/);
 });
 
 test('the identity decoder passes the vpn flag only when it is exactly true', () => {
   assert.match(api, /vpn: rawFeatures\.vpn === true,/);
 });
 
-test('the new strings exist in English and Turkish', () => {
-  for (const key of ['vpn.notOffered', 'vpn.colState']) {
+test('the strings exist in English and Turkish', () => {
+  for (const key of ['vpn.notOffered', 'vpn.details', 'vpn.offline']) {
     assert.ok(englishCatalogue.includes(`'${key}'`), `en ${key}`);
     assert.ok(turkishCatalogue.includes(`'${key}'`), `tr ${key}`);
   }

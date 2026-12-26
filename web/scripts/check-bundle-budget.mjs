@@ -666,6 +666,10 @@ const screenPartBudgets = {
   // "vpnFilterLines" is at its budget; no existing part's budget is raised; set with at least 25%
   // headroom from its Turkish file (measured 8.09 / 1.21 KiB).
   vpnGuardLines: kib(10.5, 2),
+  // 26 Dec 2026, one VPN page: the vpn. prefix moved out of "security", which was at its budget;
+  // no existing part's budget is raised; set with at least 25% headroom from its Turkish file
+  // (measured 7.46 / 2.75 KiB).
+  vpnPage: kib(9.5, 3.5),
   // 13 Dec 2026, D-052 (a site under its domain name for FTP, SFTP and SSH): the optional
   // folder step, the site's folder not attached, access refused when the account's own root
   // cannot be made, and the change list's sentences for the account's own folder. A new part,

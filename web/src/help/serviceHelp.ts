@@ -822,30 +822,30 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
         tr: {
             what: 'WireGuard, hızlı ve modern bir VPN sunucusudur. Nerede olursanız olun, cihazlarınızın bu sunucuya şifreli bir tünelle — sanki yanı başındaymışsınız gibi — bağlanmasını sağlar. Panel kurulum sırasında her şeyi ayarladı; kimlerin bağlanabileceğini VPN sayfasından yönetirsiniz.',
             tips: [
-                'Her kişi ya da cihaz için VPN sayfasında ayrı bir istemci (peer) oluşturun — böylece ileride birini silmek diğerlerini etkilemez.',
-                'Telefonlarda en pratik yol, resmi WireGuard uygulamasıyla QR kodu okutmak; bilgisayarlarda yapılandırma dosyasını indirip içe aktarın.',
-                'Bir cihaz bağlanamaz olduysa çoğu zaman en hızlı çözüm o istemciyi silip yenisini oluşturmaktır — saniyeler sürer ve yepyeni anahtarlar üretir.',
+                'Her kişi ya da cihaz için VPN sayfasında ayrı bir cihaz ekleyin — böylece ileride birini silmek diğerlerini etkilemez.',
+                'Telefonlarda en pratik yol, resmi WireGuard uygulamasıyla QR kodu okutmak; bilgisayarlarda ayar dosyasını indirip içe aktarın.',
+                'Bir cihaz bağlanamaz olduysa çoğu zaman en hızlı çözüm o cihazı kaldırıp yeniden eklemektir — saniyeler sürer ve yepyeni anahtarlar üretir.',
                 'WireGuard UDP kullanır; erişimi kontrol ederken açık portlar ekranında UDP portuna bakın.',
                 'Günlüğün sessiz olması burada normaldir — WireGuard her şey yolundayken bile neredeyse hiçbir şey yazmaz.',
             ],
             troubleshoot: [
                 { symptom: 'İstemci \'bağlı\' görünüyor ama veri akmıyor.', fix: 'WireGuard, karşı taraf yanıt vermese bile \'bağlı\' gösterebilir. Yukarıdaki düğmeyle servisi yeniden başlatın ve açık portlar ekranındaki UDP portunun sunucu sağlayıcınızın güvenlik duvarında engellenmediğinden emin olun.' },
-                { symptom: 'Daha önce çalışan bir cihaz artık bağlanamıyor.', fix: 'VPN sayfasında o cihazın istemcisini silip yenisini oluşturun; yeni yapılandırma dosyasını ya da QR kodu cihaza yükleyin.' },
+                { symptom: 'Daha önce çalışan bir cihaz artık bağlanamıyor.', fix: 'VPN sayfasında o cihazı kaldırıp yeniden ekleyin; yeni ayar dosyasını ya da kodu cihaza yükleyin.' },
                 { symptom: 'Hiç kimse bağlanamıyor.', fix: 'Servisi yeniden başlatın ve aşağıdaki günlükte hata olup olmadığına bakın. Sorun sürerse UDP portu dışarıda engelleniyor olabilir — bu genelde sunucu sağlayıcının güvenlik duvarı ayarıdır; sağlayıcı desteği ya da bir uzman doğrulayabilir.' },
             ],
         },
         en: {
             what: 'WireGuard is a fast, modern VPN server. It lets you and your devices connect to this server through an encrypted tunnel from anywhere, as if you were sitting right next to it. The panel set it up during installation, and you manage who can connect on the VPN page.',
             tips: [
-                'Create a separate peer on the VPN page for each person or device — that way you can remove one later without affecting the others.',
-                'On phones, the quickest setup is scanning the QR code with the official WireGuard app; on computers, download the config file and import it.',
-                'If a device stops connecting, the fastest fix is often deleting its peer and creating a fresh one — it takes seconds and issues brand-new keys.',
+                'Add a separate device on the VPN page for each person or device — that way you can remove one later without affecting the others.',
+                'On phones, the quickest setup is scanning the QR code with the official WireGuard app; on computers, download the settings file and import it.',
+                'If a device stops connecting, the fastest fix is often removing it and adding it again — it takes seconds and issues brand-new keys.',
                 'WireGuard uses UDP, so look for its UDP port in the open-ports display when checking that it\'s reachable.',
                 'A quiet log is normal here — WireGuard writes almost nothing even when everything is working perfectly.',
             ],
             troubleshoot: [
                 { symptom: 'A client says it\'s connected, but no traffic actually flows.', fix: 'WireGuard can show \'connected\' even when the other side isn\'t answering. Restart the service with the button above, and check that the UDP port shown in the open-ports display isn\'t blocked by your hosting provider\'s firewall.' },
-                { symptom: 'A device that used to work suddenly can\'t connect.', fix: 'Delete that device\'s peer on the VPN page and create a new one, then load the new config file or QR code onto the device.' },
+                { symptom: 'A device that used to work suddenly can\'t connect.', fix: 'Remove that device on the VPN page and add it again, then load the new settings file or code onto the device.' },
                 { symptom: 'Nobody can connect at all.', fix: 'Restart the service and look for errors in the log below. If it still fails, the UDP port may be blocked further upstream — that\'s usually a hosting provider firewall setting, and their support (or an expert) can confirm it.' },
             ],
         },

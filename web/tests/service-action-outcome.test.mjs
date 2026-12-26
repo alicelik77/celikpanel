@@ -135,10 +135,12 @@ test('a change whose one-time result is not kept says what was made and what to 
   assert.match(once, /border-warning-mark\/50 bg-warning-mark\/20/);
   assert.doesNotMatch(once, /danger/, 'a change that was made is drawn as a failure');
   const vpn = read('../src/components/VPNPage.tsx');
-  assert.match(vpn, /if \(!resultNotKept\(problem\)\) throw problem;[\s\S]*?setConfigNotShown\(name\);\s+setNewName\(''\);\s+await load\(\);/);
+  assert.match(vpn, /const settingsLost = \(\) => \{\s+setConfigNotShown\(name\);\s+setNewName\(''\);/);
+  assert.match(vpn, /if \(resultNotKept\(problem\)\) settingsLost\(\);\s+else addRefusal\.refuse\(problem, 'vpn\.addFailed'\);\s+await load\(\);/);
   assert.match(vpn, /text=\{configNotShown === null \? null : t\('vpn\.configNotShown', \{ name: configNotShown \}\)\}/);
   // One press of Enter while a create is running, or while its result is being read, creates nothing.
-  assert.match(vpn, /if \(busyAction !== null \|\| answer\.holding\) return;\s+setBusyAction\('create'\);/);
+  assert.match(vpn, /const locked = busyAction !== null \|\| answer\.holding;/);
+  assert.match(vpn, /if \(adding\.current \|\| locked \|\| otherPort \|\| !holder\) return;/);
   // The engine account's password is read with "Show password": that answer is the success it was.
   assert.match(read('../src/components/DatabaseRemoteServerPanel.tsx'), /problem\.code === 'REQUEST_COMPLETED_RESULT_NOT_RETAINED' && !problem\.reason/);
 });

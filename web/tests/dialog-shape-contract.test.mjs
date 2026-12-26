@@ -186,6 +186,8 @@ test('every dialogue in the product is the shared one', () => {
     'RepoConfineDialog.tsx': 1,
     // alpha.108: the vendor lane, and fetching a repository's current key.
     'VendorLaneDialog.tsx': 1,
+    // 26 Dec 2026: a new VPN device's settings, shown once, with the steps.
+    'VPNDeviceWindow.tsx': 1,
     'RepoCard.tsx': 1,
     'NodePatches.tsx': 1,
     'OSUpdatesChoice.tsx': 1,

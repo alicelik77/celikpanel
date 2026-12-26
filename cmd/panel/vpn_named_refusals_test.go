@@ -321,7 +321,7 @@ func TestVPNPageChangeThatLeavesTheServerHeld(t *testing.T) {
 		reason, words string
 		send          func(*Panel, int, int, *Caller, *Caller) *httptest.ResponseRecorder
 	}{
-		"re-sync": {vpnUsersHeldReasonPage, "presses Re-sync safely on this page",
+		"re-sync": {vpnUsersHeldReasonPage, "presses Sync the device list with the server, under Technical details on this page",
 			func(p *Panel, _, _ int, admin, _ *Caller) *httptest.ResponseRecorder {
 				return vpnHeldRequest(p, http.MethodPost, "/api/v1/vpn/sync", "{}", admin)
 			}},

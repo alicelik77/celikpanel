@@ -7244,105 +7244,43 @@ export const screens: Record<string, string> = {
     'f2b.ignoreIp': 'IP ignoradas (lista blanca)', // a721f88c
     'f2b.configReadonly': 'Solo lectura. Aún no se puede editar la configuración de fail2ban.', // f1c57671
     'vpn.title': 'VPN', // 2762a067
-    'vpn.subtitle': 'Acceso remoto seguro mediante el servidor WireGuard integrado', // 40adfb1f
-    'vpn.serverRunning': 'El servidor VPN está en ejecución — {endpoint}', // 124474a2
-    'vpn.serverStopped': 'El servidor VPN está instalado, pero no está en ejecución', // 74c13996
-    'vpn.notInstalled': 'WireGuard no está instalado: instálelo antes en Componentes', // 19af2515
-    'vpn.installWireGuard': 'Instalar WireGuard', // c88cbd54
     'vpn.notOffered': 'En este servidor no se ofrece VPN. Consulte con su proveedor si la necesita.', // 70d2706e
-    'vpn.peerCount': '{count} {count|one=dispositivo configurado|other=dispositivos configurados}', // 1b384d73
-    'vpn.setup': 'Iniciar el servidor VPN', // b501ae45
-    'vpn.setupDone': 'El servidor VPN está en funcionamiento.', // 160eb2a3
-    'vpn.addPeer': 'Añadir un dispositivo', // 5469d968
-    'vpn.peerNamePlaceholder': 'Nombre del dispositivo (p. ej., portatil-trabajo)', // 1c7bc7fd
-    'vpn.issue': 'Crear configuración', // 12d8184e
-    'vpn.peerAdded': 'Dispositivo añadido.', // ce577425
-    'vpn.peerRemoved': 'Dispositivo quitado: su acceso se corta de inmediato.', // fa11ee47
-    'vpn.deleteConfirm': '¿Quitar “{name}”? Su acceso a la VPN se corta de inmediato.', // 93c92b1a
-    'vpn.removeDevice': 'Quitar el acceso a la VPN de {name}', // 2a8c634c
-    'vpn.configTitle': 'Configuración de {name}', // 3c10b13f
-    'vpn.configOnce': 'Se muestra una sola vez: la clave privada no se guarda. Descárguela ahora e impórtela en la aplicación WireGuard.', // d67307de
-    'vpn.configNotShown': 'El dispositivo {name} se añadió; no se añadió por segunda vez. Su configuración no llegó a esta página y, como una configuración se muestra una sola vez y no se guarda, no se puede mostrar de nuevo. Si {name} está en la lista de abajo, quítelo; después añada de nuevo el dispositivo para obtener una configuración nueva.', // 7846d670
-    'vpn.deliveryAckFailed': 'El servidor no pudo confirmar la entrega. Mantenga abierta esta página y reinténtelo; el acceso sin confirmar se quita por sí solo.', // 88cf7dd5
-    'vpn.retryDeliveryAck': 'Reintentar la confirmación', // b7d849d6
-    'vpn.deliveryConfirmed': 'Entrega de la configuración confirmada.', // 7f433e20
-    'vpn.savedClose': 'La he guardado: cerrar', // 6f4fc122
-    'vpn.download': 'Descargar .conf', // 75ff03a7
-    'vpn.copy': 'Copiar', // e21f935f
-    'vpn.copied': 'Copiado.', // d249818e
-    'vpn.peers': 'Dispositivos', // 4ba5121d
-    'vpn.noPeers': 'Aún no hay dispositivos VPN', // 9dfdfda4
-    'vpn.noPeersHint': 'Cree una configuración para conectar un portátil o un teléfono.', // 364ddd13
-    'vpn.colName': 'Nombre', // dcd1d522
-    'vpn.colIP': 'Dirección VPN', // 3518938a
-    'vpn.colStatus': 'Última conexión', // 39d6b521
-    'vpn.colTraffic': 'Tráfico', // 4876efb7
-    'vpn.colState': 'Estado', // 920e413c
-    'vpn.online': 'Conectado', // 22965568
-    'vpn.neverConnected': 'Nunca conectado', // 0dac3736
-    'vpn.tabOverview': 'Resumen', // d4b1ea57
-    'vpn.tabDevices': 'Dispositivos', // 4ba5121d
-    'vpn.tabPolicy': 'Política del servidor', // 2b06fa63
-    'vpn.valueUnavailable': 'No disponible', // 67a926f7
-    'vpn.serverTitle': 'Servidor WireGuard', // ec12df65
     'vpn.running': 'En ejecución', // f4ccae29
     'vpn.notRunning': 'No está en ejecución', // 9e3856ee
-    'vpn.releaseManaged': 'Gestionado por la versión', // 056e50d5
-    'vpn.endpoint': 'Dirección pública', // 7725dd50
-    'vpn.protocolPort': 'Protocolo / puerto', // 92c292af
-    'vpn.activeDevices': 'Dispositivos autorizados', // 9a17e699
-    'vpn.desiredLedger': 'Registro del estado deseado', // 6c07f45f
-    'vpn.syncReady': 'El estado deseado y el real coinciden', // 3fec0589
-    'vpn.syncAttention': 'La sincronización requiere atención', // 08c2968a
-    'vpn.syncDescription': 'Operaciones pendientes: {pending}; con fallo: {errors}.', // 277b7e0d
-    'vpn.sqliteDesiredState': 'SQLite guarda el estado deseado de los dispositivos; el agente aplica la instantánea completa a WireGuard.', // 316a0cc8
+    'vpn.stateNotInstalled': 'No instalado', // d177cdc0
+    'vpn.notInstalled': 'WireGuard no está instalado: instálelo antes en Componentes', // 19af2515
+    'vpn.installWireGuard': 'Instalar WireGuard', // c88cbd54
+    'vpn.serverStopped': 'El servidor VPN está instalado, pero no está en ejecución', // 74c13996
+    'vpn.setup': 'Iniciar el servidor VPN', // b501ae45
+    'vpn.setupDone': 'El servidor VPN está en funcionamiento.', // 160eb2a3
     'vpn.resync': 'Volver a sincronizar de forma segura', // 5788a447
     'vpn.resyncDone': 'El estado deseado de la VPN se volvió a sincronizar.', // 6137cd99
-    'vpn.serverPolicyCard': 'Política del servidor', // 2b06fa63
-    'vpn.serverPolicyHint': 'Revise los requisitos fijos de interfaz, túnel, DNS y servidor.', // 8d651730
-    'vpn.viewPolicy': 'Ver la política del servidor', // b35236b6
-    'vpn.deviceCard': 'Acceso de los dispositivos', // 4f8a807b
-    'vpn.manageDevices': 'Gestionar dispositivos', // 3511575c
-    'vpn.keyCard': 'Clave pública del servidor', // 3bff38fd
-    'vpn.qrAlt': 'Código QR de WireGuard para {name}', // 069b0d7b
-    'vpn.scanQR': 'Escanéelo en la aplicación WireGuard.', // 8fb0547a
-    'vpn.subscriptionRequired': 'Cada dispositivo pertenece a una suscripción con un permiso de VPN activo.', // afb6d904
-    'vpn.subscription': 'Suscripción', // 4999c6c6
-    'vpn.selectSubscription': 'Seleccione una suscripción', // ed19c102
+    'vpn.addPeer': 'Añadir un dispositivo', // 5469d968
     'vpn.deviceName': 'Nombre del dispositivo', // 155106be
-    'vpn.noSubscriptions': 'Ninguna suscripción a la que usted tenga acceso tiene la VPN activa. Asigne el complemento de VPN antes de crear la configuración de un dispositivo.', // f6df85d4
-    'vpn.deviceStateHint': 'El estado deseado y el aplicado se muestran por separado para que las retiradas que fallaron sigan a la vista.', // 79880afd
-    'vpn.desiredState': 'Estado deseado', // 125bdb16
-    'vpn.syncState': 'Estado aplicado', // 56eeed0f
-    'vpn.desiredActive': 'Acceso activo', // 3658ccac
-    'vpn.desiredRevoked': 'Acceso revocado', // 42849e0b
-    'vpn.sync.pending': 'Pendiente', // 331551b0
-    'vpn.sync.applied': 'Aplicado', // 0c79a9c2
-    'vpn.sync.error': 'Falló', // 031a8f0f
-    'vpn.policyTitle': 'Política del servidor gestionada por la versión', // 79aff312
-    'vpn.readOnly': 'Solo lectura', // 8ac76735
-    'vpn.policyDescription': 'Estos valores son fijos en esta versión de CelikPanel y no se pueden editar como comandos, rutas o puertos sin procesar.', // 23429fa1
-    'vpn.noEditableProfile': 'Esta versión no tiene ningún perfil de red editable. Cambie la política verificada de la versión en vez de comandos sueltos del servidor.', // ed24794e
-    'vpn.interface': 'Interfaz', // c26b3ed4
+    'vpn.peerNamePlaceholder': 'Nombre del dispositivo (p. ej., portatil-trabajo)', // 1c7bc7fd
+    'vpn.configNotShown': 'El dispositivo {name} se añadió; no se añadió por segunda vez. Su configuración no llegó a esta página y, como una configuración se muestra una sola vez y no se guarda, no se puede mostrar de nuevo. Si {name} está en la lista de abajo, quítelo; después añada de nuevo el dispositivo para obtener una configuración nueva.', // 7846d670
+    'vpn.download': 'Descargar .conf', // 75ff03a7
+    'vpn.qrAlt': 'Código QR de WireGuard para {name}', // 069b0d7b
+    'vpn.configOnce': 'Se muestra una sola vez: la clave privada no se guarda. Descárguela ahora e impórtela en la aplicación WireGuard.', // d67307de
+    'vpn.copy': 'Copiar', // e21f935f
+    'vpn.copied': 'Copiado.', // d249818e
+    'vpn.deliveryAckFailed': 'El servidor no pudo confirmar la entrega. Mantenga abierta esta página y reinténtelo; el acceso sin confirmar se quita por sí solo.', // 88cf7dd5
+    'vpn.retryDeliveryAck': 'Reintentar la confirmación', // b7d849d6
+    'vpn.savedClose': 'La he guardado: cerrar', // 6f4fc122
+    'vpn.peers': 'Dispositivos', // 4ba5121d
+    'vpn.noPeers': 'Aún no hay dispositivos VPN', // 9dfdfda4
+    'vpn.online': 'Conectado', // 22965568
+    'vpn.neverConnected': 'Nunca conectado', // 0dac3736
+    'vpn.removeDevice': 'Quitar el acceso a la VPN de {name}', // 2a8c634c
+    'vpn.deleteTitle': '¿Quitar {name}?', // 01c1f025
+    'vpn.deleteConfirm': '¿Quitar “{name}”? Su acceso a la VPN se corta de inmediato.', // 93c92b1a
+    'vpn.removing': 'Quitando {name}', // 84acd2f6
+    'vpn.peerRemoved': 'Dispositivo quitado: su acceso se corta de inmediato.', // fa11ee47
+    'vpn.tag.removing': 'Quitándose', // f9afd890
+    'vpn.details': 'Detalles técnicos', // 890ab358
     'vpn.network': 'Red VPN', // 9690a7c2
-    'vpn.serverAddress': 'Dirección VPN del servidor', // dc88b00d
-    'vpn.clientDNS': 'DNS de los clientes', // 0d213fa5
-    'vpn.allowedIPs': 'AllowedIPs de los clientes', // 86d839d6
-    'vpn.tunnelMode': 'Modo de túnel', // c024f475
-    'vpn.fullTunnel': 'Túnel completo', // 7773dab2
     'vpn.publicKey': 'Clave pública del servidor', // 3bff38fd
-    'vpn.hostRequirements': 'Requisitos del servidor', // f9698187
-    'vpn.hostRequirementsHint': 'El agente verifica estos requisitos antes de indicar que la configuración terminó bien.', // c6f88524
-    'vpn.reqFirewall': 'Cortafuegos', // f12efc4d
-    'vpn.reqFirewallHint': 'Se debe poder acceder a UDP/51820 desde el exterior.', // 2db7cc3e
-    'vpn.reqForwarding': 'Reenvío de IPv4', // c5eaffce
-    'vpn.reqForwardingHint': 'El tráfico de los clientes en túnel completo se debe reenviar.', // 01ee9bf6
-    'vpn.reqNAT': 'NAT de salida', // a8e9d479
-    'vpn.reqNATHint': 'El tráfico de los clientes sale por la interfaz predeterminada verificada.', // c9bdef9e
-    'vpn.required': 'Obligatorio', // 4850b174
-    'vpn.notRequired': 'No obligatorio', // 5fe2851c
-    'vpn.managedSafetyTitle': 'Sin ajustes del servidor sin procesar en el panel', // d6508458
-    'vpn.managedSafetyHint': 'CelikPanel valida y aplica una política fija. Esta página no acepta comandos de shell, rutas de archivos arbitrarias ni puertos de escucha personalizados.', // 1486ada4
+    'vpn.valueUnavailable': 'No disponible', // 67a926f7
     'firewall.title': 'Cortafuegos:', // 6aed082c
     'firewall.on': 'Activado', // 13001175
     'firewall.off': 'Desactivado', // ca7981b4
