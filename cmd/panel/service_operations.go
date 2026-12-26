@@ -2078,12 +2078,38 @@ func (p *Panel) recoverInterruptedServiceOperations(ctx context.Context) (int64,
 	if err != nil {
 		return 0, err
 	}
+	if err := startupRepeatAdmitsRow(ctx, op); err != nil {
+		return 0, err
+	}
 	recoveryCtx, cancel := context.WithTimeout(ctx, panelMutationRecoveryTimeout)
 	defer cancel()
 
 	globalJob, err := p.refreshStartupGlobalMutation(recoveryCtx)
 	if err != nil {
 		return 0, err
+	}
+	// "Finish" cut off while an interrupted DNS change waits for the same
+	// packages (startup_packages.go): its row is settled first. The DNS change
+	// cannot be proven yet, and a row left running would refuse the next press.
+	var finishSettled int64
+	if op != nil && op.Kind == serviceOperationKindPackageFinish &&
+		(globalJob == nil || !agentMutationActive(globalJob.Status) || globalJob.RequestID == op.RequestID) {
+		pending, stateErr := p.dnsEngineSwitchUnsettled(recoveryCtx)
+		if stateErr != nil {
+			return 0, stateErr
+		}
+		if pending {
+			var lockLeft bool
+			finishSettled, lockLeft, err = p.settleInterruptedFinishLocked(ctx, recoveryCtx, op)
+			lockTransferred = lockLeft
+			if err != nil {
+				return finishSettled, err
+			}
+			op = nil
+			if globalJob, err = p.refreshStartupGlobalMutation(recoveryCtx); err != nil {
+				return finishSettled, err
+			}
+		}
 	}
 	if handled, engineErr := p.recoverDNSEngineSwitchLocked(
 		recoveryCtx, globalJob,
@@ -2094,11 +2120,11 @@ func (p *Panel) recoverInterruptedServiceOperations(ctx context.Context) (int64,
 					"DNS engine startup recovery remains operator-gated: %v",
 					engineErr,
 				)
-				return 0, nil
+				return finishSettled, nil
 			}
-			return 0, engineErr
+			return finishSettled, engineErr
 		}
-		return 0, nil
+		return finishSettled, nil
 	}
 	if op != nil && op.Kind == serviceOperationKindPanelCertificate {
 		if !validServiceOperationID(op.RequestID) {

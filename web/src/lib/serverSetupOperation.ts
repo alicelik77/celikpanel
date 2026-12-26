@@ -234,6 +234,10 @@ export function setupMarkerForInstallation(marker: SetupStartMarker | null, inst
 // start request created nothing. Asked again for the same request after a
 // lost answer, they say that request is unknown to this installation.
 export const setupStartRefusedBeforeRun = ['server_setup_review_required', 'server_setup_review_stale', 'server_setup_plan_blocked'];
+// The panel holds every server change back for now (a change interrupted by a
+// restart is not settled yet). Also answered only before a run exists; the
+// refusal's own sentence says why and what ends it.
+export const setupStartHeldBack = ['SUBSYSTEM_DEGRADED', 'service_operation_busy'];
 export function newSetupRequestID(): string {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
 }

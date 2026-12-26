@@ -206,6 +206,9 @@ type Panel struct {
 	// birlikte tutulur.
 	degradedMu sync.RWMutex
 	degraded   map[string]degradedSubsystem
+	// startupPackages: the question asked while a failed start waits for
+	// unfinished packages (startup_packages.go).
+	startupPackages startupPackages
 	// serviceScanMu coalesces page-triggered service scans. A first visit,
 	// React StrictMode and multiple open tabs must not probe the host in
 	// parallel.
@@ -2215,7 +2218,9 @@ func main() {
 	startupGate.Open()
 	// Audit rows a stopped panel could not save are written first.
 	panel.resumePendingAudit()
-	panel.startUndecidedStartupRecovery(discoveryCtx)
+	if !panel.startUndecidedStartupRecovery(discoveryCtx) {
+		panel.startStartupPackages(discoveryCtx)
+	}
 	panel.resumeServerSetupExecutions()
 	// Immediate background host mutators are started only after recovery,
 	// route registration, and admission of normal application traffic.

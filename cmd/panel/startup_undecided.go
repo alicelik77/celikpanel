@@ -115,7 +115,11 @@ func (p *Panel) startUndecidedStartupRecovery(ctx context.Context) bool {
 	if !held || entry.Code != errCodeStartupRecoveryWaiting {
 		return false
 	}
-	go p.runUndecidedStartupRecovery(ctx, entry.requestID)
+	go func() {
+		p.runUndecidedStartupRecovery(ctx, entry.requestID)
+		// Decided, but not provable yet: startup_packages.go goes on.
+		p.startStartupPackages(ctx)
+	}()
 	return true
 }
 

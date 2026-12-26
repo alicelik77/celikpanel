@@ -95,6 +95,7 @@ const (
 	errCodeSubsystemDegraded              = "SUBSYSTEM_DEGRADED"
 	errCodeStartupRecoveryFailed          = "STARTUP_RECOVERY_FAILED"
 	errCodeStartupRecoveryWaiting         = "STARTUP_RECOVERY_WAITING"
+	errCodeStartupRecoveryPackages        = "STARTUP_RECOVERY_PACKAGES"
 	errCodeSealedSecretUnreadable         = "SEALED_SECRET_UNREADABLE"
 	errCodeMutationsHeld                  = "MUTATIONS_HELD"
 	errCodeHostMutationBusy               = transport.HostMutationBusy

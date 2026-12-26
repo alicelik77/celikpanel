@@ -1330,9 +1330,6 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 	if !serverSetupAdmin(w, r, http.MethodPost) {
 		return
 	}
-	if !p.requireSubsystemOperational(w, degradedSubsystemServiceOperations) {
-		return
-	}
 	var request struct {
 		PlanID    string `json:"plan_id"`
 		Confirmed bool   `json:"confirmed"`
@@ -1379,6 +1376,11 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		writeServerError(w, err)
+		return
+	}
+	// Asked after the look for this request's own operation: a refusal proves
+	// that this start created nothing, and the page offers it again.
+	if !p.requireSubsystemOperational(w, degradedSubsystemServiceOperations) {
 		return
 	}
 	if err := p.requireServerSetupAdmission(ctx); err != nil {
@@ -1941,6 +1943,9 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 				// an installation that was cut off: the next plan would be
 				// refused for it, so "Finish" stands here too.
 				execution.Error = p.withUnfinishedPackagesNow(ctx, serverSetupStepFailure(*step, err), err)
+				// The interrupted DNS change is settled: a start that still
+				// waits for it checks again now.
+				defer p.askStartupPackages(false)
 			}
 			log.Printf("server setup step %s failed: %v", step.ID, err)
 			if persistErr := p.persistServerSetupExecution(ctx, *execution); persistErr != nil {
@@ -2179,7 +2184,7 @@ func (p *Panel) ensureServerSetupChild(ctx context.Context, plan serverSetupPlan
 			return serviceOperation{}, wait
 		}
 	}
-	if p.serviceOperationsWaitForAgent() {
+	if p.serviceOperationsWaitForAgent() || p.serviceOperationsWaitForPackages() {
 		// The step waits and is asked again; nothing is started meanwhile.
 		return serviceOperation{}, errServiceOperationBusy
 	}

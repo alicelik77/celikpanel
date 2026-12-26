@@ -6,7 +6,7 @@ import { setupDNSTranslation } from '../i18n/setupDNS';
 import type { TranslationKey } from '../i18n/en';
 import { Link, Navigate } from '../router';
 import { decodeSetupEditorCheckpoint, changeSetupWizardDNSRole, setupJoinPendingDraft, setupDNSNames, setupStandaloneDNS, setupDetectedIPv4, decodeServerSetup, setupEditorKey, setupExtensionChanges, setupNextPath, normalizeSetupDomain, validSetupDomain, validSetupShortName, setupNameWithin, setupInitialMainDomain, setupWithMainDomain, setupProposedNames, setupApplyProposedNames, setupJoinedMailProposal, setupApplyJoinedMailName, setupJoinedMailTaken, type ServerSetupCheck, type ServerSetupDraft, type ServerSetupSnapshot, type SetupEditorStep, type SetupExtensionChangeKey, type SetupProposedNames } from '../lib/serverSetup';
-import { retryableMailEnrollmentHandoff, continuableMailEnrollment, decodeSetupExecution, decodeSetupMarker, decodeSetupPlan, newSetupRequestID, safeSetupPanelURL, setupAntivirusLeftOut, setupDatabaseToolOutcome, setupMainSiteOutcome, setupMarkerForInstallation, setupStartRefusedBeforeRun, type ServerSetupExecution, type SetupInfrastructureDNSPlan, type ServerSetupPlan, type SetupStartMarker } from '../lib/serverSetupOperation';
+import { retryableMailEnrollmentHandoff, continuableMailEnrollment, decodeSetupExecution, decodeSetupMarker, decodeSetupPlan, newSetupRequestID, safeSetupPanelURL, setupAntivirusLeftOut, setupDatabaseToolOutcome, setupMainSiteOutcome, setupMarkerForInstallation, setupStartHeldBack, setupStartRefusedBeforeRun, type ServerSetupExecution, type SetupInfrastructureDNSPlan, type ServerSetupPlan, type SetupStartMarker } from '../lib/serverSetupOperation';
 import { wordsIn } from '../lib/serverWords';
 import { ServerSetupShell, useServerSetup } from './ServerSetupGate';
 import { ServerSetupSteps } from './ServerSetupSteps';
@@ -16,7 +16,7 @@ import { ServerSetupChoice, ServerSetupManualAction } from './ServerSetupChoice'
 import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
-import { packageRepairNote, readApiError } from '../lib/apiError';
+import { apiErrorText, packageRepairNote, readApiError } from '../lib/apiError';
 import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress, webmailAutoComing } from '../lib/webmailAddress';
 import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
@@ -775,6 +775,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     setPlan({ ...plan, can_start: false, package_updates_state: 'unknown', package_updates: undefined });
                     setStep('review'); return;
                 }
+                if (response.status === 409 && setupStartHeldBack.includes(problem?.code)) {
+                    // Nothing was started: the refusal's own reason and next
+                    // step stand on the review, which stays.
+                    const refusal = await readApiError(response);
+                    localStorage.removeItem(markerKey(user.username));
+                    markerRef.current = null; setMarker(null); setAcknowledged(false); setStep('review');
+                    setError(apiErrorText(refusal, t)); return;
+                }
                 if (response.status === 409 && setupStartRefusedBeforeRun.includes(problem?.code)) {
                     // These codes are emitted only before an execution is created.
                     // The server checks a previously committed request first.
@@ -855,12 +863,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 // answer never reaches this branch.
                 // Ayni istek kesin reddedildi: bu kurulum onu hic baslatmadi.
                 const problem: { code?: unknown } | null = await response.clone().json().then((value: { code?: unknown } | null) => value, () => null);
-                if (setupStartRefusedBeforeRun.includes(String(problem?.code))) {
+                const held = setupStartHeldBack.includes(String(problem?.code));
+                if (held || setupStartRefusedBeforeRun.includes(String(problem?.code))) {
+                    const reason = held ? apiErrorText(await readApiError(response), t) : t('setup.staleStart');
                     pollEpoch.current++;
                     try { localStorage.removeItem(markerKey(user.username)); } catch { /* the marker only selects what to read */ }
                     if (!alive.current) return;
                     markerRef.current = null; setMarker(null); setExecution(null); setReconnecting(false); setResolving(false);
-                    setPlan(null); setAcknowledged(false); setStep(draft.main_domain ? 'dnshome' : 'domain'); setError(t('setup.staleStart'));
+                    setPlan(null); setAcknowledged(false); setStep(draft.main_domain ? 'dnshome' : 'domain'); setError(reason);
                     return;
                 }
             }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"sort"
 	"time"
@@ -48,6 +49,9 @@ type degradedSubsystem struct {
 	// requestID is the undecided job this start waits for
 	// (startup_undecided.go); internal, never sent anywhere.
 	requestID string
+	// afterSync: the recovery failed after a privileged step and is never
+	// run again by this process (recoveryAfterSyncError); internal.
+	afterSync bool
 }
 
 // markSubsystemDegraded records a failed startup repair. It never blocks the
@@ -77,14 +81,20 @@ func (p *Panel) markSubsystemDegraded(subsystem, code string, cause error) {
 		Code:      code,
 		Detail:    detail,
 		At:        time.Now().UTC(),
+		afterSync: failedAfterSync(cause),
 	}
+}
+
+func failedAfterSync(cause error) bool {
+	var afterSync *recoveryAfterSyncError
+	return errors.As(cause, &afterSync)
 }
 
 // replaceSubsystemDegraded puts what is true now in place of an entry: a wait
 // that began, or the failure a wait ended with.
 // replaceSubsystemDegraded, bir kaydın yerine şimdi doğru olanı yazar.
 func (p *Panel) replaceSubsystemDegraded(subsystem, code string, cause error) {
-	entry := degradedSubsystem{Subsystem: subsystem, Code: code, At: time.Now().UTC()}
+	entry := degradedSubsystem{Subsystem: subsystem, Code: code, At: time.Now().UTC(), afterSync: failedAfterSync(cause)}
 	if cause != nil {
 		entry.Detail = cause.Error()
 	}
@@ -179,13 +189,17 @@ func (p *Panel) requireSubsystemOperational(
 	// durumunu, dosya yollarını ve istek kimliklerini alıntılar. İstemci alt
 	// sistemi ve kararlı bir kod alır; operatör sebebi, aynı hatanın zaten
 	// yazdığı DEGRADED günlük satırından okur.
-	writeCodedErrorDetails(
-		w,
-		http.StatusConflict,
-		errCodeSubsystemDegraded,
-		"this subsystem did not finish its startup recovery, so changes are held",
-		"/settings",
-		[]string{entry.Subsystem, entry.Code},
-	)
+	body := apiErrorBody{
+		Error:  "this subsystem did not finish its startup recovery, so changes are held",
+		Code:   errCodeSubsystemDegraded,
+		Action: "/settings", Details: []string{entry.Subsystem, entry.Code},
+	}
+	if entry.Code == errCodeStartupRecoveryPackages {
+		// Closed until the unfinished packages are finished; a restart does
+		// not help before that, and is not needed after it.
+		body.Error = "a package installation on this server is unfinished, so the interrupted change cannot be checked yet and changes are held"
+		body.Reason, body.Action = subsystemReasonUnfinishedPackages, "/components"
+	}
+	writeCodedBody(w, http.StatusConflict, body)
 	return false
 }

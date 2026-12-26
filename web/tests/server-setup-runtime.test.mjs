@@ -2659,3 +2659,39 @@ test('bag 1 fix: the review of one server says the domain answers from this serv
         assert.ok(JSON.stringify(item.props.children).includes('setup.v2.review.registrarHereStandalone'), JSON.stringify(item.props.children));
     } finally { await cleanup(); }
 });
+
+// Real-system re-try, 27 Dec 2026: after a power cut inside the DNS package the server refused the start and the page only
+// said "no running setup, press again". A refusal that holds every change back now says its own reason, and no restart.
+test('a start the server holds back says why and what ends it, keeps the plan and leaves no saved start', async () => {
+    const refusal = { error: 'held', code: 'SUBSYSTEM_DEGRADED', reason: 'unfinished_packages', details: ['service-operations', 'STARTUP_RECOVERY_PACKAGES'] };
+    const said = { 'err.SUBSYSTEM_DEGRADED.unfinished_packages': 'press Finish' };
+    init(); fixture.translations = said; let read = fetch;
+    globalThis.fetch = async (url, options) => url === '/api/v1/setup/start' ? (calls.push({ url, options }), Response.json(refusal, { status: 409 })) : read(url, options);
+    try {
+        await mount(); await toReview();
+        await act(async () => tree.root.findByProps({ type: 'checkbox' }).props.onChange({ target: { checked: true } }));
+        await act(async () => findButton('setup.start').props.onClick());
+        const text = JSON.stringify(tree.toJSON());
+        assert.ok(text.includes('press Finish') && findButton('setup.start'), text);
+        assert.equal(text.includes('setup.resumeConfirmed'), false);
+        assert.equal([...store.keys()].some(key => key.startsWith('celikpanel.setup.start')), false, 'nothing was started, so nothing is followed');
+        assert.equal(calls.filter(call => call.url === '/api/v1/setup/start').length, 1);
+    } finally { await cleanup(); }
+    // The same start sent again after a lost answer: the server looked for its operation first and has none.
+    init(); fixture.translations = said; read = fetch;
+    store.set('celikpanel.setup.start.admin', JSON.stringify({ plan_id: 'a'.repeat(32), request_id: 'b'.repeat(32), panel_domain: 'panel.example.com' }));
+    globalThis.fetch = async (url, options) => url === '/api/v1/setup/start' ? Response.json(refusal, { status: 409 }) : read(url, options);
+    try {
+        await mount();
+        await act(async () => findButton('setup.resumeConfirmed').props.onClick());
+        const text = JSON.stringify(tree.toJSON());
+        assert.ok(text.includes('press Finish'), text);
+        assert.equal(findButton('setup.resumeConfirmed'), undefined);
+        assert.equal(store.size, 0);
+    } finally { await cleanup(); }
+    for (const words of [{ ...(await import('../src/i18n/screens/refusals/en.ts')).enRefusalsScreens }, { ...(await import('../src/i18n/screens/refusals/tr.ts')).trRefusalsScreens }]) {
+        const text = words['err.SUBSYSTEM_DEGRADED.unfinished_packages'];
+        assert.match(text, /Finish|Tamamla/);
+        assert.doesNotMatch(text, /systemctl|dpkg|apt/, 'no restart is advised, and the command stands beside the button');
+    }
+});

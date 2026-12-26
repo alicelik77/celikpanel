@@ -196,7 +196,7 @@ func (p *Panel) handlePackageFinish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Panel) startPackageFinish(w http.ResponseWriter, r *http.Request) {
-	if !p.requireSubsystemOperational(w, degradedSubsystemServiceOperations) {
+	if !p.packageFinishAdmitted(w, r) {
 		return
 	}
 	var req struct {
@@ -256,6 +256,9 @@ func (p *Panel) startPackageFinish(w http.ResponseWriter, r *http.Request) {
 		"packages.finish", "packages.finish.failed",
 		release,
 		func(ctx context.Context, advance func(string) error) (serviceOperationResult, *serviceOperationFailure) {
+			// A start that waits for these packages asks again at once; its
+			// reconciliation waits for this operation's lock.
+			defer p.askStartupPackages(false)
 			return p.runPackageFinish(ctx, advance, answered)
 		},
 		p.packageFinishAuditWriter(answered),
