@@ -203,6 +203,9 @@ func (p *Panel) requireSubsystemOperational(
 		body.Error = "a package installation on this server is unfinished, so the interrupted change cannot be checked yet and changes are held"
 		body.Reason, body.Action = subsystemReasonUnfinishedPackages, "/components"
 		if entry.repairCommand != "" {
+			// "Finish" and the command stand under the sentence itself: no
+			// link to another page and no internal name beside them.
+			body.Action, body.Details = "", nil
 			body.Vars = map[string]string{"command": entry.repairCommand}
 		}
 	}

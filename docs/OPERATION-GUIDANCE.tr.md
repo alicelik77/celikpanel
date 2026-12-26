@@ -11619,8 +11619,8 @@ adresleri de aynı yoldan geçiyordu.
   yöneticinin ne yapacağını söyler. Yeniden sormak, başlangıçtan sonra başlamış
   bir değişikliği asla iptal etmez.
 - **Bir paket yarım olduğu için karar veremeyen başlangıç** (27 Aralık 2026),
-  reddedilen değişiklikte bunu söyler; Bileşenler'de **Tamamla** ve komut bu
-  nedenin altında durur. Kim yapar: yönetici Tamamla'ya basar ya da gösterilen komutu
+  reddedilen değişiklikte bunu söyler; Bileşenler'de ve Kurulum'da **Tamamla** ve
+  komut bu nedenin altında durur. Kim yapar: yönetici Tamamla'ya basar ya da gösterilen komutu
   çalıştırır. Kabul edilen tek değişiklik Tamamla'dır; o da yalnız Agent yarım
   paket adlandırırken. Panel işin bittiğini 3 ile 20 saniye arasında bir okuyarak,
   en çok bir gün, kendisi fark eder; kesilen değişikliği sonuçlandırır ve

@@ -110,7 +110,7 @@ func TestFinishPassesAStartThatWaitsForThePackages(t *testing.T) {
 
 	// Every other change stays closed, with a reason that sends nobody to a restart.
 	if code, body := refusedInstall(t, c.f); code != http.StatusConflict || !strings.Contains(body, `"reason":"unfinished_packages"`) || !strings.Contains(body, errCodeSubsystemDegraded) ||
-		!strings.Contains(body, `"vars":{"command":"sudo `) {
+		!strings.Contains(body, `"vars":{"command":"sudo `) || strings.Contains(body, errCodeStartupRecoveryPackages) {
 		t.Fatalf("an install meanwhile = %d %s", code, body)
 	}
 	if got := postSetupStartForTest(t, c.f, c.plan.ID, strings.Repeat("b", 32)); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), `"reason":"unfinished_packages"`) {

@@ -16,7 +16,7 @@ import { ServerSetupChoice, ServerSetupManualAction } from './ServerSetupChoice'
 import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
-import { apiErrorText, packageRepairNote, readApiError } from '../lib/apiError';
+import { apiErrorText, packageRepairNote, readApiError, type ApiError } from '../lib/apiError';
 import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress, webmailAutoComing } from '../lib/webmailAddress';
 import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
@@ -411,6 +411,9 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const [acknowledged, setAcknowledged] = useState(false);
     const [remoteVerified, setRemoteVerified] = useState(false);
     const [error, setError] = useState(() => savedMarker.foreign ? t('setup.staleStart') : '');
+    // A held-back start: its sentence is the error, "Finish" stands under it.
+    const [held, setHeld] = useState({ text: '', command: '' });
+    const sayHeldBack = (refusal: ApiError) => { const text = apiErrorText(refusal, t); setHeld({ text, command: refusal.vars?.command ?? '' }); setError(text); };
     const [reconnecting, setReconnecting] = useState(false);
     const [reconnectSlow, setReconnectSlow] = useState(false);
     const [planSlow, setPlanSlow] = useState(false);
@@ -781,7 +784,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     const refusal = await readApiError(response);
                     localStorage.removeItem(markerKey(user.username));
                     markerRef.current = null; setMarker(null); setAcknowledged(false); setStep('review');
-                    setError(apiErrorText(refusal, t)); return;
+                    sayHeldBack(refusal); return;
                 }
                 if (response.status === 409 && setupStartRefusedBeforeRun.includes(problem?.code)) {
                     // These codes are emitted only before an execution is created.
@@ -863,14 +866,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 // answer never reaches this branch.
                 // Ayni istek kesin reddedildi: bu kurulum onu hic baslatmadi.
                 const problem: { code?: unknown } | null = await response.clone().json().then((value: { code?: unknown } | null) => value, () => null);
-                const held = setupStartHeldBack.includes(String(problem?.code));
-                if (held || setupStartRefusedBeforeRun.includes(String(problem?.code))) {
-                    const reason = held ? apiErrorText(await readApiError(response), t) : t('setup.staleStart');
+                const refusal = setupStartHeldBack.includes(String(problem?.code)) ? await readApiError(response) : null;
+                if (refusal || setupStartRefusedBeforeRun.includes(String(problem?.code))) {
                     pollEpoch.current++;
                     try { localStorage.removeItem(markerKey(user.username)); } catch { /* the marker only selects what to read */ }
                     if (!alive.current) return;
                     markerRef.current = null; setMarker(null); setExecution(null); setReconnecting(false); setResolving(false);
-                    setPlan(null); setAcknowledged(false); setStep(draft.main_domain ? 'dnshome' : 'domain'); setError(reason);
+                    setPlan(null); setAcknowledged(false); setStep(draft.main_domain ? 'dnshome' : 'domain');
+                    if (refusal) sayHeldBack(refusal); else setError(t('setup.staleStart'));
                     return;
                 }
             }
@@ -1213,6 +1216,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             <div className="md:hidden"><ServerSetupSteps steps={steps} current={hasOperation ? 'progress' : step} mobile /></div>
             <div className="min-w-0">
             {error && <p role="alert" className="mb-5 rounded-lg border border-danger/40 bg-danger/5 p-4 text-sm text-danger">{error}</p>}
+            {error && held.command && error === held.text && <div className="mb-5"><PackageRepair command={held.command} next="same" onFinished={() => setError('')} /></div>}
             {resolving ? <div className="flex flex-wrap items-center gap-3"><Spinner label={t('setup.resuming')} /><p>{t('setup.resuming')}</p>{planSlow && <p role="status" className="w-full max-w-2xl text-sm leading-6 text-fg-muted" data-setup-plan-slow="">{t('setup.planSlow')}</p>}</div>
                 : step === 'progress' || hasOperation ? <section aria-labelledby="setup-progress-title">
                     <h2 id="setup-progress-title" className="text-xl font-semibold">{t(handoverDrop ? 'setup.handover.dropTitle' : reconnecting ? 'setup.reconnecting' : stateTitle ?? (finishing ? 'setup.finishingTitle' : execution?.status === 'failed' ? 'setup.operationFailed' : waitingLicense ? 'setup.licenseWaiting' : execution?.status === 'waiting' ? 'setup.waiting' : execution?.status === 'succeeded' ? 'setup.verifying' : 'setup.installing'))}</h2>

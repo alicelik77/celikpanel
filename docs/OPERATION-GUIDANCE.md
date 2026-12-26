@@ -11748,8 +11748,8 @@ steps and webmail addresses.
   Problems now names what the administrator does. A retry never cancels a
   change that began after the start.
 - **A start that cannot decide because a package is unfinished** (27 December
-  2026) says so when a change is refused; in Components **Finish** and the command
-  stand under that reason. Who acts: the administrator presses Finish or runs the shown command. Finish
+  2026) says so when a change is refused; in Components and in Setup **Finish** and
+  the command stand under that reason. Who acts: the administrator presses Finish or runs the shown command. Finish
   is the only change that is admitted, and only while the Agent names unfinished
   packages. The panel notices the end by itself with a read every 3 to 20
   seconds, for at most a day, settles the interrupted change and opens the
